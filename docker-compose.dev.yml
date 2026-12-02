@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bsf_postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: bsf
+      POSTGRES_PASSWORD: bsf_dev_pass
+      POSTGRES_DB: bsf_db
+    volumes:
+      - bsf_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bsf -d bsf_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: bsf_s3
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: bsf_s3_admin
+      RUSTFS_SECRET_KEY: bsf_s3_dev_pass
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - bsf_s3_data:/data
+    command: /data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: bsf_mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  bsf_postgres_data:
+  bsf_s3_data:

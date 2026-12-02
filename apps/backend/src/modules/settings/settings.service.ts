@@ -1,0 +1,342 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { RevalidationService } from '../../infrastructure/revalidation/revalidation.service.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
+import type { RequestClientInfo } from '../auth/auth.service.js';
+import { ZodValidationException } from '../../common/pipes/zod-validation.pipe.js';
+import {
+  type AdminWebsiteSettingView,
+  type AnnouncementBannerSetting,
+  type ContactInfoSetting,
+  type DonationInfoSetting,
+  isWebsiteSettingKey,
+  type PublicSettingsPayload,
+  type SeoDefaultsSetting,
+  SETTING_SCHEMA_MAP,
+  type SiteIdentitySetting,
+  type SocialLinksSetting,
+  WEBSITE_SETTING_KEYS,
+  type WebsiteSettingKey,
+} from './settings.schemas.js';
+
+const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
+  site_identity: {
+    name: 'Bolpur Shanti Foundation',
+    tagline: 'De-addiction and Rehabilitation Centre',
+    establishedYear: 2018,
+    logoMediaId: null,
+    faviconMediaId: null,
+    logoUrl: null,
+    faviconUrl: null,
+  },
+  contact_info: {
+    address: '[PLACEHOLDER: Verified street address in Bolpur, Birbhum, West Bengal]',
+    city: 'Bolpur',
+    district: 'Birbhum',
+    state: 'West Bengal',
+    phones: ['[PLACEHOLDER: Official office telephone]'],
+    whatsappNumber: '[PLACEHOLDER: Official WhatsApp number]',
+    email: '[PLACEHOLDER: Official contact email]',
+    officeHours: '[PLACEHOLDER: Verified office hours]',
+    googleMapsEmbedUrl: '',
+    googleMapsLink: '',
+  },
+  social_links: {
+    facebook: null,
+    instagram: null,
+    youtube: null,
+    linkedin: null,
+  },
+  seo_defaults: {
+    defaultTitle: 'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre',
+    titleTemplate: '%s | Bolpur Shanti Foundation',
+    defaultDescription:
+      'Bolpur Shanti Foundation (Est. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal.',
+    ogImageMediaId: null,
+    ogImageUrl: null,
+  },
+  donation_info: {
+    enabled: true,
+    introText:
+      '[PLACEHOLDER: Verified information on how individuals and institutions can support Bolpur Shanti Foundation.]',
+    bankDetailsAuthorized: false,
+    bankDetails: null,
+  },
+  announcement_banner: {
+    enabled: false,
+    text: '',
+    ctaLabel: null,
+    ctaUrl: null,
+  },
+};
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function collectMediaIds(
+  siteIdentity: SiteIdentitySetting,
+  seoDefaults: SeoDefaultsSetting,
+): string[] {
+  return [
+    siteIdentity.logoMediaId,
+    siteIdentity.faviconMediaId,
+    seoDefaults.ogImageMediaId,
+  ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+}
+
+/**
+ * Reads public foundation configuration and manages validated admin updates
+ * with audit logging and Next.js cache tag revalidation.
+ */
+@Injectable()
+export class SettingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService,
+    private readonly revalidation: RevalidationService,
+  ) {}
+
+  async getPublicSettings(): Promise<PublicSettingsPayload> {
+    const rows = await this.prisma.websiteSetting.findMany({
+      where: {
+        key: { in: [...WEBSITE_SETTING_KEYS] },
+      },
+      select: {
+        key: true,
+        valueJson: true,
+      },
+    });
+
+    const rowMap = new Map<string, Record<string, unknown>>();
+    for (const row of rows) {
+      if (isPlainRecord(row.valueJson)) {
+        rowMap.set(row.key, row.valueJson);
+      }
+    }
+
+    const siteIdentity = {
+      ...DEFAULT_PUBLIC_SETTINGS.site_identity,
+      ...rowMap.get('site_identity'),
+    } as SiteIdentitySetting;
+    const contactInfo = {
+      ...DEFAULT_PUBLIC_SETTINGS.contact_info,
+      ...rowMap.get('contact_info'),
+    } as ContactInfoSetting;
+    const socialLinks = {
+      ...DEFAULT_PUBLIC_SETTINGS.social_links,
+      ...rowMap.get('social_links'),
+    } as SocialLinksSetting;
+    const seoDefaults = {
+      ...DEFAULT_PUBLIC_SETTINGS.seo_defaults,
+      ...rowMap.get('seo_defaults'),
+    } as SeoDefaultsSetting;
+    const rawDonation = {
+      ...DEFAULT_PUBLIC_SETTINGS.donation_info,
+      ...rowMap.get('donation_info'),
+    } as DonationInfoSetting;
+    const donationInfo: DonationInfoSetting = {
+      ...rawDonation,
+      bankDetails: rawDonation.bankDetailsAuthorized
+        ? rawDonation.bankDetails
+        : null,
+    };
+    const announcementBanner = {
+      ...DEFAULT_PUBLIC_SETTINGS.announcement_banner,
+      ...rowMap.get('announcement_banner'),
+    } as AnnouncementBannerSetting;
+
+    const mediaIds = collectMediaIds(siteIdentity, seoDefaults);
+    const mediaUrlById = new Map<string, string>();
+    if (mediaIds.length > 0) {
+      const assets = await this.prisma.mediaAsset.findMany({
+        where: { id: { in: mediaIds }, deletedAt: null },
+        select: { id: true, publicUrl: true },
+      });
+      for (const asset of assets) {
+        mediaUrlById.set(asset.id, asset.publicUrl);
+      }
+    }
+
+    return {
+      site_identity: {
+        ...siteIdentity,
+        logoUrl: siteIdentity.logoMediaId
+          ? (mediaUrlById.get(siteIdentity.logoMediaId) ?? null)
+          : null,
+        faviconUrl: siteIdentity.faviconMediaId
+          ? (mediaUrlById.get(siteIdentity.faviconMediaId) ?? null)
+          : null,
+      },
+      contact_info: contactInfo,
+      social_links: socialLinks,
+      seo_defaults: {
+        ...seoDefaults,
+        ogImageUrl: seoDefaults.ogImageMediaId
+          ? (mediaUrlById.get(seoDefaults.ogImageMediaId) ?? null)
+          : null,
+      },
+      donation_info: donationInfo,
+      announcement_banner: announcementBanner,
+    };
+  }
+
+  async listAdminSettings(): Promise<AdminWebsiteSettingView[]> {
+    const rows = await this.prisma.websiteSetting.findMany({
+      orderBy: { key: 'asc' },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      key: row.key,
+      valueJson: isPlainRecord(row.valueJson) ? row.valueJson : {},
+      updatedById: row.updatedById,
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
+  async updateSetting(
+    rawKey: string,
+    payload: unknown,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<AdminWebsiteSettingView> {
+    if (!isWebsiteSettingKey(rawKey)) {
+      throw new NotFoundException(`Unknown website setting key: "${rawKey}".`);
+    }
+
+    if (!isPlainRecord(payload) || Object.keys(payload).length === 0) {
+      throw new ZodValidationException([
+        { field: 'body', message: 'Provide a non-empty JSON settings object.' },
+      ]);
+    }
+
+    const existing = await this.prisma.websiteSetting.findUnique({
+      where: { key: rawKey },
+    });
+
+    const baseValue = this.resolveBaseValue(rawKey, existing?.valueJson);
+    const allowedFields = new Set(Object.keys(baseValue));
+    const unknownKeys = Object.keys(payload).filter(
+      (key) => !allowedFields.has(key),
+    );
+    if (unknownKeys.length > 0) {
+      throw new ZodValidationException(
+        unknownKeys.map((field) => ({
+          field,
+          message: `Unknown field "${field}" for setting key "${rawKey}".`,
+        })),
+      );
+    }
+
+    const mergedCandidate = {
+      ...baseValue,
+      ...payload,
+    };
+
+    const schema = SETTING_SCHEMA_MAP[rawKey];
+    const parsed = schema.safeParse(mergedCandidate);
+    if (!parsed.success) {
+      throw new ZodValidationException(
+        parsed.error.issues.map((issue) => ({
+          field: issue.path.join('.') || 'body',
+          message: issue.message,
+        })),
+      );
+    }
+
+    const validatedValue = parsed.data as Record<string, unknown>;
+    await this.assertReferencedMediaExist(rawKey, validatedValue);
+
+    const saved = await this.prisma.websiteSetting.upsert({
+      where: { key: rawKey },
+      update: {
+        valueJson: validatedValue as Prisma.InputJsonValue,
+        updatedById: actor.id,
+      },
+      create: {
+        key: rawKey,
+        valueJson: validatedValue as Prisma.InputJsonValue,
+        updatedById: actor.id,
+      },
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'WEBSITE_SETTING_UPDATED',
+      resourceType: 'WEBSITE_SETTING',
+      resourceId: saved.id,
+      metadata: {
+        key: saved.key,
+        updatedFields: Object.keys(payload),
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    await this.revalidation.revalidateTags(['settings']);
+
+    return {
+      id: saved.id,
+      key: saved.key,
+      valueJson: isPlainRecord(saved.valueJson) ? saved.valueJson : {},
+      updatedById: saved.updatedById,
+      updatedAt: saved.updatedAt.toISOString(),
+    };
+  }
+
+  private resolveBaseValue(
+    key: WebsiteSettingKey,
+    existingJson: unknown,
+  ): Record<string, unknown> {
+    const defaults = DEFAULT_PUBLIC_SETTINGS[key] as unknown as Record<
+      string,
+      unknown
+    >;
+    const cleanedDefaults: Record<string, unknown> = { ...defaults };
+    delete cleanedDefaults.logoUrl;
+    delete cleanedDefaults.faviconUrl;
+    delete cleanedDefaults.ogImageUrl;
+
+    if (isPlainRecord(existingJson)) {
+      return { ...cleanedDefaults, ...existingJson };
+    }
+    return cleanedDefaults;
+  }
+
+  private async assertReferencedMediaExist(
+    key: WebsiteSettingKey,
+    valueJson: Record<string, unknown>,
+  ): Promise<void> {
+    if (key !== 'site_identity' && key !== 'seo_defaults') {
+      return;
+    }
+
+    const candidateIds = ['logoMediaId', 'faviconMediaId', 'ogImageMediaId']
+      .map((field) => valueJson[field])
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+    if (candidateIds.length === 0) {
+      return;
+    }
+
+    const existingAssets = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: candidateIds }, deletedAt: null },
+      select: { id: true },
+    });
+    const found = new Set(existingAssets.map((a) => a.id));
+    const missing = candidateIds.filter((id) => !found.has(id));
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `Referenced media asset ID(s) not found: ${missing.join(', ')}`,
+      );
+    }
+  }
+}

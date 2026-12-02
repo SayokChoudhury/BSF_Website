@@ -1,0 +1,210 @@
+import {
+  BadRequestException,
+  ConflictException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import sharp from 'sharp';
+import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
+import type { ObjectStorageService } from '../../src/infrastructure/storage/object-storage.service.js';
+import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
+import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
+import { MAX_MEDIA_UPLOAD_BYTES } from '../../src/modules/media/media.schemas.js';
+import { MediaService } from '../../src/modules/media/media.service.js';
+
+const ACTOR: AuthenticatedUserView = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email: 'admin@bsf.local',
+  fullName: 'Test Admin',
+  lastLoginAt: null,
+  roles: ['ADMIN'],
+  permissions: ['content:read_draft', 'media:upload', 'media:delete'],
+};
+
+const CLIENT_INFO = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+const ASSET_ID = '33333333-3333-4333-8333-333333333333';
+
+describe('MediaService', () => {
+  it('rejects missing files and files exceeding 5 MB with 400 BadRequestException', async () => {
+    const service = new MediaService(
+      {} as unknown as PrismaService,
+      {} as unknown as ObjectStorageService,
+      {} as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.uploadMedia(
+        undefined,
+        { altText: 'Test', category: 'gallery', consentVerified: false },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    const oversizedBuffer = Buffer.alloc(MAX_MEDIA_UPLOAD_BYTES + 1, 0xff);
+    await expect(
+      service.uploadMedia(
+        {
+          fieldname: 'file',
+          originalname: 'huge.jpg',
+          encoding: '7bit',
+          mimetype: 'image/jpeg',
+          buffer: oversizedBuffer,
+          size: oversizedBuffer.byteLength,
+        },
+        { altText: 'Too big', category: 'gallery', consentVerified: false },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects a .txt file renamed to .jpg using magic-byte verification', async () => {
+    const service = new MediaService(
+      {} as unknown as PrismaService,
+      {} as unknown as ObjectStorageService,
+      {} as unknown as AuditLogsService,
+    );
+
+    const textPayload = Buffer.from('not really a jpeg image payload', 'utf8');
+
+    await expect(
+      service.uploadMedia(
+        {
+          fieldname: 'file',
+          originalname: 'malicious.jpg',
+          encoding: '7bit',
+          mimetype: 'image/jpeg',
+          buffer: textPayload,
+          size: textPayload.byteLength,
+        },
+        { altText: 'Disguised file', category: 'gallery', consentVerified: false },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(UnprocessableEntityException);
+  });
+
+  it('converts valid JPEG to WebP, resizes >1920px, strips EXIF, stores object, and records audit log', async () => {
+    const jpegWithExif = await sharp({
+      create: {
+        width: 2200,
+        height: 400,
+        channels: 3,
+        background: { r: 30, g: 95, b: 91 },
+      },
+    })
+      .withMetadata({
+        exif: { IFD0: { Make: 'TestCamera', Software: 'GPS Embedded' } },
+      })
+      .jpeg()
+      .toBuffer();
+
+    let uploadedBody: Buffer | undefined;
+    const storage = {
+      uploadObject: vi.fn(
+        async (input: { key: string; body: Buffer; contentType: string }) => {
+          uploadedBody = input.body;
+          return {
+            key: input.key,
+            publicUrl: `http://localhost:9000/bsf-media/${input.key}`,
+          };
+        },
+      ),
+    } as unknown as ObjectStorageService;
+
+    const createdAt = new Date();
+    const prisma = {
+      mediaAsset: {
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+          id: ASSET_ID,
+          ...data,
+          createdAt,
+          updatedAt: createdAt,
+          deletedAt: null,
+        })),
+      },
+    } as unknown as PrismaService;
+    const recordAudit = vi.fn().mockResolvedValue({});
+    const auditLogs = {
+      record: recordAudit,
+    } as unknown as AuditLogsService;
+
+    const service = new MediaService(prisma, storage, auditLogs);
+    const result = await service.uploadMedia(
+      {
+        fieldname: 'file',
+        originalname: 'campus.jpg',
+        encoding: '7bit',
+        mimetype: 'image/jpeg',
+        buffer: jpegWithExif,
+        size: jpegWithExif.byteLength,
+      },
+      {
+        altText: 'Campus wellness center',
+        category: 'Gallery Photos!',
+        consentVerified: true,
+      },
+      ACTOR,
+      CLIENT_INFO,
+    );
+
+    expect(result.mimeType).toBe('image/webp');
+    expect(result.category).toBe('gallery-photos');
+    expect(result.width).toBe(1920);
+    expect(uploadedBody).toBeDefined();
+
+    const outputMeta = await sharp(uploadedBody!).metadata();
+    expect(outputMeta.format).toBe('webp');
+    expect(outputMeta.width).toBe(1920);
+    expect(outputMeta.exif).toBeUndefined();
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'MEDIA_ASSET_UPLOADED',
+        resourceType: 'MEDIA_ASSET',
+        resourceId: ASSET_ID,
+      }),
+    );
+  });
+
+  it('blocks deletion with 409 Conflict when referenced by published content', async () => {
+    const now = new Date();
+    const prisma = {
+      mediaAsset: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: ASSET_ID,
+          storageKey: 'media/gallery/2026/12/sample.webp',
+          publicUrl: 'http://localhost:9000/bsf-media/media/gallery/2026/12/sample.webp',
+          originalFilename: 'sample.jpg',
+          mimeType: 'image/webp',
+          sizeBytes: 1200,
+          width: 800,
+          height: 600,
+          altText: 'Sample',
+          category: 'gallery',
+          consentVerified: true,
+          uploadedById: ACTOR.id,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        }),
+      },
+      service: { count: vi.fn() },
+      staffMember: { count: vi.fn() },
+      galleryItem: { count: vi.fn() },
+      announcement: { count: vi.fn() },
+      blogArticle: { count: vi.fn() },
+      websiteSetting: { findMany: vi.fn() },
+      $transaction: vi.fn().mockResolvedValue([1, 0, 0, 0, 0, []]),
+    } as unknown as PrismaService;
+
+    const service = new MediaService(
+      prisma,
+      {} as unknown as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.deleteMedia(ASSET_ID, ACTOR, CLIENT_INFO),
+    ).rejects.toThrow(ConflictException);
+  });
+});

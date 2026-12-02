@@ -1,0 +1,510 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  UNPUBLISHED
+}
+
+enum EnquiryCategory {
+  ADMISSION
+  COUNSELLING
+  GENERAL
+  DONATION
+  VOLUNTEER
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  FOLLOW_UP_REQUIRED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ContactMethod {
+  PHONE
+  WHATSAPP
+  EMAIL
+}
+
+enum GalleryCategory {
+  ACTIVITIES
+  AWARENESS
+  EVENTS
+  CELEBRATIONS
+  INFRASTRUCTURE
+}
+
+enum GalleryMediaType {
+  IMAGE
+  VIDEO_EMBED
+}
+
+enum AnnouncementType {
+  NOTICE
+  EVENT
+  AWARENESS_PROGRAMME
+  UPDATE
+}
+
+// ============================================================================
+// AUTHENTICATION & RBAC
+// ============================================================================
+
+model AdminUser {
+  id                  String    @id @default(uuid()) @db.Uuid
+  // Partial unique index uq_admin_users_email_active (LOWER(email) WHERE deleted_at IS NULL) added in migration SQL
+  email               String    @db.VarChar(255)
+  fullName            String    @map("full_name") @db.VarChar(150)
+  passwordHash        String    @map("password_hash") @db.Text
+  isActive            Boolean   @default(true) @map("is_active")
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz
+  lastLoginAt         DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz
+
+  roleAssignments     UserRoleAssignment[] @relation("AssignedUser")
+  assignedRolesByMe   UserRoleAssignment[] @relation("AssignedByAdmin")
+  sessions            AuthSession[]
+  passwordResetTokens PasswordResetToken[]
+  assignedEnquiries   Enquiry[]            @relation("AssignedEnquiries")
+  enquiryFollowUps    EnquiryFollowUp[]    @relation("FollowUpAuthor")
+  uploadedMedia       MediaAsset[]         @relation("UploadedMedia")
+  updatedSettings     WebsiteSetting[]     @relation("UpdatedSettings")
+  auditLogs           AuditLog[]           @relation("AuditActor")
+  updatedPages        WebsitePage[]        @relation("UpdatedPages")
+  createdServices     Service[]            @relation("CreatedServices")
+  updatedServices     Service[]            @relation("UpdatedServices")
+
+  @@index([email])
+  @@map("admin_users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(50)
+  description String?  @db.Text
+  isSystem    Boolean  @default(true) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  rolePermissions RolePermission[]
+  userAssignments UserRoleAssignment[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(100)
+  module      String  @db.VarChar(50)
+  description String? @db.Text
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRoleAssignment {
+  userId       String   @map("user_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  assignedById String?  @map("assigned_by") @db.Uuid
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz
+
+  user       AdminUser  @relation("AssignedUser", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy AdminUser? @relation("AssignedByAdmin", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@id([userId, roleId])
+  @@map("user_role_assignments")
+}
+
+model AuthSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  ipAddress String?   @map("ip_address") @db.Inet
+  userAgent String?   @map("user_agent") @db.Text
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+// ============================================================================
+// ENQUIRIES & FOLLOW-UPS
+// ============================================================================
+
+model Enquiry {
+  id                     String          @id @default(uuid()) @db.Uuid
+  referenceCode          String          @unique @map("reference_code") @db.VarChar(24)
+  enquirerName           String          @map("enquirer_name") @db.VarChar(150)
+  relationship           String          @db.VarChar(80)
+  phone                  String          @db.VarChar(25)
+  email                  String?         @db.VarChar(255)
+  preferredContactMethod ContactMethod   @map("preferred_contact_method")
+  category               EnquiryCategory
+  message                String          @db.Text
+  status                 EnquiryStatus   @default(NEW)
+  assignedToId           String?         @map("assigned_to") @db.Uuid
+  // SQL CHECK (consent_given = TRUE) constraint added in Step 14 migration SQL
+  consentGiven           Boolean         @map("consent_given")
+  consentAt              DateTime        @map("consent_at") @db.Timestamptz
+  sourcePage             String?         @map("source_page") @db.VarChar(100)
+  retentionExpiresAt     DateTime?       @map("retention_expires_at") @db.Timestamptz
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt              DateTime?       @map("deleted_at") @db.Timestamptz
+
+  assignedTo AdminUser?        @relation("AssignedEnquiries", fields: [assignedToId], references: [id], onDelete: SetNull)
+  followUps  EnquiryFollowUp[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([category, status])
+  @@index([assignedToId])
+  @@index([createdAt(sort: Desc)])
+  @@map("enquiries")
+}
+
+model EnquiryFollowUp {
+  id             String         @id @default(uuid()) @db.Uuid
+  enquiryId      String         @map("enquiry_id") @db.Uuid
+  authorId       String         @map("author_id") @db.Uuid
+  note           String         @db.Text
+  previousStatus EnquiryStatus? @map("previous_status")
+  newStatus      EnquiryStatus? @map("new_status")
+  followUpDate   DateTime?      @map("follow_up_date") @db.Timestamptz
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  enquiry Enquiry   @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  author  AdminUser @relation("FollowUpAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([enquiryId, createdAt(sort: Desc)])
+  @@map("enquiry_follow_ups")
+}
+
+// ============================================================================
+// MEDIA, WEBSITE SETTINGS & AUDIT LOGS (STEP 13 — DEPENDENCY FOR STEP 12)
+// ============================================================================
+
+model MediaAsset {
+  id               String    @id @default(uuid()) @db.Uuid
+  storageKey       String    @unique @map("storage_key") @db.Text
+  publicUrl        String    @map("public_url") @db.Text
+  originalFilename String    @map("original_filename") @db.VarChar(255)
+  mimeType         String    @map("mime_type") @db.VarChar(80)
+  sizeBytes        Int       @map("size_bytes")
+  width            Int?
+  height           Int?
+  // Required for WCAG 2.2 AA accessibility on all uploaded images
+  altText          String    @map("alt_text") @db.VarChar(300)
+  category         String    @db.VarChar(60)
+  consentVerified  Boolean   @default(false) @map("consent_verified")
+  uploadedById     String?   @map("uploaded_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz
+
+  uploadedBy         AdminUser?     @relation("UploadedMedia", fields: [uploadedById], references: [id], onDelete: SetNull)
+  serviceCovers      Service[]      @relation("ServiceCoverMedia")
+  staffPhotos        StaffMember[]  @relation("StaffPhotoMedia")
+  galleryItems       GalleryItem[]  @relation("GalleryMedia")
+  announcementCovers Announcement[] @relation("AnnouncementCoverMedia")
+  blogCovers         BlogArticle[]  @relation("BlogCoverMedia")
+
+  @@index([category])
+  @@map("media_assets")
+}
+
+model WebsiteSetting {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.VarChar(100)
+  valueJson   Json     @map("value_json")
+  updatedById String?  @map("updated_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  updatedBy AdminUser? @relation("UpdatedSettings", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("website_settings")
+}
+
+// Append-only audit trail; no UPDATE or DELETE endpoints exposed
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @map("actor_id") @db.Uuid
+  actorEmail   String?  @map("actor_email") @db.VarChar(255)
+  action       String   @db.VarChar(100)
+  resourceType String   @map("resource_type") @db.VarChar(60)
+  resourceId   String?  @map("resource_id") @db.Uuid
+  metadataJson Json?    @map("metadata_json")
+  ipAddress    String?  @map("ip_address") @db.Inet
+  userAgent    String?  @map("user_agent") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  actor AdminUser? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// CMS & PUBLIC CONTENT MODULES (STEP 12)
+// ============================================================================
+
+model WebsitePage {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique @db.VarChar(100)
+  title          String        @db.VarChar(200)
+  seoTitle       String?       @map("seo_title") @db.VarChar(160)
+  seoDescription String?       @map("seo_description") @db.VarChar(320)
+  status         ContentStatus @default(DRAFT)
+  publishedAt    DateTime?     @map("published_at") @db.Timestamptz
+  updatedById    String?       @map("updated_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  updatedBy AdminUser?    @relation("UpdatedPages", fields: [updatedById], references: [id], onDelete: SetNull)
+  sections  PageSection[]
+
+  @@map("website_pages")
+}
+
+model PageSection {
+  id           String   @id @default(uuid()) @db.Uuid
+  pageId       String   @map("page_id") @db.Uuid
+  sectionKey   String   @map("section_key") @db.VarChar(80)
+  heading      String?  @db.VarChar(200)
+  subheading   String?  @db.Text
+  bodyJson     Json     @map("body_json")
+  displayOrder Int      @default(0) @map("display_order")
+  isVisible    Boolean  @default(true) @map("is_visible")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  page WebsitePage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, sectionKey])
+  @@map("page_sections")
+}
+
+model Service {
+  id               String        @id @default(uuid()) @db.Uuid
+  // Partial unique index uq_services_slug_active (slug WHERE deleted_at IS NULL) added in Step 14 migration SQL
+  slug             String        @db.VarChar(120)
+  title            String        @db.VarChar(160)
+  shortSummary     String        @map("short_summary") @db.Text
+  description      String        @db.Text
+  category         String        @db.VarChar(80)
+  isClinical       Boolean       @default(false) @map("is_clinical")
+  // SQL CHECK (is_clinical = FALSE OR status <> 'PUBLISHED' OR clinical_reviewed = TRUE) added in Step 14
+  clinicalReviewed Boolean       @default(false) @map("clinical_reviewed")
+  coverMediaId     String?       @map("cover_media_id") @db.Uuid
+  displayOrder     Int           @default(0) @map("display_order")
+  status           ContentStatus @default(DRAFT)
+  publishedAt      DateTime?     @map("published_at") @db.Timestamptz
+  createdById      String?       @map("created_by") @db.Uuid
+  updatedById      String?       @map("updated_by") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime?     @map("deleted_at") @db.Timestamptz
+
+  coverMedia MediaAsset? @relation("ServiceCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  createdBy  AdminUser?  @relation("CreatedServices", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy  AdminUser?  @relation("UpdatedServices", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([slug])
+  @@index([status, displayOrder])
+  @@map("services")
+}
+
+model StaffMember {
+  id                     String        @id @default(uuid()) @db.Uuid
+  fullName               String        @map("full_name") @db.VarChar(150)
+  designation            String        @db.VarChar(150)
+  qualifications         String?       @db.VarChar(255)
+  qualificationsVerified Boolean       @default(false) @map("qualifications_verified")
+  bio                    String        @db.Text
+  photoMediaId           String?       @map("photo_media_id") @db.Uuid
+  displayOrder           Int           @default(0) @map("display_order")
+  status                 ContentStatus @default(DRAFT)
+  publishedAt            DateTime?     @map("published_at") @db.Timestamptz
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt              DateTime?     @map("deleted_at") @db.Timestamptz
+
+  photoMedia MediaAsset? @relation("StaffPhotoMedia", fields: [photoMediaId], references: [id], onDelete: SetNull)
+
+  @@index([status, displayOrder])
+  @@map("staff_members")
+}
+
+model GalleryItem {
+  id               String           @id @default(uuid()) @db.Uuid
+  title            String           @db.VarChar(160)
+  caption          String?          @db.Text
+  category         GalleryCategory
+  mediaType        GalleryMediaType @default(IMAGE) @map("media_type")
+  mediaId          String?          @map("media_id") @db.Uuid
+  externalVideoUrl String?          @map("external_video_url") @db.Text
+  // SQL CHECK (status <> 'PUBLISHED' OR consent_verified = TRUE) added in Step 14
+  consentVerified  Boolean          @default(false) @map("consent_verified")
+  eventDate        DateTime?        @map("event_date") @db.Date
+  displayOrder     Int              @default(0) @map("display_order")
+  status           ContentStatus    @default(DRAFT)
+  publishedAt      DateTime?        @map("published_at") @db.Timestamptz
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz
+
+  media MediaAsset? @relation("GalleryMedia", fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@index([status, category, displayOrder])
+  @@map("gallery_items")
+}
+
+model Testimonial {
+  id                String        @id @default(uuid()) @db.Uuid
+  authorDisplayName String        @map("author_display_name") @db.VarChar(120)
+  relationLabel     String?       @map("relation_label") @db.VarChar(100)
+  quote             String        @db.Text
+  // SQL CHECK (status <> 'PUBLISHED' OR consent_documented = TRUE) added in Step 14
+  consentDocumented Boolean       @default(false) @map("consent_documented")
+  consentReference  String?       @map("consent_reference") @db.VarChar(150)
+  displayOrder      Int           @default(0) @map("display_order")
+  status            ContentStatus @default(DRAFT)
+  publishedAt       DateTime?     @map("published_at") @db.Timestamptz
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt         DateTime?     @map("deleted_at") @db.Timestamptz
+
+  @@index([status, displayOrder])
+  @@map("testimonials")
+}
+
+model Announcement {
+  id               String           @id @default(uuid()) @db.Uuid
+  // Partial unique index uq_announcements_slug_active (slug WHERE deleted_at IS NULL) added in Step 14
+  slug             String           @db.VarChar(140)
+  title            String           @db.VarChar(200)
+  summary          String           @db.Text
+  body             String           @db.Text
+  announcementType AnnouncementType @map("announcement_type")
+  eventStartAt     DateTime?        @map("event_start_at") @db.Timestamptz
+  coverMediaId     String?          @map("cover_media_id") @db.Uuid
+  isPinned         Boolean          @default(false) @map("is_pinned")
+  status           ContentStatus    @default(DRAFT)
+  publishedAt      DateTime?        @map("published_at") @db.Timestamptz
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz
+
+  coverMedia MediaAsset? @relation("AnnouncementCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+
+  @@index([slug])
+  @@index([status, isPinned(sort: Desc), publishedAt(sort: Desc)])
+  @@map("announcements")
+}
+
+model BlogArticle {
+  id                String        @id @default(uuid()) @db.Uuid
+  // Partial unique index uq_blog_articles_slug_active (slug WHERE deleted_at IS NULL) added in Step 14
+  slug              String        @db.VarChar(160)
+  title             String        @db.VarChar(220)
+  excerpt           String        @db.Text
+  content           String        @db.Text
+  topic             String        @db.VarChar(80)
+  authorName        String        @map("author_name") @db.VarChar(120)
+  isMedicalTopic    Boolean       @default(false) @map("is_medical_topic")
+  // SQL CHECK (is_medical_topic = FALSE OR status <> 'PUBLISHED' OR medically_reviewed = TRUE) added in Step 14
+  medicallyReviewed Boolean       @default(false) @map("medically_reviewed")
+  reviewerName      String?       @map("reviewer_name") @db.VarChar(120)
+  coverMediaId      String?       @map("cover_media_id") @db.Uuid
+  seoTitle          String?       @map("seo_title") @db.VarChar(160)
+  seoDescription    String?       @map("seo_description") @db.VarChar(320)
+  status            ContentStatus @default(DRAFT)
+  publishedAt       DateTime?     @map("published_at") @db.Timestamptz
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt         DateTime?     @map("deleted_at") @db.Timestamptz
+
+  coverMedia MediaAsset? @relation("BlogCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+
+  @@index([slug])
+  @@index([status, topic, publishedAt(sort: Desc)])
+  @@map("blog_articles")
+}
+
+model FaqCategory {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @unique @db.VarChar(100)
+  slug         String   @unique @db.VarChar(100)
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  faqs Faq[]
+
+  @@map("faq_categories")
+}
+
+model Faq {
+  id           String        @id @default(uuid()) @db.Uuid
+  categoryId   String        @map("category_id") @db.Uuid
+  question     String        @db.Text
+  answer       String        @db.Text
+  displayOrder Int           @default(0) @map("display_order")
+  status       ContentStatus @default(DRAFT)
+  publishedAt  DateTime?     @map("published_at") @db.Timestamptz
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz
+
+  category FaqCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([categoryId, status, displayOrder])
+  @@map("faqs")
+}

@@ -1,0 +1,329 @@
+================================================================================
+POST-IMPLEMENTATION TO-DO LIST (TESTING, QA, CI/CD & DEPLOYMENT)
+Bolpur Shanti Foundation Digital Platform
+================================================================================
+Version: 1.0
+Last Updated: 2026-12-01
+Source Plans:
+  - docs/implementationPlan.md (Stages 8 & 9: Steps 54-61)
+  - docs/architecturePlan.md (Sections 7, 9, 12, 13)
+  - docs/context.md (Confirmed DEC-01..DEC-04 & INF-01..INF-05 Placeholder Rules)
+  - docs/problemStatement.txt (Sections 10, 13, 14 Phases 8-10, 15, 16)
+
+Purpose:
+Use this checklist right after feature coding (Stages 1-7, Steps 04-53) is
+complete. Tick [x] each item only after running its verification check.
+
+================================================================================
+PART 1: DETAILED TESTING PLAN & TEST FILES (STEPS 54, 55, 56)
+================================================================================
+
+--------------------------------------------------------------------------------
+1.1 BACKEND UNIT TESTS (apps/backend/test/unit/) — Vitest
+--------------------------------------------------------------------------------
+Run command (inside apps/backend): npm test
+
+Test Files to Create & Pass:
+[ ] apps/backend/test/unit/env-config.spec.ts
+    - Fails fast with clear error when DATABASE_URL or SESSION_SECRET is missing.
+    - Rejects SESSION_SECRET shorter than 32 characters.
+[ ] apps/backend/test/unit/validators.spec.ts
+    - Enquiry DTO rejects missing consentGiven or consentGiven=false.
+    - Enquiry DTO validates Indian phone numbers and optional email.
+    - Settings Zod schemas validate contact_info, site_identity, donation_info.
+[ ] apps/backend/test/unit/rbac-permissions.spec.ts
+    - Resolves permissions correctly for SUPER_ADMIN, ADMIN, CONTENT_MANAGER,
+      and ENQUIRY_MANAGER.
+    - Denies access when required permission is missing.
+[ ] apps/backend/test/unit/auth-security.spec.ts
+    - Verifies Argon2id password hashing and verification.
+    - Verifies 5 failed login attempts trigger a 15-minute account lock.
+    - Verifies password reset tokens expire and become single-use after reset.
+[ ] apps/backend/test/unit/consent-guardrails.spec.ts
+    - Blocks publishing gallery_items when consentVerified=false.
+    - Blocks publishing testimonials when consentDocumented=false.
+    - Blocks publishing clinical services when clinicalReviewed=false.
+    - Blocks publishing medical blog articles when medicallyReviewed=false.
+[ ] apps/backend/test/unit/csv-export.spec.ts
+    - Neutralises spreadsheet formula injection (=, +, -, @ prefixes) on export.
+[ ] apps/backend/test/unit/media-validation.spec.ts
+    - Rejects non-image files (e.g. .txt/.exe renamed to .jpg) via magic bytes.
+    - Rejects files over 5 MB and requires non-empty altText.
+
+--------------------------------------------------------------------------------
+1.2 BACKEND API & RBAC INTEGRATION TESTS (apps/backend/test/integration/)
+--------------------------------------------------------------------------------
+Setup requirement: Use an isolated test PostgreSQL database (bsf_test_db) with
+Prisma migrations applied and seed script executed before test runs.
+Run command (inside apps/backend): npm run test:e2e
+
+Test Files to Create & Pass:
+[ ] apps/backend/test/integration/health.e2e-spec.ts
+    - GET /api/v1/health returns 200 OK with { status: "ok", db: "up" }.
+[ ] apps/backend/test/integration/auth.e2e-spec.ts
+    - POST /api/v1/auth/login sets HttpOnly, SameSite cookie & creates DB session.
+    - GET /api/v1/auth/me returns user profile + permissions; 401 when logged out.
+    - POST /api/v1/auth/logout revokes auth_sessions row and invalidates cookie.
+    - POST /api/v1/auth/login locks account after 5 invalid attempts and rate-limits.
+    - POST /api/v1/auth/forgot-password & /reset-password revoke old sessions.
+[ ] apps/backend/test/integration/rbac-matrix.e2e-spec.ts
+    - Unauthenticated requests to every /api/v1/admin/* endpoint return 401.
+    - CONTENT_MANAGER calling /admin/enquiries, /admin/users, /admin/settings
+      returns 403 Forbidden.
+    - ENQUIRY_MANAGER calling /admin/blog, /admin/media, /admin/users returns 403.
+    - ADMIN calling /admin/users or /admin/audit-logs returns 403.
+    - SUPER_ADMIN succeeds on user/role management and audit-logs endpoints.
+[ ] apps/backend/test/integration/enquiries.e2e-spec.ts
+    - POST /api/v1/enquiries returns 201 with BSF-YYYY-NNNNNN referenceCode.
+    - Non-empty honeypot ("website" field) is rejected without saving.
+    - Missing consentGiven=true returns 422.
+    - Exceeding 5 requests / 10 mins triggers 429 Too Many Requests.
+    - Public endpoints never expose any enquiry records.
+    - PATCH /api/v1/admin/enquiries/:id & POST .../follow-ups update DB and
+      write immutable audit_logs entries.
+[ ] apps/backend/test/integration/cms-consent-gates.e2e-spec.ts
+    - Public GET /pages, /services, /staff, /gallery, /testimonials, /blog,
+      /announcements, /faqs return ONLY status='PUBLISHED' & deleted_at IS NULL.
+    - Staff endpoint omits unverified qualifications when qualificationsVerified=false.
+    - Publishing unconsented gallery/testimonial returns 400/422 (DB CHECK + API).
+    - Safe preview endpoint rejects invalid/expired tokens and serves DRAFT with
+      valid 5-minute HMAC preview token.
+[ ] apps/backend/test/integration/media-upload.e2e-spec.ts
+    - Uploads valid image to local RustFS test bucket, converts to WebP, strips
+      EXIF metadata, and enforces altText requirement.
+    - Blocks deleting a media asset still referenced by published content.
+[ ] apps/backend/test/integration/audit-logs.e2e-spec.ts
+    - Verifies login, enquiry view/update/export, content publish, and user role
+      changes each write append-only rows without exposing raw passwords/PII.
+
+--------------------------------------------------------------------------------
+1.3 FRONTEND UNIT TESTS (apps/frontend/tests/unit/) — Vitest + Testing Library
+--------------------------------------------------------------------------------
+Run command (inside apps/frontend): npm test
+
+Test Files to Create & Pass:
+[ ] apps/frontend/tests/unit/validators.test.ts
+    - Client-side EnquiryForm Zod schema validates required fields, phone format,
+      optional email, and mandatory consent checkbox.
+[ ] apps/frontend/tests/unit/api-client.test.ts
+    - Handles network timeout (AbortController), non-200 responses, and returns
+      typed fallback errors cleanly without crashing SSR.
+[ ] apps/frontend/tests/unit/seo.test.ts
+    - Generates page metadata (title, description, canonical, Open Graph) and
+      JSON-LD Organization schema only from verified/non-empty contact fields.
+[ ] apps/frontend/tests/unit/enquiry-form.test.tsx
+    - Renders accessible labels, displays inline aria-describedby error messages
+      on invalid submit, and disables double-submit while request is in flight.
+
+--------------------------------------------------------------------------------
+1.4 END-TO-END BROWSER TESTS (apps/frontend/tests/e2e/) — Playwright
+--------------------------------------------------------------------------------
+Run command (inside apps/frontend): npx playwright test
+Test Viewports: Desktop (1440x900) and Mobile (375x812)
+
+Test Files to Create & Pass:
+[ ] apps/frontend/tests/e2e/public-navigation.spec.ts
+    - All 12 public routes (/, /about, /services, /process, /enquire, /team,
+      /gallery, /announcements, /donate, /blog, /contact, /faq, /privacy-policy,
+      /terms) load with 200 status and single <h1> per page.
+    - Unknown /services/non-existent-slug renders friendly 404 page.
+    - /process displays mandatory medical assessment disclaimer.
+    - /donate hides bank details when bankDetailsAuthorized=false.
+[ ] apps/frontend/tests/e2e/enquiry-submission.spec.ts
+    - Visitor fills /enquire form, checks consent, submits -> sees BSF-...
+      confirmation code from backend.
+[ ] apps/frontend/tests/e2e/admin-enquiry-triage.spec.ts
+    - Admin logs in at /admin/login -> locates new enquiry -> adds follow-up note
+      -> changes status to IN_PROGRESS -> reloads and verifies persistence.
+[ ] apps/frontend/tests/e2e/cms-publish-revalidation.spec.ts
+    - Content Manager creates draft announcement -> previews -> publishes ->
+      verifies announcement appears live on /announcements after ISR revalidation.
+[ ] apps/frontend/tests/e2e/draft-preview.spec.ts
+    - Draft page is invisible on public route without preview token, visible when
+      opened via signed /api/preview?token=... link, and exits cleanly.
+[ ] apps/frontend/tests/e2e/responsive-layout.spec.ts
+    - Mobile drawer navigation opens/closes cleanly at 375px width with zero
+      horizontal page overflow (scrollWidth <= clientWidth) on every route.
+
+--------------------------------------------------------------------------------
+1.5 ACCESSIBILITY (WCAG 2.2 AA) & PERFORMANCE AUDITS (STEP 56)
+--------------------------------------------------------------------------------
+[ ] apps/frontend/tests/e2e/accessibility.spec.ts (@axe-core/playwright)
+    - Zero critical or serious WCAG 2.2 AA violations across /, /about,
+      /services, /process, /enquire, /team, /gallery, /contact, /faq.
+[ ] Manual Keyboard & Screen-Reader Checks:
+    - Skip-to-main-content link works on first Tab press.
+    - Every button, link, accordion, gallery filter, and lightbox modal is
+      reachable and operable via keyboard (Tab / Shift+Tab / Enter / Escape).
+    - Focus rings are clearly visible; colour contrast >= 4.5:1 (normal text).
+    - Reduced motion respected when prefers-reduced-motion: reduce is active.
+[ ] Lighthouse Performance & SEO Audit (against production build):
+    - Run: npm run build && npm run start (frontend)
+    - Verify Core Web Vitals targets:
+      * LCP <= 2.5s
+      * INP <= 200ms
+      * CLS <= 0.1
+      * Accessibility >= 95
+      * Best Practices >= 95
+      * SEO >= 95
+
+--------------------------------------------------------------------------------
+1.6 SECURITY & ETHICAL PRE-RELEASE CHECKLIST
+--------------------------------------------------------------------------------
+[ ] Confirm zero database packages (prisma, pg) or secrets in apps/frontend.
+[ ] Confirm CORS on backend allows ONLY exact production FRONTEND_ORIGIN.
+[ ] Confirm Swagger (/api/docs) is disabled or restricted in production.
+[ ] Confirm Pino server logs redact password, token, phone, email, and message.
+[ ] Confirm zero fabricated claims, unverified qualifications, or unconsented
+    patient photos/testimonials exist in seed data or public pages.
+[ ] Run `npm audit --omit=dev` in both apps/frontend and apps/backend and resolve
+    all high/critical vulnerabilities.
+
+
+================================================================================
+PART 2: CI/CD AUTOMATION PLAN (STEP 57)
+================================================================================
+
+[ ] Create .github/workflows/frontend-ci.yml
+    - Trigger: push / pull_request on paths: ['apps/frontend/**']
+    - Steps: Checkout -> Setup Node LTS -> npm ci (apps/frontend) -> ESLint ->
+      TypeScript typecheck (tsc --noEmit) -> Vitest unit tests -> next build.
+[ ] Create .github/workflows/backend-ci.yml
+    - Trigger: push / pull_request on paths: ['apps/backend/**']
+    - Service container: postgres:16-alpine (for integration tests)
+    - Steps: Checkout -> Setup Node LTS -> npm ci (apps/backend) ->
+      npx prisma validate -> ESLint -> tsc --noEmit -> Vitest unit tests ->
+      prisma migrate deploy -> Supertest integration tests -> nest build.
+[ ] Enable GitHub branch protection rules on main:
+    - Require pull request reviews / passing CI checks before merging.
+    - Verify editing apps/frontend triggers ONLY frontend-ci.yml (and vice versa).
+
+
+================================================================================
+PART 3: DETAILED DEPLOYMENT PLAN (STEPS 58, 59, 60)
+================================================================================
+Confirmed Hosting Stack (per Step 01 / DEC-01..DEC-04):
+  - Frontend: Vercel (custom root domain, e.g. bolpurshantifoundation.org)
+  - Backend: Render or Railway (custom subdomain, e.g. admin.bolpurshantifoundation.org)
+  - Database: Managed PostgreSQL 16 (Supabase or Neon)
+  - Object Storage: Cloudflare R2 or Supabase Storage
+  - Auth Strategy: HttpOnly Secure Cookies (requires shared root domain!)
+
+--------------------------------------------------------------------------------
+3.1 PROVISION MANAGED DATABASE, STORAGE, EMAIL & MONITORING (STEP 58)
+--------------------------------------------------------------------------------
+[ ] Managed PostgreSQL (Supabase or Neon):
+    - Create production project in closest Indian/Asia region (e.g. Mumbai ap-south-1).
+    - Copy pooled + direct PostgreSQL SSL connection string (?sslmode=require).
+    - Verify automated daily backups / Point-in-Time Recovery (PITR) are enabled.
+[ ] Production Object Storage (Cloudflare R2 or Supabase Storage):
+    - Create production media bucket (e.g. bsf-prod-media).
+    - Enable bucket versioning for accidental deletion recovery.
+    - Configure public read CDN URL for approved media assets + private API keys.
+[ ] Production Transactional Email (Resend / Postmark / Verified SMTP):
+    - Configure SPF, DKIM, and DMARC DNS records for the foundation's domain.
+    - Verify password reset and enquiry alert emails deliver cleanly to inbox.
+[ ] Error Monitoring (Sentry):
+    - Create two Sentry projects (bsf-frontend and bsf-backend).
+    - Configure beforeSend PII scrubbing so phone numbers, emails, and enquiry
+      messages are never sent to Sentry.
+
+--------------------------------------------------------------------------------
+3.2 DEPLOY BACKEND MANAGEMENT APP INDEPENDENTLY (STEP 59)
+--------------------------------------------------------------------------------
+[ ] Create service on Render / Railway pointing to repo root with Root Directory:
+    apps/backend (or Dockerfile targeting apps/backend).
+[ ] Configure Build & Start Commands:
+    - Build Command: npm ci && npx prisma generate && npm run build
+    - Start Command: npx prisma migrate deploy && npm run start:prod
+[ ] Set Production Environment Variables on Backend Host:
+    - NODE_ENV=production
+    - PORT=4000 (or host-assigned PORT)
+    - APP_URL=https://admin.<foundation-domain>
+    - FRONTEND_ORIGIN=https://<foundation-domain>
+    - DATABASE_URL=<managed-postgres-ssl-url>
+    - SESSION_SECRET=<fresh 64-char crypto random hex>
+    - PREVIEW_SECRET=<fresh 64-char crypto random hex>
+    - REVALIDATE_WEBHOOK_URL=https://<foundation-domain>/api/revalidate
+    - REVALIDATE_SECRET=<fresh 64-char crypto random hex>
+    - STORAGE_ENDPOINT, STORAGE_REGION, STORAGE_BUCKET, STORAGE_ACCESS_KEY,
+      STORAGE_SECRET_KEY, STORAGE_PUBLIC_BASE_URL
+    - SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM,
+      ADMIN_NOTIFICATION_EMAIL
+    - SENTRY_DSN=<backend-sentry-dsn>
+    - INITIAL_SUPER_ADMIN_EMAIL & temporary INITIAL_SUPER_ADMIN_PASSWORD
+[ ] First-Time Database Initialisation:
+    - Trigger deploy (runs prisma migrate deploy automatically).
+    - Run `npx prisma db seed` ONCE in production shell to create the 4 roles,
+      15 permissions, initial Super Admin, and default placeholder settings.
+    - Immediately log in at https://admin.<domain>/admin/login and rotate the
+      Super Admin password; remove INITIAL_SUPER_ADMIN_PASSWORD from env vars.
+[ ] Verify Backend Health:
+    - GET https://admin.<domain>/api/v1/health returns 200 OK with db: "up".
+
+--------------------------------------------------------------------------------
+3.3 DEPLOY PUBLIC FRONTEND WEBSITE INDEPENDENTLY (STEP 60)
+--------------------------------------------------------------------------------
+[ ] Create Vercel project pointing to repository with Root Directory:
+    apps/frontend.
+[ ] Set Production Environment Variables on Vercel:
+    - NEXT_PUBLIC_SITE_URL=https://<foundation-domain>
+    - API_BASE_URL=https://admin.<foundation-domain>
+    - NEXT_PUBLIC_API_URL=https://admin.<foundation-domain>
+    - REVALIDATE_SECRET=<exact match with backend REVALIDATE_SECRET>
+    - PREVIEW_SECRET=<exact match with backend PREVIEW_SECRET>
+    - SENTRY_DSN=<frontend-sentry-dsn>
+[ ] Configure Custom Domains, Subdomains & SSL:
+    - Point apex/www domain (e.g. bolpurshantifoundation.org) to Vercel.
+    - Point admin subdomain (e.g. admin.bolpurshantifoundation.org) to Backend host.
+    - Confirm valid HTTPS/TLS certificates on both domains.
+    - IMPORTANT (DEC-03): Confirm HttpOnly cookie Domain/SameSite settings match
+      the shared root domain so admin sessions work seamlessly over HTTPS.
+
+
+================================================================================
+PART 4: PRODUCTION VERIFICATION & HANDOVER (STEP 61)
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1 LIVE SMOKE TESTS (POST-DEPLOY)
+--------------------------------------------------------------------------------
+[ ] Verify all 12+ public routes load over HTTPS with zero console/CORS errors.
+[ ] Verify https://<foundation-domain>/sitemap.xml and /robots.txt are valid.
+[ ] Verify Google Search Console verification tag & Open Graph preview cards.
+[ ] Submit 1 real test enquiry on /enquire:
+    - Confirm reference code displays in browser.
+    - Confirm notification email arrives in admin inbox.
+    - Log into Admin Panel, locate enquiry, add note, update status, then close/
+      archive the test record.
+[ ] Test CMS live flow: Create/publish a test notice -> verify public site
+    updates via /api/revalidate within seconds -> unpublish/remove test notice.
+[ ] Test RBAC enforcement in production with test accounts for ADMIN,
+    CONTENT_MANAGER, and ENQUIRY_MANAGER.
+[ ] Verify /api/docs is disabled/inaccessible in production.
+
+--------------------------------------------------------------------------------
+4.2 BACKUP, RECOVERY & ROLLBACK DRILL
+--------------------------------------------------------------------------------
+[ ] Trigger a manual PostgreSQL backup snapshot and test restoring it into a
+    temporary staging database to confirm backup integrity.
+[ ] Verify one-click deployment rollback procedure on both Vercel and Render/
+    Railway.
+[ ] Confirm Sentry alert notifications (email/Slack) fire on a controlled test error.
+
+--------------------------------------------------------------------------------
+4.3 VERIFIED CONTENT REPLACEMENT & HANDOVER
+--------------------------------------------------------------------------------
+[ ] Replace all [PLACEHOLDER] content (INF-01..INF-05) via the Admin CMS once
+    Bolpur Shanti Foundation provides verified details:
+    - Official registered name, history, vision, mission, core values
+    - Verified Bolpur address, phone(s), WhatsApp number, email, office hours, map
+    - Verified rehabilitation/counselling services (with clinical review flags)
+    - Verified staff profiles & official brand logo
+    - Signed consent-verified photos & testimonials (if applicable)
+    - Approved privacy policy, terms, and donation disclosures
+[ ] Write docs/deployment-runbook.md (admin user guide, backup steps, env key
+    rotation schedule, emergency contact procedures).
+[ ] Tick remaining steps in docs/implementationPlan.md and mark all Phases
+    complete in docs/context.md.
+================================================================================

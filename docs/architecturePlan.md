@@ -1,0 +1,616 @@
+# TECHNICAL ARCHITECTURE & IMPLEMENTATION PLAN
+## Bolpur Shanti Foundation Digital Platform
+
+| Metadata | Details |
+| :--- | :--- |
+| **Document Status** | Proposed — Pending Stakeholder Review & Approval |
+| **Version** | 2.0 (Detailed Technical Specification) |
+| **Date** | 2026-12-01 |
+| **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md) |
+| **Scope** | Full-Stack Decoupled Web Platform (Public Website + Backend Admin/API) |
+| **Execution Gate** | **No application code is written until this plan and Section 13 decisions/assumptions are approved.** |
+
+---
+
+## 1. EXECUTIVE SUMMARY & ARCHITECTURAL PRINCIPLES
+
+The **Bolpur Shanti Foundation Digital Platform** is a decoupled two-application web system designed for a de-addiction and rehabilitation centre established in 2018 in Bolpur, Birbhum, West Bengal, India.
+
+### 1.1 Core Architectural Principles
+
+1. **Strict Application Decoupling:** Separate **Public Frontend Website** and **Backend Management Application** with independent dependencies, build pipelines, environment variables, and deployments, communicating solely via versioned HTTPS REST APIs (`/api/v1/*`).
+2. **Privacy & Dignity by Design:** Enforce minimal public data collection (never collect clinical histories, diagnoses, or government IDs on public forms), never expose enquiries publicly, redact PII from logs, and enforce database/API consent checks before publishing gallery photos or testimonials.
+3. **Non-EHR Scope Boundary:** Release 1 is strictly an institutional information, awareness, CMS, and enquiry management platform—explicitly excluding electronic health records (EHR) or patient treatment systems.
+4. **Zero Fabricated Institutional Data:** Support structured placeholders and `DRAFT` -> `PUBLISHED` CMS workflows so unverified institutional details, staff qualifications, or clinical claims cannot go live accidentally.
+5. **Server-Enforced Security & RBAC:** Enforce authentication, granular RBAC permissions, schema validation, rate limiting, and immutable audit logging on the backend server.
+6. **Accessibility, Performance & Modularity:** Target **WCAG 2.2 AA**, strong **Core Web Vitals** on mobile networks, and clean adapter boundaries for future expansion (e.g., Bengali/English multilingual support, WhatsApp Business API, volunteer workflows).
+
+---
+
+## 2. RECOMMENDED TECHNOLOGY STACK
+
+Final confirmation of items tagged `DEC-*` occurs in Phase 2 prior to Phase 3/4 coding.
+
+### 2.1 Primary Stack & Rationale
+
+| Layer | Recommended Choice | Technical Rationale | Alternative Considered |
+| :--- | :--- | :--- | :--- |
+| **Repository Layout** | **Independent App Workspaces** (`apps/frontend` + `apps/backend` in one repo, zero shared runtime code) | Simplifies docs and CI path-filtering while maintaining independent `package.json`, lockfiles, `.env`, builds, and deploys. | Two separate Git repositories (`DEC-01`) |
+| **Public Frontend** | **Next.js 15+ (App Router), React 19, TypeScript (strict)** | SSR/ISR caching, dynamic SEO (`Metadata` API, `sitemap.ts`, `robots.ts`), `next/font`, `next/image`, zero DB exposure. | Astro / Remix |
+| **Frontend Styling & UI** | **Tailwind CSS v4 + shadcn/ui (Radix UI) + Lucide Icons** | Accessible Radix primitives (keyboard, ARIA, focus management), calm design tokens, minimal runtime JS. | Material UI / Chakra UI |
+| **Forms & Validation** | **React Hook Form + Zod** | Schema-driven client UX validation matching backend DTO rules, accessible error bindings. | Formik + Yup |
+| **Backend Management App** | **Option A (Recommended): NestJS (TypeScript) REST API + bundled/co-hosted React/Vite Admin SPA** *(or)* **Option B: Separately Deployed Next.js Backend (Admin UI + `/api/v1/*` Route Handlers)** | **Option A** provides modular DI, native OpenAPI (`@nestjs/swagger`), Guards/Interceptors for RBAC & audit logs, and `@nestjs/throttler`, while serving the Admin SPA under `/admin` as one deployable Node.js service. **Option B** gives full Next.js parity across both apps. (`DEC-02`) | Express.js / Fastify |
+| **Database** | **PostgreSQL 16** | Strong relational integrity, partial unique indexes, `CHECK` constraints, JSONB for structured page blocks/settings, ACID transactions. | MySQL 8 |
+| **ORM & Migrations** | **Prisma ORM** | Declarative `schema.prisma`, versioned SQL migrations (`prisma migrate`), parameterised queries (SQLi prevention), TypeScript types, seed scripts. | Drizzle ORM |
+| **Image & Media Pipeline** | **`sharp` + `file-type` + S3-compatible Storage (Supabase Storage / Cloudflare R2)** | Magic-byte inspection, WebP/responsive resizing, EXIF metadata stripping (removes GPS/device PII), decouples binaries from ephemeral server disks. | Local disk (prohibited) |
+| **Auth & Security** | **Argon2id (`argon2`) + DB-backed Sessions (`HttpOnly` cookies or Refresh Rotation)** | GPU-resistant password hashing; server-side session table enables instant revocation, logout invalidation, and audit tracking. (`DEC-03`) | Stateless JWT only |
+| **Email Transport** | **Nodemailer (SMTP) / Resend Adapter** | Transactional password-reset links and internal new-enquiry notifications behind a swappable `NotificationService` interface. | Direct provider lock-in |
+| **Observability** | **Pino (JSON logs with PII redaction) + Sentry** | Redacts `password`, `token`, `phone`, `email`, `message` fields automatically while capturing latency and errors. | Winston |
+| **Testing Stack** | **Vitest + Supertest + Playwright + `@axe-core/playwright` + Lighthouse CI** | Covers unit tests, API/RBAC integration tests against test PostgreSQL, E2E journeys, and automated WCAG 2.2 AA gates. | Jest + Cypress |
+| **Hosting & Infra** | **Frontend:** Vercel · **Backend:** Render / Railway / Fly.io · **DB:** Managed PostgreSQL · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, managed TLS/SSL, instant release rollbacks, reproducible local development. (`DEC-04`) | Self-managed VPS |
+
+---
+
+## 3. SYSTEM ARCHITECTURE, BOUNDARIES & REQUEST LIFECYCLE
+
+### 3.1 Container & Integration Architecture
+
+```text
++------------------------------------------------------------------------------+
+|                               PUBLIC INTERNET                                |
++--------------------------------------+---------------------------------------+
+                                       |
+         Public Visitors (HTTPS)       |       Admin Personnel (HTTPS)
+                     |                 |                 |
+                     v                 |                 v
++----------------------------------+   |   +-----------------------------------+
+|      PUBLIC FRONTEND APP         |   |   |    BACKEND MANAGEMENT APP         |
+|  (Next.js App Router - Vercel)   |   |   |  (Independent Node.js Hosting)    |
+|                                  |   |   |                                   |
+|  - SSR / ISR Public Pages        |   |   |  +-----------------------------+  |
+|  - Dynamic SEO / JSON-LD         |   |   |  |  Admin Panel UI (/admin)    |  |
+|  - Draft Preview Handler         |   |   |  |  (Desktop/Tablet + Mobile   |  |
+|  - Accessible Public Forms       |   |   |  |   Enquiry Triage)           |  |
+|  - Typed API Client              |   |   |  +--------------+--------------+  |
++----------------+-----------------+   |   |                 |                 |
+                 |                     |   |                 v                 |
+                 | HTTPS REST API      |   |  +-----------------------------+  |
+                 | (/api/v1/*)         |   |  |  Versioned REST API         |  |
+                 | Strict CORS         |   |  |  /api/v1/* + /api/docs      |  |
+                 +-------------------->+-->+  |  - Auth & RBAC Guards       |  |
+                 |                     |   |  |  - Validation & Rate Limit  |  |
+                 | Signed Revalidate   |   |  |  - Audit Log Interceptor    |  |
+                 +<--------------------+---+  +--------------+--------------+  |
+                   & Preview Tokens        +-----------------|-----------------+
+                                                             |
+                                         +-------------------+-------------------+
+                                         |                   |                   |
+                                         v                   v                   v
+                         +---------------------+   +-------------------+   +-----------+
+                         | MANAGED POSTGRESQL  |   |  OBJECT STORAGE   |   |   SMTP /  |
+                         | - Content & Config  |   |  (S3 / R2 /       |   |  Email    |
+                         | - Enquiries         |   |   Supabase)       |   |  Service  |
+                         | - RBAC & Sessions   |   |  - Optimised WebP |   +-----------+
+                         | - Audit Logs        |   |  - CDN Delivery   |
+                         +---------------------+   +-------------------+
+```
+
+### 3.2 Strict Application Boundaries
+
+| Domain | Public Frontend App (`apps/frontend`) | Backend Management App (`apps/backend`) |
+| :--- | :--- | :--- |
+| **Database Access** | **Forbidden** (no `prisma`, no `pg`, no `DATABASE_URL`) | **Exclusive owner** of PostgreSQL schema, migrations, transactions |
+| **Object Storage Keys** | Reads public CDN URLs returned by API only | **Exclusive owner** of bucket credentials, upload/delete, `sharp` processing |
+| **Public Content** | Renders published content via `GET /api/v1/*` with ISR caching | Serves only `status = 'PUBLISHED'` & `deleted_at IS NULL` on public endpoints |
+| **Enquiries** | Renders form, submits `POST /api/v1/enquiries`, displays reference code | Validates, rate-limits, checks honeypot, persists, emails alert, manages follow-ups |
+| **Admin UI & Auth** | **Zero `/admin` routes** in public bundle | **Exclusive owner** of login, sessions, RBAC enforcement, CMS & enquiry UI |
+| **Draft Preview** | Exposes `/api/preview` verifying short-lived HMAC token from backend | Generates 5-minute signed preview token for authenticated CMS editors |
+
+### 3.3 Backend Request Processing Pipeline
+
+Every incoming request to `/api/v1/*` passes through a deterministic middleware/guard chain:
+
+1. **Security & Transport Layer:** `Helmet` security headers -> strict `CORS` origin check -> `X-Request-Id` correlation ID injection.
+2. **Throttling Layer:** Per-IP sliding-window rate limits (stricter limits on `/auth/login`, `/auth/forgot-password`, and `POST /enquiries`).
+3. **Authentication Guard:** Extracts session cookie (or `Authorization: Bearer` token if cross-domain token mode selected in `DEC-03`), verifies active `auth_sessions` row (`revoked_at IS NULL AND expires_at > NOW()`), attaches `req.user` + resolved permissions.
+4. **CSRF Verification (Cookie Mode):** Validates `Origin`/`Referer` and CSRF token header on all state-changing (`POST`, `PATCH`, `PUT`, `DELETE`) authenticated requests.
+5. **RBAC Permissions Guard:** Evaluates `@RequirePermissions(...)` metadata against the user's server-resolved role permissions; returns `403 Forbidden` on mismatch.
+6. **Validation Pipe:** Validates query, params, and body via strict Zod/DTO schemas (strips unknown properties).
+7. **Service & Transaction Layer:** Executes business logic, consent gates, and Prisma atomic transactions.
+8. **Audit Interceptor & Response Envelope:** Writes immutable `audit_logs` record on mutations/sensitive reads and wraps response in `{ success, data, meta }`.
+9. **Global Exception Filter:** Maps domain/Prisma/validation errors to standard `{ success: false, error }` payloads without leaking stack traces or SQL details.
+
+### 3.4 Cache Revalidation & Safe Draft Preview Flow
+
+- **ISR Caching:** Public Next.js routes cache API reads via `next: { revalidate: 120, tags: ['pages', 'services', ...] }`.
+- **On-Demand Cache Busting:** When an admin publishes, updates, or unpublishes content, the backend asynchronously calls `POST {FRONTEND_URL}/api/revalidate` with header `x-revalidate-secret: {REVALIDATE_SECRET}` and affected cache tags so public pages update within seconds.
+- **Draft Preview:** Clicking **Preview** in the CMS calls `POST /api/v1/admin/preview-token` (returns a 5-minute HMAC-SHA256 token scoped to `{ entityType, slug }`), opens `{FRONTEND_URL}/api/preview?token=...`, which enables Next.js `draftMode()` and fetches the draft item from `/api/v1/admin/.../preview` using the signed token—never exposing unpublished drafts to normal visitors.
+
+---
+
+## 4. DATABASE ARCHITECTURE & SCHEMA (POSTGRESQL)
+
+### 4.1 Naming, Enums & Constraints
+
+- **Primary Keys:** `UUID` (`@default(uuid())` / `gen_random_uuid()`).
+- **Timestamps:** `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, `updated_at TIMESTAMPTZ NOT NULL`.
+- **Soft Deletes:** `deleted_at TIMESTAMPTZ NULL` on business/CMS tables; unique slug/email constraints implemented as **partial unique indexes** (`WHERE deleted_at IS NULL`) so archived slugs can be safely reused.
+- **PostgreSQL Enums:**
+  - `ContentStatus`: `'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED'`
+  - `EnquiryCategory`: `'ADMISSION' | 'COUNSELLING' | 'GENERAL' | 'DONATION' | 'VOLUNTEER'`
+  - `EnquiryStatus`: `'NEW' | 'CONTACTED' | 'FOLLOW_UP_REQUIRED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'`
+  - `ContactMethod`: `'PHONE' | 'WHATSAPP' | 'EMAIL'`
+  - `GalleryCategory`: `'ACTIVITIES' | 'AWARENESS' | 'EVENTS' | 'CELEBRATIONS' | 'INFRASTRUCTURE'`
+  - `GalleryMediaType`: `'IMAGE' | 'VIDEO_EMBED'`
+  - `AnnouncementType`: `'NOTICE' | 'EVENT' | 'AWARENESS_PROGRAMME' | 'UPDATE'`
+
+### 4.2 Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    admin_users ||--o{ user_role_assignments : "assigned"
+    roles ||--o{ user_role_assignments : "has"
+    roles ||--o{ role_permissions : "grants"
+    permissions ||--o{ role_permissions : "mapped"
+    admin_users ||--o{ auth_sessions : "owns"
+    admin_users ||--o{ password_reset_tokens : "requests"
+    admin_users ||--o{ audit_logs : "performs"
+
+    enquiries ||--o{ enquiry_follow_ups : "tracks"
+    admin_users ||--o{ enquiry_follow_ups : "writes"
+    admin_users ||--o{ enquiries : "assigned_to"
+
+    faq_categories ||--o{ faqs : "groups"
+    website_pages ||--o{ page_sections : "contains"
+
+    media_assets ||--o{ services : "cover_media"
+    media_assets ||--o{ staff_members : "photo_media"
+    media_assets ||--o{ gallery_items : "media"
+    media_assets ||--o{ blog_articles : "cover_media"
+    media_assets ||--o{ announcements : "cover_media"
+```
+
+### 4.3 Complete Table Specifications
+
+#### A. Authentication & RBAC
+
+1. **`admin_users`**
+   - `id` UUID PK, `email` VARCHAR(255) NOT NULL, `full_name` VARCHAR(150) NOT NULL, `password_hash` TEXT NOT NULL, `is_active` BOOLEAN NOT NULL DEFAULT TRUE, `failed_login_attempts` INT NOT NULL DEFAULT 0, `locked_until` TIMESTAMPTZ NULL, `last_login_at` TIMESTAMPTZ NULL, `created_at` TIMESTAMPTZ, `updated_at` TIMESTAMPTZ, `deleted_at` TIMESTAMPTZ NULL.
+   - *Indexes:* Partial unique index on `(LOWER(email)) WHERE deleted_at IS NULL`.
+2. **`roles`**
+   - `id` UUID PK, `name` VARCHAR(50) UNIQUE NOT NULL (`SUPER_ADMIN`, `ADMIN`, `CONTENT_MANAGER`, `ENQUIRY_MANAGER`), `description` TEXT, `is_system` BOOLEAN NOT NULL DEFAULT TRUE, `created_at`, `updated_at`.
+3. **`permissions`**
+   - `id` UUID PK, `code` VARCHAR(100) UNIQUE NOT NULL, `module` VARCHAR(50) NOT NULL, `description` TEXT.
+4. **`role_permissions`**
+   - `role_id` UUID FK -> `roles.id` (`ON DELETE CASCADE`), `permission_id` UUID FK -> `permissions.id` (`ON DELETE CASCADE`), PK `(role_id, permission_id)`.
+5. **`user_role_assignments`**
+   - `user_id` UUID FK -> `admin_users.id` (`ON DELETE CASCADE`), `role_id` UUID FK -> `roles.id` (`ON DELETE CASCADE`), `assigned_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `assigned_at` TIMESTAMPTZ DEFAULT NOW(), PK `(user_id, role_id)`.
+6. **`auth_sessions`**
+   - `id` UUID PK, `user_id` UUID FK -> `admin_users.id` (`ON DELETE CASCADE`), `token_hash` CHAR(64) UNIQUE NOT NULL (SHA-256 of opaque token), `ip_address` INET NULL, `user_agent` TEXT NULL, `expires_at` TIMESTAMPTZ NOT NULL, `revoked_at` TIMESTAMPTZ NULL, `created_at`.
+   - *Indexes:* `(user_id)`, `(expires_at)`.
+7. **`password_reset_tokens`**
+   - `id` UUID PK, `user_id` UUID FK -> `admin_users.id` (`ON DELETE CASCADE`), `token_hash` CHAR(64) UNIQUE NOT NULL, `expires_at` TIMESTAMPTZ NOT NULL, `used_at` TIMESTAMPTZ NULL, `created_at`.
+
+#### B. Enquiries & Follow-Ups
+
+8. **`enquiries`**
+   - `id` UUID PK, `reference_code` VARCHAR(24) UNIQUE NOT NULL (`BSF-YYYY-NNNNNN`), `enquirer_name` VARCHAR(150) NOT NULL, `relationship` VARCHAR(80) NOT NULL, `phone` VARCHAR(25) NOT NULL, `email` VARCHAR(255) NULL, `preferred_contact_method` `ContactMethod` NOT NULL, `category` `EnquiryCategory` NOT NULL, `message` TEXT NOT NULL, `status` `EnquiryStatus` NOT NULL DEFAULT `'NEW'`, `assigned_to` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`) NULL, `consent_given` BOOLEAN NOT NULL, `consent_at` TIMESTAMPTZ NOT NULL, `source_page` VARCHAR(100) NULL, `retention_expires_at` TIMESTAMPTZ NULL, `created_at`, `updated_at`, `deleted_at`.
+   - *Constraints:* `CHECK (consent_given = TRUE)`.
+   - *Indexes:* `(status, created_at DESC)`, `(category, status)`, `(assigned_to)`, `(created_at DESC)` WHERE `deleted_at IS NULL`.
+9. **`enquiry_follow_ups`**
+   - `id` UUID PK, `enquiry_id` UUID FK -> `enquiries.id` (`ON DELETE CASCADE`), `author_id` UUID FK -> `admin_users.id` (`ON DELETE RESTRICT`), `note` TEXT NOT NULL, `previous_status` `EnquiryStatus` NULL, `new_status` `EnquiryStatus` NULL, `follow_up_date` TIMESTAMPTZ NULL, `created_at`.
+   - *Indexes:* `(enquiry_id, created_at DESC)`.
+
+#### C. CMS, Content & Public Modules
+
+10. **`website_pages`**
+    - `id` UUID PK, `slug` VARCHAR(100) UNIQUE NOT NULL (`home`, `about`, `process`, `donate`, `contact`, `privacy-policy`, `terms`), `title` VARCHAR(200) NOT NULL, `seo_title` VARCHAR(160) NULL, `seo_description` VARCHAR(320) NULL, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at`, `updated_at`.
+11. **`page_sections`**
+    - `id` UUID PK, `page_id` UUID FK -> `website_pages.id` (`ON DELETE CASCADE`), `section_key` VARCHAR(80) NOT NULL, `heading` VARCHAR(200) NULL, `subheading` TEXT NULL, `body_json` JSONB NOT NULL, `display_order` INT NOT NULL DEFAULT 0, `is_visible` BOOLEAN NOT NULL DEFAULT TRUE, `created_at`, `updated_at`.
+    - *Unique:* `(page_id, section_key)`.
+12. **`services`**
+    - `id` UUID PK, `slug` VARCHAR(120) NOT NULL, `title` VARCHAR(160) NOT NULL, `short_summary` TEXT NOT NULL, `description` TEXT NOT NULL, `category` VARCHAR(80) NOT NULL, `is_clinical` BOOLEAN NOT NULL DEFAULT FALSE, `clinical_reviewed` BOOLEAN NOT NULL DEFAULT FALSE, `cover_media_id` UUID FK -> `media_assets.id` (`ON DELETE SET NULL`) NULL, `display_order` INT NOT NULL DEFAULT 0, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `created_by` UUID FK, `updated_by` UUID FK, `created_at`, `updated_at`, `deleted_at`.
+    - *Constraints:* `CHECK (is_clinical = FALSE OR status <> 'PUBLISHED' OR clinical_reviewed = TRUE)`.
+    - *Indexes:* Partial unique index on `(slug) WHERE deleted_at IS NULL`; `(status, display_order)`.
+13. **`staff_members`**
+    - `id` UUID PK, `full_name` VARCHAR(150) NOT NULL, `designation` VARCHAR(150) NOT NULL, `qualifications` VARCHAR(255) NULL, `qualifications_verified` BOOLEAN NOT NULL DEFAULT FALSE, `bio` TEXT NOT NULL, `photo_media_id` UUID FK -> `media_assets.id` (`ON DELETE SET NULL`) NULL, `display_order` INT NOT NULL DEFAULT 0, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `created_at`, `updated_at`, `deleted_at`.
+14. **`gallery_items`**
+    - `id` UUID PK, `title` VARCHAR(160) NOT NULL, `caption` TEXT NULL, `category` `GalleryCategory` NOT NULL, `media_type` `GalleryMediaType` NOT NULL DEFAULT `'IMAGE'`, `media_id` UUID FK -> `media_assets.id` (`ON DELETE RESTRICT`) NULL, `external_video_url` TEXT NULL, `consent_verified` BOOLEAN NOT NULL DEFAULT FALSE, `event_date` DATE NULL, `display_order` INT NOT NULL DEFAULT 0, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `created_at`, `updated_at`, `deleted_at`.
+    - *Constraints:* `CHECK (status <> 'PUBLISHED' OR consent_verified = TRUE)`.
+15. **`testimonials`**
+    - `id` UUID PK, `author_display_name` VARCHAR(120) NOT NULL, `relation_label` VARCHAR(100) NULL, `quote` TEXT NOT NULL, `consent_documented` BOOLEAN NOT NULL DEFAULT FALSE, `consent_reference` VARCHAR(150) NULL, `display_order` INT NOT NULL DEFAULT 0, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `created_at`, `updated_at`, `deleted_at`.
+    - *Constraints:* `CHECK (status <> 'PUBLISHED' OR consent_documented = TRUE)`.
+16. **`announcements`**
+    - `id` UUID PK, `slug` VARCHAR(140) NOT NULL, `title` VARCHAR(200) NOT NULL, `summary` TEXT NOT NULL, `body` TEXT NOT NULL, `announcement_type` `AnnouncementType` NOT NULL, `event_start_at` TIMESTAMPTZ NULL, `cover_media_id` UUID FK -> `media_assets.id` (`ON DELETE SET NULL`) NULL, `is_pinned` BOOLEAN NOT NULL DEFAULT FALSE, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `created_at`, `updated_at`, `deleted_at`.
+    - *Indexes:* Partial unique index on `(slug) WHERE deleted_at IS NULL`; `(status, is_pinned DESC, published_at DESC)`.
+17. **`blog_articles`**
+    - `id` UUID PK, `slug` VARCHAR(160) NOT NULL, `title` VARCHAR(220) NOT NULL, `excerpt` TEXT NOT NULL, `content` TEXT NOT NULL, `topic` VARCHAR(80) NOT NULL, `author_name` VARCHAR(120) NOT NULL, `is_medical_topic` BOOLEAN NOT NULL DEFAULT FALSE, `medically_reviewed` BOOLEAN NOT NULL DEFAULT FALSE, `reviewer_name` VARCHAR(120) NULL, `cover_media_id` UUID FK -> `media_assets.id` (`ON DELETE SET NULL`) NULL, `seo_title` VARCHAR(160) NULL, `seo_description` VARCHAR(320) NULL, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `created_at`, `updated_at`, `deleted_at`.
+    - *Constraints:* `CHECK (is_medical_topic = FALSE OR status <> 'PUBLISHED' OR medically_reviewed = TRUE)`.
+    - *Indexes:* Partial unique index on `(slug) WHERE deleted_at IS NULL`; `(status, topic, published_at DESC)`.
+18. **`faq_categories` & `faqs`**
+    - `faq_categories`: `id` UUID PK, `name` VARCHAR(100) UNIQUE NOT NULL, `slug` VARCHAR(100) UNIQUE NOT NULL, `display_order` INT NOT NULL DEFAULT 0, `created_at`, `updated_at`.
+    - `faqs`: `id` UUID PK, `category_id` UUID FK -> `faq_categories.id` (`ON DELETE RESTRICT`), `question` TEXT NOT NULL, `answer` TEXT NOT NULL, `display_order` INT NOT NULL DEFAULT 0, `status` `ContentStatus` NOT NULL DEFAULT `'DRAFT'`, `published_at` TIMESTAMPTZ NULL, `created_at`, `updated_at`, `deleted_at`.
+
+#### D. Media, Settings & Audit Logs
+
+19. **`media_assets`**
+    - `id` UUID PK, `storage_key` TEXT UNIQUE NOT NULL, `public_url` TEXT NOT NULL, `original_filename` VARCHAR(255) NOT NULL, `mime_type` VARCHAR(80) NOT NULL, `size_bytes` INT NOT NULL, `width` INT NULL, `height` INT NULL, `alt_text` VARCHAR(300) NOT NULL, `category` VARCHAR(60) NOT NULL, `consent_verified` BOOLEAN NOT NULL DEFAULT FALSE, `uploaded_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at`, `updated_at`, `deleted_at`.
+20. **`website_settings`**
+    - `id` UUID PK, `key` VARCHAR(100) UNIQUE NOT NULL, `value_json` JSONB NOT NULL, `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_at` TIMESTAMPTZ.
+    - *Standard Setting Keys & `value_json` Shapes:*
+      - `site_identity`: `{ "name": string, "tagline": string, "establishedYear": 2018, "logoMediaId": uuid|null, "faviconMediaId": uuid|null }`
+      - `contact_info`: `{ "address": string, "city": "Bolpur", "district": "Birbhum", "state": "West Bengal", "phones": string[], "whatsappNumber": string, "email": string, "officeHours": string, "googleMapsEmbedUrl": string, "googleMapsLink": string }`
+      - `social_links`: `{ "facebook": string|null, "instagram": string|null, "youtube": string|null, "linkedin": string|null }`
+      - `seo_defaults`: `{ "defaultTitle": string, "titleTemplate": string, "defaultDescription": string, "ogImageMediaId": uuid|null }`
+      - `donation_info`: `{ "enabled": boolean, "introText": string, "bankDetailsAuthorized": boolean, "bankDetails": object|null }`
+      - `announcement_banner`: `{ "enabled": boolean, "text": string, "ctaLabel": string|null, "ctaUrl": string|null }`
+21. **`audit_logs`** *(Append-only table; no `UPDATE`/`DELETE` endpoints)*
+    - `id` UUID PK, `actor_id` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`) NULL, `actor_email` VARCHAR(255) NULL, `action` VARCHAR(100) NOT NULL, `resource_type` VARCHAR(60) NOT NULL, `resource_id` UUID NULL, `metadata_json` JSONB NULL, `ip_address` INET NULL, `user_agent` TEXT NULL, `created_at` TIMESTAMPTZ NOT NULL DEFAULT NOW().
+    - *Indexes:* `(created_at DESC)`, `(actor_id, created_at DESC)`, `(resource_type, resource_id)`.
+
+### 4.4 RBAC Role-to-Permission Matrix
+
+| Permission Code | `SUPER_ADMIN` | `ADMIN` | `CONTENT_MANAGER` | `ENQUIRY_MANAGER` |
+| :--- | :---: | :---: | :---: | :---: |
+| `dashboard:read` | Yes | Yes | Yes (content metrics) | Yes (enquiry metrics) |
+| `enquiry:read` | Yes | Yes | No | Yes |
+| `enquiry:update` | Yes | Yes | No | Yes |
+| `enquiry:export` | Yes | Yes | No | Configurable (default No) |
+| `content:read_draft` | Yes | Yes | Yes | No |
+| `content:write` | Yes | Yes | Yes | No |
+| `content:publish` | Yes | Yes | Yes | No |
+| `content:delete` | Yes | Yes | No | No |
+| `staff:manage` | Yes | Yes | No | No |
+| `media:upload` | Yes | Yes | Yes | No |
+| `media:delete` | Yes | Yes | No | No |
+| `settings:manage` | Yes | Yes | No | No |
+| `users:manage` | Yes | No | No | No |
+| `roles:manage` | Yes | No | No | No |
+| `audit:read` | Yes | No | No | No |
+
+---
+
+## 5. REST API CONTRACTS (`/api/v1`)
+
+### 5.1 API Conventions
+
+- **Base URL:** `{BACKEND_ORIGIN}/api/v1`
+- **OpenAPI / Swagger:** Auto-generated OpenAPI 3.1 spec at `/api/docs` (enabled in dev/staging; disabled or IP/auth-gated in production).
+- **Success Envelope:**
+  ```json
+  {
+    "success": true,
+    "data": {},
+    "meta": { "page": 1, "limit": 20, "total": 45, "totalPages": 3 }
+  }
+  ```
+- **Error Envelope:**
+  ```json
+  {
+    "success": false,
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "One or more fields are invalid.",
+      "details": [{ "field": "phone", "message": "Enter a valid phone number." }]
+    }
+  }
+  ```
+- **HTTP Status Codes:** `200`, `201`, `400`, `401`, `403`, `404`, `409`, `422`, `429`, `500`.
+
+### 5.2 Complete Endpoint Matrix
+
+| Group | Method & Path | Access / Permission | Description | Audit Logged |
+| :--- | :--- | :--- | :--- | :--- |
+| **Health** | `GET /api/v1/health` | Public | Returns `{ status, db: "up", timestamp }` | No |
+| **Auth** | `POST /api/v1/auth/login` | Public (5 req/min/IP) | Validates credentials, checks lockout, creates `auth_sessions` | Yes |
+| | `POST /api/v1/auth/logout` | Authenticated | Revokes current `auth_sessions` record & clears cookie | Yes |
+| | `POST /api/v1/auth/refresh` | Authenticated (Refresh) | Rotates refresh token / extends session | No |
+| | `GET /api/v1/auth/me` | Authenticated | Returns user profile, roles, and resolved permission codes | No |
+| | `POST /api/v1/auth/forgot-password` | Public (3 req/15m/IP) | Generates 20-min reset token, sends email, returns generic `200` | Yes |
+| | `POST /api/v1/auth/reset-password` | Public (Token) | Verifies token, hashes new password, revokes all prior sessions | Yes |
+| **Public Read** | `GET /api/v1/pages/:slug` | Public | Published page + ordered visible sections | No |
+| | `GET /api/v1/services` & `/:slug` | Public | Published services (`orderBy: display_order`) | No |
+| | `GET /api/v1/staff` | Public | Published staff profiles | No |
+| | `GET /api/v1/gallery` | Public | Published + `consent_verified` gallery items (filter by `category`) | No |
+| | `GET /api/v1/testimonials` | Public | Published + `consent_documented` testimonials | No |
+| | `GET /api/v1/announcements` & `/:slug` | Public | Paginated published announcements (`is_pinned` first) | No |
+| | `GET /api/v1/blog` & `/:slug` | Public | Paginated published articles (filter by `topic`, `search`) | No |
+| | `GET /api/v1/faqs` | Public | Published FAQs grouped by `faq_categories` | No |
+| | `GET /api/v1/settings/public` | Public | Site identity, public contacts, social links, banner, SEO defaults | No |
+| **Enquiries** | `POST /api/v1/enquiries` | Public (5 req/10m/IP) | Submits enquiry; checks honeypot & consent; returns `referenceCode` | No |
+| | `GET /api/v1/admin/enquiries` | `enquiry:read` | Paginated search & filter (`status`, `category`, `assignedTo`, `from`, `to`) | No |
+| | `GET /api/v1/admin/enquiries/:id` | `enquiry:read` | Single enquiry detail + follow-up timeline | Yes |
+| | `PATCH /api/v1/admin/enquiries/:id` | `enquiry:update` | Update `status` / `assigned_to` | Yes |
+| | `POST /api/v1/admin/enquiries/:id/follow-ups` | `enquiry:update` | Append follow-up note & optional status transition | Yes |
+| | `GET /api/v1/admin/enquiries/export` | `enquiry:export` | Streams CSV export of filtered enquiries | Yes |
+| **CMS Admin** | `GET/PATCH /api/v1/admin/pages/:slug` | `content:read_draft` / `content:write` | Read/edit page metadata & sections; `POST .../publish` | Yes |
+| | `CRUD /api/v1/admin/services` | `content:read_draft` / `content:write` / `content:publish` / `content:delete` | Manage services (enforces `clinical_reviewed` if `is_clinical`) | Yes |
+| | `CRUD /api/v1/admin/staff` | `staff:manage` | Manage staff profiles & qualification verification flag | Yes |
+| | `CRUD /api/v1/admin/gallery` | `content:*` | Manage gallery items (requires `consent_verified` to publish) | Yes |
+| | `CRUD /api/v1/admin/testimonials` | `content:*` | Manage testimonials (requires `consent_documented` to publish) | Yes |
+| | `CRUD /api/v1/admin/announcements` | `content:*` | Manage announcements & pinning | Yes |
+| | `CRUD /api/v1/admin/blog` | `content:*` | Manage articles (enforces `medically_reviewed` if `is_medical_topic`) | Yes |
+| | `CRUD /api/v1/admin/faqs` & `/faq-categories` | `content:*` | Manage FAQ categories & items | Yes |
+| | `POST /api/v1/admin/preview-token` | `content:read_draft` | Generates 5-min signed preview token for frontend draft preview | No |
+| **Media** | `GET /api/v1/admin/media` | `content:read_draft` | Paginated media assets (`category`, `search`) | No |
+| | `POST /api/v1/admin/media` | `media:upload` | Multipart upload (magic bytes, `sharp` WebP/EXIF strip, required `alt_text`) | Yes |
+| | `PATCH /api/v1/admin/media/:id` | `media:upload` | Update `alt_text`, `category`, `consent_verified` | Yes |
+| | `DELETE /api/v1/admin/media/:id` | `media:delete` | Soft-deletes asset if not referenced by published content | Yes |
+| **Settings** | `GET/PATCH /api/v1/admin/settings` | `settings:manage` | Read/update `website_settings` JSON keys | Yes |
+| **Admin Ops** | `GET /api/v1/admin/dashboard` | `dashboard:read` | Real DB counts scoped to user's role permissions | No |
+| | `CRUD /api/v1/admin/users` & `/roles` | `users:manage` / `roles:manage` | Create/deactivate admins, assign roles | Yes |
+| | `GET /api/v1/admin/audit-logs` | `audit:read` | Filterable, paginated immutable audit log viewer | No |
+
+### 5.3 Sample Request & Response Payloads
+
+**`POST /api/v1/enquiries` (Request):**
+```json
+{
+  "enquirerName": "Anirban Sen",
+  "relationship": "Brother",
+  "phone": "+919876543210",
+  "email": "anirban@example.com",
+  "preferredContactMethod": "PHONE",
+  "category": "ADMISSION",
+  "message": "Looking for information on admission steps and family counselling sessions.",
+  "consentGiven": true,
+  "sourcePage": "/enquire",
+  "website": ""
+}
+```
+*(Note: `website` is an invisible honeypot field—if non-empty, backend silently rejects or returns `400` without storing spam.)*
+
+**`POST /api/v1/enquiries` (`201 Created` Response):**
+```json
+{
+  "success": true,
+  "data": {
+    "referenceCode": "BSF-2026-000042",
+    "submittedAt": "2026-12-01T07:30:00.000Z",
+    "message": "Thank you. Your enquiry has been received by Bolpur Shanti Foundation."
+  }
+}
+```
+
+---
+
+## 6. FRONTEND & ADMIN PANEL ARCHITECTURE
+
+### 6.1 Public Website Routes (`apps/frontend`)
+
+| Route | Rendering | Purpose & SEO |
+| :--- | :--- | :--- |
+| `/` | ISR (`120s` + tag) | Hero, Intro, Mission/Vision, Services, Why Choose Us, Facilities, Awareness, Testimonials, Announcements, CTA |
+| `/about` | ISR (`300s`) | History since 2018, Vision, Mission, Core Values, Management overview |
+| `/services` & `/services/[slug]` | ISR (`300s`) | Verified services listing & detailed programme view |
+| `/process` | ISR (`300s`) | 8-step Rehabilitation Process + medical assessment disclaimer |
+| `/enquire` | SSR/Client Form | Structured Admission & Support Enquiry Form |
+| `/team` | ISR (`300s`) | Authorised personnel profiles |
+| `/gallery` | ISR (`120s`) | Filterable, consent-verified photo/video gallery |
+| `/announcements` & `/announcements/[slug]` | ISR (`60s`) | Paginated news, events, notices |
+| `/donate` | ISR (`300s`) | Support overview & donation enquiry form (payment gateway deferred) |
+| `/blog` & `/blog/[slug]` | ISR (`120s`) | Educational awareness articles with topic filtering & medical-review badge |
+| `/contact` | ISR (`300s`) | Verified Bolpur address, phones, WhatsApp button, Google Maps, office hours, contact form |
+| `/faq` | ISR (`300s`) | Categorised, searchable dynamic FAQs |
+| `/privacy-policy` & `/terms` | ISR (`3600s`) | Consent, data retention, and informational disclaimers |
+| `/sitemap.xml` & `/robots.txt` | Dynamic App Router | Auto-generated from published slugs |
+
+### 6.2 Admin Panel Routes (`apps/backend` Admin UI)
+
+The Admin Panel UI is completely isolated from the public site, responsive for desktop/tablet with mobile-ready enquiry triage:
+
+- `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`
+- `/admin/dashboard` — Real-time enquiry counts, content status summary, recent audit activity
+- `/admin/enquiries` & `/admin/enquiries/[id]` — Search, filters, status transitions, follow-up timeline, CSV export
+- `/admin/pages` & `/admin/pages/[slug]` — Section-based page editor + live Preview button
+- `/admin/services`, `/admin/staff`, `/admin/gallery`, `/admin/testimonials`, `/admin/announcements`, `/admin/blog`, `/admin/faqs` — Draft/Publish/Unpublish tables & editors with consent/review guardrails
+- `/admin/media` — Drag-and-drop image upload, `alt_text` enforcement, consent tagging, library browser
+- `/admin/settings` — Global site identity, Bolpur contacts, WhatsApp, SEO defaults, announcement banner
+- `/admin/users` & `/admin/audit-logs` — Super Admin user/role management and immutable audit trail viewer
+
+### 6.3 Design System, Performance & Accessibility (WCAG 2.2 AA)
+
+- **Visual Palette Direction:** Calming sage/deep teal primary (`#1E5F5B` / `#2A7B76`), warm off-white surface (`#F8FAF9`), dark slate text (`#1A2423`, contrast >= 7:1), muted amber accent for warnings/disclaimers.
+- **Typography:** `Plus Jakarta Sans` / `Inter` loaded via `next/font/google` (`display: 'swap'`).
+- **Accessibility Baseline:**
+  - Single `<h1>` per page, semantic `<header>`, `<nav>`, `<main>`, `<footer>`, `<article>` landmarks
+  - Skip-to-main-content link, visible `:focus-visible` ring, full keyboard navigation (modals/drawers trapped via Radix)
+  - Form inputs paired with `<label>`, `aria-invalid`, `aria-describedby` error messages, and `aria-live="polite"` submission feedback
+  - `prefers-reduced-motion` disables non-essential motion
+- **Core Web Vitals Targets:** `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` via `next/image` WebP sizing, server components, and zero heavy client-side state libraries on public pages.
+
+---
+
+## 7. SECURITY, PRIVACY & COMPLIANCE MATRIX
+
+| Threat / Requirement | Concrete Engineering Control |
+| :--- | :--- |
+| **Brute Force / Credential Stuffing** | Argon2id (`memoryCost: 65536`, `timeCost: 3`); IP rate-limit (`5/min`) + account lock (`15 min` after 5 failed attempts). |
+| **Cross-Origin Attacks (CORS / CSRF)** | Strict CORS origin allowlist (`FRONTEND_ORIGIN` only); CSRF token + `Origin` validation for cookie-based mutations. |
+| **Broken Access Control / IDOR** | Every `/api/v1/admin/*` route decorated with `@RequirePermissions(...)`; UUID validation on all `:id` params; no client-trusted role flags. |
+| **XSS & Injection** | Parameterised Prisma queries; Zod/DTO validation; `DOMPurify` sanitisation on CMS rich text; `Content-Security-Policy` headers. |
+| **Malicious File Uploads** | Check magic bytes (`file-type`), allowlist `image/jpeg`, `image/png`, `image/webp`, max `5 MB`, re-encode via `sharp` (strips EXIF GPS/device metadata & scripts). |
+| **Enquiry PII & Spam** | Honeypot field + rate limit (`5/10m`); Pino redacts `phone`, `email`, `message`; `retention_expires_at` scheduled purge/anonymisation job. |
+| **Security Headers** | `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `frame-ancestors 'none'` on admin routes. |
+
+---
+
+## 8. PROJECT FOLDER STRUCTURE
+
+```text
+BSF Website/
+├── docs/
+│   ├── problemStatement.txt
+│   ├── context.md
+│   └── architecturePlan.md
+├── docker-compose.dev.yml               # Local PostgreSQL 16 + RustFS (S3) + Mailpit (SMTP)
+├── apps/
+│   ├── frontend/                        # INDEPENDENT PUBLIC NEXT.JS WEBSITE
+│   │   ├── package.json
+│   │   ├── next.config.ts
+│   │   ├── .env.example
+│   │   ├── public/
+│   │   │   └── placeholders/
+│   │   ├── src/
+│   │   │   ├── app/
+│   │   │   │   ├── layout.tsx           # Root layout, fonts, header, footer, skip-link
+│   │   │   │   ├── page.tsx             # Homepage
+│   │   │   │   ├── about/page.tsx
+│   │   │   │   ├── services/page.tsx & [slug]/page.tsx
+│   │   │   │   ├── process/page.tsx
+│   │   │   │   ├── enquire/page.tsx
+│   │   │   │   ├── team/page.tsx
+│   │   │   │   ├── gallery/page.tsx
+│   │   │   │   ├── announcements/page.tsx & [slug]/page.tsx
+│   │   │   │   ├── donate/page.tsx
+│   │   │   │   ├── blog/page.tsx & [slug]/page.tsx
+│   │   │   │   ├── contact/page.tsx
+│   │   │   │   ├── faq/page.tsx
+│   │   │   │   ├── privacy-policy/page.tsx & terms/page.tsx
+│   │   │   │   ├── sitemap.ts & robots.ts
+│   │   │   │   └── api/
+│   │   │   │       ├── revalidate/route.ts
+│   │   │   │       └── preview/route.ts
+│   │   │   ├── components/
+│   │   │   │   ├── ui/                  # shadcn/ui components
+│   │   │   │   ├── layout/              # Navbar, MobileDrawer, Footer, Banner
+│   │   │   │   ├── sections/            # Hero, ServicesGrid, ProcessTimeline, Testimonials
+│   │   │   │   └── forms/               # AdmissionEnquiryForm, ContactForm
+│   │   │   ├── lib/
+│   │   │   │   ├── api-client.ts        # Typed fetch client + fallback error handling
+│   │   │   │   ├── seo.ts               # Metadata & JSON-LD generators
+│   │   │   │   └── validators.ts        # Zod schemas
+│   │   │   └── types/
+│   │   └── tests/
+│   │       ├── unit/
+│   │       └── e2e/                     # Playwright + @axe-core/playwright specs
+│   └── backend/                         # INDEPENDENT BACKEND API + ADMIN PANEL
+│       ├── package.json
+│       ├── .env.example
+│       ├── prisma/
+│       │   ├── schema.prisma
+│       │   ├── migrations/
+│       │   └── seed.ts                  # Roles, permissions, Super Admin & placeholder content
+│       ├── src/
+│       │   ├── main.ts                  # Helmet, CORS, Swagger, ValidationPipe, Pino
+│       │   ├── config/                  # Zod env validation
+│       │   ├── common/
+│       │   │   ├── guards/              # AuthGuard, RbacPermissionsGuard, CsrfGuard
+│       │   │   ├── decorators/          # @RequirePermissions(), @CurrentUser(), @AuditAction()
+│       │   │   ├── filters/             # GlobalExceptionFilter
+│       │   │   └── interceptors/        # ResponseEnvelopeInterceptor, AuditLogInterceptor
+│       │   ├── infrastructure/
+│       │   │   ├── prisma/              # PrismaService
+│       │   │   ├── storage/             # S3/Supabase ObjectStorageAdapter
+│       │   │   ├── mailer/              # SMTP/Resend NotificationAdapter
+│       │   │   └── revalidation/        # Frontend cache-bust webhook client
+│       │   ├── modules/
+│       │   │   ├── health/
+│       │   │   ├── auth/
+│       │   │   ├── users-rbac/
+│       │   │   ├── enquiries/
+│       │   │   ├── pages/
+│       │   │   ├── services/
+│       │   │   ├── staff/
+│       │   │   ├── gallery/
+│       │   │   ├── testimonials/
+│       │   │   ├── announcements/
+│       │   │   ├── blog/
+│       │   │   ├── faqs/
+│       │   │   ├── media/
+│       │   │   ├── settings/
+│       │   │   ├── dashboard/
+│       │   │   └── audit-logs/
+│       │   └── admin-ui/                # Protected Admin Panel SPA (or Next.js Admin if Option B)
+│       └── test/
+│           ├── unit/
+│           └── integration/             # Supertest RBAC, consent-gate, & enquiry API tests
+└── .github/
+    └── workflows/
+        ├── frontend-ci.yml              # Path-filtered: apps/frontend/**
+        └── backend-ci.yml               # Path-filtered: apps/backend/**
+```
+
+---
+
+## 9. TESTING, CI/CD, ENVIRONMENT & OPERATIONS
+
+### 9.1 Testing & Quality Gates
+
+- **Unit Tests (Vitest):** Zod validators, RBAC permission resolver, HTML sanitiser, reference-code generator, retention date helper.
+- **Backend Integration Tests (Supertest + Isolated Test DB):**
+  - Matrix test of every `/api/v1/admin/*` endpoint for `401` (unauthenticated), `403` (insufficient role), and `200/201` (authorised role).
+  - DB/service constraint tests: cannot publish `gallery_items` without `consent_verified = true`, cannot publish `testimonials` without `consent_documented = true`, cannot publish clinical service/medical blog without review flag.
+  - Enquiry submission test: verifies `consentGiven = true` enforcement, honeypot rejection, and rate limiting.
+- **E2E & Accessibility Tests (Playwright + `@axe-core/playwright`):**
+  - Public visitor flows across desktop (`1440px`) and mobile (`375px`) viewports.
+  - Admin CMS publish -> Frontend ISR revalidation -> Public page visibility flow.
+  - Zero critical/serious WCAG 2.2 AA violations across all core pages.
+
+### 9.2 Environment Templates
+
+- **Frontend (`apps/frontend/.env.example`):** `NEXT_PUBLIC_SITE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_API_URL`, `REVALIDATE_SECRET`, `PREVIEW_SECRET`
+- **Backend (`apps/backend/.env.example`):** `NODE_ENV`, `PORT`, `APP_URL`, `DATABASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET`, `PREVIEW_SECRET`, `REVALIDATE_WEBHOOK_URL`, `REVALIDATE_SECRET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`, `INITIAL_SUPER_ADMIN_EMAIL`, `INITIAL_SUPER_ADMIN_PASSWORD`
+
+### 9.3 CI/CD, Backup & Rollback
+
+- **Independent Pipelines:** `frontend-ci.yml` (lint, typecheck, unit tests, Next.js build, Playwright) and `backend-ci.yml` (lint, typecheck, Prisma validate, unit + integration tests, build).
+- **Database Backups:** Automated daily PostgreSQL snapshots + PITR; quarterly restore verification into a staging instance.
+- **Rollback Strategy:** Zero-downtime deployment with immutable previous artifacts on Vercel and Backend host; expand-and-contract migrations only (no destructive column drops in the same release as code changes).
+
+---
+
+## 10. MODULAR HOOKS FOR FUTURE EXPANSION (PHASE 2+)
+
+Designed cleanly without complicating Release 1:
+- **Multilingual (Bengali & English):** Add optional `locale` column (`'en' | 'bn'`) and localized routing (`/bn/*`) cleanly in future migrations without rewriting core tables.
+- **WhatsApp Business API:** Abstracted behind `NotificationAdapter` alongside SMTP so automated templates can be added cleanly.
+- **Volunteer / Appointment / Donation Gateway:** `EnquiryCategory` already supports `VOLUNTEER` and `DONATION`; dedicated payment/appointment modules can mount under `/api/v1/donations` and `/api/v1/appointments` post-compliance review.
+
+---
+
+## 11. PHASE-BY-PHASE IMPLEMENTATION ROADMAP
+
+1. **Phase 1: Requirement Analysis** *(Current)* — Confirm `INF-01`–`INF-05` inputs or approve structured placeholders.
+2. **Phase 2: System Architecture** — Approve this `architecturePlan.md` and `DEC-01`–`DEC-04`; generate formal `schema.prisma` and OpenAPI skeleton.
+3. **Phase 3: UI/UX Development** — Finalise calm design tokens, typography, responsive wireframes, and WCAG-compliant component specs.
+4. **Phase 4: Frontend Development** — Implement `apps/frontend` routes, SEO/JSON-LD, forms, and typed API client with graceful fallbacks.
+5. **Phase 5: Backend Development** — Implement `apps/backend` auth, RBAC, dashboard, enquiry workflow, CMS, media pipeline, settings, audit logs, and Admin UI.
+6. **Phase 6: Database Integration** — Finalise migrations, indexes, `CHECK` constraints, and `prisma/seed.ts`.
+7. **Phase 7: Integration** — Wire local/staging frontend and backend, verify CORS, cookies/tokens, preview tokens, and on-demand ISR revalidation.
+8. **Phase 8: Quality Assurance** — Execute Vitest, Supertest, Playwright E2E, Axe WCAG 2.2 AA, OWASP security checks, and Lighthouse Core Web Vitals.
+9. **Phase 9: Deployment** — Deploy `apps/frontend` and `apps/backend` independently with SSL, managed PostgreSQL, and object storage.
+10. **Phase 10: Production Verification** — Smoke-test live pages, `/api/v1/health`, enquiry submission, RBAC enforcement, backups, and Sentry alerts.
+
+---
+
+## 12. DELIVERABLES CHECKLIST (MAPPING TO PROBLEM STATEMENT SECTION 15)
+
+- [ ] Responsive Public Website (`apps/frontend`)
+- [ ] Independently Deployed Backend Management App (`apps/backend`)
+- [ ] Administrative Dashboard, CMS, Enquiry, Staff, Media, Announcement, Blog & FAQ Modules
+- [ ] PostgreSQL Schema, Migrations & Seed Scripts
+- [ ] OpenAPI/Swagger Documentation
+- [ ] Server-Enforced Auth, RBAC & Immutable Audit Logs
+- [ ] Vitest, API Integration & Playwright E2E Test Suites
+- [ ] SEO (`sitemap.xml`, `robots.txt`, JSON-LD) & WCAG 2.2 AA Implementation
+- [ ] `.env.example` Templates, Deployment, Backup/Recovery & Maintenance Docs
+
+---
+
+## 13. ASSUMPTIONS & DECISIONS REQUIRING APPROVAL
+
+### 13.1 Architectural Decisions (`DEC`)
+
+1. **`DEC-01` Repository Layout — `Approved`:** Independent directories `apps/frontend` and `apps/backend` inside `d:\BSF Website` (separate `package.json`, `.env`, CI workflows, and deploys, zero shared runtime code).
+2. **`DEC-02` Backend Stack Choice — `Approved`:** **Option A — NestJS REST API + co-hosted React/Vite Admin SPA** (`/admin`).
+3. **`DEC-03` Auth Transport Strategy — `Approved`:** **`HttpOnly` Secure session cookies** backed by `auth_sessions` in PostgreSQL with CSRF protection (designed for custom domain + `admin.` subdomain).
+4. **`DEC-04` Hosting Providers — `Approved`:** **Vercel** (Frontend), **Render/Railway** (Backend), **Supabase/Neon** (Managed PostgreSQL), and **Cloudflare R2 / Supabase Storage** (Object Storage).
+
+### 13.2 Verified Institutional Inputs (`INF`)
+
+5. **`INF-01` Identity & Legal — `Use Placeholder`:** Keep Bolpur Shanti Foundation (Est. 2018) and use clearly marked `[PLACEHOLDER]` copy for registration details, history, vision, mission, and core values until verified.
+6. **`INF-02` Contact Details — `Use Placeholder`:** Keep Bolpur, Birbhum, West Bengal location with `[PLACEHOLDER]` street address, Google Maps link, phone(s), WhatsApp, email, and office hours until verified.
+7. **`INF-03` Verified Services — `Use Placeholder`:** Use `[PLACEHOLDER]` non-clinical draft services based on `problemStatement.txt` until exact offered/clinical services are verified.
+8. **`INF-04` Team & Consent-Approved Media — `Use Placeholder`:** Use `[PLACEHOLDER]` profiles/media and hide unverified qualifications and unconsented testimonials until consent and verified records are supplied.
+9. **`INF-05` Donations & Policy Text — `Use Placeholder`:** Show donation enquiry form only (`bankDetailsAuthorized: false`, payment gateway deferred) and use draft privacy/disclaimer text until reviewed.

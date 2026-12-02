@@ -1,0 +1,122 @@
+import { randomUUID } from 'node:crypto';
+import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { createObserveModule } from '@nestjs/observe';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
+import { AppController } from './app.controller.js';
+import { AppService } from './app.service.js';
+import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
+import { AuditLogInterceptor } from './common/interceptors/audit-log.interceptor.js';
+import { ResponseEnvelopeInterceptor } from './common/interceptors/response-envelope.interceptor.js';
+import { MailerModule } from './infrastructure/mailer/mailer.module.js';
+import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
+import { RevalidationModule } from './infrastructure/revalidation/revalidation.module.js';
+import { StorageModule } from './infrastructure/storage/storage.module.js';
+import { AnnouncementsModule } from './modules/announcements/announcements.module.js';
+import { AuditLogsModule } from './modules/audit-logs/audit-logs.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { BlogModule } from './modules/blog/blog.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
+import { EnquiriesModule } from './modules/enquiries/enquiries.module.js';
+import { FaqsModule } from './modules/faqs/faqs.module.js';
+import { GalleryModule } from './modules/gallery/gallery.module.js';
+import { HealthModule } from './modules/health/health.module.js';
+import { MediaModule } from './modules/media/media.module.js';
+import { PagesModule } from './modules/pages/pages.module.js';
+import { ServicesModule } from './modules/services/services.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
+import { StaffModule } from './modules/staff/staff.module.js';
+import { TestimonialsModule } from './modules/testimonials/testimonials.module.js';
+import { UsersRbacModule } from './modules/users-rbac/users-rbac.module.js';
+
+export const { ObserveModule, ObserveInstrument } = createObserveModule();
+
+const PII_REDACT_PATHS = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'res.headers["set-cookie"]',
+  'req.body.password',
+  'req.body.confirmPassword',
+  'req.body.token',
+  'req.body.phone',
+  'req.body.email',
+  'req.body.message',
+];
+
+@Module({
+  imports: [
+    // Distributed tracing, auto-correlated logs, request/job metrics, error
+    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
+    // then run `npx @nestjs/observe link` to write your key pair into .env.
+    ObserveModule.forRoot({
+      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
+      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
+      serviceId: 'backend',
+    }),
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
+        redact: {
+          paths: PII_REDACT_PATHS,
+          censor: '[REDACTED]',
+        },
+        genReqId: (req) => {
+          const headerId = req.headers['x-request-id'];
+          if (typeof headerId === 'string' && headerId.length > 0) {
+            return headerId;
+          }
+          return randomUUID();
+        },
+      },
+    }),
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60_000,
+        limit: 60,
+      },
+    ]),
+    PrismaModule,
+    MailerModule,
+    RevalidationModule,
+    StorageModule,
+    AnnouncementsModule,
+    AuditLogsModule,
+    AuthModule,
+    BlogModule,
+    DashboardModule,
+    EnquiriesModule,
+    FaqsModule,
+    GalleryModule,
+    HealthModule,
+    MediaModule,
+    PagesModule,
+    ServicesModule,
+    SettingsModule,
+    StaffModule,
+    TestimonialsModule,
+    UsersRbacModule,
+  ],
+  controllers: [AppController],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AuditLogInterceptor,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: ResponseEnvelopeInterceptor,
+    },
+    {
+      provide: APP_FILTER,
+      useClass: GlobalExceptionFilter,
+    },
+  ],
+})
+export class AppModule {}

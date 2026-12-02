@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"tertiary-container":"#0d6249","secondary-fixed-dim":"#b6cbc8","secondary":"#4f6260","inverse-on-surface":"#e8f3f1","on-surface":"#131d1c","on-background":"#131d1c","on-tertiary-fixed-variant":"#00513b","tertiary-fixed-dim":"#8bd6b6","primary-fixed":"#b0eee8","on-secondary-fixed-variant":"#384a48","primary-container":"#1e5f5b","error":"#ba1a1a","surface-dim":"#d1dcda","on-primary":"#ffffff","on-secondary-fixed":"#0c1f1d","on-primary-fixed":"#00201e","on-secondary":"#ffffff","on-primary-container":"#99d7d1","on-error":"#ffffff","secondary-container":"#d2e7e4","on-surface-variant":"#3f4947","secondary-fixed":"#d2e7e4","surface":"#f1fcf9","on-secondary-container":"#556866","on-primary-fixed-variant":"#05504c","surface-tint":"#296864","surface-container":"#e5f0ee","on-tertiary-fixed":"#002116","on-error-container":"#93000a","inverse-surface":"#283231","surface-variant":"#dae5e3","surface-container-low":"#ebf6f4","surface-bright":"#f1fcf9","outline-variant":"#bfc8c7","tertiary-fixed":"#a6f2d1","on-tertiary":"#ffffff","on-tertiary-container":"#90dbbb","background":"#f1fcf9","tertiary":"#004834","surface-container-high":"#dfeae8","surface-container-lowest":"#ffffff","surface-container-highest":"#dae5e3","inverse-primary":"#94d2cc","primary-fixed-dim":"#94d2cc","outline":"#6f7978","error-container":"#ffdad6","primary":"#004743"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xl":"2.5rem","gutter":"1.5rem","space-md":"1rem","margin":"2rem","margin-mobile":"1rem","space-sm":"0.5rem","space-lg":"1.5rem","gutter-mobile":"0.75rem","space-xs":"0.25rem"},"fontFamily":{"headline-xl":["Plus Jakarta Sans"],"headline-md":["Plus Jakarta Sans"],"table-data":["Inter"],"body-lg":["Inter"],"body-sm":["Inter"],"label-md":["Inter"],"headline-sm":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"label-sm":["Inter"],"headline-xl-mobile":["Plus Jakarta Sans"],"body-md":["Inter"]},"fontSize":{"headline-xl":["32px",{"lineHeight":"40px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-md":["20px",{"lineHeight":"28px","letterSpacing":"-0.01em","fontWeight":"600"}],"table-data":["13px",{"lineHeight":"18px","letterSpacing":"0.01em","fontWeight":"400"}],"body-lg":["16px",{"lineHeight":"24px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["13px",{"lineHeight":"18px","letterSpacing":"0.005em","fontWeight":"400"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.04em","fontWeight":"600"}],"headline-sm":["16px",{"lineHeight":"24px","letterSpacing":"-0.005em","fontWeight":"600"}],"headline-lg":["24px",{"lineHeight":"32px","letterSpacing":"-0.015em","fontWeight":"600"}],"label-sm":["11px",{"lineHeight":"14px","letterSpacing":"0.05em","fontWeight":"600"}],"headline-xl-mobile":["26px",{"lineHeight":"34px","letterSpacing":"-0.01em","fontWeight":"700"}],"body-md":["14px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-[260px] bg-surface-container-lowest border-r border-outline-variant z-50 flex flex-col justify-between overflow-y-auto"><div class="flex flex-col"><div class="h-16 px-space-md border-b border-outline-variant flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm"><img alt="Bolpur Shanti Foundation Shield Emblem" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrD3UEC90CB1aP5jWxbNSbYFPfPSUqMT1m48BaKOjU3qzlI0nL5MWxLkCCcWxpyy__-QHT-wtFD5SSMgWM4MFdUZo6qghW1Q72MyzTNKERtvudg5-hc3BllaDOvCWIm4DFLbxDoc8BHh02G61aMr54pZo7gMJPamYpOId52uk8cY1urvnBl6MBbtx3WOKIeeAhJD9Gn4FuIxky4iGUzQ5M3Ymjhh60uocDRCxqrzOBuq"/><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-primary tracking-tight leading-none">Bolpur Shanti</span><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mt-1">Foundation • 2018</span></div></div><button aria-label="Collapse sidebar" class="text-on-surface-variant hover:text-on-surface p-1 rounded-lg hover:bg-surface-container-high transition-colors"><span class="material-symbols-outlined text-lg leading-none">chevron_left</span></button></div><div class="px-space-md py-space-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between"><span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Active Portal</span><span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-semibold">Clinical Ops</span></div><nav class="flex flex-col p-space-sm gap-1" data-active-classes="bg-primary-container text-on-primary font-semibold rounded-lg"><a class="flex items-center justify-between px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="dashboard" href="#"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px]">space_dashboard</span><span>Dashboard</span></div></a><a class="flex items-center justify-between px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="enquiries" href="#"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px]">inbox</span><span>Enquiries</span></div><span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-semibold">14 New</span></a><div class="pt-space-md pb-1 px-space-sm"><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Content Management</span></div><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="pages" href="#"><span class="material-symbols-outlined text-[18px]">article</span><span>Pages</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="services" href="#"><span class="material-symbols-outlined text-[18px]">medical_services</span><span>Services</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="staff-&amp;-specialists" href="#"><span class="material-symbols-outlined text-[18px]">clinical_notes</span><span>Staff &amp; Specialists</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="gallery" href="#"><span class="material-symbols-outlined text-[18px]">photo_library</span><span>Gallery</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="testimonials" href="#"><span class="material-symbols-outlined text-[18px]">rate_review</span><span>Testimonials</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="announcements" href="#"><span class="material-symbols-outlined text-[18px]">campaign</span><span>Announcements</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="blog-articles" href="#"><span class="material-symbols-outlined text-[18px]">feed</span><span>Blog Articles</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="faqs" href="#"><span class="material-symbols-outlined text-[18px]">help_outline</span><span>FAQs</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="media-library" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Media Library</span></a><div class="pt-space-md pb-1 px-space-sm"><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">System &amp; Governance</span></div><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="website-settings" href="#"><span class="material-symbols-outlined text-[18px]">tune</span><span>Website Settings</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="users-&amp;-roles" href="#"><span class="material-symbols-outlined text-[18px]">manage_accounts</span><span>Users &amp; Roles</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="audit-logs" href="#"><span class="material-symbols-outlined text-[18px]">policy</span><span>Audit Logs</span></a></nav></div><div class="p-space-sm border-t border-outline-variant bg-surface-container-lowest"><div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low"><div class="flex items-center gap-2 min-w-0"><div class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></div><span class="font-label-sm text-label-sm text-on-surface-variant truncate">Core v2.4.0 • HIPAA Compliant</span></div><span class="material-symbols-outlined text-outline text-sm">verified_user</span></div></div></aside><div class="pl-[260px]"><header class="fixed top-0 left-[260px] right-0 h-16 bg-surface-container-lowest border-b border-outline-variant z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><div class="flex items-center gap-2 text-on-surface-variant font-label-md text-label-md px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-[18px] text-primary">lock</span><span class="tracking-wide">Confidential Medical &amp; Rehabilitation Records</span></div></div><div class="flex items-center gap-space-md"><div class="relative flex items-center"><button aria-label="Search portal records" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface border border-outline-variant font-body-sm text-body-sm text-on-surface-variant hover:border-primary transition-colors"><span class="material-symbols-outlined text-base text-outline">search</span><span class="hidden lg:inline text-xs text-outline">Search records, files...</span><kbd class="hidden lg:inline ml-2 text-[10px] px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-sm border border-outline-variant">⌘K</kbd></button></div><button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined">notifications</span><span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-error ring-2 ring-surface-container-lowest"></span></button><div class="h-6 w-[1px] bg-outline-variant"></div><div class="flex items-center gap-3"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAsrMJDD60SxX83b8oa1OPlZbmAp05y-4o_fIraf8mJR75OGt3_c2vp55EaHMJEZsxPx4PqWZGIJi9As17heZSX_1s3CCpKDeayU0eZUTwh5JwW7ERPOPobQ9nPPy4ubisstY9LMSVWAszRc3mmVyjJql9JGV_hKsJN1NwAAYbgnRCK-ajQH-b6muL3P-yBwLuBiPRC2ohsCv-Uj2HaJamL8NwHdy46ZhYVjl2xSqo"/><div class="hidden sm:flex flex-col text-left"><div class="flex items-center gap-1.5"><span class="font-headline-sm text-headline-sm text-on-surface text-xs leading-none">Dr. Subhashish Roy</span><span class="font-label-sm text-[10px] leading-tight px-1.5 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-bold border border-outline-variant">SUPER_ADMIN</span></div><span class="font-body-sm text-body-sm text-[11px] text-on-surface-variant leading-none mt-1">Director of Care</span></div></div><a aria-label="Logout from admin workbench" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-error-container hover:text-on-error-container transition-colors" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span><span class="hidden md:inline">Logout</span></a></div></header><main class="w-full pt-16 bg-surface min-h-screen px-space-lg py-space-lg"><div class="flex flex-col w-full space-y-space-lg pb-space-xl">
+<!-- Interactive State Controller for Sidebar Activation & Modal Management -->
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+      // Highlight "Media Library" nav item in parent App Shell
+      const navLinks = document.querySelectorAll('aside nav a[data-path]');
+      navLinks.forEach(link => {
+        if (link.getAttribute('data-path') === 'media-library') {
+          link.className = "flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm bg-primary-container text-on-primary font-semibold shadow-sm";
+        }
+      });
+    });
+
+    function toggleUploadModal(show) {
+      const modal = document.getElementById('upload-modal-container');
+      if (modal) {
+        if (show) {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+          document.body.style.overflow = 'hidden';
+        } else {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          document.body.style.overflow = 'auto';
+        }
+      }
+    }
+  </script>
+<!-- Top Breadcrumb & Context Header -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-2 text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider">
+<span class="hover:text-primary transition-colors cursor-pointer">Active Portal</span>
+<span class="material-symbols-outlined text-xs">chevron_right</span>
+<span>Content Management</span>
+<span class="material-symbols-outlined text-xs">chevron_right</span>
+<span class="text-primary font-bold">Media Library</span>
+</div>
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md pt-1">
+<div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Media &amp; Asset Library</h1>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-3xl mt-0.5">
+          Manage, audit, and organize clinical facility photos, staff portraits, and outreach assets with patient consent tracking.
+        </p>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container-lowest text-on-surface-variant font-label-md text-label-md shadow-sm hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-lg">checklist</span>
+<span>Bulk Actions</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md shadow-sm hover:opacity-95 transition-all" onclick="toggleUploadModal(true)" type="button">
+<span class="material-symbols-outlined text-lg">add_photo_alternate</span>
+<span>+ Upload Asset</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Ethical & Clinical Privacy Protocol Banner -->
+<div class="rounded-xl bg-surface-container-low p-space-md shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md">
+<div class="flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+<span class="material-symbols-outlined text-lg">verified_user</span>
+</div>
+<div>
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">Patient &amp; Facility Privacy Protocol</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-label-sm text-label-sm uppercase">Statutory Standard</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+          All patient images or identifiable recovery spaces require documented informed consent under Mental Healthcare Act 2017 standards. Unverified or blurred files are flagged for clinical director review before publication.
+        </p>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0 self-end md:self-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Consent Compliance Rate:</span>
+<span class="px-2.5 py-1 rounded-full bg-tertiary-container text-on-tertiary font-label-md text-label-md font-bold tracking-tight">94.8% Active</span>
+</div>
+</div>
+<!-- Search & Segmented Filtering Action Bar -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm flex flex-col gap-space-md">
+<div class="flex flex-col lg:flex-row gap-space-md lg:items-center justify-between">
+<!-- Search Input -->
+<div class="relative flex-1 max-w-xl">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-on-surface-variant text-lg">search</span>
+<input class="w-full pl-9 pr-4 py-2 bg-surface-container-low text-on-surface rounded-lg font-body-sm text-body-sm placeholder:text-on-surface-variant/60 focus:outline-none focus:ring-2 focus:ring-primary-container" placeholder="Search filename, alt text, or tags..." type="text"/>
+</div>
+<!-- Controls: Sort & Grid View Toggle -->
+<div class="flex items-center gap-space-sm justify-between lg:justify-end">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Sort by:</span>
+<div class="relative">
+<select class="appearance-none bg-surface-container-low text-on-surface font-label-md text-label-md py-1.5 pl-3 pr-8 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-container cursor-pointer">
+<option>Newest First</option>
+<option>Oldest First</option>
+<option>File Size (Asc)</option>
+<option>Pending Consent</option>
+</select>
+<span class="material-symbols-outlined absolute right-2 top-2 text-sm pointer-events-none text-on-surface-variant">expand_more</span>
+</div>
+</div>
+<div class="h-6 w-px bg-surface-container-high hidden sm:block"></div>
+<div class="flex items-center rounded-lg bg-surface-container-low p-1 gap-1">
+<button aria-label="Grid layout view" class="p-1 rounded bg-surface-container-lowest text-primary shadow-xs" type="button">
+<span class="material-symbols-outlined text-sm leading-none">grid_view</span>
+</button>
+<button aria-label="Table list view" class="p-1 rounded text-on-surface-variant hover:text-on-surface" type="button">
+<span class="material-symbols-outlined text-sm leading-none">table_rows</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Filter Chips -->
+<div class="flex items-center gap-2 overflow-x-auto pb-1 text-nowrap scrollbar-none">
+<button class="px-3 py-1.5 rounded-full font-label-md text-label-md bg-primary-container text-on-primary font-semibold shadow-xs">
+        All Assets (124)
+      </button>
+<button class="px-3 py-1.5 rounded-full font-label-md text-label-md bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors">
+        Facility &amp; Grounds (42)
+      </button>
+<button class="px-3 py-1.5 rounded-full font-label-md text-label-md bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors">
+        Clinical Staff (18)
+      </button>
+<button class="px-3 py-1.5 rounded-full font-label-md text-label-md bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors">
+        Events &amp; Outreach (35)
+      </button>
+<button class="px-3 py-1.5 rounded-full font-label-md text-label-md bg-tertiary-fixed text-on-tertiary-fixed font-semibold hover:opacity-90 transition-opacity">
+        Consent Verified Only (98)
+      </button>
+<button class="px-3 py-1.5 rounded-full font-label-md text-label-md bg-error-container text-on-error-container font-semibold hover:opacity-90 transition-opacity">
+        Pending Consent (26)
+      </button>
+</div>
+</div>
+<!-- Asset Gallery Grid (8 Rich Cards) -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-space-md">
+<!-- Card 1: Facility main courtyard / Shanti healing gardens -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Lush peaceful inner courtyard healing garden of an inpatient de-addiction hospital in Bengal with manicured green lawns, terracotta walking paths, calming palm trees, shaded wooden benches, and gentle sunlight creating a tranquil clinical retreat atmosphere in crisp realistic detail." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBY7ZrfqVa9Ja7BiaZaC0Bcrjq3hYaWfUxdFnLLymVrxSId3aVkdHqIuNr5PBvX6EeWMO7aMSIoGT7AvubUGOFgKIJ5JjKVQPNhAxhE3CzV2JJXUVY-vZ-RliGuhcj97mugPTryFrgexctF9ihHr5PYrJ5XHMSAxBlWvt48yUwTDaaFMOGbXNmSzn7DbABBDmQ_DQ6vfiHvO1eZjrlLEYWyRhYHmmRAoLpNpKbwBOs"/>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Facility &amp; Grounds
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Consent Verified #C-882
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="campus-garden-meditation.webp">campus-garden-meditation.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">240 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">1920 × 1080 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Lush green meditation garden at Bolpur recovery centre with walking paths and bamboo pavilion.">
+            "Lush green meditation garden at Bolpur recovery centre with walking paths and bamboo pavilion."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-surface-container-low/40 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Audit: Approved</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary transition-colors" title="Edit Metadata">
+<span class="material-symbols-outlined text-base">edit_note</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="Download">
+<span class="material-symbols-outlined text-base">download</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 2: Medical detox consultation room -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Modern dignified clinical detoxification consultation examination room with a doctor desk, soft mint green and white walls, medical monitoring cart, ergonomic patient armchairs, warm ambient therapeutic lighting, pristine and professional healthcare setting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCXE0TdaUFwYLuizwGWvNXsCT1XGsZL4KxQxHAm6_FhPhc2ULyCKRk9MWu9-12qQgzAT9Seqp6-Uwsh8o3yM9TRHMJwpUxLOr5NPo9G2XHEIcf5nvinQTIC-D0GZ5Fo5oHnyFoYZLDGNVcRx1RI1jHAtz8ctkNdKhF7-8XA2HQ_0ZjWCyJJqSZmBJavit32Eu3vEblegkn_7kdPncEluPeVhjn9maNoKyFybq5sW9A"/>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Clinical Facility
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Consent Verified #C-791
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="detox-unit-ward-b.webp">detox-unit-ward-b.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">198 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">1600 × 900 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Clean medical detox consultation room with clinical monitoring and quiet counseling area.">
+            "Clean medical detox consultation room with clinical monitoring and quiet counseling area."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-surface-container-low/40 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Ward: Clinical-B</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary transition-colors" title="Edit Metadata">
+<span class="material-symbols-outlined text-base">edit_note</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="Download">
+<span class="material-symbols-outlined text-base">download</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 3: Dr. Subhashish Roy portrait -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Professional clinical headshot portrait of Dr Subhashish Roy, an Indian senior medical director in his late forties wearing formal doctor coat with stethoscope, warm empathetic confident expression, soft clinical office background with medical credentials on wall." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCP0BeSp8d4UFt7pMQzTQ5OkUnVxbpOT6sUo6xqAIbwFTN16nYF9m-wITtsm-_LNgU70JkTOmpffSil0YrFYWyahQ9QEFerl12NYmA0Lyx_maa-_Xk5nOiaFEzIFDnw3vEhnUFP1qd3S1Bg3vUl7A4XdspMNgSkUGchmr8E0f9zRk-GooyojTj9JdiOdpXEckxyCjA2KohLHLKCxDBJ-OOx7yCii5QWjsGJa54NWXs"/>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Clinical Staff
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">badge</span>
+            Staff Release on File
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="dr-roy-profile-portrait.webp">dr-roy-profile-portrait.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">85 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">800 × 800 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Dr. Subhashish Roy, Medical Director in clinical attire for leadership bio.">
+            "Dr. Subhashish Roy, Medical Director in clinical attire for leadership bio."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-surface-container-low/40 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Profile Master</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary transition-colors" title="Edit Metadata">
+<span class="material-symbols-outlined text-base">edit_note</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="Download">
+<span class="material-symbols-outlined text-base">download</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 4: Art therapy group session (Pending Consent) -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 filter blur-[1.5px]" data-alt="Expressive rehabilitation art therapy group session in a well-lit studio workshop with paint palettes, canvases on easels, individuals with privacy-preserved blurred facial features actively painting, soothing artistic atmosphere under gentle morning light." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCe9ggYajHRtf4BpbbtNWuhQ9zcsbByyiehA3hmSrBe3stxelvXLovflb1rBjMF3x-1PuybXQz7-RwTYGSIYzBxyKI9iChh3Gd6iGRbtQ7UdcfUvRwblj8qkMAL2hauBVWxFulgnORmIZ0_OpeNKcidUFkJfGBgpEz8jt4O9rtQwl1i8h-Jz6fOgHuQuzX58t1ddETiXJ3jjZJa6lvVZc1KWzER9sbYAls6gnnzACE"/>
+<div class="absolute inset-0 bg-on-surface/10"></div>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Events &amp; Therapy
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">lock</span>
+            Pending Consent Form #C-904
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="art-therapy-workshop-autumn.webp">art-therapy-workshop-autumn.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">310 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">1440 × 960 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Patients participating in structured artistic expression therapy workshop under therapist supervision.">
+            "Patients participating in structured artistic expression therapy workshop under therapist supervision."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-error-container/20 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-error font-medium">Embargoed: Do Not Publish</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 text-primary hover:opacity-80 transition-opacity" title="Verify Consent Form">
+<span class="material-symbols-outlined text-base">assignment_turned_in</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 5: Yoga & pranayama pavilion -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Open-air wooden wellness yoga and pranayama pavilion in a rehabilitation ashram setting at dawn, polished timber floor reflecting golden sunrise rays, surrounded by lush Bengali sal trees, serene meditative space." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD4bGLcGYEO9K5Rkluka6lU3i2pTvft-lmo6r3ScpvTbe3IOnoaiYbh3ICYkI0jy9XTvywMaPepQ1MDUj0gL1ivLd47tKUfJRvTm1vEhtgOrTrmOKGOZ49WgiN1wvnCTuO4GQbrK6n1Mx0bYwY1vj5t0JtmhrbzrqKIk03FDonjjKjCar6s5fo0knfST-lUDUSuNx_luUGpL61-vIR2fN5tA6VxFrdYvjKBvVOQIOY"/>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Facility &amp; Grounds
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Consent Verified #C-840
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="yoga-pavilion-sunrise.webp">yoga-pavilion-sunrise.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">215 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">1920 × 1080 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Open-air wooden yoga pavilion facing green trees and morning meditation center.">
+            "Open-air wooden yoga pavilion facing green trees and morning meditation center."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-surface-container-low/40 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Campus: Sector 3</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary transition-colors" title="Edit Metadata">
+<span class="material-symbols-outlined text-base">edit_note</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="Download">
+<span class="material-symbols-outlined text-base">download</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 6: Inpatient recovery library & reading lounge -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Quiet inpatient library and psychological recovery reading lounge with tall teak bookcases, soft upholstered armchairs, reading lamps, indoor plants, peaceful reflective environment for mental wellness in warm neutral tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAutwnz6LTLktVSlDyqSop_UYn1kStJX6GLo3MlUuJkG9qVOvO5toMAMxtvbm-nxiI-e6DNwdty9gs0so5XoGCsmFtsSXxXFi7g5_6SDEj8-ZS-mnNuMCzMkTpT1WMUseXx8MhAcNywC62XCtRLWSqG04F5dgt7lh-J4EHNuEL6S1llJGhVfh-HGZ5DbFSrNcjJ4izx3utfOLksExi1bwXkf1RQK6w7UeXYx6lgM_A"/>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Facility &amp; Grounds
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Consent Verified #C-812
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="inpatient-library-lounge.webp">inpatient-library-lounge.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">165 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">1200 × 800 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Quiet reading lounge with psychological literature and books for self-paced inpatient healing.">
+            "Quiet reading lounge with psychological literature and books for self-paced inpatient healing."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-surface-container-low/40 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Building: Tagore Wing</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary transition-colors" title="Edit Metadata">
+<span class="material-symbols-outlined text-base">edit_note</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="Download">
+<span class="material-symbols-outlined text-base">download</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 7: Nutritional Dining Hall -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Bright and clean therapeutic community dining hall at rehabilitation center with round wooden tables, natural sunlight, healthy meal preparation counter, clean hygiene certification banners, inviting communal atmosphere." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAG54AsFOd_MPWqAnpc8_hYeQmgRYKNRHc4z6YwNs9pe2Sn4ub3_SecBGeP9T2LgEIBNBlbF4NV9pLSFOyD14jFW0Z4xONjfeQMcxAaYA4al8dtvnxtUu8zfvPWKMjAxIWlSgtsdujMY7ppE0PUACUUwxB5kwAuVil8Ke2xE30nohbqPnhGmxfoA38O34jyUWkoN0ias_a6kGaCWmFWX_YodkDLpAWYpNTKhm8i0vI"/>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Facility &amp; Grounds
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Consent Verified #C-801
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="wellness-dining-commons.webp">wellness-dining-commons.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">182 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">1600 × 1066 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Spacious hygienic dining hall serving balanced organic diet plans prepared by clinical nutritionists.">
+            "Spacious hygienic dining hall serving balanced organic diet plans prepared by clinical nutritionists."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-surface-container-low/40 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Dietary Dept.</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary transition-colors" title="Edit Metadata">
+<span class="material-symbols-outlined text-base">edit_note</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="Download">
+<span class="material-symbols-outlined text-base">download</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 8: Community Outreach & Mental Health Awareness Rally -->
+<div class="group flex flex-col rounded-xl bg-surface-container-lowest overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+<div class="relative w-full h-48 overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Public mental health de-stigmatization awareness rally organized by foundation social workers in Birbhum district, staff holding dignified educational banners, respectful distance perspective, sunny daytime community event." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD6tv2VDM0D-xtTG_AKW0FF-XIrG6V2VwhmJj77bUz7NwDTYCNbazwitpt9gsEwqZavFmP8-y7UKIMaZ3tGJDiloHXzrDF8wG0EyDuS1BqUJfwMH6-XfjwG5oVM-DOmyau11TlVphA60O7W7iQQAqqcFmCBIw9eL2P20ovPlM0OjfVHaqSb_T3bM-_HYVM1qsE2sGz3WL-FhNBnpSCg_FOc0K-t7qxK1faZ86GCGy8"/>
+<div class="absolute top-2 left-2 flex gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm text-on-surface font-label-sm text-label-sm">
+            Events &amp; Outreach
+          </span>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex justify-between items-center text-on-surface">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Consent Verified #C-915
+          </span>
+</div>
+</div>
+<div class="p-space-md flex flex-col flex-1 justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate" title="birbhum-outreach-drive.webp">birbhum-outreach-drive.webp</span>
+<span class="font-table-data text-table-data text-on-surface-variant shrink-0">276 KB</span>
+</div>
+<div class="font-table-data text-[11px] text-on-surface-variant/80 mt-0.5">1800 × 1200 • WebP</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-2" title="Community mental health and addiction awareness rally organized by social work team in rural Bolpur.">
+            "Community mental health and addiction awareness rally organized by social work team in rural Bolpur."
+          </p>
+</div>
+<div class="pt-2 flex items-center justify-between bg-surface-container-low/40 -mx-space-md -mb-space-md px-space-md py-2 mt-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Outreach / PR</span>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary transition-colors" title="Edit Metadata">
+<span class="material-symbols-outlined text-base">edit_note</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="Download">
+<span class="material-symbols-outlined text-base">download</span>
+</button>
+<button class="p-1 hover:text-primary transition-colors" title="More actions">
+<span class="material-symbols-outlined text-base">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Pagination and Asset Storage Meter -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm flex flex-col sm:flex-row items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md text-on-surface-variant font-body-sm text-body-sm">
+<div class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-primary-container"></span>
+<span class="font-medium">124 assets stored</span>
+<span class="text-on-surface-variant/60">•</span>
+<span>4.2 GB of 25 GB cloud capacity used</span>
+</div>
+<div class="w-28 h-2 bg-surface-container-high rounded-full overflow-hidden hidden md:block">
+<div class="w-[16%] h-full bg-primary-container rounded-full"></div>
+</div>
+</div>
+<div class="flex items-center gap-1">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md disabled:opacity-50" disabled="">
+        Previous
+      </button>
+<button class="w-8 h-8 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md font-bold shadow-xs">
+        1
+      </button>
+<button class="w-8 h-8 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high">
+        2
+      </button>
+<button class="w-8 h-8 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high">
+        3
+      </button>
+<span class="px-1 text-on-surface-variant font-label-md">...</span>
+<button class="w-8 h-8 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high">
+        16
+      </button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high">
+        Next
+      </button>
+</div>
+</div>
+<!-- UPLOAD IMAGE MODAL (Interactive & Centered High-Fidelity Dialog) -->
+<div class="fixed inset-0 z-50 hidden items-center justify-center p-space-md bg-on-surface/40 backdrop-blur-xs" id="upload-modal-container">
+<div class="relative w-full max-w-2xl bg-surface-container-lowest rounded-xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+<!-- Modal Header -->
+<div class="px-space-lg py-space-md bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="p-1.5 rounded-lg bg-primary-container text-on-primary">
+<span class="material-symbols-outlined text-lg leading-none">cloud_upload</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Upload Media Asset &amp; Verify Consent</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Inpatient Rehabilitation &amp; Facility Asset Pipeline</p>
+</div>
+</div>
+<button class="p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" onclick="toggleUploadModal(false)" type="button">
+<span class="material-symbols-outlined text-xl">close</span>
+</button>
+</div>
+<!-- Modal Body (Scrollable) -->
+<div class="p-space-lg overflow-y-auto space-y-space-md">
+<!-- Drag & Drop Zone -->
+<div class="rounded-xl p-space-lg bg-surface-container-low/50 flex flex-col items-center justify-center text-center hover:bg-surface-container-low transition-colors cursor-pointer">
+<div class="w-12 h-12 rounded-full bg-surface-container-high flex items-center justify-center text-primary mb-2 shadow-xs">
+<span class="material-symbols-outlined text-2xl">drive_folder_upload</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-on-surface">Drop images here or browse</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Supports WebP, JPG, PNG up to 10MB each</span>
+<span class="mt-2 inline-flex items-center gap-1 font-label-sm text-label-sm text-primary font-semibold">
+<span class="material-symbols-outlined text-xs">auto_awesome</span> Automatic auto-compression &amp; EXIF stripper active
+          </span>
+</div>
+<!-- File Uploaded Preview State -->
+<div class="rounded-lg bg-surface-container p-space-sm flex flex-col gap-2">
+<div class="flex items-center justify-between text-on-surface font-body-sm text-body-sm">
+<div class="flex items-center gap-2 truncate">
+<span class="material-symbols-outlined text-primary text-lg">image</span>
+<span class="font-medium truncate">campus-pranayama-hall.webp</span>
+<span class="text-on-surface-variant text-xs">(1.2 MB)</span>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<span class="font-label-sm text-label-sm text-tertiary-container font-semibold">Ready to Index (100%)</span>
+<button class="text-on-surface-variant hover:text-error transition-colors">
+<span class="material-symbols-outlined text-base">delete</span>
+</button>
+</div>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="w-full h-full bg-tertiary-container rounded-full"></div>
+</div>
+</div>
+<!-- Mandatory Accessibility Form Input -->
+<div class="space-y-1">
+<div class="flex justify-between items-center">
+<label class="font-label-md text-label-md text-on-surface font-semibold">
+              Alternative Text (for screen readers) <span class="text-error">*</span>
+</label>
+<span class="font-label-sm text-label-sm text-on-surface-variant">WCAG 2.1 AA Compliance</span>
+</div>
+<textarea class="w-full px-3 py-2 bg-surface-container-low text-on-surface rounded-lg font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container" rows="2">Spacious wooden yoga and pranayama hall with natural light streaming through windows</textarea>
+<p class="font-label-sm text-label-sm text-on-surface-variant">
+            Required for accessibility compliance. Describe the visual content clearly without clinical jargon.
+          </p>
+</div>
+<!-- Metadata Row: Category & Asset Tagging -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<div class="space-y-1">
+<label class="font-label-md text-label-md text-on-surface font-semibold">
+              Category Placement <span class="text-error">*</span>
+</label>
+<div class="relative">
+<select class="w-full appearance-none bg-surface-container-low text-on-surface font-body-sm text-body-sm px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-container">
+<option selected="">Facility &amp; Grounds</option>
+<option>Clinical Staff &amp; Doctors</option>
+<option>Therapy &amp; Counseling Programs</option>
+<option>Community Outreach</option>
+<option>Publications &amp; Press</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-2.5 text-sm pointer-events-none text-on-surface-variant">expand_more</span>
+</div>
+</div>
+<div class="space-y-1">
+<label class="font-label-md text-label-md text-on-surface font-semibold">
+              Internal Consent Registry Ref
+            </label>
+<input class="w-full px-3 py-2 bg-surface-container-low text-on-surface rounded-lg font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container" type="text" value="REF-2024-FAC-889"/>
+</div>
+</div>
+<!-- Ethical Guardrail Checkbox / Policy Attestation -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex items-start gap-space-sm">
+<input checked="" class="mt-1 w-4 h-4 rounded text-primary-container focus:ring-primary-container cursor-pointer" id="modal-consent-checkbox" type="checkbox"/>
+<div class="flex flex-col">
+<label class="font-label-md text-label-md text-on-surface font-semibold cursor-pointer" for="modal-consent-checkbox">
+              Documented Informed Consent Verified
+            </label>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+              I certify that written patient/guardian release #Ref is archived in compliance with clinical privacy laws, or that this photograph depicts only certified institutional infrastructure without identifiable inpatient individuals.
+            </p>
+</div>
+</div>
+</div>
+<!-- Modal Footer -->
+<div class="px-space-lg py-space-md bg-surface-container-low flex items-center justify-end gap-space-sm">
+<button class="px-4 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-xs hover:bg-surface-container transition-colors" onclick="toggleUploadModal(false)" type="button">
+          Cancel
+        </button>
+<button class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md font-semibold shadow-sm hover:opacity-95 transition-opacity" onclick="toggleUploadModal(false)" type="button">
+<span class="material-symbols-outlined text-base">cloud_done</span>
+<span>Upload &amp; Index to Library</span>
+</button>
+</div>
+</div>
+</div>
+</div></main></div></body></html>

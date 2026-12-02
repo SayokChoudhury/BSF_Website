@@ -1,0 +1,837 @@
+# STEP-BY-STEP IMPLEMENTATION PLAN
+## Bolpur Shanti Foundation Digital Platform
+
+| Document Info | Details |
+| :--- | :--- |
+| **Version** | 1.0 |
+| **Based On** | [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md), [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt) |
+| **Total Steps** | 61 Independent, Granular Steps across 10 Stages |
+| **Audience** | Written in plain English so someone new to coding can understand, track, or execute one small step at a time |
+| **Important Rule** | Complete **Stage 0 (Steps 01–03)** before writing application code. Never fabricate foundation details, staff qualifications, or patient photos—use clearly labelled placeholders until verified. |
+
+---
+
+## HOW TO USE THIS PLAN
+
+1. **Work one step at a time.** Each step below is small, self-contained, and focuses on **one specific task**.
+2. **Check "Depends On" first.** Many steps (especially frontend pages and backend modules) do not depend on each other and can be completed in any order once their prerequisites are ticked off.
+3. **Always run "How to Check It Worked"** before marking a step `[x]` complete.
+4. **If you are using an AI assistant (like Antigravity) to build a step:** You can simply say: *"Complete Step 18 from docs/implementationPlan.md and verify it."*
+5. **Update [context.md](file:///d:/BSF%20Website/docs/context.md)** whenever you lock in a decision or replace placeholders with real foundation details.
+
+---
+
+## BEGINNER'S QUICK GLOSSARY (PLAIN ENGLISH)
+
+- **Frontend (`apps/frontend`):** The public website visitors see in their browser (like Homepage, Services, Contact Us).
+- **Backend (`apps/backend`):** The private server and Admin Dashboard where staff log in, manage pages, and review enquiries.
+- **API (`/api/v1/...`):** The messenger link the Frontend uses to ask the Backend for published information or to save an enquiry form.
+- **Database (PostgreSQL):** The organised digital filing cabinet where all pages, enquiries, staff profiles, and logs are saved.
+- **Prisma:** A helper tool that lets the Backend talk to the database safely without writing risky raw database commands.
+- **Migration:** A saved recipe that creates or updates tables in the database.
+- **Seed Script:** A setup script that puts starter data (like Admin roles and placeholder text) into an empty database.
+- **`.env` File:** A private settings file on your computer/server that stores passwords and secret web addresses (never uploaded to GitHub).
+- **RBAC (Role-Based Access Control):** Rules deciding which staff member can view enquiries, edit blogs, or manage admin users.
+- **Docker:** A tool that runs helper services (like PostgreSQL) on your computer in one click without complicated manual installation.
+
+---
+
+## MASTER PROGRESS TRACKER
+
+- **Stage 0 — Decisions & Computer Setup:** `[x] 01` `[x] 02` `[x] 03`
+- **Stage 1 — Project Skeleton & Local Services:** `[x] 04` `[x] 05` `[x] 06` `[x] 07` `[x] 08`
+- **Stage 2 — Database Schema & Starter Data:** `[x] 09` `[x] 10` `[x] 11` `[x] 12` `[x] 13` `[x] 14` `[x] 15`
+- **Stage 3 — Backend Core & Security Setup:** `[x] 16` `[x] 17` `[x] 18` `[x] 19` `[x] 20`
+- **Stage 4 — Backend Login & Permissions (RBAC):** `[x] 21` `[x] 22` `[x] 23` `[x] 24`
+- **Stage 5 — Backend APIs (Business Modules):** `[x] 25` `[x] 26` `[x] 27` `[x] 28` `[x] 29` `[x] 30` `[x] 31` `[x] 32` `[x] 33` `[x] 34` `[x] 35`
+- **Stage 6 — Backend Admin Panel Screens:** `[ ] 36` `[ ] 37` `[ ] 38` `[ ] 39` `[ ] 40` `[ ] 41` `[ ] 42`
+- **Stage 7 — Public Website Pages & SEO:** `[ ] 43` `[ ] 44` `[ ] 45` `[ ] 46` `[ ] 47` `[ ] 48` `[ ] 49` `[ ] 50` `[ ] 51` `[ ] 52` `[ ] 53`
+- **Stage 8 — Testing, Accessibility & Security Checks:** `[ ] 54` `[ ] 55` `[ ] 56`
+- **Stage 9 — Automation, Deployment & Go-Live:** `[ ] 57` `[ ] 58` `[ ] 59` `[ ] 60` `[ ] 61`
+
+---
+
+# STAGE 0: DECISIONS & COMPUTER SETUP (NO CODING REQUIRED)
+
+### Step 01 — Confirm the 4 Technical Decisions
+- **Goal:** Choose how the project folders, backend software, login method, and hosting will work so nothing has to be redone later.
+- **Depends On:** None (Start here).
+- **Files Touched:** [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md)
+- **Instructions:**
+  1. Open Section 13.1 of [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md).
+  2. Confirm (or accept the recommended defaults for):
+     - **`DEC-01`:** Keep `apps/frontend` and `apps/backend` as two independent folders in one project folder (`Recommended`) vs. two separate Git repositories.
+     - **`DEC-02`:** Use **NestJS** for the Backend API + Admin UI (`Recommended`) vs. a second Next.js app.
+     - **`DEC-03`:** Use **HttpOnly Cookies** (if using a custom domain + `admin.` subdomain) vs. **Bearer Tokens** (if using separate free hosting URLs).
+     - **`DEC-04`:** Choose hosting providers (Recommended: **Vercel** for Frontend, **Render/Railway** for Backend, **Supabase/Neon** for PostgreSQL, **Supabase Storage/Cloudflare R2** for Images).
+  3. Record your choices in Section 9 of [context.md](file:///d:/BSF%20Website/docs/context.md).
+- **How to Check It Worked:** All four `DEC-01`–`DEC-04` rows in `context.md` show `Approved` instead of `Pending`.
+
+---
+
+### Step 02 — Collect Verified Foundation Information (Or Approve Placeholders)
+- **Goal:** Gather real, verified facts about Bolpur Shanti Foundation so we never guess or invent anything.
+- **Depends On:** None (Can run in parallel with Step 01).
+- **Files Touched:** [context.md](file:///d:/BSF%20Website/docs/context.md)
+- **Instructions:**
+  1. Check items `INF-01` through `INF-05` in Section 13.2 of [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md):
+     - Official registered name, history since 2018, vision, and mission.
+     - Exact Bolpur street address, phone numbers, WhatsApp number, email, office hours, Google Maps link.
+     - Exact list of offered rehabilitation/counselling services (and whether any clinical/medical services exist on-site).
+     - Verified staff names, designations, qualifications, and consent-approved photos.
+     - Whether donation/bank details should be shown in Phase 1.
+  2. For anything not ready yet, explicitly mark `"Use [PLACEHOLDER] until verified"` in Section 9 of `context.md`.
+- **How to Check It Worked:** Every `INF-01`–`INF-05` row in `context.md` either has verified facts or says `Use Placeholder`.
+
+---
+
+### Step 03 — Install Required Tools on Your Computer
+- **Goal:** Make sure your Windows computer has the 3 free software tools needed to run the project locally.
+- **Depends On:** None.
+- **Files Touched:** None.
+- **Instructions:**
+  1. Install **Node.js (v20 or v22 LTS)** from `https://nodejs.org` (lets your computer run JavaScript/TypeScript apps).
+  2. Install **Git** from `https://git-scm.com` (tracks code changes safely).
+  3. Install **Docker Desktop** from `https://www.docker.com/products/docker-desktop` (runs PostgreSQL, file storage, and test email locally).
+  4. Open PowerShell in `d:\BSF Website` and run:
+     ```powershell
+     node -v
+     npm -v
+     git --version
+     docker --version
+     ```
+- **How to Check It Worked:** Every command prints a version number without saying "command not found".
+
+---
+
+# STAGE 1: PROJECT SKELETON & LOCAL SERVICES
+
+### Step 04 — Create the Top-Level Workspace Folders & `.gitignore`
+- **Goal:** Create clean, separate folders for the Frontend, Backend, Documentation, and Automation, and tell Git not to save secret `.env` files or huge `node_modules` folders.
+- **Depends On:** Step 01, Step 03.
+- **Files Touched:** `.gitignore`, `apps/frontend/`, `apps/backend/`, `.github/workflows/`
+- **Instructions:**
+  1. Create folders `apps/frontend`, `apps/backend`, and `.github/workflows` inside `d:\BSF Website`.
+  2. Create a root `.gitignore` file ignoring `node_modules/`, `.env`, `.env.local`, `dist/`, `.next/`, `coverage/`, and `.DS_Store`.
+  3. Run `git init` in `d:\BSF Website` if Git is not initialised yet.
+- **How to Check It Worked:** Running `Get-ChildItem -Name` shows `apps`, `docs`, `.github`, and `.gitignore`.
+
+---
+
+### Step 05 — Set Up Local Database, File Storage & Test Email (`docker-compose.dev.yml`)
+- **Goal:** Create a one-command setup that starts a local PostgreSQL database, a local S3-compatible image storage bucket (RustFS), and a fake inbox (Mailpit) so you can test emails safely without sending real ones.
+- **Depends On:** Step 03, Step 04.
+- **Files Touched:** `docker-compose.dev.yml`
+- **Instructions:**
+  1. Create `docker-compose.dev.yml` in `d:\BSF Website` with three services:
+     - `postgres` (`postgres:16-alpine`, port `5432`, user `bsf`, password `bsf_dev_pass`, db `bsf_db`).
+     - `rustfs` (`rustfs/rustfs:latest`, ports `9000` S3 API and `9001` web console, for local S3-compatible image uploads).
+     - `mailpit` (`axllent/mailpit`, ports `1025` SMTP and `8025` web inbox, to preview password reset & enquiry alert emails).
+  2. Start them by running: `docker compose -f docker-compose.dev.yml up -d`.
+- **How to Check It Worked:** `docker compose -f docker-compose.dev.yml ps` shows all 3 services as `running` / `healthy`, and opening `http://localhost:8025` in your browser shows the Mailpit inbox.
+
+---
+
+### Step 06 — Initialise the Public Frontend App (`apps/frontend`)
+- **Goal:** Create the standalone Next.js website project with TypeScript, Tailwind CSS, and shadcn/ui component styling.
+- **Depends On:** Step 04 (Independent of Step 05 and Step 07).
+- **Files Touched:** `apps/frontend/package.json`, `apps/frontend/tsconfig.json`, `apps/frontend/next.config.ts`, `apps/frontend/src/app/*`
+- **Instructions:**
+  1. Inside `apps/`, run `npx create-next-app@latest frontend --typescript --tailwind --eslint --app --src-dir --import-alias "@/*"`.
+  2. Inside `apps/frontend`, run `npx shadcn@latest init` (choose neutral/slate base).
+  3. Install core helper packages: `npm install lucide-react zod react-hook-form @hookform/resolvers`.
+  4. Verify `apps/frontend/package.json` has zero database packages (`prisma`, `pg`, etc.).
+- **How to Check It Worked:** Run `npm run dev` inside `apps/frontend` and open `http://localhost:3000`. The starter page loads cleanly with no terminal errors.
+
+---
+
+### Step 07 — Initialise the Backend Management App (`apps/backend`)
+- **Goal:** Create the standalone NestJS Backend project with TypeScript and Swagger API docs support.
+- **Depends On:** Step 04 (Independent of Step 06).
+- **Files Touched:** `apps/backend/package.json`, `apps/backend/tsconfig.json`, `apps/backend/src/main.ts`, `apps/backend/src/app.module.ts`
+- **Instructions:**
+  1. Inside `apps/`, create the NestJS project: `npx @nestjs/cli new backend --package-manager npm --strict`.
+  2. Inside `apps/backend`, install core packages:
+     - Validation & Docs: `npm install zod @nestjs/swagger swagger-ui-express`
+     - Security & Logging: `npm install helmet @nestjs/throttler argon2 cookie-parser nestjs-pino pino-http`
+     - Media & Email: `npm install sharp file-type @aws-sdk/client-s3 nodemailer`
+     - Dev types: `npm install -D @types/cookie-parser @types/nodemailer`
+  3. Configure `apps/backend/package.json` to run on port `4000` by default so it never clashes with Frontend port `3000`.
+- **How to Check It Worked:** Run `npm run start:dev` inside `apps/backend` and open `http://localhost:4000`. It responds without crashing.
+
+---
+
+### Step 08 — Create `.env.example` Templates & Strict Startup Config Validation
+- **Goal:** List every required setting (database link, secret keys, frontend URL) in `.env.example` files and make the apps refuse to start with a clear error message if a required setting is missing.
+- **Depends On:** Step 06, Step 07.
+- **Files Touched:** `apps/frontend/.env.example`, `apps/frontend/.env.local`, `apps/backend/.env.example`, `apps/backend/.env`, `apps/backend/src/config/env.schema.ts`, `apps/frontend/src/lib/env.ts`
+- **Instructions:**
+  1. Copy the variable lists from Section 9.2 of [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md) into `apps/frontend/.env.example` and `apps/backend/.env.example` (with safe sample comments, never real passwords).
+  2. Create local `.env.local` (frontend) and `.env` (backend) pointing to `localhost:3000`, `localhost:4000`, `postgres://bsf:bsf_dev_pass@localhost:5432/bsf_db`, RustFS (`localhost:9000`), and Mailpit (`localhost:1025`).
+  3. Write Zod validators in `env.schema.ts` and `env.ts` that check required variables on boot.
+- **How to Check It Worked:** Start the backend after temporarily removing `DATABASE_URL` from `.env`—it prints a clear message naming `DATABASE_URL`. Restore it and the app starts normally.
+
+---
+
+# STAGE 2: DATABASE SCHEMA & STARTER DATA
+
+### Step 09 — Initialise Prisma ORM & Define Database Enums
+- **Goal:** Connect Prisma to PostgreSQL and define the allowed status lists (like `DRAFT`, `PUBLISHED`, `ADMISSION`, `NEW`, `RESOLVED`) so invalid statuses can never be saved.
+- **Depends On:** Step 05, Step 07, Step 08.
+- **Files Touched:** `apps/backend/prisma/schema.prisma`
+- **Instructions:**
+  1. Inside `apps/backend`, run `npm install prisma @prisma/client` and `npx prisma init`.
+  2. In `prisma/schema.prisma`, set `provider = "postgresql"` using `DATABASE_URL`.
+  3. Add all 7 enums from Section 4.1 of [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md): `ContentStatus`, `EnquiryCategory`, `EnquiryStatus`, `ContactMethod`, `GalleryCategory`, `GalleryMediaType`, and `AnnouncementType`.
+- **How to Check It Worked:** Run `npx prisma validate` inside `apps/backend`. It prints `The schema is valid`.
+
+---
+
+### Step 10 — Add Auth & RBAC Tables to `schema.prisma`
+- **Goal:** Add the database tables that store admin accounts, login sessions, password reset links, and role permissions.
+- **Depends On:** Step 09.
+- **Files Touched:** `apps/backend/prisma/schema.prisma`
+- **Instructions:**
+  1. Add models: `AdminUser`, `Role`, `Permission`, `RolePermission`, `UserRoleAssignment`, `AuthSession`, and `PasswordResetToken` matching Section 4.3A of `architecturePlan.md`.
+  2. Ensure `AdminUser` includes `failedLoginAttempts`, `lockedUntil`, `lastLoginAt`, and `deletedAt`.
+  3. Ensure `AuthSession` and `PasswordResetToken` store hashed tokens (`tokenHash`), expiry timestamps, and revocation/used timestamps.
+- **How to Check It Worked:** `npx prisma validate` passes with zero errors.
+
+---
+
+### Step 11 — Add Enquiries & Follow-Ups Tables to `schema.prisma`
+- **Goal:** Add tables to store public enquiry submissions and internal staff follow-up notes safely.
+- **Depends On:** Step 09, Step 10 (for `AdminUser` link).
+- **Files Touched:** `apps/backend/prisma/schema.prisma`
+- **Instructions:**
+  1. Add `Enquiry` and `EnquiryFollowUp` models matching Section 4.3B of `architecturePlan.md`.
+  2. Include `referenceCode` (unique), `consentGiven`, `consentAt`, `retentionExpiresAt`, `assignedToId`, and indexes on `(status, createdAt)` and `(category, status)`.
+  3. Note in a schema comment that a SQL `CHECK (consent_given = TRUE)` constraint will be added in the migration file in Step 14.
+- **How to Check It Worked:** `npx prisma validate` passes.
+
+---
+
+### Step 12 — Add CMS & Public Content Tables to `schema.prisma`
+- **Goal:** Add the tables for website pages, services, team members, gallery items, testimonials, announcements, blog articles, and FAQs.
+- **Depends On:** Step 09, Step 10, Step 13 (Note: reference `MediaAsset` id, so either create Step 13 first or add `MediaAsset` stub first).
+- **Files Touched:** `apps/backend/prisma/schema.prisma`
+- **Instructions:**
+  1. Add `WebsitePage`, `PageSection`, `Service`, `StaffMember`, `GalleryItem`, `Testimonial`, `Announcement`, `BlogArticle`, `FaqCategory`, and `Faq` matching Section 4.3C of `architecturePlan.md`.
+  2. Include `consentVerified` on `GalleryItem`, `consentDocumented` on `Testimonial`, `isClinical`/`clinicalReviewed` on `Service`, and `isMedicalTopic`/`medicallyReviewed` on `BlogArticle`.
+- **How to Check It Worked:** `npx prisma validate` passes.
+
+---
+
+### Step 13 — Add Media, Website Settings & Audit Log Tables to `schema.prisma`
+- **Goal:** Add the tables for uploaded images, global website settings (address, phone, logo), and the uneditable admin activity log.
+- **Depends On:** Step 09, Step 10.
+- **Files Touched:** `apps/backend/prisma/schema.prisma`
+- **Instructions:**
+  1. Add `MediaAsset`, `WebsiteSetting`, and `AuditLog` matching Section 4.3D of `architecturePlan.md`.
+  2. Ensure `MediaAsset.altText` is required (`String`, not nullable) so every uploaded image has a description for screen readers.
+- **How to Check It Worked:** `npx prisma validate` passes across the complete `schema.prisma`.
+
+---
+
+### Step 14 — Create Database Migration with Ethical `CHECK` Constraints & Partial Indexes
+- **Goal:** Actually build all tables inside PostgreSQL and add extra database-level safety locks that block publishing unconsented photos/testimonials or unreviewed medical claims.
+- **Depends On:** Steps 09–13.
+- **Files Touched:** `apps/backend/prisma/migrations/.../migration.sql`
+- **Instructions:**
+  1. Inside `apps/backend`, run `npx prisma migrate dev --name init_schema --create-only`.
+  2. Open the generated `migration.sql` file and append:
+     - `ALTER TABLE enquiries ADD CONSTRAINT chk_enquiry_consent CHECK (consent_given = TRUE);`
+     - `ALTER TABLE gallery_items ADD CONSTRAINT chk_gallery_consent CHECK (status <> 'PUBLISHED' OR consent_verified = TRUE);`
+     - `ALTER TABLE testimonials ADD CONSTRAINT chk_testimonial_consent CHECK (status <> 'PUBLISHED' OR consent_documented = TRUE);`
+     - `ALTER TABLE services ADD CONSTRAINT chk_service_clinical CHECK (is_clinical = FALSE OR status <> 'PUBLISHED' OR clinical_reviewed = TRUE);`
+     - `ALTER TABLE blog_articles ADD CONSTRAINT chk_blog_medical CHECK (is_medical_topic = FALSE OR status <> 'PUBLISHED' OR medically_reviewed = TRUE);`
+     - Partial unique indexes on `slug` / `LOWER(email)` `WHERE deleted_at IS NULL`.
+  3. Apply the migration: `npx prisma migrate dev` and run `npx prisma generate`.
+- **How to Check It Worked:** Run `npm run prisma:studio` inside `apps/backend`, open `http://localhost:51212` (Prisma 7's default port), and verify all 22 application tables exist.
+
+---
+
+### Step 15 — Build the Database Seed Script (`prisma/seed.ts`)
+- **Goal:** Populate the database with the 4 Admin Roles, 15 Permissions, your first Super Admin account, and clearly marked `[PLACEHOLDER]` pages/FAQs so the site works right away without fake data.
+- **Depends On:** Step 14.
+- **Files Touched:** `apps/backend/prisma/seed.ts`, `apps/backend/package.json`
+- **Instructions:**
+  1. Write `prisma/seed.ts` (idempotent using `upsert` so running it twice never duplicates rows):
+     - Insert all 4 roles (`SUPER_ADMIN`, `ADMIN`, `CONTENT_MANAGER`, `ENQUIRY_MANAGER`) and 15 permissions mapped per Section 4.4 of `architecturePlan.md`.
+     - Create the initial Super Admin user using `INITIAL_SUPER_ADMIN_EMAIL` and Argon2id-hashed `INITIAL_SUPER_ADMIN_PASSWORD` from `.env`.
+     - Insert default `website_settings` (`site_identity`, `contact_info`, `social_links`, `seo_defaults`, `donation_info`, `announcement_banner`) using verified facts from Step 02 or `[PLACEHOLDER]` markers.
+     - Insert starter `website_pages` (`home`, `about`, `process`, `donate`, `contact`, `privacy-policy`, `terms`), starter `faq_categories`, and sample draft/placeholder FAQs.
+  2. Configure `migrations.seed` in `apps/backend/prisma.config.ts` (and `"prisma:seed": "prisma db seed"` in `apps/backend/package.json`) and run `npm run prisma:seed`.
+- **How to Check It Worked:** Open `npm run prisma:studio` (`http://localhost:51212`) and confirm `roles` has 4 rows, `permissions` has 15 rows, and `admin_users` has 1 Super Admin row.
+
+---
+
+# STAGE 3: BACKEND CORE & SECURITY FOUNDATIONS
+
+### Step 16 — Configure Backend Security Headers, CORS Allowlist & PII-Safe Logger
+- **Goal:** Protect the backend server with industry-standard security headers, ensure only your Frontend website can call it, and make sure sensitive details (phones, emails, passwords) never appear in server log files.
+- **Depends On:** Step 07, Step 08.
+- **Files Touched:** `apps/backend/src/main.ts`, `apps/backend/src/app.module.ts`
+- **Instructions:**
+  1. Configure `helmet()` in `main.ts`.
+  2. Configure `app.enableCors({ origin: [env.FRONTEND_ORIGIN], credentials: true })`—never use `origin: '*'`.
+  3. Configure `cookieParser()` and `nestjs-pino` logger with `redact: ['req.headers.authorization', 'req.headers.cookie', 'req.body.password', 'req.body.phone', 'req.body.email', 'req.body.message']`.
+  4. Configure `@nestjs/throttler` global rate limiting.
+- **How to Check It Worked:** Start backend and send a test request with `curl -I http://localhost:4000/api/v1/health`—response contains `X-Content-Type-Options: nosniff` and no crashes.
+
+---
+
+### Step 17 — Build Standard API Response Wrapper, Zod Validation & Error Handler
+- **Goal:** Make every backend API reply follow one predictable JSON format whether it succeeds or fails, and hide messy technical crash details from users.
+- **Depends On:** Step 07 (Independent of Step 16).
+- **Files Touched:** `apps/backend/src/common/interceptors/response-envelope.interceptor.ts`, `apps/backend/src/common/filters/global-exception.filter.ts`, `apps/backend/src/common/pipes/zod-validation.pipe.ts`
+- **Instructions:**
+  1. Create `ResponseEnvelopeInterceptor` wrapping responses into `{ success: true, data, meta? }`.
+  2. Create `GlobalExceptionFilter` catching HTTP and Prisma errors (`P2002` unique conflict -> `409`, `P2025` not found -> `404`) and returning `{ success: false, error: { code, message, details? } }`.
+  3. Create `ZodValidationPipe` returning `422` with clear field-level messages when input is invalid.
+- **How to Check It Worked:** Send an intentionally invalid JSON request or hit an unknown route like `/api/v1/does-not-exist` and verify it returns `{ "success": false, "error": { ... } }`.
+
+---
+
+### Step 18 — Build Health Check Endpoint & Swagger API Documentation
+- **Goal:** Create a `/api/v1/health` check that proves the server and database are alive, plus an interactive `/api/docs` webpage listing all API routes.
+- **Depends On:** Step 14, Step 16, Step 17.
+- **Files Touched:** `apps/backend/src/modules/health/*`, `apps/backend/src/main.ts`
+- **Instructions:**
+  1. Create `HealthController` (`GET /api/v1/health`) running `SELECT 1` via `PrismaService` and returning `{ status: 'ok', db: 'up', timestamp }`.
+  2. Configure `@nestjs/swagger` at `/api/docs` (enabled when `NODE_ENV !== 'production'`).
+- **How to Check It Worked:** Open `http://localhost:4000/api/v1/health` (returns `db: "up"`) and `http://localhost:4000/api/docs` (shows Swagger UI).
+
+---
+
+### Step 19 — Build Immutable Audit Logging Service & Interceptor
+- **Goal:** Automatically record who logged in, changed an enquiry status, or published/deleted content, with no option to edit or erase the history.
+- **Depends On:** Step 13, Step 17.
+- **Files Touched:** `apps/backend/src/modules/audit-logs/audit-logs.service.ts`, `apps/backend/src/common/decorators/audit-action.decorator.ts`, `apps/backend/src/common/interceptors/audit-log.interceptor.ts`
+- **Instructions:**
+  1. Create `AuditLogsService.record(...)` inserting into `audit_logs` (explicitly stripping any passwords/tokens from `metadataJson`).
+  2. Create `@AuditAction(actionName, resourceType)` decorator and `AuditLogInterceptor` that automatically logs successful mutations (and sensitive enquiry detail reads).
+  3. Expose **no** update or delete methods on `AuditLogsService`.
+- **How to Check It Worked:** Call a test decorated endpoint or unit test `AuditLogsService.record()` and verify a new row appears in `audit_logs` in Prisma Studio.
+
+---
+
+### Step 20 — Build Email Notification Adapter & Frontend Cache Revalidation Client
+- **Goal:** Create clean helper services so the backend can (a) send password-reset and new-enquiry alert emails, and (b) tell the public website to refresh cached pages immediately when content is published.
+- **Depends On:** Step 05, Step 08.
+- **Files Touched:** `apps/backend/src/infrastructure/mailer/mailer.service.ts`, `apps/backend/src/infrastructure/revalidation/revalidation.service.ts`
+- **Instructions:**
+  1. Create `MailerService` using `nodemailer` and `SMTP_*` env vars, with helper methods `sendPasswordResetEmail(to, resetUrl)` and `sendNewEnquiryAlert(referenceCode, category)`. (Never include full enquiry message/phone in email subject lines.)
+  2. Create `RevalidationService.revalidateTags(tags: string[])` sending a `POST` request to `REVALIDATE_WEBHOOK_URL` with `x-revalidate-secret`, catching errors gracefully so a temporarily offline frontend never crashes an admin CMS save.
+- **How to Check It Worked:** Trigger `sendPasswordResetEmail` in a quick test script and see the email appear in Mailpit at `http://localhost:8025`.
+
+---
+
+# STAGE 4: BACKEND AUTHENTICATION & PERMISSIONS (RBAC)
+
+### Step 21 — Build Admin Login, Logout & Current User Endpoints
+- **Goal:** Let authorised staff log in securely with password verification, brute-force lockout protection, and database-tracked sessions.
+- **Depends On:** Step 10, Step 15, Step 19.
+- **Files Touched:** `apps/backend/src/modules/auth/*`
+- **Instructions:**
+  1. Build `POST /api/v1/auth/login`:
+     - Rate-limit to 5 attempts/minute per IP.
+     - Check `isActive` and `lockedUntil`. If `argon2.verify()` fails, increment `failedLoginAttempts`; lock for 15 minutes after 5 failures.
+     - On success, reset failure counter, generate a random 32-byte token, save its SHA-256 hash in `auth_sessions`, set `HttpOnly` + `SameSite` + `Secure` cookie (or return token per `DEC-03`), and log `AUTH_LOGIN_SUCCESS`.
+  2. Build `POST /api/v1/auth/logout` (sets `revokedAt = NOW()`, clears cookie, logs `AUTH_LOGOUT`).
+  3. Build `GET /api/v1/auth/me` (returns user info, role names, and array of permission codes).
+- **How to Check It Worked:** Using Swagger UI (`/api/docs`) or `curl`, log in with the seeded Super Admin credentials, call `/auth/me` (returns `200`), then call `/auth/logout` and verify `/auth/me` now returns `401`.
+
+---
+
+### Step 22 — Build Forgot Password, Reset Password & Session Refresh Endpoints
+- **Goal:** Allow an admin who forgot their password to safely reset it via email and automatically sign out all old sessions.
+- **Depends On:** Step 20, Step 21.
+- **Files Touched:** `apps/backend/src/modules/auth/*`
+- **Instructions:**
+  1. Build `POST /api/v1/auth/forgot-password` (rate-limited; always returns generic `200` message whether email exists or not; creates 20-minute single-use token in `password_reset_tokens` and emails link via `MailerService`).
+  2. Build `POST /api/v1/auth/reset-password` (validates token hash, checks not expired/used, updates Argon2id hash, marks token `usedAt`, revokes all active `auth_sessions` for that user, logs `AUTH_PASSWORD_RESET`).
+  3. Build `POST /api/v1/auth/refresh` (extends active session or rotates refresh token).
+- **How to Check It Worked:** Call `/forgot-password` for the seeded Super Admin, copy the reset token from Mailpit (`http://localhost:8025`), call `/reset-password`, and confirm login works with the new password.
+
+---
+
+### Step 23 — Build Auth Guard, CSRF Guard & Server-Side RBAC Permissions Guard
+- **Goal:** Create reusable security locks that protect every `/api/v1/admin/*` route so a user without the right role gets blocked with `403 Forbidden`.
+- **Depends On:** Step 21.
+- **Files Touched:** `apps/backend/src/common/guards/auth.guard.ts`, `apps/backend/src/common/guards/csrf.guard.ts`, `apps/backend/src/common/guards/rbac.guard.ts`, `apps/backend/src/common/decorators/require-permissions.decorator.ts`
+- **Instructions:**
+  1. Create `AuthGuard` validating active `auth_sessions` and loading the user's permissions from `user_role_assignments` -> `role_permissions`.
+  2. Create `CsrfGuard` (for cookie-auth mode) verifying `Origin`/`Referer` and double-submit CSRF header on non-GET requests.
+  3. Create `@RequirePermissions(...codes)` and `RbacPermissionsGuard` returning `403` unless user has the required permission(s).
+- **How to Check It Worked:** Decorate a test route with `@RequirePermissions('users:manage')`, call it while logged in as an `ENQUIRY_MANAGER`, and verify it returns `403 Forbidden`.
+
+---
+
+### Step 24 — Build Super Admin User, Role & Audit Log Endpoints
+- **Goal:** Allow the Super Admin to create staff admin accounts, assign roles, deactivate accounts, and inspect the audit trail.
+- **Depends On:** Step 19, Step 23.
+- **Files Touched:** `apps/backend/src/modules/users-rbac/*`, `apps/backend/src/modules/audit-logs/audit-logs.controller.ts`
+- **Instructions:**
+  1. Create `/api/v1/admin/users` (`GET`, `POST`, `PATCH /:id`, `PATCH /:id/roles`, `DELETE /:id` soft-deactivate) protected by `@RequirePermissions('users:manage')` / `'roles:manage'`. Prevent a Super Admin from accidentally deactivating themselves.
+  2. Create `GET /api/v1/admin/roles` returning roles and permissions.
+  3. Create `GET /api/v1/admin/audit-logs` (paginated, filterable by `actorId`, `action`, `resourceType`, date range) protected by `@RequirePermissions('audit:read')`.
+- **How to Check It Worked:** Log in as Super Admin, create a test `CONTENT_MANAGER` user via Swagger, and verify `audit_logs` records the user creation.
+
+---
+
+# STAGE 5: BACKEND BUSINESS MODULES (APIs)
+
+*(Steps 25–35 can be built in any order or in parallel once Stage 4 is complete.)*
+
+### Step 25 — Build Media Upload & Object Storage Pipeline (`/api/v1/admin/media`)
+- **Goal:** Let admins upload images safely—checking real file contents, shrinking oversized images to fast WebP format, stripping hidden camera/GPS data, requiring `alt_text`, and storing them in Object Storage.
+- **Depends On:** Step 05, Step 13, Step 23.
+- **Files Touched:** `apps/backend/src/infrastructure/storage/object-storage.service.ts`, `apps/backend/src/modules/media/*`
+- **Instructions:**
+  1. Build `ObjectStorageService` wrapping `@aws-sdk/client-s3` (works with RustFS locally and Cloudflare R2 / Supabase S3 in production).
+  2. Build `POST /api/v1/admin/media` (`@RequirePermissions('media:upload')`):
+     - Enforce max `5 MB` file size and require `altText` + `category`.
+     - Verify real MIME type via `file-type` (`image/jpeg`, `image/png`, `image/webp` only).
+     - Process with `sharp` (auto-rotate, strip EXIF metadata, resize max width `1920px`, output optimised WebP/JPEG).
+     - Upload to bucket, save record in `media_assets`, and audit-log.
+  3. Build `GET /api/v1/admin/media`, `PATCH /api/v1/admin/media/:id`, and `DELETE /api/v1/admin/media/:id` (`media:delete` — block delete if still referenced by published items).
+- **How to Check It Worked:** Upload a `.jpg` image via Swagger, verify it converts/uploads to RustFS (`http://localhost:9001`), and verify uploading a `.txt` renamed to `.jpg` is rejected with `400`/`422`.
+
+---
+
+### Step 26 — Build Website Settings API (`/api/v1/settings/public` & `/api/v1/admin/settings`)
+- **Goal:** Provide endpoints to read and update global foundation settings (name, address, phone, WhatsApp, social links, SEO defaults, announcement banner).
+- **Depends On:** Step 15, Step 20, Step 23.
+- **Files Touched:** `apps/backend/src/modules/settings/*`
+- **Instructions:**
+  1. Build `GET /api/v1/settings/public` returning public settings keys cleanly.
+  2. Build `GET /api/v1/admin/settings` and `PATCH /api/v1/admin/settings/:key` (`@RequirePermissions('settings:manage')`) validated by per-key Zod schemas (matching Section 4.3D of `architecturePlan.md`), calling `RevalidationService.revalidateTags(['settings'])` on save.
+- **How to Check It Worked:** Call `GET /api/v1/settings/public`—returns seeded settings; update `contact_info` as Admin and confirm the update persists.
+
+---
+
+### Step 27 — Build Public Enquiry Submission API (`POST /api/v1/enquiries`)
+- **Goal:** Safely receive admission, counselling, general, and donation enquiries from visitors without exposing them publicly or storing spam.
+- **Depends On:** Step 11, Step 17, Step 20.
+- **Files Touched:** `apps/backend/src/modules/enquiries/public-enquiries.controller.ts`, `apps/backend/src/modules/enquiries/enquiries.service.ts`, `apps/backend/src/modules/enquiries/dto/*`
+- **Instructions:**
+  1. Validate payload (`enquirerName`, `relationship`, `phone`, optional `email`, `preferredContactMethod`, `category`, `message`, `consentGiven === true`, `website` honeypot).
+  2. Apply strict rate limit (`5 requests / 10 mins / IP`). Reject if `website` honeypot is filled.
+  3. Generate unique `referenceCode` (`BSF-YYYY-NNNNNN`), save to `enquiries` with `consentAt = NOW()` and default `retentionExpiresAt`, send internal alert email via `MailerService`, and return `{ referenceCode, submittedAt, message }` (`201`).
+- **How to Check It Worked:** Submit valid JSON to `POST /api/v1/enquiries` -> returns `201` with `BSF-2026-...`, row exists in PostgreSQL, and Mailpit receives an alert email. Submitting with `consentGiven: false` returns `422`.
+
+---
+
+### Step 28 — Build Admin Enquiry Management & CSV Export API (`/api/v1/admin/enquiries`)
+- **Goal:** Let authorised Enquiry Managers search, filter, assign, update statuses, write follow-up notes, and export enquiries.
+- **Depends On:** Step 23, Step 27.
+- **Files Touched:** `apps/backend/src/modules/enquiries/admin-enquiries.controller.ts`
+- **Instructions:**
+  1. `GET /api/v1/admin/enquiries` (`enquiry:read`): paginated search (`enquirerName`, `phone`, `referenceCode`) and filters (`status`, `category`, `assignedTo`, `fromDate`, `toDate`).
+  2. `GET /api/v1/admin/enquiries/:id` (`enquiry:read`): returns details + `followUps` timeline (audit-logged).
+  3. `PATCH /api/v1/admin/enquiries/:id` (`enquiry:update`): updates `status` or `assignedToId` (audit-logged).
+  4. `POST /api/v1/admin/enquiries/:id/follow-ups` (`enquiry:update`): appends follow-up note and optionally transitions status inside a Prisma transaction.
+  5. `GET /api/v1/admin/enquiries/export` (`enquiry:export`): streams CSV with formula-injection escaping (`'`, `=`, `+`, `-` prefix protection) and audit log.
+- **How to Check It Worked:** Log in as `ENQUIRY_MANAGER`, update an enquiry status from `NEW` to `CONTACTED` with a follow-up note, and confirm `CONTENT_MANAGER` gets `403` on the same route.
+
+---
+
+### Step 29 — Build Pages, Sections & Safe Preview Token API
+- **Goal:** Serve editable page sections (Homepage, About, Process, Donate, Contact, Policies) and allow CMS editors to preview unpublished drafts safely.
+- **Depends On:** Step 12, Step 20, Step 23.
+- **Files Touched:** `apps/backend/src/modules/pages/*`
+- **Instructions:**
+  1. `GET /api/v1/pages/:slug` (Public): returns only `PUBLISHED` page + visible ordered `page_sections`.
+  2. `GET/PATCH /api/v1/admin/pages/:slug`, `PATCH /api/v1/admin/pages/:slug/sections/:sectionKey`, and `POST .../publish` (`content:*` permissions), triggering `RevalidationService`.
+  3. `POST /api/v1/admin/preview-token` (`content:read_draft`): signs a 5-minute HMAC-SHA256 token for `{ entityType, slug }`; `GET /api/v1/pages/:slug/preview?token=...` verifies token and returns `DRAFT` content.
+- **How to Check It Worked:** Edit a `page_section` as `DRAFT`, confirm `GET /api/v1/pages/about` still shows the old published version, while `/preview` with a valid token shows the draft.
+
+---
+
+### Step 30 — Build Rehabilitation Services API (`/api/v1/services`)
+- **Goal:** Serve and manage rehabilitation programmes while ensuring clinical services cannot be published without clinical review confirmation.
+- **Depends On:** Step 12, Step 20, Step 23.
+- **Files Touched:** `apps/backend/src/modules/services/*`
+- **Instructions:**
+  1. Public endpoints: `GET /api/v1/services` and `GET /api/v1/services/:slug` (`PUBLISHED` & `deletedAt IS NULL`).
+  2. Admin CRUD + `publish`/`unpublish` endpoints (`content:*`): enforce `if (isClinical && !clinicalReviewed) throw BadRequest` before setting `PUBLISHED`. Trigger `RevalidationService.revalidateTags(['services'])`.
+- **How to Check It Worked:** Create a service with `isClinical: true, clinicalReviewed: false` and try publishing it—API rejects with `400/422`; mark `clinicalReviewed: true` and publishing succeeds.
+
+---
+
+### Step 31 — Build Staff Management API (`/api/v1/staff`)
+- **Goal:** Serve and manage team profiles with a verification flag for qualifications.
+- **Depends On:** Step 12, Step 20, Step 23.
+- **Files Touched:** `apps/backend/src/modules/staff/*`
+- **Instructions:**
+  1. Public endpoint: `GET /api/v1/staff` (`PUBLISHED`, ordered by `displayOrder`, hiding unverified `qualifications` unless `qualificationsVerified === true`).
+  2. Admin CRUD + reorder + publish endpoints (`@RequirePermissions('staff:manage')`) triggering `RevalidationService.revalidateTags(['staff'])`.
+- **How to Check It Worked:** Create a staff profile with `qualificationsVerified: false` and confirm public `GET /api/v1/staff` omits qualifications until verified.
+
+---
+
+### Step 32 — Build Gallery & Testimonials APIs (Consent-Gated)
+- **Goal:** Serve and manage photos/videos and testimonials, strictly blocking publication unless informed consent is documented.
+- **Depends On:** Step 12, Step 20, Step 23, Step 25.
+- **Files Touched:** `apps/backend/src/modules/gallery/*`, `apps/backend/src/modules/testimonials/*`
+- **Instructions:**
+  1. Public endpoints: `GET /api/v1/gallery` (filterable by `category`, requires `status = 'PUBLISHED' AND consentVerified = true`) and `GET /api/v1/testimonials` (requires `status = 'PUBLISHED' AND consentDocumented = true`).
+  2. Admin CRUD + publish endpoints (`content:*`) enforcing consent flags in service code + audit logging + revalidation.
+- **How to Check It Worked:** Attempt to publish a gallery item or testimonial with `consentVerified: false`—blocked with `400/422`.
+
+---
+
+### Step 33 — Build Announcements & Blog Awareness APIs
+- **Goal:** Serve and manage news/notices and educational recovery articles (enforcing medical review for medical blog topics).
+- **Depends On:** Step 12, Step 20, Step 23.
+- **Files Touched:** `apps/backend/src/modules/announcements/*`, `apps/backend/src/modules/blog/*`
+- **Instructions:**
+  1. Public paginated endpoints: `GET /api/v1/announcements` (`/:slug`), `GET /api/v1/blog` (`/:slug`, filter by `topic` & `search`).
+  2. Admin CRUD + publish/unpublish (`content:*`): sanitise rich text/markdown safely, enforce `medicallyReviewed === true` when `isMedicalTopic === true` on publish, trigger revalidation.
+- **How to Check It Worked:** Create a blog article with `isMedicalTopic: true, medicallyReviewed: false` -> publish blocked; set `medicallyReviewed: true` -> publishes and appears on `GET /api/v1/blog`.
+
+---
+
+### Step 34 — Build FAQs & FAQ Categories API
+- **Goal:** Serve and manage categorised frequently asked questions.
+- **Depends On:** Step 12, Step 20, Step 23.
+- **Files Touched:** `apps/backend/src/modules/faqs/*`
+- **Instructions:**
+  1. Public endpoint: `GET /api/v1/faqs` returning ordered categories with their ordered `PUBLISHED` FAQs.
+  2. Admin CRUD for `/api/v1/admin/faq-categories` and `/api/v1/admin/faqs` (`content:*`), triggering `RevalidationService.revalidateTags(['faqs'])`.
+- **How to Check It Worked:** Add a published FAQ under a seeded category and verify `GET /api/v1/faqs` returns it nested inside that category.
+
+---
+
+### Step 35 — Build Real-Time Admin Dashboard Metrics API
+- **Goal:** Power the Admin Dashboard with real numbers computed straight from PostgreSQL (never fake or hardcoded numbers).
+- **Depends On:** Steps 28–34.
+- **Files Touched:** `apps/backend/src/modules/dashboard/*`
+- **Instructions:**
+  1. Build `GET /api/v1/admin/dashboard` (`@RequirePermissions('dashboard:read')`).
+  2. Scope returned sections to user permissions:
+     - If user has `enquiry:read`: `totalEnquiries`, `newEnquiries`, `pendingEnquiries`, `countsByCategory` (`ADMISSION`, `DONATION`, etc.).
+     - If user has `content:read_draft`: `publishedVsDraftCounts` across pages, services, announcements, blog, FAQs.
+     - If user has `audit:read`: `recentAdminActions` (latest 10 audit log entries).
+- **How to Check It Worked:** Submit 1 enquiry in Step 27 and call `/api/v1/admin/dashboard`—`newEnquiries` increases by exactly 1.
+
+---
+
+# STAGE 6: BACKEND ADMIN PANEL UI (`/admin`)
+
+*(Can be built with React + Vite + Tailwind + shadcn/ui bundled into `apps/backend/admin-ui` and served at `/admin`—or as Next.js `/admin` pages if Option B was chosen in Step 01.)*
+
+### Step 36 — Build Admin Panel Shell, Auth Context & Login / Password Reset Screens
+- **Goal:** Create the visual Admin workspace with a clean sidebar, session check (`/auth/me`), login screen, and forgot/reset password screens.
+- **Depends On:** Step 21, Step 22.
+- **Files Touched:** `apps/backend/src/admin-ui/*`
+- **Instructions:**
+  1. Set up React + TypeScript + Tailwind + shadcn/ui inside `admin-ui/` with a typed API fetch client (`credentials: 'include'`).
+  2. Build `/admin/login`, `/admin/forgot-password`, and `/admin/reset-password` pages.
+  3. Build protected `AdminLayout` sidebar showing only navigation links permitted by `/auth/me` permissions (and responsive drawer for tablet/mobile).
+- **How to Check It Worked:** Visit `http://localhost:4000/admin` while logged out -> redirects to `/admin/login`; log in -> enters `/admin/dashboard` with role-filtered menu.
+
+---
+
+### Step 37 — Build Admin Dashboard Screen
+- **Goal:** Display live operational counters and quick-action links for staff upon login.
+- **Depends On:** Step 35, Step 36.
+- **Files Touched:** `apps/backend/src/admin-ui/pages/DashboardPage.tsx`
+- **Instructions:**
+  1. Fetch `GET /api/v1/admin/dashboard`.
+  2. Render metric cards (New Enquiries, Pending Enquiries, Admission Enquiries, Donation Enquiries, Published Content) and Recent Actions table only for permitted sections.
+- **How to Check It Worked:** Dashboard cards match exact database counts in Prisma Studio.
+
+---
+
+### Step 38 — Build Admin Enquiry List, Detail, Follow-Up & Export Screens
+- **Goal:** Give staff an easy-to-use inbox to review enquiries, change statuses, write follow-up notes, and export CSVs.
+- **Depends On:** Step 28, Step 36.
+- **Files Touched:** `apps/backend/src/admin-ui/pages/EnquiriesListPage.tsx`, `EnquiryDetailPage.tsx`
+- **Instructions:**
+  1. Build searchable, filterable enquiries table (`status` badge, `category`, date, assigned staff, pagination) usable on mobile & desktop.
+  2. Build Enquiry Detail page with status dropdown (`NEW` -> `CONTACTED` -> `FOLLOW_UP_REQUIRED` -> `IN_PROGRESS` -> `RESOLVED` -> `CLOSED`), assignee picker, and follow-up note timeline form.
+  3. Add permission-gated **Export CSV** button calling `/api/v1/admin/enquiries/export`.
+- **How to Check It Worked:** Open a test enquiry in the UI, add a follow-up note, change status to `IN_PROGRESS`, reload page, and confirm changes persist.
+
+---
+
+### Step 39 — Build Admin Media Library Screen
+- **Goal:** Let staff upload, preview, search, and tag images with mandatory `alt_text` and consent checkboxes.
+- **Depends On:** Step 25, Step 36.
+- **Files Touched:** `apps/backend/src/admin-ui/pages/MediaLibraryPage.tsx`, `components/MediaPickerModal.tsx`
+- **Instructions:**
+  1. Build drag-and-drop upload modal requiring `alt_text` and category before upload button enables.
+  2. Build grid preview with copy-URL / select-media modal (`MediaPickerModal`) reusable by Services, Staff, Gallery, Blog, and Settings editors.
+- **How to Check It Worked:** Upload an image via `/admin/media` and verify it renders immediately in the media grid.
+
+---
+
+### Step 40 — Build Admin CMS Screens for Pages, Services & Staff
+- **Goal:** Give editors intuitive forms to edit page sections, preview drafts on the real frontend, manage services, and manage team profiles.
+- **Depends On:** Step 29, Step 30, Step 31, Step 36, Step 39.
+- **Files Touched:** `apps/backend/src/admin-ui/pages/PagesEditorPage.tsx`, `ServicesAdminPage.tsx`, `StaffAdminPage.tsx`
+- **Instructions:**
+  1. Build Page & Section editor with **Save Draft**, **Preview** (calls `/preview-token` and opens frontend preview in new tab), and **Publish** buttons.
+  2. Build Services CRUD table/form showing clear warning if `isClinical` is checked without `clinicalReviewed`.
+  3. Build Staff CRUD table/form with photo picker and `qualificationsVerified` toggle.
+- **How to Check It Worked:** Edit a service summary in the Admin UI and publish it; verify its status switches to `PUBLISHED`.
+
+---
+
+### Step 41 — Build Admin CMS Screens for Gallery, Testimonials, Announcements, Blog & FAQs
+- **Goal:** Provide clean admin editors for the remaining public content modules with consent and review guardrails built into the UI.
+- **Depends On:** Step 32, Step 33, Step 34, Step 36, Step 39.
+- **Files Touched:** `apps/backend/src/admin-ui/pages/GalleryAdminPage.tsx`, `TestimonialsAdminPage.tsx`, `AnnouncementsAdminPage.tsx`, `BlogAdminPage.tsx`, `FaqsAdminPage.tsx`
+- **Instructions:**
+  1. Disable the **Publish** button with a helpful explanation message on Gallery/Testimonials unless the consent verification checkbox is ticked, and on Medical Blog posts unless `medicallyReviewed` is ticked.
+  2. Include category management and ordering controls on FAQs.
+- **How to Check It Worked:** Create one draft item in each module, tick required consent/review boxes, and publish successfully.
+
+---
+
+### Step 42 — Build Admin Settings, User/Role Management & Audit Log Viewer Screens
+- **Goal:** Let Admins update global foundation contacts/settings and let Super Admins manage staff accounts and inspect audit logs.
+- **Depends On:** Step 24, Step 26, Step 36, Step 39.
+- **Files Touched:** `apps/backend/src/admin-ui/pages/SettingsPage.tsx`, `UsersPage.tsx`, `AuditLogsPage.tsx`
+- **Instructions:**
+  1. Build tabbed Website Settings form (`Identity & Logo`, `Bolpur Contact & Map`, `Social Links`, `SEO Defaults`, `Donation Display`, `Announcement Banner`).
+  2. Build Users & Roles screen (visible only to `SUPER_ADMIN`).
+  3. Build read-only Audit Log table with filters by actor, action, and date.
+- **How to Check It Worked:** Update the announcement banner in `/admin/settings` and verify it is saved and recorded in `/admin/audit-logs`.
+
+---
+
+# STAGE 7: PUBLIC FRONTEND WEBSITE (`apps/frontend`)
+
+*(Steps 43–45 set up shared Frontend foundations; Steps 46–53 can then be built independently in any order!)*
+
+### Step 43 — Build Frontend Design System, Calm Theme & Global Layout
+- **Goal:** Create the visual look and feel (calm sage/teal colours, readable fonts, mobile-first header, footer, skip-to-content link, and global announcement banner).
+- **Depends On:** Step 06.
+- **Files Touched:** `apps/frontend/src/app/layout.tsx`, `apps/frontend/src/app/globals.css`, `apps/frontend/src/components/layout/*`
+- **Instructions:**
+  1. Configure `Plus Jakarta Sans` / `Inter` via `next/font/google`, calm sage/teal & warm off-white CSS variables with >= 4.5:1 text contrast, and `prefers-reduced-motion` support in `globals.css`.
+  2. Configure `next.config.ts` `images.remotePatterns` for your Object Storage domain.
+  3. Build `SkipLink`, `SiteHeader` (desktop nav + accessible mobile drawer + prominent `Enquire Now` CTA), `AnnouncementBanner`, and `SiteFooter` (reading public settings with safe fallback).
+- **How to Check It Worked:** Open `http://localhost:3000` on desktop (`1440px`) and mobile (`375px` in browser DevTools)—header menu opens smoothly via keyboard (`Tab`/`Enter`/`Escape`) with no horizontal overflow.
+
+---
+
+### Step 44 — Build Typed Frontend API Client, Graceful Fallbacks & SEO Helpers
+- **Goal:** Create a single clean helper file that fetches data from the Backend API safely and shows a helpful fallback message (instead of crashing) if the Backend is temporarily offline.
+- **Depends On:** Step 08, Step 43.
+- **Files Touched:** `apps/frontend/src/lib/api-client.ts`, `apps/frontend/src/lib/seo.ts`, `apps/frontend/src/types/api.ts`, `apps/frontend/src/app/error.tsx`, `apps/frontend/src/app/not-found.tsx`
+- **Instructions:**
+  1. Create `apiFetch<T>(path, { tags, revalidate })` using `API_BASE_URL` with timeout handling (`AbortController`) and typed responses.
+  2. Create `seo.ts` helpers to build Next.js `Metadata` (title, description, canonical, Open Graph) and JSON-LD (`Organization` / `LocalBusiness` only using verified `contact_info`).
+  3. Build friendly `error.tsx` and `not-found.tsx` pages.
+- **How to Check It Worked:** Temporarily stop the backend and load a page—frontend renders a calm fallback state with contact options instead of an unhandled server crash.
+
+---
+
+### Step 45 — Build On-Demand Cache Revalidation & Draft Preview API Routes
+- **Goal:** Allow the frontend to refresh pages immediately when an admin hits Publish, and allow admins with a preview link to inspect Draft pages safely.
+- **Depends On:** Step 44 (works with Step 29).
+- **Files Touched:** `apps/frontend/src/app/api/revalidate/route.ts`, `apps/frontend/src/app/api/preview/route.ts`, `apps/frontend/src/app/api/exit-preview/route.ts`
+- **Instructions:**
+  1. `POST /api/revalidate`: check `x-revalidate-secret === env.REVALIDATE_SECRET`, call Next.js `revalidateTag()` for each tag sent by backend.
+  2. `GET /api/preview?token=...`: verify HMAC signature or forward to backend preview endpoint, enable Next.js `draftMode().enable()`, and redirect to target page with a visible **"Draft Preview Mode — Exit"** banner.
+- **How to Check It Worked:** Publish a change in Admin UI -> verify public page updates on next reload without restarting the frontend server.
+
+---
+
+### Step 46 — Build the Homepage (`/`)
+- **Goal:** Create an inviting, clear homepage introducing Bolpur Shanti Foundation and guiding visitors to services, process, or enquiries.
+- **Depends On:** Step 43, Step 44.
+- **Files Touched:** `apps/frontend/src/app/page.tsx`, `apps/frontend/src/components/sections/*`
+- **Instructions:**
+  1. Build all 14 sections from Section 6.1 of `problemStatement.txt` pulling from `/api/v1/pages/home`, `/services`, `/testimonials`, `/announcements`, and `/settings/public`:
+     - Navbar, Hero, Foundation Intro, Mission & Vision, Rehabilitation Services Overview, Why Choose Us, Recovery & Awareness Info, Facilities & Infrastructure, Activities & Programmes, Consent-Verified Testimonials (hide section cleanly if 0 published), Latest Announcements, Contact Summary, Call-to-Action, Footer.
+- **How to Check It Worked:** Visit `http://localhost:3000`—all sections render cleanly with zero fabricated claims and responsive layout on mobile and desktop.
+
+---
+
+### Step 47 — Build About Us (`/about`) & Rehabilitation Process (`/process`) Pages
+- **Goal:** Explain the foundation's history since 2018, values, and the 8-step rehabilitation journey with the mandatory medical assessment disclaimer.
+- **Depends On:** Step 43, Step 44.
+- **Files Touched:** `apps/frontend/src/app/about/page.tsx`, `apps/frontend/src/app/process/page.tsx`
+- **Instructions:**
+  1. Build `/about` displaying foundation history since 2018, vision, mission, core values, objectives, and management overview from `/api/v1/pages/about`.
+  2. Build `/process` rendering the 8 numbered stages (`Initial enquiry` through `Discharge planning & follow-up`) plus a clearly styled **Informational Disclaimer** stating it does not substitute for an individual medical assessment.
+- **How to Check It Worked:** Both `/about` and `/process` load with proper `<h1>` headings, metadata, and visible disclaimer.
+
+---
+
+### Step 48 — Build Rehabilitation Services Pages (`/services` & `/services/[slug]`)
+- **Goal:** Let visitors browse verified rehabilitation programmes and read full programme details.
+- **Depends On:** Step 43, Step 44.
+- **Files Touched:** `apps/frontend/src/app/services/page.tsx`, `apps/frontend/src/app/services/[slug]/page.tsx`
+- **Instructions:**
+  1. Build `/services` grid fetching `GET /api/v1/services` with links to detail pages and an enquiry CTA.
+  2. Build `/services/[slug]` fetching `GET /api/v1/services/:slug` (calling `notFound()` if `404`).
+- **How to Check It Worked:** Clicking any service card opens its `/services/[slug]` detail page; visiting an unknown slug shows the friendly 404 page.
+
+---
+
+### Step 49 — Build Admission Enquiry (`/enquire`) & Contact Us (`/contact`) Pages
+- **Goal:** Give visitors and families simple, private, accessible forms to contact the foundation, plus direct telephone, WhatsApp, and Bolpur map links.
+- **Depends On:** Step 27 (for live submit), Step 43, Step 44.
+- **Files Touched:** `apps/frontend/src/app/enquire/page.tsx`, `apps/frontend/src/app/contact/page.tsx`, `apps/frontend/src/components/forms/EnquiryForm.tsx`
+- **Instructions:**
+  1. Build reusable `EnquiryForm` with React Hook Form + Zod:
+     - Fields: `enquirerName`, `relationship`, `phone`, `email` (optional), `preferredContactMethod`, `category`, `message`, mandatory `consentGiven` checkbox linking to `/privacy-policy`, and hidden `website` honeypot field.
+     - Explicitly note above the form: *"Please do not share sensitive medical records or ID numbers here."*
+     - Submit via `POST {NEXT_PUBLIC_API_URL}/api/v1/enquiries`; show confirmed `referenceCode` only after a `201` response.
+  2. Build `/contact` showing verified Bolpur address, office phone link (`tel:`), official email (`mailto:`), WhatsApp link (`https://wa.me/...`), office hours, Google Maps embed/link, and the contact form.
+- **How to Check It Worked:** Submit the form on `/enquire` with consent checked -> shows `BSF-2026-...` confirmation and appears in `/admin/enquiries`.
+
+---
+
+### Step 50 — Build Our Team (`/team`) & Gallery (`/gallery`) Pages
+- **Goal:** Showcase authorised team members and consent-approved foundation photos/events with category filtering.
+- **Depends On:** Step 43, Step 44.
+- **Files Touched:** `apps/frontend/src/app/team/page.tsx`, `apps/frontend/src/app/gallery/page.tsx`
+- **Instructions:**
+  1. Build `/team` fetching `GET /api/v1/staff`—render verified qualifications only when present, and use accessible `alt` text on photos.
+  2. Build `/gallery` fetching `GET /api/v1/gallery` with accessible category filter tabs (`All`, `Activities`, `Awareness`, `Events`, `Celebrations`, `Infrastructure`) and keyboard-accessible lightbox modal.
+- **How to Check It Worked:** Gallery filters work via mouse and keyboard (`Enter`/`Space`), and `Escape` closes the image lightbox cleanly.
+
+---
+
+### Step 51 — Build Announcements (`/announcements`) & Blog Awareness (`/blog`) Pages
+- **Goal:** Share foundation news/events and educational addiction-recovery articles with topic filtering and medical-review badges.
+- **Depends On:** Step 43, Step 44.
+- **Files Touched:** `apps/frontend/src/app/announcements/page.tsx`, `apps/frontend/src/app/announcements/[slug]/page.tsx`, `apps/frontend/src/app/blog/page.tsx`, `apps/frontend/src/app/blog/[slug]/page.tsx`
+- **Instructions:**
+  1. Build paginated `/announcements` and `/announcements/[slug]` detail views.
+  2. Build `/blog` with topic filter & search, and `/blog/[slug]` sanitising rendered article HTML and displaying a `"Professionally Reviewed"` note when `medicallyReviewed === true`.
+- **How to Check It Worked:** Published announcements and blog posts render cleanly with shareable URLs and proper page titles.
+
+---
+
+### Step 52 — Build Donation (`/donate`), FAQs (`/faq`), Privacy Policy & Terms Pages
+- **Goal:** Provide authorised support/donation enquiry info (without an unverified payment gateway), searchable FAQs, and legal/privacy disclosures.
+- **Depends On:** Step 43, Step 44, Step 49 (reuses `EnquiryForm`).
+- **Files Touched:** `apps/frontend/src/app/donate/page.tsx`, `apps/frontend/src/app/faq/page.tsx`, `apps/frontend/src/app/privacy-policy/page.tsx`, `apps/frontend/src/app/terms/page.tsx`
+- **Instructions:**
+  1. Build `/donate` rendering verified support details from `website_settings.donation_info` (hiding bank info automatically if `bankDetailsAuthorized === false`) plus `EnquiryForm` pre-selected to `DONATION`.
+  2. Build `/faq` with accessible accordion components grouped by category and client-side keyword search.
+  3. Build `/privacy-policy` (covering enquiry consent, minimal data, retention, and contact for deletion) and `/terms`.
+- **How to Check It Worked:** FAQs expand/collapse via keyboard, and `/donate` shows no unauthorised bank details when disabled in settings.
+
+---
+
+### Step 53 — Add Dynamic `sitemap.ts`, `robots.ts` & Verify SEO Metadata
+- **Goal:** Help Google and Bing discover all published public pages automatically while keeping `/api` and `/preview` out of search results.
+- **Depends On:** Steps 46–52.
+- **Files Touched:** `apps/frontend/src/app/sitemap.ts`, `apps/frontend/src/app/robots.ts`
+- **Instructions:**
+  1. Build `sitemap.ts` fetching published slugs from `/services`, `/announcements`, and `/blog` combined with static routes (`/`, `/about`, `/process`, `/enquire`, `/team`, `/gallery`, `/donate`, `/contact`, `/faq`).
+  2. Build `robots.ts` allowing `/` and disallowing `/api/`.
+- **How to Check It Worked:** Open `http://localhost:3000/sitemap.xml` and `http://localhost:3000/robots.txt`—both return valid XML/text.
+
+---
+
+# STAGE 8: TESTING, ACCESSIBILITY & SECURITY QA
+
+### Step 54 — Write Backend Unit & Supertest RBAC/Consent Integration Tests
+- **Goal:** Automatically test every security lock, role permission, enquiry rule, and consent guardrail in the backend.
+- **Depends On:** Stage 4, Stage 5.
+- **Files Touched:** `apps/backend/test/unit/*.spec.ts`, `apps/backend/test/integration/*.e2e-spec.ts`
+- **Instructions:**
+  1. Run unit tests for validators, RBAC resolver, CSV formula escaping, and password lockout logic.
+  2. Write Supertest integration tests against a dedicated test PostgreSQL DB verifying:
+     - Unauthenticated requests to `/api/v1/admin/*` return `401`.
+     - Wrong-role requests (e.g., `CONTENT_MANAGER` calling `/admin/enquiries`) return `403`.
+     - Publishing unconsented gallery items/testimonials or unreviewed clinical services fails (`400`/`422`).
+     - Public enquiry `POST` enforces consent, rejects honeypot spam, and rate-limits.
+- **How to Check It Worked:** Run `npm test` and `npm run test:e2e` inside `apps/backend`—100% of test cases pass.
+
+---
+
+### Step 55 — Write Frontend Unit & Playwright End-to-End Tests
+- **Goal:** Simulate a real person using a browser to navigate the website, submit an enquiry, and publish content from the Admin Panel.
+- **Depends On:** Stage 6, Stage 7.
+- **Files Touched:** `apps/frontend/tests/unit/*.test.ts`, `apps/frontend/tests/e2e/*.spec.ts`
+- **Instructions:**
+  1. Install Playwright (`npm init playwright@latest` inside `apps/frontend`).
+  2. Write E2E tests covering:
+     - Public visitor browses `/`, `/services`, `/process`, submits `/enquire`, and sees `BSF-...` confirmation.
+     - Admin logs in at `/admin/login`, verifies new enquiry appears in `/admin/enquiries`, updates status, and adds a follow-up note.
+     - Admin publishes an announcement and confirms it appears on `/announcements`.
+- **How to Check It Worked:** Run `npx playwright test` inside `apps/frontend`—all browser journeys pass on desktop and mobile viewports.
+
+---
+
+### Step 56 — Run Automated Accessibility (WCAG 2.2 AA) & Performance Audits
+- **Goal:** Verify the website is usable with keyboards and screen readers and loads fast on mobile connections.
+- **Depends On:** Step 55.
+- **Files Touched:** `apps/frontend/tests/e2e/accessibility.spec.ts`
+- **Instructions:**
+  1. Install `@axe-core/playwright` and run automated WCAG 2.2 AA scans across `/`, `/about`, `/services`, `/process`, `/enquire`, `/contact`, `/faq`.
+  2. Run Lighthouse (in Chrome DevTools or CLI) on production build (`npm run build && npm run start`) checking Core Web Vitals (`LCP <= 2.5s`, `CLS <= 0.1`, Accessibility >= 95, SEO >= 95).
+- **How to Check It Worked:** Zero critical/serious Axe accessibility violations and strong Lighthouse scores across tested routes.
+
+---
+
+# STAGE 9: CI/CD, DEPLOYMENT & PRODUCTION GO-LIVE
+
+### Step 57 — Create Independent CI Workflows for Frontend & Backend
+- **Goal:** Automatically check code quality and run tests whenever code changes in either `apps/frontend` or `apps/backend`, without forcing the other app to rebuild.
+- **Depends On:** Step 54, Step 55.
+- **Files Touched:** `.github/workflows/frontend-ci.yml`, `.github/workflows/backend-ci.yml`
+- **Instructions:**
+  1. Create `frontend-ci.yml` triggered only on `paths: ['apps/frontend/**']` (runs lint, typecheck, unit tests, `next build`).
+  2. Create `backend-ci.yml` triggered only on `paths: ['apps/backend/**']` (starts Postgres service, runs Prisma validate, lint, typecheck, unit + integration tests, build).
+- **How to Check It Worked:** Push a test commit modifying a file in `apps/frontend`—only `frontend-ci.yml` runs and turns green.
+
+---
+
+### Step 58 — Provision Managed Production Database & Object Storage
+- **Goal:** Set up the live PostgreSQL database and live image storage bucket with automatic daily backups enabled.
+- **Depends On:** Step 01 (`DEC-04`).
+- **Files Touched:** Hosting provider dashboards (no secrets committed to Git).
+- **Instructions:**
+  1. Create production PostgreSQL 16 database (e.g., Supabase / Neon / RDS) and confirm daily automated backups/snapshots are active.
+  2. Create production Object Storage bucket (e.g., Supabase Storage / Cloudflare R2) with bucket versioning enabled and public-read CDN policy for approved media assets.
+- **How to Check It Worked:** Connection test from your local machine or staging runner succeeds; backup schedule is visible in provider dashboard.
+
+---
+
+### Step 59 — Deploy the Backend Management App Independently
+- **Goal:** Launch the live Backend API + Admin Panel on your Node.js hosting provider and initialise the production database safely.
+- **Depends On:** Step 57, Step 58.
+- **Files Touched:** Production environment variables on Backend host.
+- **Instructions:**
+  1. Configure all required production variables from `apps/backend/.env.example` (generate a fresh 64-character random `SESSION_SECRET` and `PREVIEW_SECRET`; use real SMTP credentials and production `FRONTEND_ORIGIN`).
+  2. Deploy `apps/backend` (build command: `npm ci && npx prisma generate && npm run build`; start command: `npx prisma migrate deploy && npm run start:prod`).
+  3. Run `npx prisma db seed` once to create roles, permissions, and the initial Super Admin, then immediately log in at `/admin/login` and change the Super Admin password.
+- **How to Check It Worked:** Opening `https://<backend-domain>/api/v1/health` returns `200 OK` with `db: "up"`, and logging into `/admin` succeeds over HTTPS.
+
+---
+
+### Step 60 — Deploy the Public Frontend App & Connect Custom Domains / SSL
+- **Goal:** Launch the live Public Website independently on Vercel (or chosen host) and connect it securely to the Backend API.
+- **Depends On:** Step 59.
+- **Files Touched:** Production environment variables on Frontend host; DNS records.
+- **Instructions:**
+  1. Configure `apps/frontend` production env vars (`NEXT_PUBLIC_SITE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_API_URL`, `REVALIDATE_SECRET`, `PREVIEW_SECRET`).
+  2. Deploy `apps/frontend` and attach custom domain(s) with HTTPS/SSL active.
+  3. Confirm `FRONTEND_ORIGIN` and `REVALIDATE_WEBHOOK_URL` on the Backend match the exact live Frontend URL (and update `apps/backend` env if domain changed).
+- **How to Check It Worked:** Opening the live public website shows HTTPS padlock, loads published CMS pages, and has zero CORS errors in browser DevTools Console.
+
+---
+
+### Step 61 — Production Verification, Backup Test & Documentation Sign-Off
+- **Goal:** Verify every critical journey on the live site before handing it over to Bolpur Shanti Foundation staff.
+- **Depends On:** Step 60.
+- **Files Touched:** [context.md](file:///d:/BSF%20Website/docs/context.md), `docs/deployment-runbook.md` (optional handover doc)
+- **Instructions:**
+  1. Verify live `/api/v1/health`, `/sitemap.xml`, `/robots.txt`, and social/SEO tags.
+  2. Submit one live test enquiry on `/enquire`, confirm receipt email arrives, confirm it appears in `/admin/enquiries`, update its status, and clean up/close the test enquiry.
+  3. Verify `SUPER_ADMIN`, `ADMIN`, `CONTENT_MANAGER`, and `ENQUIRY_MANAGER` permissions behave properly in production.
+  4. Verify Sentry error alerts and trigger/verify a database backup snapshot & rollback procedure.
+  5. Update all Phase checkboxes in [context.md](file:///d:/BSF%20Website/docs/context.md) to complete.
+- **How to Check It Worked:** Every item in Section 12 of `architecturePlan.md` and Section 16 of `problemStatement.txt` passes in production.

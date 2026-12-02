@@ -1,0 +1,997 @@
+# PROJECT PROBLEM STATEMENT — BOLPUR SHANTI FOUNDATION
+
+**Organisation:** Bolpur Shanti Foundation (De-addiction and Rehabilitation Centre)  
+**Established:** 2018  
+**Primary Location:** Bolpur, Birbhum, West Bengal, India  
+**Project Type:** Full-Stack Web Application  
+**Development Environment:** Google Antigravity IDE  
+**Application Architecture:** Decoupled Frontend and Backend  
+**Deployment Model:** Independent Frontend and Backend Deployment  
+**Document Version:** 1.0  
+**Last Updated:** 2026-12-01  
+**Status:** Active — Living Specification for Development  
+
+---
+
+## 1. PROJECT OVERVIEW
+
+Bolpur Shanti Foundation is a de-addiction and rehabilitation centre established in 2018 with the objective of supporting individuals affected by substance addiction and helping them rebuild their lives through structured rehabilitation, counselling, guidance, and recovery-oriented support.
+
+The organisation aims to provide a supportive environment for individuals seeking recovery and to help families understand addiction, rehabilitation, and the importance of long-term recovery.
+
+Currently, the organisation requires a professional digital platform that can communicate its mission, introduce its rehabilitation services, establish institutional credibility, provide essential information to families, and simplify communication between the organisation and the public.
+
+The proposed solution is a modern, responsive, accessible, secure, and scalable website supported by a separate administrative backend.
+
+The platform must consist of two independently developed and deployed applications:
+
+1. **Public Frontend Website**
+2. **Secure Backend Management Application** (Administrative UI + REST APIs)
+
+Both applications must communicate through well-defined, versioned, and documented APIs.
+
+The system must be designed with maintainability, security, performance, accessibility, and future expansion as its primary engineering principles.
+
+---
+
+## 2. PROBLEM IDENTIFICATION
+
+The organisation faces several challenges that a structured digital platform should address.
+
+### 2.1 Limited Digital Visibility
+
+- People searching for de-addiction and rehabilitation services may have difficulty discovering the organisation and understanding its activities.
+- A professional website is required to establish an online presence and improve discoverability through search engines and local search.
+
+### 2.2 Lack of Centralised Institutional Information
+
+Important organisational information must be presented in a structured and easily accessible format, including:
+
+- Foundation background
+- Establishment history
+- Mission and vision
+- Rehabilitation programmes
+- Counselling services
+- Facilities
+- Staff and management
+- Contact information
+- Institutional activities
+
+### 2.3 Difficulty Accessing Rehabilitation Information
+
+Individuals and their family members often require clear information before approaching a rehabilitation centre. The website should provide accessible guidance on:
+
+- Addiction and recovery
+- Rehabilitation processes
+- Admission procedures
+- Available services
+- Counselling support
+- Family involvement
+- Frequently asked questions
+- Contact and consultation enquiries
+
+All published information must be educational, supportive, responsible, and free from misleading medical claims.
+
+### 2.4 Inefficient Enquiry Management
+
+The organisation needs a centralised mechanism for receiving and managing enquiries from:
+
+- Individuals seeking rehabilitation
+- Family members and guardians
+- Potential patients
+- Volunteers
+- Donors
+- Social workers
+- Institutional partners
+
+The administrative backend must provide authorised personnel with tools to review, track, and manage these enquiries.
+
+### 2.5 Lack of Centralised Content Management
+
+- The organisation must be able to update website information without requiring developers to modify application source code for routine updates.
+- A backend content management system (CMS) is therefore required.
+
+### 2.6 Limited Digital Communication
+
+The website should establish convenient communication channels through:
+
+- Contact and admission enquiry forms
+- Telephone call links
+- WhatsApp integration
+- Official email communication
+
+### 2.7 Need for Institutional Transparency
+
+- The organisation requires a professional platform to communicate its identity, activities, organisational structure, and available services.
+- The website should build trust through accurate information, authentic consent-approved photographs, appropriate institutional documentation, and transparent communication.
+
+---
+
+## 3. PROJECT OBJECTIVES
+
+The primary objective is to develop a professional digital ecosystem for Bolpur Shanti Foundation. The project must achieve the following objectives:
+
+1. Establish a professional online identity.
+2. Improve institutional visibility and local discoverability.
+3. Provide accessible information about rehabilitation services.
+4. Educate visitors about addiction and recovery responsibly.
+5. Simplify rehabilitation-related enquiries.
+6. Provide a structured admission enquiry mechanism.
+7. Enable clear communication with families and individuals.
+8. Present organisational activities and achievements.
+9. Provide an administrative content management system.
+10. Enable secure, auditable enquiry management.
+11. Improve overall institutional communication.
+12. Support modular future digital expansion.
+
+---
+
+## 4. TARGET USERS
+
+The system must accommodate the following user categories:
+
+### 4.1 Individuals Seeking Rehabilitation
+
+People seeking information about addiction recovery and rehabilitation services.
+
+- **Key Requirements:**
+  - Understanding available services
+  - Learning about admission procedures
+  - Accessing contact information
+  - Submitting enquiries
+  - Requesting assistance
+
+### 4.2 Family Members and Guardians
+
+Families seeking rehabilitation assistance for relatives.
+
+- **Key Requirements:**
+  - Understanding addiction
+  - Learning about rehabilitation procedures
+  - Understanding family involvement
+  - Accessing counselling information
+  - Contacting the foundation
+
+### 4.3 General Visitors
+
+Individuals interested in the foundation and its activities.
+
+- **Key Requirements:**
+  - Learning about the organisation
+  - Viewing its activities
+  - Understanding its mission
+  - Accessing announcements
+  - Contacting the organisation
+
+### 4.4 Donors and Supporters
+
+Individuals or organisations interested in supporting the foundation.
+
+- **Key Requirements:**
+  - Understanding the foundation's work
+  - Learning about donation opportunities
+  - Accessing official communication channels
+  - Submitting donation-related enquiries
+
+### 4.5 Administrative Personnel
+
+Authorised employees responsible for managing website information and enquiries.
+
+- **Key Requirements:**
+  - Secure login
+  - Dashboard access
+  - Enquiry management
+  - Content management
+  - Media management
+  - Staff information management
+  - Website settings management
+
+### 4.6 Super Administrator
+
+The person responsible for overall system administration.
+
+- **Key Requirements:**
+  - Complete administrative access
+  - User management
+  - Role and permission management
+  - System configuration
+  - Audit log access
+  - Security monitoring
+
+---
+
+## 5. PROPOSED SYSTEM ARCHITECTURE
+
+The platform must follow a decoupled application architecture where the frontend and backend are independent applications.
+
+### 5.1 Frontend Application
+
+The frontend is the public-facing website.
+
+- **Responsibilities:**
+  - Displaying organisational information
+  - Presenting rehabilitation services
+  - Displaying institutional activities
+  - Providing enquiry forms
+  - Displaying announcements
+  - Presenting staff profiles
+  - Displaying contact information
+  - Providing accessible, mobile-first navigation
+- **Integration Boundary:**
+  - Must communicate with the backend exclusively through secure, documented REST API endpoints.
+  - Must not directly access the database or object storage credentials.
+
+### 5.2 Backend Application
+
+The backend is a separate administrative and API application.
+
+- **Responsibilities:**
+  - Authentication and session/token security
+  - Role-based authorisation
+  - Administrative dashboard and reporting
+  - Website content management (CMS)
+  - Enquiry management and follow-up tracking
+  - Media management and storage integration
+  - Staff management
+  - Service management
+  - Announcement and FAQ management
+  - Website configuration
+  - Audit logging
+- **Integration Boundary:**
+  - Exposes versioned, documented REST APIs (`/api/v1/*`) for both the public frontend (read-only published data and public enquiry submission) and the administrative panel.
+  - Note for implementation: During architecture planning, confirm whether the Admin Panel UI is served directly by the Backend Management Application (e.g. a dedicated Next.js backend+admin app) or as a separate admin client communicating with a standalone API server (e.g. NestJS).
+
+### 5.3 Application Independence
+
+Both applications must maintain strict operational separation:
+
+- Separate source directories (`apps/frontend`, `apps/backend`) or separate repositories
+- Independent package management (`package.json`, lockfiles) and build processes
+- Independent deployment pipelines and hosting environments
+- Separate environment configurations (`.env.example` templates per app)
+- Versioned API contracts (`/api/v1/...`) with explicit CORS allowlisting
+- Independent maintainability and release cycles
+
+A change in the frontend must not require rebuilding or redeploying the backend unless an API contract changes. Similarly, backend modifications must not unnecessarily require frontend redevelopment.
+
+### 5.4 Proposed Architecture Diagram
+
+```text
+PUBLIC USERS
+      |
+      v
+FRONTEND APPLICATION (Next.js / Public Website)
+      |
+      | HTTPS / Versioned REST API (/api/v1/*)
+      v
+BACKEND APPLICATION (Admin Panel + REST API)
+      |
+      +-----------------------+
+      |                       |
+      v                       v
+POSTGRESQL DATABASE      OBJECT STORAGE
+(Enquiries, Content,     (Approved Images
+ RBAC, Audit Logs)        & Media Assets)
+
+ADMINISTRATORS
+      |
+      | HTTPS (Authenticated Admin Session)
+      v
+BACKEND ADMIN PANEL
+      |
+      v
+BACKEND APIs & RBAC GUARD
+      |
+      v
+DATABASE AND STORAGE
+```
+
+---
+
+## 6. FRONTEND FUNCTIONAL REQUIREMENTS
+
+The public website must contain the following pages and modules:
+
+### 6.1 Homepage
+
+The homepage must introduce Bolpur Shanti Foundation and communicate its identity immediately.
+
+- **Required Sections:**
+  - Professional navigation bar
+  - Hero section
+  - Foundation introduction
+  - Mission and vision
+  - Rehabilitation services overview
+  - Why choose our foundation
+  - Recovery and awareness information
+  - Facilities and infrastructure
+  - Activities and programmes
+  - Testimonials (strictly subject to verified informed consent)
+  - Latest announcements
+  - Contact information
+  - Call-to-action section
+  - Professional footer
+
+### 6.2 About Us
+
+- **Required Content:**
+  - Foundation introduction
+  - History since 2018
+  - Vision and mission
+  - Core values
+  - Organisational objectives
+  - Management information
+  - Institutional background
+
+### 6.3 Rehabilitation Services
+
+Dedicated service information pages covering verified programmes.
+
+- **Potential Categories:**
+  - De-addiction rehabilitation
+  - Individual counselling
+  - Group counselling
+  - Family counselling
+  - Behavioural support
+  - Recovery-oriented activities
+  - Lifestyle development
+  - Awareness programmes
+  - Aftercare and recovery support
+- **Content Guardrails:**
+  - Publish only services actually provided by the foundation.
+  - Describe medical and clinical services accurately and only where appropriately authorised and available.
+
+### 6.4 Rehabilitation Process
+
+An informative section explaining the general recovery journey:
+
+1. Initial enquiry
+2. Preliminary discussion
+3. Assessment by authorised personnel
+4. Admission-related procedures
+5. Individualised rehabilitation planning
+6. Counselling and recovery support
+7. Family engagement
+8. Discharge planning and follow-up (where available)
+
+> **Disclaimer Requirement:** Clearly state that this overview is informational and does not substitute for an individual medical or clinical assessment.
+
+### 6.5 Admission Enquiry Page
+
+A structured admission enquiry form that submits to the backend API and confirms receipt only after a verified backend response.
+
+- **Suggested Fields:**
+  - Enquirer's name (required)
+  - Relationship with the individual (required)
+  - Contact number (required, validated)
+  - Email address (optional, validated when provided)
+  - Preferred contact method (Phone / WhatsApp / Email)
+  - General enquiry category (Admission / Counselling / General / Donation / Volunteer)
+  - Message (required)
+  - Explicit consent checkbox to be contacted and acknowledgement of privacy notice (required)
+- **Validation & Privacy Guardrails:**
+  - Do not collect sensitive medical histories, clinical diagnoses, or ID numbers through an ordinary public form.
+  - Implement server-side validation, spam/bot protection (e.g. rate limiting and honeypot), and accessible inline error messages.
+  - Display a clear confirmation message with reference details only after the backend confirms storage.
+
+### 6.6 Our Team
+
+Display authorised organisational personnel.
+
+- **Suggested Fields:**
+  - Name
+  - Designation
+  - Professional photograph
+  - Short professional biography
+  - Relevant qualifications (only where verified)
+- **Management:** Authorised administrators can add, update, reorder, publish, unpublish, and remove staff profiles from the backend.
+
+### 6.7 Gallery
+
+Display approved photographs and videos of foundation activities:
+
+- Foundation activities
+- Awareness programmes
+- Events and celebrations
+- Infrastructure and facilities
+- Institutional programmes
+- **Privacy Guardrail:** Prioritise privacy and informed consent. Never publicly display identifiable patient photographs, personal histories, or recovery information without documented informed consent and authorisation.
+
+### 6.8 News and Announcements
+
+Provide a backend-managed section for:
+
+- Institutional announcements
+- Events and awareness programmes
+- Important notices
+- Foundation activities and public updates
+
+### 6.9 Donation and Support
+
+Explain how individuals and institutions can support the foundation.
+
+- **Potential Features:**
+  - Donation information
+  - Donation enquiry form
+  - Official bank or payment information (only if officially authorised)
+  - Donation-related contact information
+- **Compliance Guardrail:** Online payment gateway integration must be deferred until the organisation's legal, trust/NGO registration, and financial compliance arrangements are verified.
+
+### 6.10 Blog and Awareness Resources
+
+Educational content covering:
+
+- Addiction awareness
+- Understanding substance dependence
+- Rehabilitation awareness
+- Recovery and family support
+- Healthy lifestyle practices
+- Relapse prevention education
+- Social awareness
+- **Review Guardrail:** Any medical or clinical content must be reviewed by qualified professionals before publication.
+
+### 6.11 Contact Us
+
+Display verified institutional contact details:
+
+- Foundation name
+- Full official address
+- Office telephone number
+- Official email address
+- Google Maps location embed/link
+- Contact form
+- WhatsApp communication button
+- Office hours (once verified)
+
+### 6.12 Frequently Asked Questions (FAQ)
+
+A dynamic, backend-editable FAQ module organised by category.
+
+- **Initial Topics:**
+  - What is de-addiction rehabilitation?
+  - How does the admission process work?
+  - How can families approach the foundation?
+  - What information is required for an enquiry?
+  - How can someone contact the foundation?
+  - What support is available after rehabilitation?
+
+---
+
+## 7. BACKEND FUNCTIONAL REQUIREMENTS
+
+The backend must be developed as a separate administrative and API application providing an authenticated, permission-controlled administrative interface.
+
+### 7.1 Authentication System
+
+- **Required Functionality:**
+  - Administrator login
+  - Secure logout (including session/token invalidation)
+  - Password hashing (e.g. Argon2id or bcrypt)
+  - Session management
+  - Password reset workflow (time-limited, single-use secure tokens)
+  - Brute-force and login attempt rate limiting
+  - Secure `HttpOnly`, `SameSite`, `Secure` cookies or an appropriately hardened token strategy (with CSRF protection if cookie-based)
+- Public visitors must have zero access to administrative routes or non-published data.
+
+### 7.2 Role-Based Access Control (RBAC)
+
+Enforce granular permissions strictly on the server (never solely hidden in the UI).
+
+- **SUPER ADMIN**
+  - Full system access
+  - User account management (create, suspend, deactivate)
+  - Role and permission management
+  - System configuration and website settings
+  - Complete content, media, staff, and enquiry management
+  - Audit log viewing and security monitoring
+- **ADMIN**
+  - Website content management
+  - Enquiry management and follow-ups
+  - Media management
+  - Staff management
+  - Announcement and FAQ management
+  - Website settings management
+- **CONTENT MANAGER**
+  - Page content management
+  - Blog article management (draft/publish workflows)
+  - Gallery management
+  - Announcement and FAQ management
+  - Media upload and tagging
+- **ENQUIRY MANAGER**
+  - View enquiries
+  - Update enquiry status
+  - Manage follow-up notes
+  - Export enquiries (subject to explicit permission)
+
+### 7.3 Administrative Dashboard
+
+Display real-time operational metrics computed from actual database records (never display fabricated or hard-coded statistics):
+
+- Total enquiries
+- New enquiries
+- Pending enquiries
+- Contact requests
+- Admission enquiries
+- Donation enquiries
+- Recent activities
+- Published vs. draft website content counts
+- Recent administrative actions
+
+### 7.4 Enquiry Management
+
+- **Capabilities:**
+  - Enquiry listing with pagination
+  - Enquiry detail view
+  - Search (by name, contact, reference)
+  - Filtering (by status, category, date range)
+  - Status updates and assignment
+  - Internal follow-up notes with author and timestamp
+  - Permission-restricted CSV/data export
+- **Enquiry Status Workflow:**
+  - `New`
+  - `Contacted`
+  - `Follow-up Required`
+  - `In Progress`
+  - `Resolved`
+  - `Closed`
+- **Privacy Controls:** Sensitive enquiry records must have restricted role access, audit-logged views/exports, and defined retention/deletion controls.
+
+### 7.5 Content Management System (CMS)
+
+- **Manageable Modules:**
+  - Homepage sections
+  - About Us
+  - Services
+  - Mission and vision
+  - Team members
+  - Gallery
+  - Announcements
+  - Blog articles
+  - FAQs and FAQ categories
+  - Testimonials (with consent metadata)
+  - Contact and footer information
+- **Supported Workflows:**
+  - Create, Read, Update, Delete (soft-delete where appropriate)
+  - `Draft` -> `Published` -> `Unpublished` lifecycle
+  - Safe preview capability before publishing
+
+### 7.6 Media Management
+
+A centralised media library backed by secure object storage (never stored on ephemeral application server disks).
+
+- **Features:**
+  - Image upload, replacement, deletion, and preview
+  - Strict MIME-type, extension, and file-size validation
+  - Image optimisation (resizing/compression/WebP support)
+  - Required alternative text (`alt`) for accessibility
+  - Media categorisation and consent verification flag (for gallery/testimonial photos)
+
+### 7.7 Staff Management
+
+- Add, edit, reorder, publish, and unpublish staff profiles
+- Update designations, biographies, and verified qualifications
+- Upload and manage profile photographs via the media library
+
+### 7.8 Website Settings
+
+Centralised configuration for global site properties:
+
+- Foundation name and tagline
+- Logo and favicon assets
+- Official address and map coordinates
+- Telephone numbers, official email addresses, and WhatsApp number
+- Social media links
+- Office hours
+- Global SEO defaults
+- Footer details and global announcement banner
+
+### 7.9 Audit Logs
+
+Maintain immutable administrative activity records protected against unauthorised modification or deletion:
+
+- Administrator login / logout / failed login attempts
+- Content creation, modification, publication, and deletion
+- Enquiry status updates, follow-ups, and exports
+- User, role, and permission changes
+- Website configuration and settings changes
+
+---
+
+## 8. DATABASE REQUIREMENTS
+
+Use a relational database, with **PostgreSQL** as the preferred technology.
+
+### 8.1 Core Logical Entities
+
+1. `admin_users` (including password hashes, active status, last login)
+2. `roles`
+3. `permissions`
+4. `role_permissions` & `user_role_assignments`
+5. `auth_sessions` & `password_reset_tokens`
+6. `website_pages` / `page_sections`
+7. `services`
+8. `enquiries` (with category, status, consent timestamp, retention metadata)
+9. `enquiry_follow_ups`
+10. `staff_members`
+11. `gallery_items`
+12. `testimonials` (with explicit consent verification flag)
+13. `announcements`
+14. `blog_articles`
+15. `faq_categories` & `faqs`
+16. `media_assets`
+17. `website_settings`
+18. `audit_logs`
+
+### 8.2 Schema Standards
+
+- Primary keys (UUID or identity keys applied consistently)
+- Foreign keys with explicit `ON DELETE` / `ON UPDATE` referential integrity rules
+- Indexes on frequently queried columns (status, category, slug, created timestamps, foreign keys)
+- Unique constraints (e.g. user email, role name, page/service/blog slugs)
+- Standard audit timestamps (`created_at`, `updated_at`, and `deleted_at` where soft deletion applies)
+- Schema-level and application-level data validation
+- Encryption in transit/at rest and defined data retention policies for enquiry records
+
+---
+
+## 9. UI/UX REQUIREMENTS
+
+The website must communicate professionalism, compassion, trust, dignity, and institutional credibility.
+
+### 9.1 Design Direction
+
+- **Tone & Aesthetic:**
+  - Modern, clean, calm, welcoming, human-centred, and trustworthy
+  - Avoid designs that make the rehabilitation centre appear like a commercial hospital or an entertainment website
+- **Ethical Content Standards:**
+  - Avoid sensationalist addiction-related imagery, stigmatising language, and exaggerated recovery claims
+
+### 9.2 Visual Requirements
+
+- Professional, legible typography
+- Consistent, calming colour palette with accessible contrast
+- High-quality, authentic institutional photography
+- Clear visual hierarchy and generous white space
+- Consistent button styles, cards, and iconography
+- Modern, intuitive navigation
+- Accessible forms with clear labels and validation feedback
+- Subtle, meaningful animations (respecting `prefers-reduced-motion`)
+
+### 9.3 Responsive Requirements
+
+- Mobile-first responsive design across mobile phones, tablets, laptops, desktops, and large screens
+- Backend administrative dashboard must be fully usable on desktop and tablet viewports, with essential mobile responsiveness for urgent enquiry triage
+
+---
+
+## 10. NON-FUNCTIONAL REQUIREMENTS
+
+### 10.1 Performance
+
+- Optimised images and responsive sizing
+- Efficient, paginated API responses
+- Code splitting and lazy loading
+- Appropriate HTTP/API caching and revalidation strategies
+- Optimised web fonts and minimal unnecessary client-side JavaScript
+- Target strong Core Web Vitals (LCP, INP, CLS) under realistic network and device conditions
+
+### 10.2 Security
+
+- Enforce HTTPS in production
+- Secure authentication and server-enforced RBAC
+- Strict schema-based input validation (client and server)
+- Rate limiting on authentication and public enquiry endpoints
+- Secure file uploads (strict MIME verification, size caps, non-executable storage)
+- CSRF protection where cookie-based auth is used
+- Strict CORS origin allowlisting between frontend and backend
+- Security headers (CSP, `X-Frame-Options` / `frame-ancestors`, `X-Content-Type-Options`, HSTS)
+- Protection against OWASP Top 10 vulnerabilities (XSS, SQLi via parameterised ORM queries, IDOR, broken access control)
+- Secure environment variable management (never commit secrets) and regular dependency auditing
+
+### 10.3 Accessibility
+
+Target **WCAG 2.2 AA** compliance:
+
+- Semantic HTML5 landmarks and heading hierarchy
+- Full keyboard navigation and visible focus indicators
+- Screen-reader compatibility (ARIA attributes where native semantics are insufficient)
+- Compliant colour contrast ratios
+- Explicit form labels, instructions, and accessible error summaries
+- Meaningful `alt` text for all informative images
+
+### 10.4 SEO
+
+- Dynamic, page-specific `<title>` and meta descriptions
+- Semantic heading structure
+- Automated `sitemap.xml` and `robots.txt`
+- Canonical URLs
+- Open Graph and Twitter/social metadata
+- Structured data (JSON-LD `Organization` / `LocalBusiness` schema where verified)
+- Local SEO optimisation for Bolpur, Birbhum, West Bengal
+- Google Search Console compatibility
+
+### 10.5 Reliability & Operations
+
+- Centralised error monitoring and structured application logging (without logging sensitive personal data)
+- Automated database backup and tested restoration procedures
+- Deployment rollback readiness
+- Graceful API failure and offline/timeout handling in the frontend
+- Automated health check endpoint (`/api/v1/health`)
+
+---
+
+## 11. TECHNOLOGY AND DEVELOPMENT EXPECTATIONS
+
+The final technology stack must be confirmed during Phase 2 architecture planning.
+
+### 11.1 Preferred Stack
+
+- **Frontend:**
+  - Next.js (App Router)
+  - React
+  - TypeScript
+  - Tailwind CSS
+  - shadcn/ui
+- **Backend:**
+  - Node.js
+  - TypeScript
+  - NestJS or a separately deployed Next.js backend application
+  - REST API (with OpenAPI/Swagger documentation)
+- **Database & ORM:**
+  - PostgreSQL
+  - Prisma ORM or Drizzle ORM (with versioned migrations and seed scripts)
+- **Validation & Contracts:**
+  - Zod (or class-validator/DTOs) for shared request/response validation
+- **Authentication:**
+  - Secure session-based authentication or hardened JWT/refresh-token strategy
+- **Storage:**
+  - Supabase Storage or S3-compatible object storage
+- **Testing:**
+  - Vitest (unit and integration tests)
+  - Playwright (end-to-end user and admin flows)
+  - API integration tests
+- **Deployment:**
+  - Frontend: Vercel or equivalent
+  - Backend: Independent Node.js hosting platform
+  - Database: Managed PostgreSQL
+  - Storage: Independent object storage
+
+### 11.2 Development & Configuration Standards
+
+- Both applications must be deployable and runnable independently in local development and production.
+- The backend must expose a stable, versioned API base URL.
+- The frontend must consume the backend API strictly via environment configuration (e.g. `NEXT_PUBLIC_API_URL` / server-side `API_BASE_URL`).
+- Include `.env.example` files, linting/formatting configuration, and reproducible database seed scripts (for initial Super Admin setup and placeholder content).
+
+---
+
+## 12. API REQUIREMENTS
+
+The backend must expose documented, versioned REST APIs.
+
+### 12.1 Suggested API Resource Groups
+
+- `/api/v1/health` — Service and database health checks
+- `/api/v1/auth` — Login, logout, session refresh, password reset
+- `/api/v1/pages` — Public and CMS page content
+- `/api/v1/services` — Rehabilitation services
+- `/api/v1/enquiries` — Public submission (`POST`) and admin management
+- `/api/v1/staff` — Team profiles
+- `/api/v1/gallery` — Consent-approved gallery items
+- `/api/v1/announcements` — News and announcements
+- `/api/v1/blog` — Educational awareness articles
+- `/api/v1/faqs` — FAQ categories and entries
+- `/api/v1/media` — Media upload and asset library management
+- `/api/v1/settings` — Global website settings
+- `/api/v1/admin` — Dashboard metrics, user/role management, audit logs
+
+### 12.2 API Design Standards
+
+- Consistent JSON response envelope and error format (e.g. status, message, error code, field validation errors)
+- Appropriate HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `422`, `429`, `500`)
+- Strict server-side input validation and sanitisation
+- Clear separation between public read/submit endpoints and authenticated RBAC-protected admin endpoints
+- Pagination, sorting, and filtering support on list endpoints
+- Interactive API documentation (OpenAPI 3.x / Swagger)
+- Public endpoints must expose only records explicitly marked as published and approved
+
+---
+
+## 13. PRIVACY AND ETHICAL REQUIREMENTS
+
+Because the foundation operates in the de-addiction and rehabilitation sector, privacy and dignity are critical non-negotiable requirements.
+
+The system must:
+
+1. Protect patient-related and enquirer-related information at all times.
+2. Avoid collecting unnecessary sensitive medical or personal information.
+3. Restrict access to confidential enquiry records via strict RBAC.
+4. Obtain documented informed consent before publishing identifiable photographs.
+5. Avoid publishing personal recovery stories or testimonials without documented consent.
+6. Never expose enquiry details publicly.
+7. Establish clear data retention and deletion procedures.
+8. Use encrypted transport (HTTPS) and secure communication practices.
+9. Follow applicable Indian data protection and privacy requirements (e.g. Digital Personal Data Protection Act principles).
+10. Ensure all medical or clinical educational content is reviewed by qualified professionals prior to publication.
+
+> **Scope Boundary:** The initial platform is an institutional information, awareness, and enquiry platform—not a clinical electronic health record (EHR) or patient-record management system. Any future clinical patient management functionality must undergo separate legal, security, privacy, and clinical compliance assessment.
+
+---
+
+## 14. DEVELOPMENT PHASES
+
+The project must be executed through controlled, sequential development phases:
+
+1. **Phase 1: Requirement Analysis**
+   - Understand organisational requirements and collect verified foundation inputs
+   - Finalise website modules and scope
+   - Identify stakeholders and administrative roles
+   - Maintain project documentation
+
+2. **Phase 2: System Architecture**
+   - Design frontend and backend architectures
+   - Confirm final technology stack
+   - Define API contracts and authentication/CORS strategy
+   - Design PostgreSQL database schema and storage structure
+
+3. **Phase 3: UI/UX Development**
+   - Establish design system (typography, calming colour tokens, spacing, components)
+   - Develop page wireframes and layouts
+   - Design responsive, accessible components
+   - Review visual consistency and ethical tone
+
+4. **Phase 4: Frontend Development**
+   - Develop public pages and layouts
+   - Integrate API services via environment configuration
+   - Implement responsive navigation and accessibility features
+   - Implement validated enquiry forms
+
+5. **Phase 5: Backend Development**
+   - Develop authentication and RBAC enforcement
+   - Develop administrative dashboard
+   - Implement CMS, media, staff, FAQ, and enquiry management modules
+   - Implement documented REST API endpoints and audit logging
+
+6. **Phase 6: Database Integration**
+   - Implement schema and constraints
+   - Configure versioned migrations and seed scripts
+   - Implement database queries and validate referential integrity
+
+7. **Phase 7: Integration**
+   - Connect frontend and backend applications across separate environments
+   - Verify API communication, error handling, and CORS/auth flows
+   - Test all end-to-end user and administrative journeys
+
+8. **Phase 8: Quality Assurance**
+   - Functional and API integration testing
+   - Cross-device responsive testing
+   - Accessibility testing (WCAG 2.2 AA)
+   - Security testing (auth, RBAC, input validation, uploads)
+   - Performance testing (Core Web Vitals)
+   - Automated regression testing
+
+9. **Phase 9: Deployment**
+   - Deploy frontend independently
+   - Deploy backend independently
+   - Configure managed production database and object storage
+   - Configure custom domains, SSL/TLS, and production environment variables
+
+10. **Phase 10: Production Verification**
+    - Verify live public pages and SEO metadata
+    - Verify API connectivity and `/api/v1/health`
+    - Test live enquiry submissions and admin workflows
+    - Verify RBAC permissions and audit logging
+    - Test database backups and verify error monitoring
+
+---
+
+## 15. PROJECT DELIVERABLES
+
+The completed project must include:
+
+1. Fully responsive public website
+2. Independently deployed backend application
+3. Secure administrative dashboard
+4. Content management system (CMS)
+5. Enquiry management system
+6. Staff management module
+7. Media management module (with object storage)
+8. Announcement and blog management modules
+9. FAQ management module
+10. Database schema, migrations, and seed scripts
+11. OpenAPI/REST API documentation
+12. Authentication and server-enforced RBAC
+13. Automated testing suite (unit, integration, and E2E)
+14. SEO implementation
+15. WCAG 2.2 AA accessibility implementation
+16. Deployment documentation
+17. Environment configuration templates (`.env.example`)
+18. Backup and recovery documentation
+19. Maintenance documentation
+20. Complete, clean source code for both applications
+
+---
+
+## 16. PROJECT SUCCESS CRITERIA
+
+The project will be considered successful when:
+
+- The public website is accessible, fast, and responsive across devices.
+- The backend operates and deploys independently from the frontend.
+- Both applications communicate reliably via documented APIs.
+- Administrators can securely log in and actions are governed by RBAC.
+- Website content can be updated via the CMS without code changes.
+- Enquiries can be submitted safely and managed end-to-end in the backend.
+- Server-side permissions are strictly enforced and audit-logged.
+- Sensitive information and consent boundaries are protected.
+- All major public and administrative user journeys pass automated and manual QA.
+- The website meets WCAG 2.2 AA accessibility targets and performs well on Core Web Vitals.
+- Production deployment is stable, documented, and backed by tested backup and rollback procedures.
+
+---
+
+## 17. FUTURE EXPANSION POSSIBILITIES
+
+The architecture must be modular enough to accommodate future enhancements without complicating initial delivery:
+
+- Online appointment requests
+- Advanced admission enquiry workflows
+- Volunteer registration
+- Donation management and online donation payment gateway (post-compliance verification)
+- Event registration
+- Multilingual website support (including Bengali and English content management)
+- WhatsApp Business API integration
+- Automated email/SMS notification workflows
+- Advanced analytics and internal administrative reporting
+- Secure patient management system (subject to separate clinical, legal, privacy, and compliance assessment)
+
+---
+
+## 18. FINAL PROJECT DIRECTIVE TO ANTIGRAVITY
+
+Your responsibility is to design and develop a professional digital platform for Bolpur Shanti Foundation. Treat this document as the primary business and technical problem statement.
+
+Before writing application code:
+
+1. Read this entire problem statement.
+2. Analyse the business and technical requirements.
+3. Identify missing or unverified institutional information.
+4. Prepare a detailed technical architecture.
+5. Recommend and confirm the final technology stack.
+6. Design the frontend and backend application boundaries.
+7. Prepare the database schema.
+8. Define API contracts.
+9. Prepare the project folder structures.
+10. Prepare a detailed implementation roadmap.
+
+**Execution Rules:**
+
+- Do not immediately generate the complete application.
+- First produce a technical planning report and identify all assumptions requiring approval.
+- Once the architecture and implementation plan are approved, proceed phase by phase.
+- Maintain separate frontend and backend applications with independent deployment pipelines.
+- Follow secure coding practices, accessibility standards, responsive design principles, and professional software engineering conventions.
+- **Do not fabricate** organisational information, staff credentials, medical qualifications, institutional certifications, patient testimonials, or rehabilitation outcomes.
+- Use clearly marked placeholders wherever verified information is unavailable.
+
+The final outcome must be a reliable, maintainable, secure, accessible, and professionally designed digital platform that represents the identity and mission of Bolpur Shanti Foundation.
+
+---
+
+## 19. PRE-DEVELOPMENT INFORMATION & VERIFICATION CHECKLIST
+
+Before replacing placeholders with production content or finalising Phase 2 decisions, confirm the following with stakeholders:
+
+1. **Institutional Identity:** Official registered name, trust/society registration details, establishment story, vision, mission, and core values.
+2. **Contact & Location:** Verified street address in Bolpur, office hours, official phone number(s), official email address, WhatsApp number, and Google Maps link/coordinates.
+3. **Verified Services:** Exact list of rehabilitation, counselling, and aftercare services actually offered (and confirmation of whether medical/clinical services are provided on-site).
+4. **Team Profiles:** Verified names, designations, photographs, biographies, and qualifications of authorised staff.
+5. **Media & Consent:** Approved institutional photographs, logo/brand assets, and signed consent confirmation for any testimonials or community photos.
+6. **Legal & Donations:** Whether donation details/bank information should be published in Phase 1 and applicable privacy/disclaimer text.
+7. **Deployment & Hosting Decisions:** Confirmation of repository structure (monorepo vs. two repositories), backend framework choice (NestJS vs. Next.js backend), and hosting/database/storage providers.
+
+---
+
+**PROJECT NAME:** BOLPUR SHANTI FOUNDATION DIGITAL PLATFORM  
+**ESTABLISHED:** 2018  
+**PRIMARY PURPOSE:** DIGITAL INSTITUTIONAL PRESENCE, REHABILITATION AWARENESS, PUBLIC COMMUNICATION, AND ADMINISTRATIVE CONTENT MANAGEMENT.

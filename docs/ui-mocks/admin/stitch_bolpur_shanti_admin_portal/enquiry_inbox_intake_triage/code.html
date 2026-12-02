@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"tertiary-container":"#0d6249","secondary-fixed-dim":"#b6cbc8","secondary":"#4f6260","inverse-on-surface":"#e8f3f1","on-surface":"#131d1c","on-background":"#131d1c","on-tertiary-fixed-variant":"#00513b","tertiary-fixed-dim":"#8bd6b6","primary-fixed":"#b0eee8","on-secondary-fixed-variant":"#384a48","primary-container":"#1e5f5b","error":"#ba1a1a","surface-dim":"#d1dcda","on-primary":"#ffffff","on-secondary-fixed":"#0c1f1d","on-primary-fixed":"#00201e","on-secondary":"#ffffff","on-primary-container":"#99d7d1","on-error":"#ffffff","secondary-container":"#d2e7e4","on-surface-variant":"#3f4947","secondary-fixed":"#d2e7e4","surface":"#f1fcf9","on-secondary-container":"#556866","on-primary-fixed-variant":"#05504c","surface-tint":"#296864","surface-container":"#e5f0ee","on-tertiary-fixed":"#002116","on-error-container":"#93000a","inverse-surface":"#283231","surface-variant":"#dae5e3","surface-container-low":"#ebf6f4","surface-bright":"#f1fcf9","outline-variant":"#bfc8c7","tertiary-fixed":"#a6f2d1","on-tertiary":"#ffffff","on-tertiary-container":"#90dbbb","background":"#f1fcf9","tertiary":"#004834","surface-container-high":"#dfeae8","surface-container-lowest":"#ffffff","surface-container-highest":"#dae5e3","inverse-primary":"#94d2cc","primary-fixed-dim":"#94d2cc","outline":"#6f7978","error-container":"#ffdad6","primary":"#004743"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xl":"2.5rem","gutter":"1.5rem","space-md":"1rem","margin":"2rem","margin-mobile":"1rem","space-sm":"0.5rem","space-lg":"1.5rem","gutter-mobile":"0.75rem","space-xs":"0.25rem"},"fontFamily":{"headline-xl":["Plus Jakarta Sans"],"headline-md":["Plus Jakarta Sans"],"table-data":["Inter"],"body-lg":["Inter"],"body-sm":["Inter"],"label-md":["Inter"],"headline-sm":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"label-sm":["Inter"],"headline-xl-mobile":["Plus Jakarta Sans"],"body-md":["Inter"]},"fontSize":{"headline-xl":["32px",{"lineHeight":"40px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-md":["20px",{"lineHeight":"28px","letterSpacing":"-0.01em","fontWeight":"600"}],"table-data":["13px",{"lineHeight":"18px","letterSpacing":"0.01em","fontWeight":"400"}],"body-lg":["16px",{"lineHeight":"24px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["13px",{"lineHeight":"18px","letterSpacing":"0.005em","fontWeight":"400"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.04em","fontWeight":"600"}],"headline-sm":["16px",{"lineHeight":"24px","letterSpacing":"-0.005em","fontWeight":"600"}],"headline-lg":["24px",{"lineHeight":"32px","letterSpacing":"-0.015em","fontWeight":"600"}],"label-sm":["11px",{"lineHeight":"14px","letterSpacing":"0.05em","fontWeight":"600"}],"headline-xl-mobile":["26px",{"lineHeight":"34px","letterSpacing":"-0.01em","fontWeight":"700"}],"body-md":["14px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-[260px] bg-surface-container-lowest border-r border-outline-variant z-50 flex flex-col justify-between overflow-y-auto"><div class="flex flex-col"><div class="h-16 px-space-md border-b border-outline-variant flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm"><img alt="Bolpur Shanti Foundation Shield Emblem" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrD3UEC90CB1aP5jWxbNSbYFPfPSUqMT1m48BaKOjU3qzlI0nL5MWxLkCCcWxpyy__-QHT-wtFD5SSMgWM4MFdUZo6qghW1Q72MyzTNKERtvudg5-hc3BllaDOvCWIm4DFLbxDoc8BHh02G61aMr54pZo7gMJPamYpOId52uk8cY1urvnBl6MBbtx3WOKIeeAhJD9Gn4FuIxky4iGUzQ5M3Ymjhh60uocDRCxqrzOBuq"/><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-primary tracking-tight leading-none">Bolpur Shanti</span><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mt-1">Foundation • 2018</span></div></div><button aria-label="Collapse sidebar" class="text-on-surface-variant hover:text-on-surface p-1 rounded-lg hover:bg-surface-container-high transition-colors"><span class="material-symbols-outlined text-lg leading-none">chevron_left</span></button></div><div class="px-space-md py-space-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between"><span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Active Portal</span><span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-semibold">Clinical Ops</span></div><nav class="flex flex-col p-space-sm gap-1" data-active-classes="bg-primary-container text-on-primary font-semibold rounded-lg"><a class="flex items-center justify-between px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="dashboard" href="#"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px]">space_dashboard</span><span>Dashboard</span></div></a><a aria-current="page" class="flex items-center justify-between px-space-sm py-2 transition-colors bg-primary-container text-on-primary font-semibold rounded-lg" data-path="enquiries" href="#"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px]">inbox</span><span>Enquiries</span></div><span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-semibold">14 New</span></a><div class="pt-space-md pb-1 px-space-sm"><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Content Management</span></div><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="pages" href="#"><span class="material-symbols-outlined text-[18px]">article</span><span>Pages</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="services" href="#"><span class="material-symbols-outlined text-[18px]">medical_services</span><span>Services</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="staff-&amp;-specialists" href="#"><span class="material-symbols-outlined text-[18px]">clinical_notes</span><span>Staff &amp; Specialists</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="gallery" href="#"><span class="material-symbols-outlined text-[18px]">photo_library</span><span>Gallery</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="testimonials" href="#"><span class="material-symbols-outlined text-[18px]">rate_review</span><span>Testimonials</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="announcements" href="#"><span class="material-symbols-outlined text-[18px]">campaign</span><span>Announcements</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="blog-articles" href="#"><span class="material-symbols-outlined text-[18px]">feed</span><span>Blog Articles</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="faqs" href="#"><span class="material-symbols-outlined text-[18px]">help_outline</span><span>FAQs</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="media-library" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Media Library</span></a><div class="pt-space-md pb-1 px-space-sm"><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">System &amp; Governance</span></div><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="website-settings" href="#"><span class="material-symbols-outlined text-[18px]">tune</span><span>Website Settings</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="users-&amp;-roles" href="#"><span class="material-symbols-outlined text-[18px]">manage_accounts</span><span>Users &amp; Roles</span></a><a class="flex items-center gap-2 px-space-sm py-2 rounded-lg font-body-sm text-body-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="audit-logs" href="#"><span class="material-symbols-outlined text-[18px]">policy</span><span>Audit Logs</span></a></nav></div><div class="p-space-sm border-t border-outline-variant bg-surface-container-lowest"><div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low"><div class="flex items-center gap-2 min-w-0"><div class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></div><span class="font-label-sm text-label-sm text-on-surface-variant truncate">Core v2.4.0 • HIPAA Compliant</span></div><span class="material-symbols-outlined text-outline text-sm">verified_user</span></div></div></aside><div class="pl-[260px]"><header class="fixed top-0 left-[260px] right-0 h-16 bg-surface-container-lowest border-b border-outline-variant z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><div class="flex items-center gap-2 text-on-surface-variant font-label-md text-label-md px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-[18px] text-primary">lock</span><span class="tracking-wide">Confidential Medical &amp; Rehabilitation Records</span></div></div><div class="flex items-center gap-space-md"><div class="relative flex items-center"><button aria-label="Search portal records" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface border border-outline-variant font-body-sm text-body-sm text-on-surface-variant hover:border-primary transition-colors"><span class="material-symbols-outlined text-base text-outline">search</span><span class="hidden lg:inline text-xs text-outline">Search records, files...</span><kbd class="hidden lg:inline ml-2 text-[10px] px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-sm border border-outline-variant">⌘K</kbd></button></div><button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined">notifications</span><span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-error ring-2 ring-surface-container-lowest"></span></button><div class="h-6 w-[1px] bg-outline-variant"></div><div class="flex items-center gap-3"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAsrMJDD60SxX83b8oa1OPlZbmAp05y-4o_fIraf8mJR75OGt3_c2vp55EaHMJEZsxPx4PqWZGIJi9As17heZSX_1s3CCpKDeayU0eZUTwh5JwW7ERPOPobQ9nPPy4ubisstY9LMSVWAszRc3mmVyjJql9JGV_hKsJN1NwAAYbgnRCK-ajQH-b6muL3P-yBwLuBiPRC2ohsCv-Uj2HaJamL8NwHdy46ZhYVjl2xSqo"/><div class="hidden sm:flex flex-col text-left"><div class="flex items-center gap-1.5"><span class="font-headline-sm text-headline-sm text-on-surface text-xs leading-none">Dr. Subhashish Roy</span><span class="font-label-sm text-[10px] leading-tight px-1.5 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-bold border border-outline-variant">SUPER_ADMIN</span></div><span class="font-body-sm text-body-sm text-[11px] text-on-surface-variant leading-none mt-1">Director of Care</span></div></div><a aria-label="Logout from admin workbench" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-error-container hover:text-on-error-container transition-colors" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span><span class="hidden md:inline">Logout</span></a></div></header><main class="w-full pt-16 bg-surface min-h-screen px-space-lg py-space-lg"><div class="flex flex-col w-full space-y-6">
+<!-- Operational Breadcrumb & Emergency Hotline Indicator -->
+<div class="flex flex-wrap items-center justify-between gap-3 px-1">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Clinical Registry</span>
+<span class="material-symbols-outlined text-outline text-xs">chevron_right</span>
+<span class="font-label-sm text-label-sm text-primary font-bold uppercase tracking-wider">Inpatient &amp; Outpatient Triage</span>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Live Intake Feed (Bolpur Campus)</span>
+</div>
+<div class="flex items-center gap-2 px-3 py-1 bg-surface-container-high rounded-full shadow-sm">
+<span class="material-symbols-outlined text-[16px] text-primary animate-pulse">crisis_alert</span>
+<span class="font-label-sm text-label-sm text-on-surface font-semibold tracking-wide">24/7 Helpline Telephony: Active (+91 3463 261 400)</span>
+</div>
+</div>
+<!-- Page Header: Title, Description, and Action Bar -->
+<div class="bg-surface-container-lowest p-6 rounded-xl shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+<div class="space-y-1.5 max-w-3xl">
+<div class="flex items-center gap-3">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Enquiry Triage &amp; Patient Intake Management</h1>
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-semibold">Live HIPAA Encrypted</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+        Manage, assign, and track patient admissions, family consultations, and public enquiries across inpatient de-addiction and psychiatric wings.
+      </p>
+</div>
+<!-- Top Action Bar -->
+<div class="flex flex-wrap items-center gap-2.5">
+<button class="group flex items-center gap-2 px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px] text-outline group-hover:text-primary transition-colors">file_download</span>
+<span class="font-label-md text-label-md">Export Filtered CSV</span>
+<span class="material-symbols-outlined text-[14px] text-outline" title="Role Permission Required: Super Admin / Clinical Lead">lock</span>
+</button>
+<button class="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px]">checklist</span>
+<span class="font-label-md text-label-md">Bulk Actions</span>
+<span class="material-symbols-outlined text-[16px]">expand_more</span>
+</button>
+<button class="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-on-primary hover:bg-primary-container transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[20px]">add_call</span>
+<span class="font-label-md text-label-md font-semibold tracking-wide">+ Add Telephonic Intake</span>
+</button>
+</div>
+</div>
+<!-- Intake Pulse & Urgency Metric Bento Strip -->
+<div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex items-center justify-between">
+<div class="space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">High Urgency Waitlist</span>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-on-surface font-bold">04</span>
+<span class="font-label-sm text-label-sm text-error font-medium">Requires immediate detox triage</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-lg bg-error-container text-on-error-container flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">notification_important</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex items-center justify-between">
+<div class="space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">New Enquiries Today</span>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-on-surface font-bold">14</span>
+<span class="font-label-sm text-label-sm text-tertiary-container font-semibold">↑ +38% vs yesterday</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-lg bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">ring_volume</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex items-center justify-between">
+<div class="space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Doctor Follow-ups Due</span>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-on-surface font-bold">09</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">4 pending psychiatric callback</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-lg bg-secondary-container text-on-secondary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">pending_actions</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex items-center justify-between">
+<div class="space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Conversion / Admitted</span>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-on-surface font-bold">68.4%</span>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold">Target &gt;60%</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">local_hospital</span>
+</div>
+</div>
+</div>
+<!-- Filter & Triage Toolbar -->
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm space-y-3.5">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3">
+<!-- Search Input -->
+<div class="lg:col-span-5 relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">search</span>
+<input class="w-full pl-9 pr-3 py-2 bg-surface-container-low text-on-surface placeholder:text-on-surface-variant/60 rounded-lg font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest focus:shadow-md transition-all" placeholder="Search by Enquirer Name, Patient Name, Phone (+91...), or Reference Code (BSF-...)" type="text" value=""/>
+</div>
+<!-- Status Filter -->
+<div class="lg:col-span-2 relative">
+<select class="w-full appearance-none pl-3 pr-8 py-2 bg-surface-container-low text-on-surface rounded-lg font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest focus:shadow-md cursor-pointer transition-all">
+<option value="">Status: All Active &amp; Archived</option>
+<option value="NEW">Status: NEW (Unassigned)</option>
+<option value="CONTACTED">Status: CONTACTED</option>
+<option value="IN_PROGRESS">Status: IN_PROGRESS</option>
+<option value="FOLLOW_UP_REQUIRED">Status: FOLLOW_UP_REQUIRED</option>
+<option value="RESOLVED">Status: RESOLVED (Admitted)</option>
+<option value="CLOSED">Status: CLOSED</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-outline pointer-events-none text-[18px]">expand_more</span>
+</div>
+<!-- Category Filter -->
+<div class="lg:col-span-2 relative">
+<select class="w-full appearance-none pl-3 pr-8 py-2 bg-surface-container-low text-on-surface rounded-lg font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest focus:shadow-md cursor-pointer transition-all">
+<option value="">Category: All Medical Tracks</option>
+<option value="ALCOHOL">Alcohol De-addiction</option>
+<option value="SUBSTANCE">Substance Abuse Rehab</option>
+<option value="DUAL_DIAGNOSIS">Dual Diagnosis</option>
+<option value="FAMILY_SUPPORT">Family Support / Intervention</option>
+<option value="CSR_DONATION">CSR / Ward Donation</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-outline pointer-events-none text-[18px]">expand_more</span>
+</div>
+<!-- Urgency Filter -->
+<div class="lg:col-span-1 relative">
+<select class="w-full appearance-none pl-2.5 pr-7 py-2 bg-surface-container-low text-on-surface rounded-lg font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest focus:shadow-md cursor-pointer transition-all">
+<option value="">Urgency</option>
+<option value="HIGH">High (Immediate)</option>
+<option value="MODERATE">Moderate</option>
+<option value="ROUTINE">Routine</option>
+</select>
+<span class="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-outline pointer-events-none text-[16px]">expand_more</span>
+</div>
+<!-- Date Range Selector -->
+<div class="lg:col-span-2 relative">
+<div class="flex items-center justify-between w-full px-3 py-2 bg-surface-container-low text-on-surface rounded-lg font-body-sm text-body-sm cursor-pointer hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[16px] text-primary">calendar_month</span>
+<span class="truncate">Oct 1 - Oct 28, 2026</span>
+</div>
+<span class="material-symbols-outlined text-[16px] text-outline">tune</span>
+</div>
+</div>
+</div>
+<!-- Active Filter Chips & View Density Toggles -->
+<div class="flex flex-wrap items-center justify-between gap-3 pt-2 text-on-surface-variant font-body-sm text-body-sm">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Active Filter:</span>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+          Urgency: All Priorities
+          <span class="material-symbols-outlined text-xs cursor-pointer hover:text-on-surface">close</span>
+</span>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+          Timeframe: Last 30 Days
+          <span class="material-symbols-outlined text-xs cursor-pointer hover:text-on-surface">close</span>
+</span>
+<button class="text-primary hover:text-primary-container font-label-sm text-label-sm font-semibold ml-2 underline underline-offset-2" type="button">
+          Reset Filters
+        </button>
+</div>
+<div class="flex items-center gap-4">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Showing <strong class="text-on-surface font-semibold">28</strong> of 284 records</span>
+<div class="h-4 w-[1px] bg-surface-container-high hidden sm:block"></div>
+<div class="hidden sm:flex items-center gap-1 bg-surface-container-low p-0.5 rounded-lg">
+<button class="p-1 rounded bg-surface-container-lowest text-primary shadow-xs" title="Compact Desktop Registry" type="button">
+<span class="material-symbols-outlined text-[18px]">table_rows</span>
+</button>
+<a class="p-1 rounded text-on-surface-variant hover:text-on-surface" href="#mobile-preview" title="Inspect Mobile Touch Triage (375px Flow)">
+<span class="material-symbols-outlined text-[18px]">smartphone</span>
+</a>
+</div>
+</div>
+</div>
+</div>
+<!-- Desktop Main Data Table View -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
+<div class="overflow-x-auto">
+<table class="w-full text-left font-table-data text-table-data text-on-surface whitespace-nowrap">
+<thead class="bg-surface-container-low text-on-surface-variant font-label-md text-label-md uppercase tracking-wider select-none">
+<tr>
+<th class="py-3.5 pl-4 pr-2 w-8">
+<input aria-label="Select all enquiries" class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</th>
+<th class="py-3.5 px-3">Ref Code</th>
+<th class="py-3.5 px-3">Enquirer &amp; Relation</th>
+<th class="py-3.5 px-3">Contact Info &amp; Mode</th>
+<th class="py-3.5 px-3">Clinical Track</th>
+<th class="py-3.5 px-3">Urgency</th>
+<th class="py-3.5 px-3">Triage Status</th>
+<th class="py-3.5 px-3">Assigned Specialist</th>
+<th class="py-3.5 px-3">Received Time</th>
+<th class="py-3.5 pr-4 pl-3 text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y-0 text-on-surface">
+<!-- Row 1: High Urgency NEW Opioid Case -->
+<tr class="hover:bg-surface-container-low transition-colors group">
+<td class="py-3.5 pl-4 pr-2">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5 font-label-md text-label-md font-bold text-primary font-mono">
+<span>BSF-2026-000042</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-sm">Amitava Das</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[12px]">Brother of Patient (Subho Das, 26y)</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-mono text-on-surface font-medium">+91 98301 23456</span>
+<div class="flex items-center gap-1 text-[11px] text-tertiary-container font-medium mt-0.5">
+<span class="material-symbols-outlined text-[13px]">chat</span>
+<span>WhatsApp Preferred</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-error"></span>
+<span class="font-body-sm text-body-sm text-on-surface">Substance Abuse (Opioid Rehab)</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-bold tracking-wide">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-ping"></span>
+                HIGH
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[12px]">fiber_new</span>
+                NEW
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed text-[10px] font-bold">SR</div>
+<span class="font-body-sm text-body-sm text-on-surface">Dr. Subhashish Roy</span>
+</div>
+</td>
+<td class="py-3.5 px-3 text-on-surface-variant font-mono text-[12px]">
+              Today, 10:45 AM
+            </td>
+<td class="py-3.5 pr-4 pl-3 text-right">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-primary text-on-primary font-label-sm text-label-sm font-semibold hover:bg-primary-container transition-colors shadow-xs" type="button">
+                  Open Case
+                </button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Quick WhatsApp Dispatch" type="button">
+<span class="material-symbols-outlined text-[18px]">send</span>
+</button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="More Options" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 2: High Urgency FOLLOW_UP_REQUIRED Alcohol Detox -->
+<tr class="hover:bg-surface-container-low transition-colors group">
+<td class="py-3.5 pl-4 pr-2">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5 font-label-md text-label-md font-bold text-primary font-mono">
+<span>BSF-2026-000041</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-sm">Sunita Sharma</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[12px]">Self Intake (Severe Withdrawal Tremors)</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-mono text-on-surface font-medium">+91 94340 88210</span>
+<div class="flex items-center gap-1 text-[11px] text-on-surface-variant font-medium mt-0.5">
+<span class="material-symbols-outlined text-[13px]">phone_in_talk</span>
+<span>Direct Voice Call</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-error"></span>
+<span class="font-body-sm text-body-sm text-on-surface">Alcohol De-addiction &amp; Detox</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-bold tracking-wide">
+                HIGH
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[13px]">schedule</span>
+                FOLLOW_UP_REQUIRED
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center text-[10px] font-bold">MS</div>
+<span class="font-body-sm text-body-sm text-on-surface">Dr. Moumita Sen</span>
+</div>
+</td>
+<td class="py-3.5 px-3 text-on-surface-variant font-mono text-[12px]">
+              Today, 09:20 AM
+            </td>
+<td class="py-3.5 pr-4 pl-3 text-right">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary hover:text-on-primary transition-colors shadow-xs" type="button">
+                  Open Case
+                </button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Call Now" type="button">
+<span class="material-symbols-outlined text-[18px]">call</span>
+</button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 3: Moderate Urgency IN_PROGRESS Dual Diagnosis -->
+<tr class="hover:bg-surface-container-low transition-colors group">
+<td class="py-3.5 pl-4 pr-2">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5 font-label-md text-label-md font-bold text-primary font-mono">
+<span>BSF-2026-000040</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-sm">Rajesh Mukherjee</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[12px]">Father of Patient (Anirban, 22y)</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-mono text-on-surface font-medium">+91 98741 55670</span>
+<div class="flex items-center gap-1 text-[11px] text-on-surface-variant font-medium mt-0.5">
+<span class="material-symbols-outlined text-[13px]">mail</span>
+<span>rajesh.mukh@gmail.com</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-body-sm text-body-sm text-on-surface">Dual Diagnosis &amp; Psychiatric Care</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+                MODERATE
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-900 font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[12px]">sync</span>
+                IN_PROGRESS
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center text-[10px] font-bold">VS</div>
+<span class="font-body-sm text-body-sm text-on-surface">Counsellor Vikram S.</span>
+</div>
+</td>
+<td class="py-3.5 px-3 text-on-surface-variant font-mono text-[12px]">
+              Yesterday, 04:15 PM
+            </td>
+<td class="py-3.5 pr-4 pl-3 text-right">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary hover:text-on-primary transition-colors shadow-xs" type="button">
+                  Open Case
+                </button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 4: Routine CONTACTED Inpatient Long Term -->
+<tr class="hover:bg-surface-container-low transition-colors group">
+<td class="py-3.5 pl-4 pr-2">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5 font-label-md text-label-md font-bold text-primary font-mono">
+<span>BSF-2026-000039</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-sm">Tanmoy Roy</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[12px]">Uncle (Family Legal Guardian)</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-mono text-on-surface font-medium">+91 91234 56789</span>
+<span class="text-[11px] text-on-surface-variant mt-0.5">Asansol Residential Line</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-outline"></span>
+<span class="font-body-sm text-body-sm text-on-surface">Inpatient Rehab (Long Term 90-Day)</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold">
+                ROUTINE
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-800 font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[12px]">call_end</span>
+                CONTACTED
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center text-[10px] font-bold">PK</div>
+<span class="font-body-sm text-body-sm text-on-surface">Staff Priya K.</span>
+</div>
+</td>
+<td class="py-3.5 px-3 text-on-surface-variant font-mono text-[12px]">
+              26 Oct 2026
+            </td>
+<td class="py-3.5 pr-4 pl-3 text-right">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary hover:text-on-primary transition-colors shadow-xs" type="button">
+                  Open Case
+                </button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 5: Routine RESOLVED CSR Ward Sponsorship -->
+<tr class="hover:bg-surface-container-low transition-colors group">
+<td class="py-3.5 pl-4 pr-2">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5 font-label-md text-label-md font-bold text-primary font-mono">
+<span>BSF-2026-000038</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-sm">Neha Gupta</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[12px]">CSR Lead, Tata Trust Kolkata</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-mono text-on-surface font-medium truncate max-w-[180px]">neha.g@tatatrust.org</span>
+<div class="flex items-center gap-1 text-[11px] text-tertiary font-medium mt-0.5">
+<span class="material-symbols-outlined text-[13px]">domain</span>
+<span>Institutional Partner</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-body-sm text-body-sm text-on-surface">CSR Ward Sponsorship / Donation</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold">
+                ROUTINE
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[12px]">check_circle</span>
+                RESOLVED
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center text-[10px] font-bold">AD</div>
+<span class="font-body-sm text-body-sm text-on-surface">Admin Ops Team</span>
+</div>
+</td>
+<td class="py-3.5 px-3 text-on-surface-variant font-mono text-[12px]">
+              25 Oct 2026
+            </td>
+<td class="py-3.5 pr-4 pl-3 text-right">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary hover:text-on-primary transition-colors shadow-xs" type="button">
+                  Open Case
+                </button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 6: Routine CLOSED Outpatient Support Group -->
+<tr class="hover:bg-surface-container-low transition-colors group">
+<td class="py-3.5 pl-4 pr-2">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5 font-label-md text-label-md font-bold text-primary font-mono">
+<span>BSF-2026-000037</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-sm">Rakesh Ghosh</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[12px]">Friend / Peer Referrer</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-mono text-on-surface font-medium">+91 97321 00412</span>
+<span class="text-[11px] text-on-surface-variant mt-0.5">Bolpur Local Contact</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-outline-variant"></span>
+<span class="font-body-sm text-body-sm text-on-surface">Outpatient Support Group</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold">
+                ROUTINE
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gray-200 text-gray-700 font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[12px]">block</span>
+                CLOSED
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed text-[10px] font-bold">SR</div>
+<span class="font-body-sm text-body-sm text-on-surface">Dr. Subhashish Roy</span>
+</div>
+</td>
+<td class="py-3.5 px-3 text-on-surface-variant font-mono text-[12px]">
+              24 Oct 2026
+            </td>
+<td class="py-3.5 pr-4 pl-3 text-right">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary hover:text-on-primary transition-colors shadow-xs" type="button">
+                  Open Case
+                </button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 7: Moderate FOLLOW_UP_REQUIRED Family Intervention -->
+<tr class="hover:bg-surface-container-low transition-colors group">
+<td class="py-3.5 pl-4 pr-2">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 cursor-pointer" type="checkbox"/>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5 font-label-md text-label-md font-bold text-primary font-mono">
+<span>BSF-2026-000036</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-sm">Debolina Chakraborty</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[12px]">Spouse (Seeking Intervention)</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex flex-col">
+<span class="font-mono text-on-surface font-medium">+91 98319 44321</span>
+<div class="flex items-center gap-1 text-[11px] text-tertiary-container font-medium mt-0.5">
+<span class="material-symbols-outlined text-[13px]">chat</span>
+<span>WhatsApp Preferred</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-body-sm text-body-sm text-on-surface">Family Support &amp; Intervention</span>
+</div>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+                MODERATE
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-label-sm text-label-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[12px]">schedule</span>
+                FOLLOW_UP_REQUIRED
+              </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center text-[10px] font-bold">VS</div>
+<span class="font-body-sm text-body-sm text-on-surface">Counsellor Vikram S.</span>
+</div>
+</td>
+<td class="py-3.5 px-3 text-on-surface-variant font-mono text-[12px]">
+              24 Oct 2026
+            </td>
+<td class="py-3.5 pr-4 pl-3 text-right">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary hover:text-on-primary transition-colors shadow-xs" type="button">
+                  Open Case
+                </button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Pagination Footer -->
+<div class="px-4 py-3 bg-surface-container-lowest flex flex-wrap items-center justify-between gap-4 font-body-sm text-body-sm text-on-surface-variant shadow-inner">
+<div class="flex items-center gap-2">
+<span>Showing <strong class="text-on-surface font-semibold">1</strong> to <strong class="text-on-surface font-semibold">7</strong> of <strong class="text-on-surface font-semibold">284</strong> results</span>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2">
+<span class="text-xs uppercase font-semibold text-outline">Per Page:</span>
+<div class="flex items-center bg-surface-container-low rounded-lg p-0.5 text-xs font-semibold">
+<button class="px-2.5 py-1 rounded bg-surface-container-lowest text-primary shadow-xs" type="button">25</button>
+<button class="px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface" type="button">50</button>
+<button class="px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface" type="button">100</button>
+</div>
+</div>
+<nav aria-label="Pagination" class="flex items-center gap-1 font-label-md text-label-md select-none">
+<button class="p-1.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container disabled:opacity-40 transition-colors" disabled="" type="button">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+</button>
+<button class="w-8 h-8 rounded-lg bg-primary text-on-primary font-bold shadow-xs" type="button">1</button>
+<button class="w-8 h-8 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button">2</button>
+<button class="w-8 h-8 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button">3</button>
+<span class="px-1 text-outline">...</span>
+<button class="w-8 h-8 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button">41</button>
+<button class="p-1.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
+</nav>
+</div>
+</div>
+</div>
+<!-- Integrated Mobile Triage Preview Section (Exact 375px Mobile Viewport Simulation) -->
+<div class="mt-8 pt-6 border-t-0 bg-surface-container-low rounded-2xl p-6 shadow-sm" id="mobile-preview">
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[22px]">developer_mode_tv</span>
+<h2 class="font-headline-md text-headline-md text-on-surface">375px Mobile Triage Workflow Preview</h2>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-bold">On-Duty Doctors &amp; EMTs</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Simulated smartphone viewport showing how complex multi-tier inpatient rows collapse into tap-optimized triage cards with single-click WhatsApp, dialer, and triage state controls.
+        </p>
+</div>
+<div class="flex items-center gap-3">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Device preset:</span>
+<span class="font-label-md text-label-md px-3 py-1 bg-surface-container-lowest text-on-surface rounded-lg font-mono shadow-xs">375 x 667 (iPhone SE / Touch Rail)</span>
+</div>
+</div>
+<!-- Centered 375px Frame Device Wrapper -->
+<div class="flex justify-center w-full py-4">
+<div class="w-[375px] max-w-full bg-surface-container-lowest rounded-[28px] shadow-2xl p-4 flex flex-col space-y-3.5 relative overflow-hidden">
+<!-- Mobile Device Simulated Header Bar -->
+<div class="flex items-center justify-between pb-2 border-b-0">
+<div class="flex items-center gap-1.5">
+<div class="w-2.5 h-2.5 rounded-full bg-error animate-ping"></div>
+<span class="font-label-sm text-label-sm font-bold text-on-surface tracking-wide">EMERGENCY TRIAGE</span>
+</div>
+<span class="font-mono text-[11px] text-on-surface-variant">10:45 AM • 4 High</span>
+</div>
+<!-- Mobile Filter Pill Carousel -->
+<div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
+<button class="px-2.5 py-1 rounded-full bg-primary text-on-primary font-semibold whitespace-nowrap text-[11px]" type="button">All (28)</button>
+<button class="px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-semibold whitespace-nowrap text-[11px]" type="button">High (4)</button>
+<button class="px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-semibold whitespace-nowrap text-[11px]" type="button">Follow-Up (9)</button>
+<button class="px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-semibold whitespace-nowrap text-[11px]" type="button">Detox Ward</button>
+</div>
+<!-- Mobile Card 1: Amitava Das (Opioid Rehab - High Urgency) -->
+<div class="bg-surface-container-low rounded-xl p-3.5 space-y-3 shadow-sm relative">
+<div class="flex items-start justify-between gap-2">
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-mono font-bold text-primary text-[12px]">BSF-2026-000042</span>
+<span class="px-1.5 py-0.2 rounded bg-error-container text-on-error-container text-[10px] font-bold">HIGH</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-sm text-on-surface mt-0.5">Amitava Das</h3>
+<p class="font-body-sm text-[11px] text-on-surface-variant">Brother of Patient (Subho, 26y)</p>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-[10px] font-bold">NEW</span>
+</div>
+<div class="p-2 bg-surface-container-lowest rounded-lg space-y-1 text-[11px]">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span>Track:</span>
+<span class="font-semibold text-on-surface">Substance Abuse (Opioid)</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant">
+<span>Assignee:</span>
+<span class="font-semibold text-primary">Dr. Subhashish Roy</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant">
+<span>Time:</span>
+<span class="font-mono">Today, 10:45 AM</span>
+</div>
+</div>
+<!-- Quick Action Buttons for Mobile Triage -->
+<div class="grid grid-cols-3 gap-1.5 pt-1">
+<a class="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-surface-container-high text-on-surface hover:bg-surface-container-highest transition-colors font-label-sm text-[11px] font-semibold" href="tel:+919830123456">
+<span class="material-symbols-outlined text-[15px]">call</span>
+              Call
+            </a>
+<a class="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed-variant hover:bg-tertiary-container hover:text-on-tertiary-container transition-colors font-label-sm text-[11px] font-semibold" href="https://wa.me/919830123456" rel="noopener noreferrer" target="_blank">
+<span class="material-symbols-outlined text-[15px]">chat</span>
+              WhatsApp
+            </a>
+<button class="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-primary text-on-primary hover:bg-primary-container transition-colors font-label-sm text-[11px] font-semibold" type="button">
+<span class="material-symbols-outlined text-[15px]">assignment_turned_in</span>
+              Triage
+            </button>
+</div>
+</div>
+<!-- Mobile Card 2: Sunita Sharma (Alcohol Detox - Follow Up) -->
+<div class="bg-surface-container-low rounded-xl p-3.5 space-y-3 shadow-sm relative">
+<div class="flex items-start justify-between gap-2">
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-mono font-bold text-primary text-[12px]">BSF-2026-000041</span>
+<span class="px-1.5 py-0.2 rounded bg-error-container text-on-error-container text-[10px] font-bold">HIGH</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-sm text-on-surface mt-0.5">Sunita Sharma</h3>
+<p class="font-body-sm text-[11px] text-on-surface-variant">Self (Severe Tremors)</p>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">FOLLOW UP</span>
+</div>
+<div class="p-2 bg-surface-container-lowest rounded-lg space-y-1 text-[11px]">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span>Track:</span>
+<span class="font-semibold text-on-surface">Alcohol Detox &amp; Inpatient</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant">
+<span>Assignee:</span>
+<span class="font-semibold text-primary">Dr. Moumita Sen</span>
+</div>
+</div>
+<!-- Quick Action Buttons -->
+<div class="grid grid-cols-2 gap-2 pt-1">
+<a class="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-primary text-on-primary font-label-sm text-[11px] font-semibold shadow-xs" href="tel:+919434088210">
+<span class="material-symbols-outlined text-[15px]">call</span>
+              Instant Callback
+            </a>
+<button class="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-surface-container-high text-on-surface font-label-sm text-[11px] font-semibold hover:bg-surface-container transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">history_edu</span>
+              Doctor Notes
+            </button>
+</div>
+</div>
+<div class="pt-2 text-center">
+<span class="font-label-sm text-[10px] text-on-surface-variant uppercase tracking-wider">Swipe up to load 26 more mobile records</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Medical Compliance & Triage Workflow Notice -->
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full bg-tertiary-container text-on-tertiary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">verified_user</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+        All patient admission calls and WhatsApp interactions are automatically encrypted and logged into Bolpur Shanti Foundation's HIPAA-compliant audit registry under Section 21 of the Mental Healthcare Act.
+      </p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span>
+<span class="font-label-sm text-label-sm font-semibold text-primary">Audit Pipeline Live</span>
+</div>
+</div>
+</div></main></div></body></html>

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+
+<html class="h-full" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;width:100%;min-height:100%;}body{overscroll-behavior-y:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"secondary-fixed":"#bcece7","surface-bright":"#e9fefb","on-secondary-fixed":"#00201e","on-surface-variant":"#3f4947","on-error-container":"#93000a","surface":"#e9fefb","surface-tint":"#296864","inverse-primary":"#94d2cc","surface-container-high":"#d8ecea","tertiary-container":"#8e3d0b","primary-container":"#1e5f5b","outline":"#6f7978","on-error":"#ffffff","on-tertiary":"#ffffff","inverse-surface":"#213432","primary-fixed":"#b0eee8","surface-variant":"#d2e7e4","on-tertiary-fixed-variant":"#7a3000","error":"#ba1a1a","on-tertiary-fixed":"#341000","surface-container-highest":"#d2e7e4","surface-container-lowest":"#ffffff","secondary":"#386663","surface-container-low":"#e3f8f5","on-secondary":"#ffffff","on-secondary-fixed-variant":"#1f4e4b","outline-variant":"#bfc8c7","tertiary-fixed":"#ffdbcb","tertiary":"#6d2a00","primary":"#004743","surface-container":"#ddf2ef","error-container":"#ffdad6","background":"#e9fefb","on-tertiary-container":"#ffbc9c","on-background":"#0c1f1d","on-primary-fixed":"#00201e","secondary-container":"#b9e9e4","primary-fixed-dim":"#94d2cc","on-primary":"#ffffff","tertiary-fixed-dim":"#ffb693","on-surface":"#0c1f1d","on-primary-container":"#99d7d1","surface-dim":"#c9dedb","on-secondary-container":"#3d6a67","on-primary-fixed-variant":"#05504c","secondary-fixed-dim":"#a0d0cb","inverse-on-surface":"#e0f5f2"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"space-lg":"1.5rem","margin-mobile":"1.25rem","gutter":"1.5rem","margin":"2.5rem","space-md":"1rem","space-xs":"0.25rem","gutter-mobile":"1rem","space-sm":"0.5rem","space-xl":"2.5rem"},"fontFamily":{"display-lg-mobile":["Plus Jakarta Sans"],"headline-md":["Plus Jakarta Sans"],"label-lg":["Inter"],"headline-lg":["Plus Jakarta Sans"],"body-md":["Inter"],"display-lg":["Plus Jakarta Sans"],"label-md":["Inter"],"headline-lg-mobile":["Plus Jakarta Sans"],"body-sm":["Inter"],"title-md":["Plus Jakarta Sans"],"body-lg":["Inter"],"headline-sm":["Plus Jakarta Sans"],"label-sm":["Inter"]},"fontSize":{"display-lg-mobile":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"700"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"600"}],"label-lg":["16px",{"lineHeight":"24px","fontWeight":"600"}],"headline-lg":["36px",{"lineHeight":"44px","letterSpacing":"-0.015em","fontWeight":"600"}],"body-md":["16px",{"lineHeight":"24px","fontWeight":"400"}],"display-lg":["48px",{"lineHeight":"56px","letterSpacing":"-0.02em","fontWeight":"700"}],"label-md":["14px",{"lineHeight":"20px","fontWeight":"500"}],"headline-lg-mobile":["26px",{"lineHeight":"34px","letterSpacing":"-0.01em","fontWeight":"600"}],"body-sm":["14px",{"lineHeight":"20px","fontWeight":"400"}],"title-md":["18px",{"lineHeight":"26px","fontWeight":"600"}],"body-lg":["18px",{"lineHeight":"28px","fontWeight":"400"}],"headline-sm":["20px",{"lineHeight":"28px","fontWeight":"600"}],"label-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"500"}]}}}}</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col min-h-screen selection:bg-secondary-container"><header class="fixed top-0 inset-x-0 z-40 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.03)] pt-safe"><div class="h-16 px-gutter-mobile flex items-center justify-between gap-space-xs"><div class="flex items-center gap-space-xs"><button aria-label="Open navigation menu" class="w-11 h-11 flex items-center justify-center rounded-lg text-primary hover:bg-surface-container active:scale-95 transition-all" id="menu-open-btn" type="button"><span class="material-symbols-outlined text-[24px]">menu</span></button><div class="flex items-center gap-space-xs select-none"><div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-[0_2px_6px_rgba(0,0,0,0.06)]"><span class="material-symbols-outlined text-[20px]">spa</span></div><div class="flex flex-col leading-none"><span class="font-title-md text-[15px] font-semibold text-primary tracking-tight">Bolpur Shanti</span><span class="font-label-sm text-[11px] text-on-surface-variant">Rehab Centre</span></div></div></div><div class="flex items-center gap-space-xs"><a aria-label="Direct Call Helpline" class="w-11 h-11 flex items-center justify-center rounded-lg text-primary hover:bg-surface-container active:scale-95 transition-all" href="tel:+919832100000"><span class="material-symbols-outlined text-[22px]">phone_in_talk</span></a><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shadow-[0_1px_4px_rgba(0,0,0,0.05)]"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><div class="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300" id="drawer-backdrop"></div><aside class="fixed top-0 left-0 bottom-0 z-50 w-72 max-w-[80vw] bg-surface-container-lowest shadow-[0_12px_36px_-4px_rgba(20,69,66,0.18)] -translate-x-full transition-transform duration-300 ease-out flex flex-col pt-safe pb-safe" id="nav-drawer"><div class="h-16 px-space-md flex items-center justify-between bg-surface-container-low"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-on-primary"><span class="material-symbols-outlined text-[20px]">spa</span></div><div class="flex flex-col"><span class="font-title-md text-title-md text-primary font-bold">Bolpur Shanti</span><span class="font-label-sm text-label-sm text-secondary">Foundation</span></div></div><button aria-label="Close navigation menu" class="w-11 h-11 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container active:scale-95 transition-all" id="menu-close-btn" type="button"><span class="material-symbols-outlined text-[22px]">close</span></button></div><div class="px-space-md py-space-sm bg-surface-container-low/60"><p class="font-label-sm text-label-sm text-on-surface-variant">Sanctuary of Healing &amp; Dignity</p><p class="font-label-sm text-[11px] text-outline">Bolpur, Birbhum</p></div><nav class="flex-1 overflow-y-auto px-space-sm py-space-md flex flex-col gap-1" data-active-classes="bg-surface-container text-primary font-semibold"><a class="flex items-center gap-space-md px-space-md h-12 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all" data-path="home" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-md text-label-md">Home</span></a><a class="flex items-center gap-space-md px-space-md h-12 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all" data-path="about-us" href="#"><span class="material-symbols-outlined text-[22px]">info</span><span class="font-label-md text-label-md">About Us</span></a><a class="flex items-center gap-space-md px-space-md h-12 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all" data-path="services" href="#"><span class="material-symbols-outlined text-[22px]">medical_services</span><span class="font-label-md text-label-md">Services</span></a><a class="flex items-center gap-space-md px-space-md h-12 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all" data-path="process" href="#"><span class="material-symbols-outlined text-[22px]">psychology</span><span class="font-label-md text-label-md">Process</span></a><a aria-current="page" class="flex items-center gap-space-md px-space-md h-12 rounded-lg transition-all bg-surface-container text-primary font-semibold" data-path="team" href="#"><span class="material-symbols-outlined text-[22px]">groups</span><span class="font-label-md text-label-md">Team</span></a><a class="flex items-center gap-space-md px-space-md h-12 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all" data-path="gallery" href="#"><span class="material-symbols-outlined text-[22px]">photo_library</span><span class="font-label-md text-label-md">Gallery</span></a><a class="flex items-center gap-space-md px-space-md h-12 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all" data-path="contact" href="#"><span class="material-symbols-outlined text-[22px]">support_agent</span><span class="font-label-md text-label-md">Contact</span></a></nav><div class="p-space-md bg-surface-container-low"><a class="w-full h-11 px-space-md rounded-lg bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center gap-space-sm font-label-md text-label-md shadow-[0_2px_8px_rgba(142,61,11,0.15)] active:scale-98 transition-all" href="tel:+919832100000"><span class="material-symbols-outlined text-[20px]">emergency</span><span>24/7 Crisis Call</span></a></div></aside><main class="flex-1 flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Breathing Space & Ambient Header -->
+<div class="px-margin-mobile pt-space-md pb-space-lg flex flex-col gap-space-sm bg-gradient-to-b from-surface-container-low/70 to-transparent">
+<div class="inline-flex items-center gap-1.5 self-start px-space-sm py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm tracking-wide">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+<span>MULTIDISCIPLINARY CLINICAL CADRE</span>
+</div>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-primary font-bold tracking-tight">
+      Compassionate Experts Committed to Care
+    </h1>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+      A resident medical and wellness guild in Bolpur uniting licensed consulting psychiatrists, clinical psychologists, accredited psychiatric nurses, and lived-experience recovery counselors.
+    </p>
+<!-- Clinical Verification Pill -->
+<div class="flex items-center gap-space-sm p-space-sm rounded-xl bg-surface-container-lowest shadow-sm mt-space-xs">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">verified_user</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-primary font-semibold truncate">RCI &amp; NMC Compliant Team</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Strict adherence to national mental health standards</span>
+</div>
+</div>
+</div>
+<!-- Horizontal Scrollable Category Filter Chips -->
+<div class="w-full pb-space-sm pt-space-xs overflow-x-auto no-scrollbar">
+<div class="flex items-center gap-2 px-margin-mobile min-w-max" id="filter-chip-group">
+<button class="filter-chip px-4 py-2 rounded-full font-label-md text-label-md transition-all active:scale-95 bg-primary text-on-primary shadow-sm font-semibold flex items-center gap-1.5" data-filter="all" type="button">
+<span>All</span>
+<span class="text-[12px] opacity-85 px-1.5 py-0.5 rounded-full bg-surface-container-lowest/20">7</span>
+</button>
+<button class="filter-chip px-4 py-2 rounded-full font-label-md text-label-md transition-all active:scale-95 bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center gap-1.5" data-filter="psychiatrists" type="button">
+<span>Psychiatrists</span>
+<span class="text-[12px] opacity-85 px-1.5 py-0.5 rounded-full bg-surface-container-high/60">1</span>
+</button>
+<button class="filter-chip px-4 py-2 rounded-full font-label-md text-label-md transition-all active:scale-95 bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center gap-1.5" data-filter="psychologists" type="button">
+<span>Psychologists</span>
+<span class="text-[12px] opacity-85 px-1.5 py-0.5 rounded-full bg-surface-container-high/60">1</span>
+</button>
+<button class="filter-chip px-4 py-2 rounded-full font-label-md text-label-md transition-all active:scale-95 bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center gap-1.5" data-filter="counselors" type="button">
+<span>Counselors</span>
+<span class="text-[12px] opacity-85 px-1.5 py-0.5 rounded-full bg-surface-container-high/60">1</span>
+</button>
+<button class="filter-chip px-4 py-2 rounded-full font-label-md text-label-md transition-all active:scale-95 bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center gap-1.5" data-filter="nursing" type="button">
+<span>Nursing</span>
+<span class="text-[12px] opacity-85 px-1.5 py-0.5 rounded-full bg-surface-container-high/60">1</span>
+</button>
+<button class="filter-chip px-4 py-2 rounded-full font-label-md text-label-md transition-all active:scale-95 bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center gap-1.5" data-filter="peer" type="button">
+<span>Peer Mentors</span>
+<span class="text-[12px] opacity-85 px-1.5 py-0.5 rounded-full bg-surface-container-high/60">1</span>
+</button>
+<button class="filter-chip px-4 py-2 rounded-full font-label-md text-label-md transition-all active:scale-95 bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center gap-1.5" data-filter="wellness" type="button">
+<span>Wellness &amp; Care</span>
+<span class="text-[12px] opacity-85 px-1.5 py-0.5 rounded-full bg-surface-container-high/60">2</span>
+</button>
+</div>
+</div>
+<!-- Interactive Staff Cards Stack -->
+<div class="px-margin-mobile flex flex-col gap-space-md mt-space-sm" id="staff-directory">
+<!-- 1. Dr. Anirban Mukherjee -->
+<article class="staff-card flex flex-col p-space-md rounded-xl bg-surface-container-lowest shadow-sm transition-all" data-category="psychiatrists">
+<div class="flex items-start gap-space-md">
+<div class="relative shrink-0">
+<img class="w-20 h-20 rounded-xl object-cover shadow-sm" data-alt="Portrait of an Indian senior male psychiatrist in his early 50s, warm gentle expression, wearing neat spectacles and a serene teal blazer over soft linen. Subtle warm ambient light in a peaceful natural clinic setting in Bolpur West Bengal." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDxqWOr3E9NgIWrQiiX_KBuev0VAqS8XMvGFk5v8JRH1RGrJB8mi8oRnJuU_qi7syTpH1IGYMNR4eu6M6o8Qu7PvMXZNEjacVfgi5F6Vz1BcLTIhf0KtUAK-fzYPTe0zwAV0UPxwYbXVRtzL1Dwf8H9tMrKEXsrKux3NtYCXbRFz56CevOYHeXXAeG-eezoiFCvBotzHNylU0hxESh2jwk7nk0eO8n0tZO4BA2p0-k"/>
+<div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center text-[12px] shadow-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">medical_services</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">MD, DPM (NMC)</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">16+ Yrs Exp</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface font-bold mt-1 leading-snug">Dr. Anirban Mukherjee</h2>
+<p class="font-label-md text-label-md text-primary font-medium">Chief Consulting Psychiatrist</p>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm leading-relaxed">
+        Pioneers gentle neuro-pharmacological detoxification protocols with non-judgmental somatic stabilization for acute co-occurring disorders.
+      </p>
+<div class="flex flex-wrap gap-1.5 mt-space-sm pt-space-xs">
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Detox Stabilization</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Dual Diagnosis</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Withdrawal Safety</span>
+</div>
+</article>
+<!-- 2. Dr. Debosmita Roy -->
+<article class="staff-card flex flex-col p-space-md rounded-xl bg-surface-container-lowest shadow-sm transition-all" data-category="psychologists">
+<div class="flex items-start gap-space-md">
+<div class="relative shrink-0">
+<img class="w-20 h-20 rounded-xl object-cover shadow-sm" data-alt="Portrait of an Indian female clinical psychologist in her late 30s with compassionate composed eyes, dressed in traditional Bengali handloom cotton saree in muted forest green, softly lit indoor counseling studio with indoor plants." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD7Mu5mIFDHChy3O6cYA1MtZfeD8ek0mIY8l4859wRTSXLx8pA51Hb-GuTYW6CMyo-6GJpY2MwD8Isl64xHKxZx0jf3cXLzW0ixlgmPM7p-AdQPuU4aRE2ZN41WuLMgpP2SgdDuSzj7H-wbudFs9CJp1bmFuAR4PKbfMzNk0J_mnjQaKuK31CbeGuFAhcp19R_xTl_HbrwFuzgnvxNvyUxN4GImOMbeBJXBLbAkEHE"/>
+<div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center text-[12px] shadow-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">psychology</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">M.Phil (RCI Reg.)</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">12+ Yrs Exp</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface font-bold mt-1 leading-snug">Dr. Debosmita Roy</h2>
+<p class="font-label-md text-label-md text-primary font-medium">Lead Clinical Psychologist</p>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm leading-relaxed">
+        Specializes in trauma-informed psychotherapy, guiding patients out of emotional loops through CBT and compassionate relational mapping.
+      </p>
+<div class="flex flex-wrap gap-1.5 mt-space-sm pt-space-xs">
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">CBT &amp; Trauma</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Family Systems</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Relapse Triggers</span>
+</div>
+</article>
+<!-- 3. Sougata Banerjee -->
+<article class="staff-card flex flex-col p-space-md rounded-xl bg-surface-container-lowest shadow-sm transition-all" data-category="counselors">
+<div class="flex items-start gap-space-md">
+<div class="relative shrink-0">
+<img class="w-20 h-20 rounded-xl object-cover shadow-sm" data-alt="Warm portrait of an approachable Bengali man in his early 40s, friendly empathetic gaze, wearing an earthy olive kurta, seated in a tranquil rehabilitation courtyard under terracotta roof arches." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBuqAGSMmr-RUN921DfRkJB-xC1TrP53SDnxEkGXZbj8KrHv6R3UUke9XB7WTQ9oICWMQpNvWLpCxtl5Qfs1FOGEjYhtzsjZhgavZbsiiRY9VFUoFcgSwl8NNEwg2A6Xbg9-QbLMuLBkYZPPjQVBL9yibPP8mXallnYoxaNMkZnvfCoSknZMdy8mcP4e28wwTlVyoGcKj2s2R9iAt-xHY4jmsXaJdgl1XmNR3ydgyY"/>
+<div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center text-[12px] shadow-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">groups</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">MSW, ICAP-I</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">10+ Yrs Exp</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface font-bold mt-1 leading-snug">Sougata Banerjee</h2>
+<p class="font-label-md text-label-md text-primary font-medium">Senior Addictions Counselor</p>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm leading-relaxed">
+        Integrates experiential group therapies with personalized cognitive reconstruction, nurturing daily self-worth and sober accountability.
+      </p>
+<div class="flex flex-wrap gap-1.5 mt-space-sm pt-space-xs">
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">12-Step Coaching</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Substance Abuse</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Group Dynamics</span>
+</div>
+</article>
+<!-- 4. Sister Sunita Mondal -->
+<article class="staff-card flex flex-col p-space-md rounded-xl bg-surface-container-lowest shadow-sm transition-all" data-category="nursing">
+<div class="flex items-start gap-space-md">
+<div class="relative shrink-0">
+<img class="w-20 h-20 rounded-xl object-cover shadow-sm" data-alt="Portrait of an Indian nursing officer in her mid 40s in clean clinical scrubs of soft mint green, calm attentive presence, holding medical clipboard in warm daylight sanatorium hallway." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDgXAdsYW5jS3PE25ULdMVMZHzAHY7QLaHYmPWuoFyuBsGgdBrHquku1nhC44vrJ1gbFa9IMtNVONgr4oC5OX8qQxra5HTzulHOXiKpYKyORr0ifvYrpNHoy4MWOINXqIO6_QgqQOe0BRLfMU48_f3MEwcOF1tRmApuvkl7jmgKq6REwFTjK8-rf_24VYCdGDv-0r2ItHC6TnAP18jHIyzAGj2urrfNvY26LciJJaY"/>
+<div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center text-[12px] shadow-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">vital_signs</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">B.Sc Nursing (INC)</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">14+ Yrs Exp</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface font-bold mt-1 leading-snug">Sister Sunita Mondal</h2>
+<p class="font-label-md text-label-md text-primary font-medium">Head Psychiatric Nurse</p>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm leading-relaxed">
+        Oversees round-the-clock vitals monitoring, compassionate medical supervision, and restorative physical care during early recovery phases.
+      </p>
+<div class="flex flex-wrap gap-1.5 mt-space-sm pt-space-xs">
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">24/7 Vitals Tracking</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Medication Mgmt</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Sleep Restoration</span>
+</div>
+</article>
+<!-- 5. Bikramaditya Ghosh -->
+<article class="staff-card flex flex-col p-space-md rounded-xl bg-surface-container-lowest shadow-sm transition-all" data-category="peer">
+<div class="flex items-start gap-space-md">
+<div class="relative shrink-0">
+<img class="w-20 h-20 rounded-xl object-cover shadow-sm" data-alt="Portrait of an energetic Indian male recovery advocate in his mid 30s with inspiring humble smile, natural lighting, wearing comfortable casual polo shirt in a garden setting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCrQdAJLy5_-7DwRYFVUtE-4fG_HMbSiFqPy4mR6xuPrsRBaeHEqHQXTLmeNJHassw_v7ovEXBIheMKmAIp9tutuPu1inapKK96-VCOuf7VXLP5lPzmyPcQ_2rtDvzZpnN3FoBAwcdux2XJDidOutENZKcgatTH7OBtjsCwzj1FRrz6VoW-Prl5CNCpJHU7P6hg_WYpRXvAbcIEp4p4mlpSB6NoAubLS8MC3fIy5nQ"/>
+<div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-tertiary-container text-on-tertiary flex items-center justify-center text-[12px] shadow-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">volunteer_activism</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-semibold">9+ Yrs Sober</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">8+ Yrs Mentor</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface font-bold mt-1 leading-snug">Bikramaditya Ghosh</h2>
+<p class="font-label-md text-label-md text-primary font-medium">Chief Resident Peer Mentor</p>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm leading-relaxed">
+        Offers profound lived-experience insight, walking alongside residents through cravings and emotional roadblocks with radical empathy.
+      </p>
+<div class="flex flex-wrap gap-1.5 mt-space-sm pt-space-xs">
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Lived Experience</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Craving Containment</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Sober Buddy</span>
+</div>
+</article>
+<!-- 6. Acharya Pradip -->
+<article class="staff-card flex flex-col p-space-md rounded-xl bg-surface-container-lowest shadow-sm transition-all" data-category="wellness">
+<div class="flex items-start gap-space-md">
+<div class="relative shrink-0">
+<img class="w-20 h-20 rounded-xl object-cover shadow-sm" data-alt="Portrait of an experienced Indian yoga teacher in his 50s with peaceful centered posture, simple white traditional kurta, sitting outdoors under Birbhum banyan tree in soft morning golden hour." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDGTWAd8sgO4tRTHWLpzuAGHULolyjRZhOUNwTNJlYPf2KnsUtYekckV8lgQPk_dBIAr2OSlQsgkl3eshgFr-DcAeoJj3SIySPTa_KhSaBJtdp4BLcINK--4dfn9_7uAOFc-1YKw3DbVwsQ9ah2968K8AaweFjj0GYPZg9fOboIU8Z8Vf4C_faoS2UWwb1yx2UrLcXZnv85KcWCLEUygB6Jb-5vqZaNyT03tM-6inM"/>
+<div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center text-[12px] shadow-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">self_improvement</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">QCI Yoga Master</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">18+ Yrs Exp</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface font-bold mt-1 leading-snug">Acharya Pradip</h2>
+<p class="font-label-md text-label-md text-primary font-medium">Yoga &amp; Mindfulness Master</p>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm leading-relaxed">
+        Conducts grounding pranayama, somatic movement, and daily Vipassana sessions designed to alleviate autonomic nervous system arousal.
+      </p>
+<div class="flex flex-wrap gap-1.5 mt-space-sm pt-space-xs">
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Pranayama</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Vipassana</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Nervous Reset</span>
+</div>
+</article>
+<!-- 7. Kakali Dutta -->
+<article class="staff-card flex flex-col p-space-md rounded-xl bg-surface-container-lowest shadow-sm transition-all" data-category="wellness">
+<div class="flex items-start gap-space-md">
+<div class="relative shrink-0">
+<img class="w-20 h-20 rounded-xl object-cover shadow-sm" data-alt="Portrait of an Indian woman in her late 30s with compassionate reassuring expression, light pastel attire, seated with welcoming open hands in an intake sanctuary office in Bolpur." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDlFLw7hzUwu7xXAxNW85pXI9TDU64o9OTKyWLZ1IAFv6CaABISfZvmNAZ6rgfXc7FlSvUa5BJmlDwS-U0GmW0tpFJw4bLvaQpIIv_HY_SMpnMfY5d1C3n7MmPKC8fgCAGhSqghiXE1nRRGdZKfjrv1YZVWwKAi5kYtnH2kCmhTsxbH7NkqwGf9S4kXWIe9HSAzZgYmQKRzX-WPQRZopfcbD97S4LKTLuNNAeHG4aE"/>
+<div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center text-[12px] shadow-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">diversity_1</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">MA (Sociology)</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">9+ Yrs Exp</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface font-bold mt-1 leading-snug">Kakali Dutta</h2>
+<p class="font-label-md text-label-md text-primary font-medium">Admissions &amp; Family Welfare</p>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm leading-relaxed">
+        Acts as the first empathetic bridge for anxious family members, navigating discreet admissions and seamless residential integration.
+      </p>
+<div class="flex flex-wrap gap-1.5 mt-space-sm pt-space-xs">
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Family Mediation</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Discreet Intake</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Patient Dignity</span>
+</div>
+</article>
+</div>
+<!-- Institutional Standards Accordion Section -->
+<section class="px-margin-mobile mt-space-xl flex flex-col gap-space-md">
+<div class="flex flex-col gap-1">
+<div class="inline-flex items-center gap-1.5 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="material-symbols-outlined text-[16px]">shield</span>
+<span>ETHICAL REHABILITATION CHARTER</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-primary font-bold">Institutional Standards &amp; Guarantees</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">We uphold human rights with unbending clinical scrutiny in our Shantiniketan-adjacent facility.</p>
+</div>
+<div class="flex flex-col gap-space-sm" id="accordion-group">
+<!-- Item 1 -->
+<div class="accordion-item rounded-xl bg-surface-container-low transition-all overflow-hidden">
+<button class="accordion-toggle w-full p-space-md flex items-center justify-between gap-space-sm text-left active:bg-surface-container" type="button">
+<div class="flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-surface-container text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">front_hand</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Zero Physical Restraint Mandate</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px] transition-transform duration-200 accordion-arrow">expand_more</span>
+</button>
+<div class="accordion-content hidden px-space-md pb-space-md pt-0">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Bolpur Shanti Foundation prohibits forceful physical containment or isolation punishment. Agitation is managed solely through therapeutic verbal de-escalation, sensory regulation, and doctor-prescribed compassionate medication.
+          </p>
+</div>
+</div>
+<!-- Item 2 -->
+<div class="accordion-item rounded-xl bg-surface-container-low transition-all overflow-hidden">
+<button class="accordion-toggle w-full p-space-md flex items-center justify-between gap-space-sm text-left active:bg-surface-container" type="button">
+<div class="flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-surface-container text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">clinical_notes</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Continuous Multi-Tier Oversight</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px] transition-transform duration-200 accordion-arrow">expand_more</span>
+</button>
+<div class="accordion-content hidden px-space-md pb-space-md pt-0">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Every recovery chart undergoes tri-weekly clinical rounds conducted jointly by our consulting psychiatrists, psychologists, and nursing superintendents to continuously adapt treatment benchmarks.
+          </p>
+</div>
+</div>
+<!-- Item 3 -->
+<div class="accordion-item rounded-xl bg-surface-container-low transition-all overflow-hidden">
+<button class="accordion-toggle w-full p-space-md flex items-center justify-between gap-space-sm text-left active:bg-surface-container" type="button">
+<div class="flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-surface-container text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">lock</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">100% Confidentiality &amp; Anonymity</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px] transition-transform duration-200 accordion-arrow">expand_more</span>
+</button>
+<div class="accordion-content hidden px-space-md pb-space-md pt-0">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Personal identity, admission documentation, and session notes are guarded under strict non-disclosure legal statutes. No patient records are shared with third parties or external employers without explicit written consent.
+          </p>
+</div>
+</div>
+</div>
+</section>
+<!-- Quick Helpline & Enquiry Action Card -->
+<div class="px-margin-mobile mt-space-xl mb-space-lg">
+<div class="rounded-xl p-space-lg bg-primary text-on-primary shadow-lg flex flex-col gap-space-md relative overflow-hidden">
+<!-- Decorative Organic Arc SVG -->
+<svg class="absolute -right-12 -bottom-12 w-48 h-48 opacity-10 pointer-events-none" fill="currentColor" viewbox="0 0 100 100">
+<circle cx="50" cy="50" r="45"></circle>
+</svg>
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[22px]">support_agent</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md font-bold leading-tight">Speak with Clinical Admissions</span>
+<span class="font-body-sm text-body-sm text-primary-fixed font-normal">Immediate family guidance &amp; bed availability</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-surface-variant/90 leading-relaxed">
+        Reach our duty medical officer right now for confidential consultations, gentle de-addiction intake advice, or emergency transport queries.
+      </p>
+<div class="flex flex-col gap-space-sm pt-space-xs">
+<!-- Direct 1-tap call button -->
+<a class="w-full h-12 px-space-md rounded-lg bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center gap-space-sm font-label-lg text-label-lg shadow-sm active:scale-98 transition-all" href="tel:+919832100000">
+<span class="material-symbols-outlined text-[22px]">phone_in_talk</span>
+<span>Call +91 98321 00000</span>
+</a>
+<!-- Submit Admission Enquiry -->
+<button class="w-full h-12 px-space-md rounded-lg bg-surface-container-lowest text-primary hover:bg-surface-bright flex items-center justify-center gap-space-sm font-label-lg text-label-lg active:scale-98 transition-all" id="enquire-open-btn" type="button">
+<span class="material-symbols-outlined text-[22px]">contact_support</span>
+<span>Submit Admission Enquiry</span>
+</button>
+</div>
+<div class="flex items-center justify-center gap-1.5 pt-1 text-center font-label-sm text-label-sm text-primary-fixed">
+<span class="material-symbols-outlined text-[14px]">lock</span>
+<span>24 Hours Toll-Free &amp; Completely Confidential</span>
+</div>
+</div>
+</div>
+<!-- Interactive Modal Dialog: Admission Quick Enquiry -->
+<div class="fixed inset-0 z-50 bg-inverse-surface/50 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity" id="enquiry-modal">
+<div class="w-full max-w-md bg-surface-container-lowest rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col p-space-lg gap-space-md max-h-[90vh] overflow-y-auto">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">edit_note</span>
+</div>
+<h3 class="font-title-md text-title-md text-primary font-bold">Admission Guidance</h3>
+</div>
+<button class="w-9 h-9 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container" id="enquiry-close-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+        Leave your contact details. Our Medical Welfare Officer will call you back within 15 minutes discreetly.
+      </p>
+<form class="flex flex-col gap-space-md" id="enquiry-form">
+<div class="flex flex-col gap-1">
+<label class="font-label-md text-label-md text-on-surface font-semibold" for="family-name">Your Full Name</label>
+<input class="h-12 px-3 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-sm outline-none focus:bg-surface-container-low transition-colors" id="family-name" placeholder="e.g. Ramesh Chandra Sen" required="" type="text"/>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label-md text-label-md text-on-surface font-semibold" for="contact-phone">Contact Phone Number</label>
+<input class="h-12 px-3 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-sm outline-none focus:bg-surface-container-low transition-colors" id="contact-phone" placeholder="10-digit mobile number" required="" type="tel"/>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label-md text-label-md text-on-surface font-semibold" for="inquiry-type">Guidance Required For</label>
+<select class="h-12 px-3 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-sm outline-none focus:bg-surface-container-low transition-colors" id="inquiry-type">
+<option>Immediate Inpatient Detox</option>
+<option>Alcohol De-addiction</option>
+<option>Substance Recovery &amp; Rehab</option>
+<option>Dual Diagnosis Psychiatric Care</option>
+<option>Family Counseling &amp; Intervention</option>
+</select>
+</div>
+<button class="w-full h-12 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-2 active:scale-98 transition-all mt-1" type="submit">
+<span class="material-symbols-outlined text-[20px]">send</span>
+<span>Request Confidential Callback</span>
+</button>
+</form>
+<div class="hidden p-space-md rounded-xl bg-secondary-container text-on-secondary-container flex items-center gap-space-sm font-label-md text-label-md" id="enquiry-success">
+<span class="material-symbols-outlined text-[24px]">task_alt</span>
+<span>Thank you. Our medical officer is reviewing your request and will call immediately.</span>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Filter chips functionality
+  const chips = document.querySelectorAll('.filter-chip');
+  const cards = document.querySelectorAll('.staff-card');
+
+  chips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      chips.forEach(c => {
+        c.classList.remove('bg-primary', 'text-on-primary', 'font-semibold', 'shadow-sm');
+        c.classList.add('bg-surface-container', 'text-on-surface-variant');
+      });
+      chip.classList.add('bg-primary', 'text-on-primary', 'font-semibold', 'shadow-sm');
+      chip.classList.remove('bg-surface-container', 'text-on-surface-variant');
+
+      const filterVal = chip.getAttribute('data-filter');
+
+      cards.forEach(card => {
+        const category = card.getAttribute('data-category');
+        if (filterVal === 'all' || category === filterVal) {
+          card.classList.remove('hidden');
+        } else {
+          card.classList.add('hidden');
+        }
+      });
+    });
+  });
+
+  // Accordion Expand/Collapse Functionality
+  const accordionItems = document.querySelectorAll('.accordion-item');
+  accordionItems.forEach(item => {
+    const toggle = item.querySelector('.accordion-toggle');
+    const content = item.querySelector('.accordion-content');
+    const arrow = item.querySelector('.accordion-arrow');
+
+    toggle.addEventListener('click', () => {
+      const isExpanded = !content.classList.contains('hidden');
+      // Collapse all
+      accordionItems.forEach(i => {
+        i.querySelector('.accordion-content').classList.add('hidden');
+        i.querySelector('.accordion-arrow').classList.remove('rotate-180');
+      });
+      // Toggle current
+      if (!isExpanded) {
+        content.classList.remove('hidden');
+        arrow.classList.add('rotate-180');
+      }
+    });
+  });
+
+  // Modal interaction
+  const modal = document.getElementById('enquiry-modal');
+  const openModalBtn = document.getElementById('enquire-open-btn');
+  const closeModalBtn = document.getElementById('enquiry-close-btn');
+  const form = document.getElementById('enquiry-form');
+  const successMsg = document.getElementById('enquiry-success');
+
+  if (openModalBtn && modal && closeModalBtn) {
+    openModalBtn.addEventListener('click', () => {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    });
+
+    closeModalBtn.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      form.classList.add('hidden');
+      successMsg.classList.remove('hidden');
+      setTimeout(() => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        form.classList.remove('hidden');
+        successMsg.classList.add('hidden');
+        form.reset();
+      }, 2500);
+    });
+  }
+</script></main><nav class="fixed bottom-0 inset-x-0 z-40 pb-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.04)]" data-active-classes="text-primary font-semibold"><div class="grid grid-cols-5 items-end h-16 px-space-xs"><a class="flex flex-col items-center justify-center gap-0.5 h-14 rounded-lg text-on-surface-variant hover:text-primary transition-all" data-path="home" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-[11px] leading-tight">Home</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 rounded-lg text-on-surface-variant hover:text-primary transition-all" data-path="services" href="#"><span class="material-symbols-outlined text-[22px]">healing</span><span class="font-label-sm text-[11px] leading-tight">Services</span></a><div class="flex flex-col items-center justify-center -translate-y-3"><a aria-label="Enquire Now" class="w-12 h-12 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-[0_6px_16px_rgba(30,95,91,0.28)] hover:bg-primary active:scale-95 transition-all" data-path="enquire" href="#"><span class="material-symbols-outlined text-[24px]">help_outline</span></a><span class="font-label-sm text-[11px] font-medium text-primary mt-1">Enquire</span></div><a aria-current="page" class="flex flex-col items-center justify-center gap-0.5 h-14 rounded-lg transition-all text-primary font-semibold" data-path="team" href="#"><span class="material-symbols-outlined text-[22px]">groups</span><span class="font-label-sm text-[11px] leading-tight">Team</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 rounded-lg text-on-surface-variant hover:text-primary transition-all" data-path="helpline" href="#"><span class="material-symbols-outlined text-[22px]">phone_in_talk</span><span class="font-label-sm text-[11px] leading-tight">Helpline</span></a></div></nav><script>const openBtn=document.getElementById('menu-open-btn');const closeBtn=document.getElementById('menu-close-btn');const drawer=document.getElementById('nav-drawer');const backdrop=document.getElementById('drawer-backdrop');function toggleDrawer(open){if(open){drawer.classList.remove('-translate-x-full');backdrop.classList.remove('opacity-0','pointer-events-none');backdrop.classList.add('opacity-100');}else{drawer.classList.add('-translate-x-full');backdrop.classList.add('opacity-0','pointer-events-none');backdrop.classList.remove('opacity-100');}}if(openBtn&&closeBtn&&backdrop){openBtn.addEventListener('click',()=>toggleDrawer(true));closeBtn.addEventListener('click',()=>toggleDrawer(false));backdrop.addEventListener('click',()=>toggleDrawer(false));}</script></body></html>

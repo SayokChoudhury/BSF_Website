@@ -1,0 +1,558 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import { MailerService } from '../../infrastructure/mailer/mailer.service.js';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
+import type { RequestClientInfo } from '../auth/auth.service.js';
+import type {
+  AdminEnquiryDetailView,
+  AdminEnquiryListItemView,
+  CreateEnquiryFollowUpDto,
+  EnquiryFollowUpView,
+  ExportEnquiriesQueryDto,
+  ListEnquiriesQueryDto,
+  UpdateEnquiryDto,
+} from './dto/admin-enquiries.dto.js';
+import type {
+  CreateEnquiryDto,
+  PublicEnquiryReceipt,
+} from './dto/create-enquiry.dto.js';
+
+export const DEFAULT_ENQUIRY_RETENTION_DAYS = 365;
+const MAX_REFERENCE_RETRIES = 5;
+const FORMULA_TRIGGER_REGEX = /^[=+\-@\t\r]/;
+
+const STAFF_REF_SELECT = {
+  id: true,
+  email: true,
+  fullName: true,
+} satisfies Prisma.AdminUserSelect;
+
+const ADMIN_ENQUIRY_LIST_INCLUDE = {
+  assignedTo: { select: STAFF_REF_SELECT },
+  _count: { select: { followUps: true } },
+} satisfies Prisma.EnquiryInclude;
+
+const ADMIN_ENQUIRY_DETAIL_INCLUDE = {
+  assignedTo: { select: STAFF_REF_SELECT },
+  _count: { select: { followUps: true } },
+  followUps: {
+    orderBy: { createdAt: 'desc' as const },
+    include: {
+      author: { select: STAFF_REF_SELECT },
+    },
+  },
+} satisfies Prisma.EnquiryInclude;
+
+type EnquiryListPayload = Prisma.EnquiryGetPayload<{
+  include: typeof ADMIN_ENQUIRY_LIST_INCLUDE;
+}>;
+
+type EnquiryDetailPayload = Prisma.EnquiryGetPayload<{
+  include: typeof ADMIN_ENQUIRY_DETAIL_INCLUDE;
+}>;
+
+export function formatEnquiryReferenceCode(
+  year: number,
+  sequenceNumber: number,
+): string {
+  const paddedSeq = String(sequenceNumber).padStart(6, '0');
+  return `BSF-${year}-${paddedSeq}`;
+}
+
+export function extractReferenceSequence(referenceCode: string): number {
+  const match = referenceCode.match(/^BSF-\d{4}-(\d+)$/);
+  if (!match) {
+    return 0;
+  }
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function computeRetentionExpiry(
+  submittedAt: Date,
+  retentionDays = DEFAULT_ENQUIRY_RETENTION_DAYS,
+): Date {
+  return new Date(submittedAt.getTime() + retentionDays * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Escapes CSV cells per RFC 4180 and neutralizes spreadsheet formula injection
+ * prefixes (=, +, -, @, tab, CR) by prepending a single quote.
+ */
+export function escapeCsvCell(
+  value: string | number | boolean | Date | null | undefined,
+): string {
+  const raw =
+    value === null || value === undefined
+      ? ''
+      : value instanceof Date
+        ? value.toISOString()
+        : String(value);
+  const neutralized = FORMULA_TRIGGER_REGEX.test(raw) ? `'${raw}` : raw;
+  const escapedQuotes = neutralized.replaceAll('"', '""');
+  return /[",\n\r]/.test(escapedQuotes) || neutralized !== raw
+    ? `"${escapedQuotes}"`
+    : escapedQuotes;
+}
+
+function isUniqueConstraintViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}
+
+function mapListItem(row: EnquiryListPayload): AdminEnquiryListItemView {
+  return {
+    id: row.id,
+    referenceCode: row.referenceCode,
+    enquirerName: row.enquirerName,
+    relationship: row.relationship,
+    phone: row.phone,
+    email: row.email,
+    preferredContactMethod: row.preferredContactMethod,
+    category: row.category,
+    status: row.status,
+    assignedToId: row.assignedToId,
+    assignedTo: row.assignedTo,
+    followUpCount: row._count.followUps,
+    sourcePage: row.sourcePage,
+    consentGiven: row.consentGiven,
+    consentAt: row.consentAt.toISOString(),
+    retentionExpiresAt: row.retentionExpiresAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function mapDetail(row: EnquiryDetailPayload): AdminEnquiryDetailView {
+  return {
+    ...mapListItem(row),
+    message: row.message,
+    followUps: row.followUps.map((followUp) => ({
+      id: followUp.id,
+      enquiryId: followUp.enquiryId,
+      note: followUp.note,
+      previousStatus: followUp.previousStatus,
+      newStatus: followUp.newStatus,
+      followUpDate: followUp.followUpDate?.toISOString() ?? null,
+      createdAt: followUp.createdAt.toISOString(),
+      author: followUp.author,
+    })),
+  };
+}
+
+function buildAdminEnquiryWhere(
+  filter: ExportEnquiriesQueryDto,
+): Prisma.EnquiryWhereInput {
+  const createdAtRange = buildDateRangeFilter(filter.fromDate, filter.toDate);
+
+  return {
+    deletedAt: null,
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.category ? { category: filter.category } : {}),
+    ...(filter.assignedTo === 'unassigned'
+      ? { assignedToId: null }
+      : filter.assignedTo
+        ? { assignedToId: filter.assignedTo }
+        : {}),
+    ...(createdAtRange ? { createdAt: createdAtRange } : {}),
+    ...(filter.search
+      ? {
+          OR: [
+            { enquirerName: { contains: filter.search, mode: 'insensitive' } },
+            { phone: { contains: filter.search, mode: 'insensitive' } },
+            {
+              referenceCode: { contains: filter.search, mode: 'insensitive' },
+            },
+          ],
+        }
+      : {}),
+  };
+}
+
+/**
+ * Handles confidential enquiry intake, reference allocation, admin triage,
+ * follow-up tracking, and sanitized CSV export.
+ */
+@Injectable()
+export class EnquiriesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: MailerService,
+    private readonly auditLogs: AuditLogsService,
+  ) {}
+
+  async submitPublicEnquiry(
+    input: CreateEnquiryDto,
+  ): Promise<PublicEnquiryReceipt> {
+    if (input.website && input.website.trim().length > 0) {
+      throw new BadRequestException({
+        code: 'SPAM_DETECTED',
+        message: 'Enquiry submission rejected.',
+      });
+    }
+
+    const now = new Date();
+    const year = now.getUTCFullYear();
+    const prefix = `BSF-${year}-`;
+    const retentionExpiresAt = computeRetentionExpiry(now);
+
+    let createdRecord: { referenceCode: string; createdAt: Date } | null = null;
+
+    for (let attempt = 0; attempt < MAX_REFERENCE_RETRIES; attempt += 1) {
+      try {
+        createdRecord = await this.prisma.$transaction(async (tx) => {
+          const latest = await tx.enquiry.findFirst({
+            where: {
+              referenceCode: { startsWith: prefix },
+            },
+            orderBy: { referenceCode: 'desc' },
+            select: { referenceCode: true },
+          });
+
+          const nextSequence =
+            (latest ? extractReferenceSequence(latest.referenceCode) : 0) +
+            1 +
+            attempt;
+          const referenceCode = formatEnquiryReferenceCode(year, nextSequence);
+
+          return tx.enquiry.create({
+            data: {
+              referenceCode,
+              enquirerName: input.enquirerName.trim(),
+              relationship: input.relationship.trim(),
+              phone: input.phone.trim(),
+              email: input.email ?? null,
+              preferredContactMethod: input.preferredContactMethod,
+              category: input.category,
+              message: input.message.trim(),
+              consentGiven: true,
+              consentAt: now,
+              sourcePage: input.sourcePage?.trim() || null,
+              retentionExpiresAt,
+            },
+            select: {
+              referenceCode: true,
+              createdAt: true,
+            },
+          });
+        });
+        break;
+      } catch (error) {
+        if (
+          isUniqueConstraintViolation(error) &&
+          attempt < MAX_REFERENCE_RETRIES - 1
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (!createdRecord) {
+      throw new BadRequestException(
+        'Unable to allocate an enquiry reference code. Please try again.',
+      );
+    }
+
+    await this.mailer.sendNewEnquiryAlert(
+      createdRecord.referenceCode,
+      input.category,
+    );
+
+    return {
+      referenceCode: createdRecord.referenceCode,
+      submittedAt: createdRecord.createdAt.toISOString(),
+      message:
+        'Thank you. Your enquiry has been received by Bolpur Shanti Foundation.',
+    };
+  }
+
+  async listAdminEnquiries(query: ListEnquiriesQueryDto): Promise<{
+    data: AdminEnquiryListItemView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    const where = buildAdminEnquiryWhere(query);
+    const skip = (query.page - 1) * query.limit;
+
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.enquiry.findMany({
+        where,
+        include: ADMIN_ENQUIRY_LIST_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.enquiry.count({ where }),
+    ]);
+
+    return {
+      data: rows.map(mapListItem),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async getAdminEnquiryById(
+    id: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<AdminEnquiryDetailView> {
+    const enquiry = await this.prisma.enquiry.findFirst({
+      where: { id, deletedAt: null },
+      include: ADMIN_ENQUIRY_DETAIL_INCLUDE,
+    });
+
+    if (!enquiry) {
+      throw new NotFoundException('Enquiry not found.');
+    }
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ENQUIRY_VIEWED',
+      resourceType: 'ENQUIRY',
+      resourceId: enquiry.id,
+      metadata: {
+        referenceCode: enquiry.referenceCode,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return mapDetail(enquiry);
+  }
+
+  async updateAdminEnquiry(
+    id: string,
+    input: UpdateEnquiryDto,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<AdminEnquiryDetailView> {
+    const existing = await this.prisma.enquiry.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, referenceCode: true, status: true, assignedToId: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Enquiry not found.');
+    }
+
+    if (input.assignedToId) {
+      const assignee = await this.prisma.adminUser.findFirst({
+        where: {
+          id: input.assignedToId,
+          deletedAt: null,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      if (!assignee) {
+        throw new BadRequestException(
+          'Assigned staff account was not found or is inactive.',
+        );
+      }
+    }
+
+    const updated = await this.prisma.enquiry.update({
+      where: { id: existing.id },
+      data: {
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.assignedToId !== undefined
+          ? { assignedToId: input.assignedToId }
+          : {}),
+      },
+      include: ADMIN_ENQUIRY_DETAIL_INCLUDE,
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ENQUIRY_UPDATED',
+      resourceType: 'ENQUIRY',
+      resourceId: updated.id,
+      metadata: {
+        referenceCode: updated.referenceCode,
+        previousStatus: existing.status,
+        newStatus: updated.status,
+        previousAssignedToId: existing.assignedToId,
+        assignedToId: updated.assignedToId,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return mapDetail(updated);
+  }
+
+  async addFollowUp(
+    id: string,
+    input: CreateEnquiryFollowUpDto,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<{
+    followUp: EnquiryFollowUpView;
+    enquiryStatus: string;
+  }> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.enquiry.findFirst({
+        where: { id, deletedAt: null },
+        select: { id: true, referenceCode: true, status: true },
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Enquiry not found.');
+      }
+
+      const nextStatus = input.newStatus ?? existing.status;
+
+      const createdFollowUp = await tx.enquiryFollowUp.create({
+        data: {
+          enquiryId: existing.id,
+          authorId: actor.id,
+          note: input.note.trim(),
+          previousStatus: existing.status,
+          newStatus: input.newStatus ?? null,
+          followUpDate: input.followUpDate ? new Date(input.followUpDate) : null,
+        },
+        include: {
+          author: { select: STAFF_REF_SELECT },
+        },
+      });
+
+      if (input.newStatus !== undefined && input.newStatus !== existing.status) {
+        await tx.enquiry.update({
+          where: { id: existing.id },
+          data: { status: input.newStatus },
+        });
+      }
+
+      return {
+        enquiryId: existing.id,
+        referenceCode: existing.referenceCode,
+        previousStatus: existing.status,
+        enquiryStatus: nextStatus,
+        followUp: createdFollowUp,
+      };
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ENQUIRY_FOLLOW_UP_ADDED',
+      resourceType: 'ENQUIRY',
+      resourceId: result.enquiryId,
+      metadata: {
+        referenceCode: result.referenceCode,
+        followUpId: result.followUp.id,
+        previousStatus: result.previousStatus,
+        newStatus: result.enquiryStatus,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      enquiryStatus: result.enquiryStatus,
+      followUp: {
+        id: result.followUp.id,
+        enquiryId: result.followUp.enquiryId,
+        note: result.followUp.note,
+        previousStatus: result.followUp.previousStatus,
+        newStatus: result.followUp.newStatus,
+        followUpDate: result.followUp.followUpDate?.toISOString() ?? null,
+        createdAt: result.followUp.createdAt.toISOString(),
+        author: result.followUp.author,
+      },
+    };
+  }
+
+  async exportEnquiriesCsv(
+    filter: ExportEnquiriesQueryDto,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<{ filename: string; csvContent: string }> {
+    const where = buildAdminEnquiryWhere(filter);
+    const rows = await this.prisma.enquiry.findMany({
+      where,
+      include: {
+        assignedTo: { select: { email: true, fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const header = [
+      'Reference Code',
+      'Status',
+      'Category',
+      'Enquirer Name',
+      'Relationship',
+      'Phone',
+      'Email',
+      'Preferred Contact',
+      'Assigned To',
+      'Source Page',
+      'Consent Given',
+      'Consent At',
+      'Created At',
+      'Message',
+    ].join(',');
+
+    const lines = rows.map((row) =>
+      [
+        row.referenceCode,
+        row.status,
+        row.category,
+        row.enquirerName,
+        row.relationship,
+        row.phone,
+        row.email ?? '',
+        row.preferredContactMethod,
+        row.assignedTo ? `${row.assignedTo.fullName} (${row.assignedTo.email})` : '',
+        row.sourcePage ?? '',
+        row.consentGiven ? 'true' : 'false',
+        row.consentAt,
+        row.createdAt,
+        row.message,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+
+    const csvContent = `${[header, ...lines].join('\r\n')}\r\n`;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ENQUIRY_EXPORTED',
+      resourceType: 'ENQUIRY',
+      metadata: {
+        exportedCount: rows.length,
+        status: filter.status ?? null,
+        category: filter.category ?? null,
+        fromDate: filter.fromDate ?? null,
+        toDate: filter.toDate ?? null,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      filename: `bsf-enquiries-${dateStamp}.csv`,
+      csvContent,
+    };
+  }
+}
