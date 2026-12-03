@@ -1,0 +1,161 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { RequirePermission } from '@/components/auth/RequirePermission';
+import { AdminLayout } from '@/components/layout/AdminLayout';
+import { AuthProvider } from '@/context/auth-context';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { AnnouncementsAdminPage } from '@/pages/announcements/AnnouncementsAdminPage';
+import { AuditLogsPage } from '@/pages/audit-logs/AuditLogsPage';
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
+import { LoginPage } from '@/pages/auth/LoginPage';
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
+import { BlogAdminPage } from '@/pages/blog/BlogAdminPage';
+import { EnquiriesListPage } from '@/pages/enquiries/EnquiriesListPage';
+import { EnquiryDetailPage } from '@/pages/enquiries/EnquiryDetailPage';
+import { FaqsAdminPage } from '@/pages/faqs/FaqsAdminPage';
+import { GalleryAdminPage } from '@/pages/gallery/GalleryAdminPage';
+import { MediaLibraryPage } from '@/pages/media/MediaLibraryPage';
+import { PagesEditorPage } from '@/pages/pages/PagesEditorPage';
+import { ServicesAdminPage } from '@/pages/services/ServicesAdminPage';
+import { SettingsPage } from '@/pages/settings/SettingsPage';
+import { StaffAdminPage } from '@/pages/staff/StaffAdminPage';
+import { TestimonialsAdminPage } from '@/pages/testimonials/TestimonialsAdminPage';
+import { UsersPage } from '@/pages/users/UsersPage';
+
+export function App() {
+  return (
+    <BrowserRouter basename="/admin">
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+          <Route element={<AdminLayout />}>
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route
+              path="/dashboard"
+              element={
+                <RequirePermission anyOf={['dashboard:read']}>
+                  <DashboardPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/enquiries"
+              element={
+                <RequirePermission anyOf={['enquiry:read']}>
+                  <EnquiriesListPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/enquiries/:id"
+              element={
+                <RequirePermission anyOf={['enquiry:read']}>
+                  <EnquiryDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/pages/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft']}>
+                  <PagesEditorPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/services/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft']}>
+                  <ServicesAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/staff/*"
+              element={
+                <RequirePermission anyOf={['staff:manage']}>
+                  <StaffAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/gallery/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft']}>
+                  <GalleryAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/testimonials/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft']}>
+                  <TestimonialsAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/announcements/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft']}>
+                  <AnnouncementsAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/blog/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft']}>
+                  <BlogAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/faqs/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft']}>
+                  <FaqsAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/media/*"
+              element={
+                <RequirePermission anyOf={['content:read_draft', 'media:upload']}>
+                  <MediaLibraryPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/settings/*"
+              element={
+                <RequirePermission anyOf={['settings:manage']}>
+                  <SettingsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/users/*"
+              element={
+                <RequirePermission anyOf={['users:manage', 'roles:manage']}>
+                  <UsersPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/audit-logs/*"
+              element={
+                <RequirePermission anyOf={['audit:read']}>
+                  <AuditLogsPage />
+                </RequirePermission>
+              }
+            />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Route>
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

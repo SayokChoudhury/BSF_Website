@@ -1,0 +1,1280 @@
+import type {
+  ApiErrorEnvelope,
+  ApiSuccessEnvelope,
+  AuthenticatedUserView,
+  ValidationIssueDetail,
+} from '@/types/auth';
+import type { DashboardMetricsResponse } from '@/types/dashboard';
+import type {
+  AdminEnquiryDetailView,
+  AdminEnquiryListItemView,
+  EnquiryFilterParams,
+  EnquiryFollowUpView,
+  EnquiryStatus,
+  StaffActorRef,
+} from '@/types/enquiries';
+import type {
+  AdminFaqCategoryView,
+  AdminFaqView,
+  AdminStaffMemberView,
+  AdminTestimonialView,
+  AnnouncementFilterParams,
+  AnnouncementType,
+  AnnouncementView,
+  BlogArticleView,
+  BlogFilterParams,
+  FaqFilterParams,
+  GalleryCategory,
+  GalleryFilterParams,
+  GalleryItemView,
+  GalleryMediaType,
+  PreviewEntityType,
+  PreviewTokenResponse,
+  ServiceFilterParams,
+  ServiceView,
+  StaffFilterParams,
+  TestimonialFilterParams,
+  WebsitePageView,
+} from '@/types/cms';
+import type { MediaAssetView, MediaFilterParams } from '@/types/media';
+import type {
+  AdminUserSummaryView,
+  AdminWebsiteSettingView,
+  AuditLogEntryView,
+  AuditLogFilterParams,
+  CreateAdminUserPayload,
+  PublicSettingsPayload,
+  RoleWithPermissionsView,
+  UpdateAdminUserPayload,
+  UsersFilterParams,
+  WebsiteSettingKey,
+} from '@/types/governance';
+
+export const CSRF_COOKIE_NAME = 'bsf_csrf';
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: ValidationIssueDetail[];
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: ValidationIssueDetail[],
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function readCookieValue(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null;
+  }
+  const cookies = document.cookie.split(';');
+  for (const part of cookies) {
+    const trimmed = part.trim();
+    const eqIndex = trimmed.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = trimmed.slice(0, eqIndex);
+    if (key === name) {
+      return decodeURIComponent(trimmed.slice(eqIndex + 1));
+    }
+  }
+  return null;
+}
+
+const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+
+export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
+  body?: unknown;
+  skipRefresh?: boolean;
+}
+
+let inFlightRefresh: Promise<boolean> | null = null;
+
+async function attemptSessionRefresh(): Promise<boolean> {
+  if (inFlightRefresh) {
+    return inFlightRefresh;
+  }
+
+  inFlightRefresh = (async () => {
+    try {
+      const response = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      inFlightRefresh = null;
+    }
+  })();
+
+  return inFlightRefresh;
+}
+
+function buildRequestHeaders(
+  method: string,
+  extraHeaders?: HeadersInit,
+  isFormData?: boolean,
+): Headers {
+  const headers = new Headers(extraHeaders);
+  if (!isFormData && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (MUTATING_METHODS.has(method)) {
+    const csrf = readCookieValue(CSRF_COOKIE_NAME);
+    if (csrf && !headers.has('X-CSRF-Token')) {
+      headers.set('X-CSRF-Token', csrf);
+    }
+  }
+  return headers;
+}
+
+async function parseErrorResponse(response: Response): Promise<ApiClientError> {
+  try {
+    const json = (await response.json()) as Partial<ApiErrorEnvelope>;
+    if (json && json.success === false && json.error) {
+      return new ApiClientError(
+        response.status,
+        json.error.code || 'API_ERROR',
+        json.error.message || response.statusText || 'Request failed.',
+        json.error.details,
+      );
+    }
+  } catch {
+    // Non-JSON response fallback
+  }
+
+  return new ApiClientError(
+    response.status,
+    'HTTP_ERROR',
+    response.statusText || 'Unable to complete request.',
+  );
+}
+
+/**
+ * Typed fetch client configured for cookie-based admin session & CSRF tokens.
+ */
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<ApiSuccessEnvelope<T>> {
+  const method = (options.method ?? 'GET').toUpperCase();
+  const isFormData =
+    typeof FormData !== 'undefined' && options.body instanceof FormData;
+
+  const response = await fetch(path, {
+    ...options,
+    method,
+    credentials: 'include',
+    headers: buildRequestHeaders(method, options.headers, isFormData),
+    body:
+      options.body === undefined
+        ? undefined
+        : isFormData
+          ? (options.body as FormData)
+          : JSON.stringify(options.body),
+  });
+
+  if (
+    response.status === 401 &&
+    !options.skipRefresh &&
+    !path.startsWith('/api/v1/auth/')
+  ) {
+    const refreshed = await attemptSessionRefresh();
+    if (refreshed) {
+      return apiFetch<T>(path, { ...options, skipRefresh: true });
+    }
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as ApiSuccessEnvelope<T>;
+}
+
+export async function loginAdmin(email: string, password: string) {
+  const res = await apiFetch<{ user: AuthenticatedUserView }>(
+    '/api/v1/auth/login',
+    {
+      method: 'POST',
+      body: { email, password },
+      skipRefresh: true,
+    },
+  );
+  return res.data.user;
+}
+
+export async function fetchCurrentAdmin() {
+  const res = await apiFetch<AuthenticatedUserView>('/api/v1/auth/me', {
+    skipRefresh: true,
+  });
+  return res.data;
+}
+
+export async function logoutAdmin() {
+  await apiFetch<{ loggedOut: true }>('/api/v1/auth/logout', {
+    method: 'POST',
+    skipRefresh: true,
+  });
+}
+
+export async function requestPasswordReset(email: string) {
+  const res = await apiFetch<{ message: string }>(
+    '/api/v1/auth/forgot-password',
+    {
+      method: 'POST',
+      body: { email },
+      skipRefresh: true,
+    },
+  );
+  return res.data.message;
+}
+
+export async function submitPasswordReset(token: string, newPassword: string) {
+  const res = await apiFetch<{ reset: true; message: string }>(
+    '/api/v1/auth/reset-password',
+    {
+      method: 'POST',
+      body: { token, newPassword },
+      skipRefresh: true,
+    },
+  );
+  return res.data;
+}
+
+export async function fetchDashboardMetrics(): Promise<DashboardMetricsResponse> {
+  const res = await apiFetch<DashboardMetricsResponse>(
+    '/api/v1/admin/dashboard',
+  );
+  return res.data;
+}
+
+function buildEnquiryQueryString(filters: EnquiryFilterParams): string {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.status) params.set('status', filters.status);
+  if (filters.category) params.set('category', filters.category);
+  if (filters.assignedTo) params.set('assignedTo', filters.assignedTo);
+  if (filters.fromDate) params.set('fromDate', filters.fromDate);
+  if (filters.toDate) params.set('toDate', filters.toDate);
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export async function fetchAdminEnquiries(filters: EnquiryFilterParams) {
+  return apiFetch<AdminEnquiryListItemView[]>(
+    `/api/v1/admin/enquiries${buildEnquiryQueryString(filters)}`,
+  );
+}
+
+export async function fetchEnquiryAssignees(): Promise<StaffActorRef[]> {
+  const res = await apiFetch<StaffActorRef[]>('/api/v1/admin/enquiries/assignees');
+  return res.data;
+}
+
+export async function fetchAdminEnquiryById(
+  id: string,
+): Promise<AdminEnquiryDetailView> {
+  const res = await apiFetch<AdminEnquiryDetailView>(
+    `/api/v1/admin/enquiries/${id}`,
+  );
+  return res.data;
+}
+
+export async function updateAdminEnquiry(
+  id: string,
+  payload: { status?: EnquiryStatus; assignedToId?: string | null },
+): Promise<AdminEnquiryDetailView> {
+  const res = await apiFetch<AdminEnquiryDetailView>(
+    `/api/v1/admin/enquiries/${id}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function createEnquiryFollowUp(
+  id: string,
+  payload: { note: string; newStatus?: EnquiryStatus; followUpDate?: string },
+): Promise<{ followUp: EnquiryFollowUpView; enquiryStatus: EnquiryStatus }> {
+  const res = await apiFetch<{
+    followUp: EnquiryFollowUpView;
+    enquiryStatus: EnquiryStatus;
+  }>(`/api/v1/admin/enquiries/${id}/follow-ups`, {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function exportEnquiriesCsv(
+  filters: Omit<EnquiryFilterParams, 'page' | 'limit'>,
+): Promise<void> {
+  const qs = buildEnquiryQueryString(filters);
+  const response = await fetch(`/api/v1/admin/enquiries/export${qs}`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] ?? 'enquiries-export.csv';
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
+export async function fetchMediaAssets(filters: MediaFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.category?.trim()) params.set('category', filters.category.trim());
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.consentVerified === 'true' || filters.consentVerified === 'false') {
+    params.set('consentVerified', filters.consentVerified);
+  }
+  const qs = params.toString();
+  return apiFetch<MediaAssetView[]>(`/api/v1/admin/media${qs ? `?${qs}` : ''}`);
+}
+
+export async function uploadMediaAsset(payload: {
+  file: File;
+  altText: string;
+  category: string;
+  consentVerified: boolean;
+}): Promise<MediaAssetView> {
+  const formData = new FormData();
+  formData.append('file', payload.file);
+  formData.append('altText', payload.altText.trim());
+  formData.append('category', payload.category.trim());
+  formData.append('consentVerified', payload.consentVerified ? 'true' : 'false');
+
+  const res = await apiFetch<MediaAssetView>('/api/v1/admin/media', {
+    method: 'POST',
+    body: formData,
+  });
+  return res.data;
+}
+
+export async function updateMediaAsset(
+  id: string,
+  payload: {
+    altText?: string;
+    category?: string;
+    consentVerified?: boolean;
+  },
+): Promise<MediaAssetView> {
+  const res = await apiFetch<MediaAssetView>(`/api/v1/admin/media/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function deleteMediaAsset(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/media/${id}`,
+    {
+      method: 'DELETE',
+    },
+  );
+  return res.data;
+}
+
+export async function fetchAdminPages(): Promise<WebsitePageView[]> {
+  const res = await apiFetch<WebsitePageView[]>('/api/v1/admin/pages');
+  return res.data;
+}
+
+export async function fetchAdminPageBySlug(
+  slug: string,
+): Promise<WebsitePageView> {
+  const res = await apiFetch<WebsitePageView>(
+    `/api/v1/admin/pages/${encodeURIComponent(slug)}`,
+  );
+  return res.data;
+}
+
+export async function updateAdminPage(
+  slug: string,
+  payload: {
+    title?: string;
+    seoTitle?: string | null;
+    seoDescription?: string | null;
+    status?: 'DRAFT';
+  },
+): Promise<WebsitePageView> {
+  const res = await apiFetch<WebsitePageView>(
+    `/api/v1/admin/pages/${encodeURIComponent(slug)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function updateAdminPageSection(
+  slug: string,
+  sectionKey: string,
+  payload: {
+    heading?: string | null;
+    subheading?: string | null;
+    bodyJson?: Record<string, unknown>;
+    displayOrder?: number;
+    isVisible?: boolean;
+    saveAsDraft?: boolean;
+  },
+): Promise<WebsitePageView> {
+  const res = await apiFetch<WebsitePageView>(
+    `/api/v1/admin/pages/${encodeURIComponent(slug)}/sections/${encodeURIComponent(sectionKey)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function publishAdminPage(slug: string): Promise<WebsitePageView> {
+  const res = await apiFetch<WebsitePageView>(
+    `/api/v1/admin/pages/${encodeURIComponent(slug)}/publish`,
+    {
+      method: 'POST',
+    },
+  );
+  return res.data;
+}
+
+export async function unpublishAdminPage(
+  slug: string,
+): Promise<WebsitePageView> {
+  const res = await apiFetch<WebsitePageView>(
+    `/api/v1/admin/pages/${encodeURIComponent(slug)}/unpublish`,
+    {
+      method: 'POST',
+    },
+  );
+  return res.data;
+}
+
+export async function createPreviewToken(
+  entityType: PreviewEntityType,
+  slug: string,
+): Promise<PreviewTokenResponse> {
+  const res = await apiFetch<PreviewTokenResponse>(
+    '/api/v1/admin/preview-token',
+    {
+      method: 'POST',
+      body: { entityType, slug },
+    },
+  );
+  return res.data;
+}
+
+export async function fetchDraftPagePreview(
+  slug: string,
+  token: string,
+): Promise<WebsitePageView> {
+  const res = await apiFetch<WebsitePageView>(
+    `/api/v1/pages/${encodeURIComponent(slug)}/preview?token=${encodeURIComponent(token)}`,
+  );
+  return res.data;
+}
+
+export async function fetchAdminServices(filters: ServiceFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.status) params.set('status', filters.status);
+  if (filters.category?.trim()) params.set('category', filters.category.trim());
+  if (filters.isClinical === 'true' || filters.isClinical === 'false') {
+    params.set('isClinical', filters.isClinical);
+  }
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  const qs = params.toString();
+  return apiFetch<ServiceView[]>(
+    `/api/v1/admin/services${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function createAdminService(payload: {
+  slug: string;
+  title: string;
+  shortSummary: string;
+  description: string;
+  category: string;
+  isClinical: boolean;
+  clinicalReviewed: boolean;
+  coverMediaId: string | null;
+  displayOrder: number;
+}): Promise<ServiceView> {
+  const res = await apiFetch<ServiceView>('/api/v1/admin/services', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function updateAdminService(
+  id: string,
+  payload: Partial<{
+    slug: string;
+    title: string;
+    shortSummary: string;
+    description: string;
+    category: string;
+    isClinical: boolean;
+    clinicalReviewed: boolean;
+    coverMediaId: string | null;
+    displayOrder: number;
+  }>,
+): Promise<ServiceView> {
+  const res = await apiFetch<ServiceView>(`/api/v1/admin/services/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function publishAdminService(id: string): Promise<ServiceView> {
+  const res = await apiFetch<ServiceView>(
+    `/api/v1/admin/services/${id}/publish`,
+    {
+      method: 'POST',
+    },
+  );
+  return res.data;
+}
+
+export async function unpublishAdminService(id: string): Promise<ServiceView> {
+  const res = await apiFetch<ServiceView>(
+    `/api/v1/admin/services/${id}/unpublish`,
+    {
+      method: 'POST',
+    },
+  );
+  return res.data;
+}
+
+export async function deleteAdminService(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/services/${id}`,
+    {
+      method: 'DELETE',
+    },
+  );
+  return res.data;
+}
+
+export async function fetchAdminStaff(filters: StaffFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.status) params.set('status', filters.status);
+  if (
+    filters.qualificationsVerified === 'true' ||
+    filters.qualificationsVerified === 'false'
+  ) {
+    params.set('qualificationsVerified', filters.qualificationsVerified);
+  }
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  const qs = params.toString();
+  return apiFetch<AdminStaffMemberView[]>(
+    `/api/v1/admin/staff${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function createAdminStaff(payload: {
+  fullName: string;
+  designation: string;
+  qualifications: string | null;
+  qualificationsVerified: boolean;
+  bio: string;
+  photoMediaId: string | null;
+  displayOrder: number;
+}): Promise<AdminStaffMemberView> {
+  const res = await apiFetch<AdminStaffMemberView>('/api/v1/admin/staff', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function updateAdminStaff(
+  id: string,
+  payload: Partial<{
+    fullName: string;
+    designation: string;
+    qualifications: string | null;
+    qualificationsVerified: boolean;
+    bio: string;
+    photoMediaId: string | null;
+    displayOrder: number;
+  }>,
+): Promise<AdminStaffMemberView> {
+  const res = await apiFetch<AdminStaffMemberView>(`/api/v1/admin/staff/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function reorderAdminStaff(
+  items: Array<{ id: string; displayOrder: number }>,
+): Promise<{ reorderedCount: number }> {
+  const res = await apiFetch<{ reorderedCount: number }>(
+    '/api/v1/admin/staff/reorder',
+    {
+      method: 'PATCH',
+      body: { items },
+    },
+  );
+  return res.data;
+}
+
+export async function publishAdminStaff(
+  id: string,
+): Promise<AdminStaffMemberView> {
+  const res = await apiFetch<AdminStaffMemberView>(
+    `/api/v1/admin/staff/${id}/publish`,
+    {
+      method: 'POST',
+    },
+  );
+  return res.data;
+}
+
+export async function unpublishAdminStaff(
+  id: string,
+): Promise<AdminStaffMemberView> {
+  const res = await apiFetch<AdminStaffMemberView>(
+    `/api/v1/admin/staff/${id}/unpublish`,
+    {
+      method: 'POST',
+    },
+  );
+  return res.data;
+}
+
+export async function deleteAdminStaff(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/staff/${id}`,
+    {
+      method: 'DELETE',
+    },
+  );
+  return res.data;
+}
+
+export async function fetchAdminGallery(filters: GalleryFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.status) params.set('status', filters.status);
+  if (filters.category) params.set('category', filters.category);
+  if (
+    filters.consentVerified === 'true' ||
+    filters.consentVerified === 'false'
+  ) {
+    params.set('consentVerified', filters.consentVerified);
+  }
+  const qs = params.toString();
+  return apiFetch<GalleryItemView[]>(
+    `/api/v1/admin/gallery${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function createAdminGalleryItem(payload: {
+  title: string;
+  caption: string | null;
+  category: GalleryCategory;
+  mediaType: GalleryMediaType;
+  mediaId: string | null;
+  externalVideoUrl: string | null;
+  consentVerified: boolean;
+  eventDate: string | null;
+  displayOrder: number;
+}): Promise<GalleryItemView> {
+  const res = await apiFetch<GalleryItemView>('/api/v1/admin/gallery', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function updateAdminGalleryItem(
+  id: string,
+  payload: Partial<{
+    title: string;
+    caption: string | null;
+    category: GalleryCategory;
+    mediaType: GalleryMediaType;
+    mediaId: string | null;
+    externalVideoUrl: string | null;
+    consentVerified: boolean;
+    eventDate: string | null;
+    displayOrder: number;
+  }>,
+): Promise<GalleryItemView> {
+  const res = await apiFetch<GalleryItemView>(`/api/v1/admin/gallery/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function publishAdminGalleryItem(
+  id: string,
+): Promise<GalleryItemView> {
+  const res = await apiFetch<GalleryItemView>(
+    `/api/v1/admin/gallery/${id}/publish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function unpublishAdminGalleryItem(
+  id: string,
+): Promise<GalleryItemView> {
+  const res = await apiFetch<GalleryItemView>(
+    `/api/v1/admin/gallery/${id}/unpublish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function deleteAdminGalleryItem(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/gallery/${id}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function fetchAdminTestimonials(filters: TestimonialFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.status) params.set('status', filters.status);
+  if (
+    filters.consentDocumented === 'true' ||
+    filters.consentDocumented === 'false'
+  ) {
+    params.set('consentDocumented', filters.consentDocumented);
+  }
+  const qs = params.toString();
+  return apiFetch<AdminTestimonialView[]>(
+    `/api/v1/admin/testimonials${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function createAdminTestimonial(payload: {
+  authorDisplayName: string;
+  relationLabel: string | null;
+  quote: string;
+  consentDocumented: boolean;
+  consentReference: string | null;
+  displayOrder: number;
+}): Promise<AdminTestimonialView> {
+  const res = await apiFetch<AdminTestimonialView>(
+    '/api/v1/admin/testimonials',
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function updateAdminTestimonial(
+  id: string,
+  payload: Partial<{
+    authorDisplayName: string;
+    relationLabel: string | null;
+    quote: string;
+    consentDocumented: boolean;
+    consentReference: string | null;
+    displayOrder: number;
+  }>,
+): Promise<AdminTestimonialView> {
+  const res = await apiFetch<AdminTestimonialView>(
+    `/api/v1/admin/testimonials/${id}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function publishAdminTestimonial(
+  id: string,
+): Promise<AdminTestimonialView> {
+  const res = await apiFetch<AdminTestimonialView>(
+    `/api/v1/admin/testimonials/${id}/publish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function unpublishAdminTestimonial(
+  id: string,
+): Promise<AdminTestimonialView> {
+  const res = await apiFetch<AdminTestimonialView>(
+    `/api/v1/admin/testimonials/${id}/unpublish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function deleteAdminTestimonial(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/testimonials/${id}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function fetchAdminAnnouncements(
+  filters: AnnouncementFilterParams,
+) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.status) params.set('status', filters.status);
+  if (filters.announcementType) {
+    params.set('announcementType', filters.announcementType);
+  }
+  if (filters.isPinned === 'true' || filters.isPinned === 'false') {
+    params.set('isPinned', filters.isPinned);
+  }
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  const qs = params.toString();
+  return apiFetch<AnnouncementView[]>(
+    `/api/v1/admin/announcements${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function createAdminAnnouncement(payload: {
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  announcementType: AnnouncementType;
+  eventStartAt: string | null;
+  coverMediaId: string | null;
+  isPinned: boolean;
+}): Promise<AnnouncementView> {
+  const res = await apiFetch<AnnouncementView>('/api/v1/admin/announcements', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function updateAdminAnnouncement(
+  id: string,
+  payload: Partial<{
+    slug: string;
+    title: string;
+    summary: string;
+    body: string;
+    announcementType: AnnouncementType;
+    eventStartAt: string | null;
+    coverMediaId: string | null;
+    isPinned: boolean;
+  }>,
+): Promise<AnnouncementView> {
+  const res = await apiFetch<AnnouncementView>(
+    `/api/v1/admin/announcements/${id}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function publishAdminAnnouncement(
+  id: string,
+): Promise<AnnouncementView> {
+  const res = await apiFetch<AnnouncementView>(
+    `/api/v1/admin/announcements/${id}/publish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function unpublishAdminAnnouncement(
+  id: string,
+): Promise<AnnouncementView> {
+  const res = await apiFetch<AnnouncementView>(
+    `/api/v1/admin/announcements/${id}/unpublish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function deleteAdminAnnouncement(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/announcements/${id}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function fetchAdminBlogArticles(filters: BlogFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.status) params.set('status', filters.status);
+  if (filters.topic?.trim()) params.set('topic', filters.topic.trim());
+  if (filters.isMedicalTopic === 'true' || filters.isMedicalTopic === 'false') {
+    params.set('isMedicalTopic', filters.isMedicalTopic);
+  }
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  const qs = params.toString();
+  return apiFetch<BlogArticleView[]>(
+    `/api/v1/admin/blog${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function createAdminBlogArticle(payload: {
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  topic: string;
+  authorName: string;
+  isMedicalTopic: boolean;
+  medicallyReviewed: boolean;
+  reviewerName: string | null;
+  coverMediaId: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+}): Promise<BlogArticleView> {
+  const res = await apiFetch<BlogArticleView>('/api/v1/admin/blog', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function updateAdminBlogArticle(
+  id: string,
+  payload: Partial<{
+    slug: string;
+    title: string;
+    excerpt: string;
+    content: string;
+    topic: string;
+    authorName: string;
+    isMedicalTopic: boolean;
+    medicallyReviewed: boolean;
+    reviewerName: string | null;
+    coverMediaId: string | null;
+    seoTitle: string | null;
+    seoDescription: string | null;
+  }>,
+): Promise<BlogArticleView> {
+  const res = await apiFetch<BlogArticleView>(`/api/v1/admin/blog/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function publishAdminBlogArticle(
+  id: string,
+): Promise<BlogArticleView> {
+  const res = await apiFetch<BlogArticleView>(
+    `/api/v1/admin/blog/${id}/publish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function unpublishAdminBlogArticle(
+  id: string,
+): Promise<BlogArticleView> {
+  const res = await apiFetch<BlogArticleView>(
+    `/api/v1/admin/blog/${id}/unpublish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function deleteAdminBlogArticle(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/blog/${id}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function fetchAdminFaqCategories(): Promise<
+  AdminFaqCategoryView[]
+> {
+  const res = await apiFetch<AdminFaqCategoryView[]>(
+    '/api/v1/admin/faq-categories',
+  );
+  return res.data;
+}
+
+export async function createAdminFaqCategory(payload: {
+  name: string;
+  slug: string;
+  displayOrder: number;
+}): Promise<AdminFaqCategoryView> {
+  const res = await apiFetch<AdminFaqCategoryView>(
+    '/api/v1/admin/faq-categories',
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function updateAdminFaqCategory(
+  id: string,
+  payload: Partial<{
+    name: string;
+    slug: string;
+    displayOrder: number;
+  }>,
+): Promise<AdminFaqCategoryView> {
+  const res = await apiFetch<AdminFaqCategoryView>(
+    `/api/v1/admin/faq-categories/${id}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function deleteAdminFaqCategory(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/faq-categories/${id}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function fetchAdminFaqs(filters: FaqFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.categoryId) params.set('categoryId', filters.categoryId);
+  if (filters.status) params.set('status', filters.status);
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  const qs = params.toString();
+  return apiFetch<AdminFaqView[]>(`/api/v1/admin/faqs${qs ? `?${qs}` : ''}`);
+}
+
+export async function createAdminFaq(payload: {
+  categoryId: string;
+  question: string;
+  answer: string;
+  displayOrder: number;
+}): Promise<AdminFaqView> {
+  const res = await apiFetch<AdminFaqView>('/api/v1/admin/faqs', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function updateAdminFaq(
+  id: string,
+  payload: Partial<{
+    categoryId: string;
+    question: string;
+    answer: string;
+    displayOrder: number;
+  }>,
+): Promise<AdminFaqView> {
+  const res = await apiFetch<AdminFaqView>(`/api/v1/admin/faqs/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function publishAdminFaq(id: string): Promise<AdminFaqView> {
+  const res = await apiFetch<AdminFaqView>(`/api/v1/admin/faqs/${id}/publish`, {
+    method: 'POST',
+  });
+  return res.data;
+}
+
+export async function unpublishAdminFaq(id: string): Promise<AdminFaqView> {
+  const res = await apiFetch<AdminFaqView>(
+    `/api/v1/admin/faqs/${id}/unpublish`,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+export async function deleteAdminFaq(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/faqs/${id}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function fetchAdminSettings(): Promise<AdminWebsiteSettingView[]> {
+  const res = await apiFetch<AdminWebsiteSettingView[]>(
+    '/api/v1/admin/settings',
+  );
+  return res.data;
+}
+
+export async function fetchPublicSettings(): Promise<PublicSettingsPayload> {
+  const res = await apiFetch<PublicSettingsPayload>('/api/v1/settings/public');
+  return res.data;
+}
+
+export async function updateAdminSetting(
+  key: WebsiteSettingKey,
+  payload: Record<string, unknown>,
+): Promise<AdminWebsiteSettingView> {
+  const res = await apiFetch<AdminWebsiteSettingView>(
+    `/api/v1/admin/settings/${encodeURIComponent(key)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function fetchAdminUsers(filters: UsersFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.isActive === 'true' || filters.isActive === 'false') {
+    params.set('isActive', filters.isActive);
+  }
+  if (filters.role?.trim()) params.set('role', filters.role.trim());
+  const qs = params.toString();
+  return apiFetch<AdminUserSummaryView[]>(
+    `/api/v1/admin/users${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function createAdminUser(
+  payload: CreateAdminUserPayload,
+): Promise<AdminUserSummaryView> {
+  const res = await apiFetch<AdminUserSummaryView>('/api/v1/admin/users', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function updateAdminUser(
+  id: string,
+  payload: UpdateAdminUserPayload,
+): Promise<AdminUserSummaryView> {
+  const res = await apiFetch<AdminUserSummaryView>(
+    `/api/v1/admin/users/${id}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function updateAdminUserRoles(
+  id: string,
+  roleNames: string[],
+): Promise<AdminUserSummaryView> {
+  const res = await apiFetch<AdminUserSummaryView>(
+    `/api/v1/admin/users/${id}/roles`,
+    {
+      method: 'PATCH',
+      body: { roleNames },
+    },
+  );
+  return res.data;
+}
+
+export async function deactivateAdminUser(
+  id: string,
+): Promise<{ deactivated: true; id: string }> {
+  const res = await apiFetch<{ deactivated: true; id: string }>(
+    `/api/v1/admin/users/${id}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function fetchAdminRoles(): Promise<RoleWithPermissionsView[]> {
+  const res = await apiFetch<RoleWithPermissionsView[]>('/api/v1/admin/roles');
+  return res.data;
+}
+
+export async function fetchAuditLogs(filters: AuditLogFilterParams) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.actorId?.trim()) params.set('actorId', filters.actorId.trim());
+  if (filters.action?.trim()) params.set('action', filters.action.trim());
+  if (filters.resourceType?.trim()) {
+    params.set('resourceType', filters.resourceType.trim());
+  }
+  if (filters.from?.trim()) params.set('from', filters.from.trim());
+  if (filters.to?.trim()) params.set('to', filters.to.trim());
+  const qs = params.toString();
+  return apiFetch<AuditLogEntryView[]>(
+    `/api/v1/admin/audit-logs${qs ? `?${qs}` : ''}`,
+  );
+}

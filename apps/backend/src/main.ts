@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule, ObserveInstrument } from './app.module.js';
+import { configureAdminUiHosting } from './common/http/admin-ui-static.js';
 import { loadAndValidateEnv } from './config/env.schema.js';
 
 async function bootstrap() {
@@ -24,9 +25,40 @@ async function bootstrap() {
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
 
+  let storageOrigin: string | null = null;
+  try {
+    storageOrigin = new URL(env.STORAGE_PUBLIC_BASE_URL).origin;
+  } catch {
+    storageOrigin = null;
+  }
+
   app.use(
     helmet({
-      contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false,
+      contentSecurityPolicy:
+        env.NODE_ENV === 'production'
+          ? {
+              directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: [
+                  "'self'",
+                  "'unsafe-inline'",
+                  'https://fonts.googleapis.com',
+                ],
+                fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+                imgSrc: [
+                  "'self'",
+                  'data:',
+                  'blob:',
+                  'https:',
+                  ...(storageOrigin ? [storageOrigin] : []),
+                ],
+                connectSrc: ["'self'"],
+                frameAncestors: ["'none'"],
+              },
+            }
+          : false,
+      frameguard: { action: 'deny' },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
@@ -57,6 +89,8 @@ async function bootstrap() {
     const swaggerDoc = SwaggerModule.createDocument(app, swaggerConfig);
     SwaggerModule.setup('api/docs', app, swaggerDoc);
   }
+
+  configureAdminUiHosting(app);
 
   await app.listen(env.PORT);
 }

@@ -1,0 +1,69 @@
+export interface PublicSiteIdentity {
+  name: string;
+  tagline: string;
+  establishedYear: number;
+  logoMediaId: string | null;
+  faviconMediaId: string | null;
+  logoUrl: string | null;
+  faviconUrl: string | null;
+}
+
+export interface PublicContactInfo {
+  address: string;
+  city: string;
+  district: string;
+  state: string;
+  phones: string[];
+  whatsappNumber: string;
+  email: string;
+  officeHours: string;
+  googleMapsEmbedUrl: string;
+  googleMapsLink: string;
+}
+
+export interface PublicSocialLinks {
+  facebook: string | null;
+  instagram: string | null;
+  youtube: string | null;
+  linkedin: string | null;
+}
+
+export interface PublicSeoDefaults {
+  defaultTitle: string;
+  titleTemplate: string;
+  defaultDescription: string;
+  ogImageMediaId: string | null;
+  ogImageUrl: string | null;
+}
+
+export interface PublicDonationBankDetails {
+  accountName: string;
+  accountNumber: string;
+  ifscCode: string;
+  bankName: string;
+  branch?: string;
+  upiId?: string;
+}
+
+export interface PublicDonationInfo {
+  enabled: boolean;
+  introText: string;
+  bankDetailsAuthorized: boolean;
+  bankDetails: PublicDonationBankDetails | null;
+}
+
+export interface PublicAnnouncementBanner {
+  enabled: boolean;
+  text: string;
+  ctaLabel: string | null;
+  ctaUrl: string | null;
+}
+
+export interface PublicSettingsPayload {
+  site_identity: PublicSiteIdentity;
+  contact_info: PublicContactInfo;
+  social_links: PublicSocialLinks;
+  seo_defaults: PublicSeoDefaults;
+  donation_info: PublicDonationInfo;
+  announcement_banner: PublicAnnouncementBanner;
+}

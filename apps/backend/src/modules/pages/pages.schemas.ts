@@ -110,6 +110,7 @@ export interface PreviewTokenResponse {
   entityType: PreviewEntityType;
   slug: string;
   expiresAt: string;
+  previewUrl: string;
 }
 
 export class UpdatePageSwaggerDto {

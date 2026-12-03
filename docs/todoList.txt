@@ -1,18 +1,124 @@
 ================================================================================
-POST-IMPLEMENTATION TO-DO LIST (TESTING, QA, CI/CD & DEPLOYMENT)
+PROJECT TO-DO LIST (FEATURE EXPANSION, TESTING, QA, CI/CD & DEPLOYMENT)
 Bolpur Shanti Foundation Digital Platform
 ================================================================================
-Version: 1.0
-Last Updated: 2026-12-01
+Version: 1.1
+Last Updated: 2026-12-03
 Source Plans:
-  - docs/implementationPlan.md (Stages 8 & 9: Steps 54-61)
+  - docs/implementationPlan.md (Stage 6 Extension + Stages 8 & 9: Steps 54-61)
   - docs/architecturePlan.md (Sections 7, 9, 12, 13)
   - docs/context.md (Confirmed DEC-01..DEC-04 & INF-01..INF-05 Placeholder Rules)
   - docs/problemStatement.txt (Sections 10, 13, 14 Phases 8-10, 15, 16)
 
 Purpose:
-Use this checklist right after feature coding (Stages 1-7, Steps 04-53) is
-complete. Tick [x] each item only after running its verification check.
+Tracks critical upcoming Admin Portal UI feature additions (PART 0 — DO NOT MISS)
+plus the post-implementation testing, CI/CD, and deployment checklist (PARTS 1-4).
+Tick [x] each item only after running its verification check.
+
+================================================================================
+PART 0: CRITICAL ADMIN PORTAL UI EXPANSION TO-DO (DO NOT MISS!)
+================================================================================
+IMPORTANT IMPLEMENTATION MANDATES:
+  1. BACKEND ADMIN PORTAL ONLY: These features belong EXCLUSIVELY to the
+     backend Admin UI portal (/admin in apps/backend/admin-ui) and protected
+     backend APIs (/api/v1/admin/*). They have NOTHING to do with the public
+     frontend website (apps/frontend) and must NEVER be exposed publicly.
+  2. RBAC & ROLE ACCESS: Must be usable by SUPER_ADMIN, ADMIN, STAFF roles, and
+     any other roles that SUPER_ADMIN decides/assigns via RBAC permissions.
+     (Note: Currently seeded roles are SUPER_ADMIN, ADMIN, CONTENT_MANAGER, and
+     ENQUIRY_MANAGER — confirm adding STAFF and custom role/permission support
+     during implementation.)
+  3. ASK FOR INPUTS WHEREVER REQUIRED: Do NOT guess fields, templates, legal
+     wording, or financial rules. Always stop and ask the user for exact inputs
+     before finalizing database schemas, document templates, or UI forms.
+
+--------------------------------------------------------------------------------
+0.1 ADMISSION DETAILS SECTION (ADMIN PORTAL ONLY)
+--------------------------------------------------------------------------------
+[ ] Design & build "Admission Details" module in backend + Admin UI (/admin):
+    - Data Entry & Storage: Dedicated Admin UI form + protected API to enter
+      and persist patient Admission Details in PostgreSQL storage:
+      * Patient details: Name, Weight, Age, and additional patient fields
+        (exact full field list will be provided during implementation).
+      * Guardian details: Name, Contact number, and additional guardian fields
+        (exact full field list will be provided during implementation).
+    - Search / Query & Clear Web Page Display:
+      * Searchable/queryable patient lookup from database storage (e.g., by
+        patient name, admission ID, guardian name/contact, date, or other
+        filters confirmed during implementation).
+      * Dedicated Admin UI detail view displaying any queried patient's full
+        admission & guardian details clearly on the web page.
+    - Extensible data model & UI so more admission fields can be added easily.
+    - RBAC-gated to SUPER_ADMIN, ADMIN, STAFF, and any SUPER_ADMIN-approved roles.
+    - Audit-logged for all create/view/search/update/export actions.
+    - [REQUIRED BEFORE CODING] Ask user for complete list of Patient fields,
+      Guardian fields, search/filter keys, validation rules, and required vs.
+      optional fields.
+
+--------------------------------------------------------------------------------
+0.2 ADMISSION CSV EXPORT & 5-PAGE DOCUMENT GENERATION (ADMIN PORTAL ONLY)
+--------------------------------------------------------------------------------
+[ ] Design & build CSV export + 5-page document generation from Admission Details:
+    - Export all patient & guardian admission details from Section 0.1 via CSV
+      export functionality (with spreadsheet formula-injection protection) and
+      produce/populate a 5-page document based on the user-provided template.
+    - The 5-page document will include forms such as declaration forms,
+      agreement forms, legal forms, etc. (exact structure, page layout, and
+      wording will be provided during implementation).
+    - RBAC-gated to SUPER_ADMIN, ADMIN, STAFF, and any SUPER_ADMIN-approved roles.
+    - [REQUIRED BEFORE CODING] Ask user to share the exact 5-page document
+      template, legal/declaration/agreement form details, and exact CSV/document
+      export workflow requirements.
+
+--------------------------------------------------------------------------------
+0.3 PATIENT ACCOUNT / FINANCE MANAGEMENT SECTION (ADMIN PORTAL ONLY)
+--------------------------------------------------------------------------------
+[ ] Design & build "Patient Account / Finance Management" module in backend +
+    Admin UI (/admin):
+    - Per-patient financial dashboard displaying all financial details of the
+      patient, including:
+      * Payment History
+      * Expenses
+      * Bills (e.g., Medicines, Doctor visits, Treatment charges, etc.)
+    - CRUD / recording workflows, totals/balances, filtering, and audit logging.
+    - RBAC-gated to SUPER_ADMIN, ADMIN, STAFF, and any SUPER_ADMIN-approved roles.
+    - [REQUIRED BEFORE CODING] Ask user for exact billing categories, payment
+      methods/statuses, expense/bill schemas, dashboard metrics, receipt/export
+      needs, and role-level permission boundaries (e.g., view vs. edit/delete).
+
+--------------------------------------------------------------------------------
+0.4 RBAC & ROLE CONFIGURATION FOR NEW ADMIN SECTIONS
+--------------------------------------------------------------------------------
+[ ] Add granular permissions for Admission Details, Document/CSV Export, and
+    Patient Account / Finance Management in Prisma seed & RBAC guards.
+[ ] Ensure STAFF role exists (or is configurable) and SUPER_ADMIN can assign/
+    revoke these permissions to STAFF or any other role from the Admin UI.
+[ ] [REQUIRED BEFORE CODING] Ask user for exact permission granularity per role
+    (SUPER_ADMIN, ADMIN, STAFF, and any custom roles).
+
+--------------------------------------------------------------------------------
+0.5 DEPENDENCIES & NON-BREAKING SAFEGUARDS (DO NOT SKIP WHEN IMPLEMENTING)
+--------------------------------------------------------------------------------
+[ ] Database (Prisma / PostgreSQL):
+    - Add ONLY new additive tables/models + new Prisma migration (never drop or
+      alter existing CMS, Enquiry, Auth, Media, Settings, or AuditLog columns).
+    - Keep AdminUser relations additive so existing auth/session queries stay intact.
+[ ] RBAC & Roles:
+    - Seed/add STAFF role and new granular permissions without breaking existing
+      SUPER_ADMIN, ADMIN, CONTENT_MANAGER, or ENQUIRY_MANAGER permission checks.
+    - Verify SUPER_ADMIN can assign/revoke these permissions for any role.
+[ ] Security, Audit Trail & PII Protection:
+    - Protect every new endpoint with AuthGuard + CsrfGuard + RbacPermissionsGuard
+      under /api/v1/admin/* ONLY (zero public endpoints, zero apps/frontend routes).
+    - Extend PII_REDACT_PATHS (app.module.ts) and sensitive-key redaction
+      (audit-logs.service.ts) so patient/guardian PII never leaks into logs.
+    - Neutralize spreadsheet formula injection (=, +, -, @) in CSV exports.
+[ ] Admin UI & Build:
+    - Add permission-gated nav items (navigation.ts) & routes (App.tsx) without
+      affecting existing Admin pages; run `npm run build:admin` after changes.
+[ ] Regression Verification (After Step 42B):
+    - Re-run `npm test` (all unit tests), `npm run test:e2e` (integration tests),
+      `npm run lint`, and `npm run build` in apps/backend to prove zero regressions.
 
 ================================================================================
 PART 1: DETAILED TESTING PLAN & TEST FILES (STEPS 54, 55, 56)
@@ -324,6 +430,9 @@ PART 4: PRODUCTION VERIFICATION & HANDOVER (STEP 61)
     - Approved privacy policy, terms, and donation disclosures
 [ ] Write docs/deployment-runbook.md (admin user guide, backup steps, env key
     rotation schedule, emergency contact procedures).
+[ ] Confirm Step 42B (PART 0 — Admission Details, CSV/5-Page Document Export,
+    Patient Finance Management) is either completed and verified OR explicitly
+    scheduled as a post-launch backend release (DO NOT SKIP).
 [ ] Tick remaining steps in docs/implementationPlan.md and mark all Phases
     complete in docs/context.md.
 ================================================================================

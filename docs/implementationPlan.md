@@ -5,7 +5,7 @@
 | :--- | :--- |
 | **Version** | 1.0 |
 | **Based On** | [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md), [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt) |
-| **Total Steps** | 61 Independent, Granular Steps across 10 Stages |
+| **Total Steps** | 61 Core Steps + Step 42B (Admin Portal Expansion) across 10 Stages |
 | **Audience** | Written in plain English so someone new to coding can understand, track, or execute one small step at a time |
 | **Important Rule** | Complete **Stage 0 (Steps 01–03)** before writing application code. Never fabricate foundation details, staff qualifications, or patient photos—use clearly labelled placeholders until verified. |
 
@@ -44,8 +44,9 @@
 - **Stage 3 — Backend Core & Security Setup:** `[x] 16` `[x] 17` `[x] 18` `[x] 19` `[x] 20`
 - **Stage 4 — Backend Login & Permissions (RBAC):** `[x] 21` `[x] 22` `[x] 23` `[x] 24`
 - **Stage 5 — Backend APIs (Business Modules):** `[x] 25` `[x] 26` `[x] 27` `[x] 28` `[x] 29` `[x] 30` `[x] 31` `[x] 32` `[x] 33` `[x] 34` `[x] 35`
-- **Stage 6 — Backend Admin Panel Screens:** `[ ] 36` `[ ] 37` `[ ] 38` `[ ] 39` `[ ] 40` `[ ] 41` `[ ] 42`
-- **Stage 7 — Public Website Pages & SEO:** `[ ] 43` `[ ] 44` `[ ] 45` `[ ] 46` `[ ] 47` `[ ] 48` `[ ] 49` `[ ] 50` `[ ] 51` `[ ] 52` `[ ] 53`
+- **Stage 6 — Backend Admin Panel Screens:** `[x] 36` `[x] 37` `[x] 38` `[x] 39` `[x] 40` `[x] 41` `[x] 42` `[ ] 42B`
+  - **`[ ] Step 42B` (Admin Portal Expansion — DO NOT SKIP — Remind after EVERY stage until implemented):** Admission Details (entry, storage query/search & web display), CSV Export + 5-Page Document, and Patient Account / Finance Management — awaiting user inputs. See [Step 42B](#step-42b--build-internal-admin-portal-expansion-admission-details-5-page-csvdocument-export--patient-finance-management) and [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`).
+- **Stage 7 — Public Website Pages & SEO:** `[x] 43` `[x] 44` `[x] 45` `[x] 46` `[x] 47` `[x] 48` `[x] 49` `[x] 50` `[x] 51` `[x] 52` `[x] 53`
 - **Stage 8 — Testing, Accessibility & Security Checks:** `[ ] 54` `[ ] 55` `[ ] 56`
 - **Stage 9 — Automation, Deployment & Go-Live:** `[ ] 57` `[ ] 58` `[ ] 59` `[ ] 60` `[ ] 61`
 
@@ -603,6 +604,24 @@
 
 ---
 
+### Step 42B — Build Internal Admin Portal Expansion (Admission Details, 5-Page CSV/Document Export & Patient Finance Management)
+- **Goal:** Add internal patient admission, 5-page form/CSV export, and patient account/finance management sections strictly inside the backend Admin UI (`/admin`).
+- **Depends On:** Step 42, plus **mandatory user inputs** tracked in [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`).
+- **Scope Boundary:** Backend Admin UI portal + `/api/v1/admin/*` ONLY — zero exposure on the public frontend website (`apps/frontend`).
+- **RBAC Access:** `SUPER_ADMIN`, `ADMIN`, `STAFF`, and any additional roles configured/approved by `SUPER_ADMIN`.
+- **Instructions:**
+  1. **STOP AND ASK FOR INPUTS FIRST** before designing schemas or forms (see `PART 0` in [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt)).
+  2. **Admission Details (Entry, Storage Query/Search & Web Display):** Provide an Admin UI form to enter and save Patient details (Name, Weight, Age, etc.) and Guardian details (Name, Contact number, etc.) into PostgreSQL storage, plus search/query functionality so authorised staff can look up any patient from storage at any time and view all of that patient's details clearly on the Admin UI web page.
+  3. **CSV Export & 5-Page Document:** Export patient details from Admission Details via CSV and generate the 5-page document (declaration forms, agreement forms, legal forms, etc.) using the exact template shared during implementation.
+  4. **Patient Account / Finance Management:** Per-patient financial dashboard showing Payment History, Expenses, and Bills (Medicines, Doctor visits, treatment charges, etc.) based on inputs provided during implementation.
+- **Dependencies & Non-Breaking Safeguards (DO NOT SKIP):**
+  - **Depends on completed foundation:** Auth/Sessions (`Step 21–22`), RBAC (`Step 23–24`, plus adding `STAFF` role & configurable role permissions), Audit Logs + PII redaction (`Step 20`, `app.module.ts`, `audit-logs.service.ts`), Admin UI Shell (`Step 36`), and CSV formula-injection sanitizer.
+  - **Non-breaking DB & API rule:** Use strictly additive Prisma models/migrations (never alter existing CMS/Enquiry/Auth schemas) and strictly `/api/v1/admin/*` routes (zero `apps/frontend` changes).
+  - **Post-change regression check:** Run `npm test`, `npm run test:e2e`, `npm run lint`, and `npm run build` in `apps/backend` to verify all existing features continue passing.
+- **How to Check It Worked:** Authorised roles (`SUPER_ADMIN`, `ADMIN`, `STAFF`, or `SUPER_ADMIN`-assigned roles) can enter Admission Details, search/query any patient from storage and view their details clearly on `/admin`, export CSV/5-page documents, and manage Patient Finance; unauthorised requests return `401/403`, zero routes exist in `apps/frontend`, and all existing + new backend tests pass.
+
+---
+
 # STAGE 7: PUBLIC FRONTEND WEBSITE (`apps/frontend`)
 
 *(Steps 43–45 set up shared Frontend foundations; Steps 46–53 can then be built independently in any order!)*
@@ -736,6 +755,8 @@
 
 # STAGE 8: TESTING, ACCESSIBILITY & SECURITY QA
 
+> **REMINDER (DO NOT SKIP):** Check **Step 42B** ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) before finalising Stage 8 QA! If Step 42B has not been implemented yet, either complete it cleanly (with all dependencies and regression tests) before running final QA, or explicitly keep it queued for your dedicated post-website backend phase.
+
 ### Step 54 — Write Backend Unit & Supertest RBAC/Consent Integration Tests
 - **Goal:** Automatically test every security lock, role permission, enquiry rule, and consent guardrail in the backend.
 - **Depends On:** Stage 4, Stage 5.
@@ -777,6 +798,8 @@
 ---
 
 # STAGE 9: CI/CD, DEPLOYMENT & PRODUCTION GO-LIVE
+
+> **REMINDER (DO NOT SKIP):** Check **Step 42B** ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) again before deployment and go-live! If inputs are ready, implement Step 42B (with all dependencies and regression tests) before shipping; otherwise confirm it remains queued for your dedicated post-launch backend phase.
 
 ### Step 57 — Create Independent CI Workflows for Frontend & Backend
 - **Goal:** Automatically check code quality and run tests whenever code changes in either `apps/frontend` or `apps/backend`, without forcing the other app to rebuild.
@@ -833,5 +856,6 @@
   2. Submit one live test enquiry on `/enquire`, confirm receipt email arrives, confirm it appears in `/admin/enquiries`, update its status, and clean up/close the test enquiry.
   3. Verify `SUPER_ADMIN`, `ADMIN`, `CONTENT_MANAGER`, and `ENQUIRY_MANAGER` permissions behave properly in production.
   4. Verify Sentry error alerts and trigger/verify a database backup snapshot & rollback procedure.
-  5. Update all Phase checkboxes in [context.md](file:///d:/BSF%20Website/docs/context.md) to complete.
+  5. Confirm **Step 42B** ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) status (implemented & tested, or explicitly scheduled post-launch — DO NOT SKIP).
+  6. Update all Phase checkboxes in [context.md](file:///d:/BSF%20Website/docs/context.md) to complete.
 - **How to Check It Worked:** Every item in Section 12 of `architecturePlan.md` and Section 16 of `problemStatement.txt` passes in production.

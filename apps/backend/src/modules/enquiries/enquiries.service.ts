@@ -17,6 +17,7 @@ import type {
   EnquiryFollowUpView,
   ExportEnquiriesQueryDto,
   ListEnquiriesQueryDto,
+  StaffActorRef,
   UpdateEnquiryDto,
 } from './dto/admin-enquiries.dto.js';
 import type {
@@ -274,6 +275,32 @@ export class EnquiriesService {
       message:
         'Thank you. Your enquiry has been received by Bolpur Shanti Foundation.',
     };
+  }
+
+  async listAssignableStaff(): Promise<StaffActorRef[]> {
+    return this.prisma.adminUser.findMany({
+      where: {
+        deletedAt: null,
+        isActive: true,
+        roleAssignments: {
+          some: {
+            role: {
+              rolePermissions: {
+                some: {
+                  permission: { code: 'enquiry:update' },
+                },
+              },
+            },
+          },
+        },
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+      },
+      orderBy: { fullName: 'asc' },
+    });
   }
 
   async listAdminEnquiries(query: ListEnquiriesQueryDto): Promise<{

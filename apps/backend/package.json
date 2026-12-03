@@ -7,7 +7,9 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "build": "nest build",
+    "build": "nest build && npm --prefix admin-ui run build",
+    "build:api": "nest build",
+    "build:admin": "npm --prefix admin-ui run build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

@@ -174,6 +174,17 @@ describe('Admin Enquiries & CSV Export Integration (e2e)', () => {
     expect(listRes.body.data).toHaveLength(1);
     expect(listRes.body.data[0].id).toBe(savedEnquiry.id);
 
+    const assigneesRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/enquiries/assignees')
+      .set('User-Agent', 'supertest-admin-enq-e2e')
+      .set('Cookie', emCookies)
+      .expect(200);
+    expect(
+      (assigneesRes.body.data as Array<{ id: string }>).some(
+        (staff) => staff.id === emId,
+      ),
+    ).toBe(true);
+
     await request(app.getHttpServer())
       .get(`/api/v1/admin/enquiries/${savedEnquiry.id}`)
       .set('User-Agent', 'supertest-admin-enq-e2e')

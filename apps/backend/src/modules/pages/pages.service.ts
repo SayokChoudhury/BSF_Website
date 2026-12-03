@@ -360,18 +360,21 @@ export class PagesService {
       }
     }
 
-    const secret = getBackendEnv().PREVIEW_SECRET;
+    const env = getBackendEnv();
     const { token, expiresAt } = signPreviewToken(
       input.entityType,
       input.slug,
-      secret,
+      env.PREVIEW_SECRET,
     );
+    const frontendOrigin = env.FRONTEND_ORIGIN.replace(/\/+$/, '');
+    const previewUrl = `${frontendOrigin}/api/preview?entityType=${encodeURIComponent(input.entityType)}&slug=${encodeURIComponent(input.slug)}&token=${encodeURIComponent(token)}`;
 
     return {
       token,
       entityType: input.entityType,
       slug: input.slug,
       expiresAt: expiresAt.toISOString(),
+      previewUrl,
     };
   }
 

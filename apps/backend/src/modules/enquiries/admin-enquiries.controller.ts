@@ -45,6 +45,7 @@ import {
   exportEnquiriesQuerySchema,
   type ListEnquiriesQueryDto,
   listEnquiriesQuerySchema,
+  type StaffActorRef,
   type UpdateEnquiryDto,
   updateEnquirySchema,
   UpdateEnquirySwaggerDto,
@@ -77,6 +78,16 @@ export class AdminEnquiriesController {
     query: ListEnquiriesQueryDto,
   ) {
     return this.enquiriesService.listAdminEnquiries(query);
+  }
+
+  @Get('assignees')
+  @RequirePermissions('enquiry:read')
+  @ApiOperation({
+    summary: 'List active staff members permitted to handle enquiry assignments',
+  })
+  @ApiResponse({ status: 200, description: 'Assignable staff list' })
+  async listAssignees(): Promise<StaffActorRef[]> {
+    return this.enquiriesService.listAssignableStaff();
   }
 
   // Must remain declared before `@Get(':id')` so `/export` is not matched as `:id`.

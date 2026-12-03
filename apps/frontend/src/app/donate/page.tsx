@@ -1,0 +1,232 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { HeartHandshake, Landmark, ShieldAlert, ShieldCheck } from "lucide-react";
+import { EnquiryForm } from "@/components/forms/EnquiryForm";
+import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
+import {
+  getCachedPage,
+  getPageWithOptionalDraft,
+  getSectionString,
+  indexVisibleSections,
+} from "@/lib/cms-data";
+import { getOptionalPreviewToken } from "@/lib/preview-server";
+import { getPublicSettings } from "@/lib/public-settings";
+import { buildPageMetadata } from "@/lib/seo";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const [settings, donateResult] = await Promise.all([
+    getPublicSettings(),
+    getCachedPage("donate"),
+  ]);
+  const page = donateResult.ok ? donateResult.data : null;
+
+  return buildPageMetadata({
+    title: page?.seoTitle ?? "Support & Donations",
+    description:
+      page?.seoDescription ??
+      "Learn how supporters and institutions can connect with Bolpur Shanti Foundation to support rehabilitation and family awareness.",
+    path: "/donate",
+    settings,
+  });
+}
+
+async function DonateContent() {
+  const previewToken = await getOptionalPreviewToken();
+  const [settings, donateResult] = await Promise.all([
+    getPublicSettings(),
+    getPageWithOptionalDraft("donate", previewToken),
+  ]);
+
+  const donatePage = donateResult.ok ? donateResult.data : null;
+  const sections = indexVisibleSections(donatePage?.sections);
+  const overviewSection = sections.get("overview");
+  const overviewContent = getSectionString(
+    overviewSection?.bodyJson,
+    "content",
+    settings.donation_info.introText,
+  );
+
+  const { donation_info } = settings;
+  const showAuthorizedBankDetails =
+    donation_info.enabled &&
+    donation_info.bankDetailsAuthorized &&
+    donation_info.bankDetails !== null;
+
+  const isOffline = !donateResult.ok && donateResult.isOffline;
+
+  return (
+    <div className="bg-[#F8FAF9]">
+      {/* Hero */}
+      <section className="border-b border-[#D8E3E1] bg-gradient-to-b from-[#EEF4F3] to-[#F8FAF9]">
+        <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 sm:py-16 lg:px-10">
+          <div className="max-w-3xl space-y-4">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#D8E3E1] bg-white px-3.5 py-1 text-xs font-semibold text-[#144542]">
+              <HeartHandshake
+                className="h-3.5 w-3.5 text-[#1E5F5B]"
+                aria-hidden="true"
+              />
+              <span>Institutional Support</span>
+            </span>
+
+            <h1 className="font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#1A2423] sm:text-4xl">
+              {donatePage?.title || `Support ${settings.site_identity.name}`}
+            </h1>
+
+            <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
+              {donation_info.introText}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-[1200px] space-y-10 px-4 py-12 sm:px-6 lg:px-10">
+        {isOffline ? (
+          <BackendFallbackCard
+            title="Live support configuration is temporarily unavailable"
+            description="You can submit a donation or institutional support enquiry below and our Bolpur office will follow up directly."
+          />
+        ) : null}
+
+        <div className="grid gap-8 lg:grid-cols-12">
+          {/* Donation Info & Authorised Bank Details */}
+          <div className="space-y-6 lg:col-span-5">
+            <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 space-y-4">
+              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
+                {overviewSection?.heading?.trim() ||
+                  "How Support Helps Recovery"}
+              </h2>
+              <p className="text-sm leading-relaxed text-[#4A5D5B]">
+                {overviewContent}
+              </p>
+
+              <div className="rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4 text-xs leading-relaxed text-[#4A5D5B]">
+                <p className="flex items-center gap-1.5 font-semibold text-[#144542]">
+                  <ShieldCheck
+                    className="h-4 w-4 text-[#1E5F5B]"
+                    aria-hidden="true"
+                  />
+                  <span>Transparency &amp; Verification</span>
+                </p>
+                <p className="mt-1">
+                  We do not process unverified online card payments on this
+                  website. All contributions are coordinated transparently
+                  through authorised foundation channels.
+                </p>
+              </div>
+            </div>
+
+            {showAuthorizedBankDetails && donation_info.bankDetails ? (
+              <div className="rounded-xl border border-[#B9E9E4] bg-white p-6 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Landmark
+                    className="h-5 w-5 text-[#1E5F5B]"
+                    aria-hidden="true"
+                  />
+                  <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
+                    Authorised Bank Transfer Details
+                  </h2>
+                </div>
+
+                <dl className="space-y-2.5 text-sm">
+                  <div>
+                    <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                      Account Name
+                    </dt>
+                    <dd className="font-semibold text-[#1A2423]">
+                      {donation_info.bankDetails.accountName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                      Bank Name
+                    </dt>
+                    <dd className="text-[#1A2423]">
+                      {donation_info.bankDetails.bankName}
+                      {donation_info.bankDetails.branch
+                        ? ` (${donation_info.bankDetails.branch})`
+                        : ""}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                      Account Number
+                    </dt>
+                    <dd className="font-mono font-semibold text-[#144542]">
+                      {donation_info.bankDetails.accountNumber}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                      IFSC Code
+                    </dt>
+                    <dd className="font-mono font-semibold text-[#144542]">
+                      {donation_info.bankDetails.ifscCode}
+                    </dd>
+                  </div>
+                  {donation_info.bankDetails.upiId ? (
+                    <div>
+                      <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                        UPI ID
+                      </dt>
+                      <dd className="font-mono font-semibold text-[#144542]">
+                        {donation_info.bankDetails.upiId}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </div>
+            ) : (
+              <div
+                role="note"
+                className="rounded-xl border border-[#D8E3E1] bg-[#EEF4F3] p-6"
+              >
+                <div className="flex items-start gap-3">
+                  <ShieldAlert
+                    className="mt-0.5 h-5 w-5 shrink-0 text-[#1E5F5B]"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1.5">
+                    <h2 className="font-[family-name:var(--font-plus-jakarta)] text-base font-bold text-[#1A2423]">
+                      Direct Contribution Verification
+                    </h2>
+                    <p className="text-sm leading-relaxed text-[#4A5D5B]">
+                      Official bank transfer details are shared directly by our
+                      authorised office once verified. Please submit the
+                      donation enquiry form to connect with our team.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Donation Enquiry Form */}
+          <div className="lg:col-span-7">
+            <EnquiryForm
+              defaultCategory="DONATION"
+              sourcePage="/donate"
+              heading="Donation & Support Enquiry"
+              description="Share your contact details if you would like to support our awareness camps, facility upkeep, or community programmes."
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DonateFallback() {
+  return (
+    <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-10">
+      <div className="h-96 animate-pulse rounded-xl bg-[#EEF4F3]" />
+    </div>
+  );
+}
+
+export default function DonatePage() {
+  return (
+    <Suspense fallback={<DonateFallback />}>
+      <DonateContent />
+    </Suspense>
+  );
+}
