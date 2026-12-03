@@ -5,7 +5,7 @@
 | :--- | :--- |
 | **Version** | 1.0 |
 | **Based On** | [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md), [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt) |
-| **Total Steps** | 61 Core Steps + Step 42B (Admin Portal Expansion) across 10 Stages |
+| **Total Steps** | 61 Core Steps (Stages 0–9) + Independent Extension Track (**Step 42B** — Handle Later) |
 | **Audience** | Written in plain English so someone new to coding can understand, track, or execute one small step at a time |
 | **Important Rule** | Complete **Stage 0 (Steps 01–03)** before writing application code. Never fabricate foundation details, staff qualifications, or patient photos—use clearly labelled placeholders until verified. |
 
@@ -44,11 +44,12 @@
 - **Stage 3 — Backend Core & Security Setup:** `[x] 16` `[x] 17` `[x] 18` `[x] 19` `[x] 20`
 - **Stage 4 — Backend Login & Permissions (RBAC):** `[x] 21` `[x] 22` `[x] 23` `[x] 24`
 - **Stage 5 — Backend APIs (Business Modules):** `[x] 25` `[x] 26` `[x] 27` `[x] 28` `[x] 29` `[x] 30` `[x] 31` `[x] 32` `[x] 33` `[x] 34` `[x] 35`
-- **Stage 6 — Backend Admin Panel Screens:** `[x] 36` `[x] 37` `[x] 38` `[x] 39` `[x] 40` `[x] 41` `[x] 42` `[ ] 42B`
-  - **`[ ] Step 42B` (Admin Portal Expansion — DO NOT SKIP — Remind after EVERY stage until implemented):** Admission Details (entry, storage query/search & web display), CSV Export + 5-Page Document, and Patient Account / Finance Management — awaiting user inputs. See [Step 42B](#step-42b--build-internal-admin-portal-expansion-admission-details-5-page-csvdocument-export--patient-finance-management) and [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`).
-- **Stage 7 — Public Website Pages & SEO:** `[x] 43` `[x] 44` `[x] 45` `[x] 46` `[x] 47` `[x] 48` `[x] 49` `[x] 50` `[x] 51` `[x] 52` `[x] 53`
-- **Stage 8 — Testing, Accessibility & Security Checks:** `[ ] 54` `[ ] 55` `[ ] 56`
-- **Stage 9 — Automation, Deployment & Go-Live:** `[ ] 57` `[ ] 58` `[ ] 59` `[ ] 60` `[ ] 61`
+- **Stage 6 — Backend Admin Panel Screens:** `[x] 36` `[x] 37` `[x] 38` `[x] 39` `[x] 40` `[x] 41` `[x] 42` *(Stage 6 Complete)*
+- **Stage 7 — Public Website Pages & SEO:** `[x] 43` `[x] 44` `[x] 45` `[x] 46` `[x] 47` `[x] 48` `[x] 49` `[x] 50` `[x] 51` `[x] 52` `[x] 53` *(Stage 7 Complete)*
+- **Stage 8 — Testing, Accessibility & Security Checks:** `[x] 54` `[x] 55` `[x] 56` *(Stage 8 Complete)*
+- **Stage 9 — Automation, Deployment & Go-Live:** `[x] 57` `[ ] 58` `[ ] 59` `[ ] 60` `[ ] 61`
+- **Independent Extension Track (Post-Launch / Handle Later — Non-Blocking):** `[ ] Step 42B`
+  - **`[ ] Step 42B` (Independent Admin Portal Expansion — Zero Blocker on Stages 8–9 or Deployment):** Admission Details (entry, storage query/search & web display), CSV Export + 5-Page Document, and Patient Account / Finance Management — queued until user inputs are ready and designed to ship independently via additive migration + backend/admin rebuild. See [Step 42B](#independent-extension-track-step-42b--build-internal-admin-portal-expansion-handle-later) and [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`). *(Keep reminding after each completed stage until implemented.)*
 
 ---
 
@@ -604,24 +605,6 @@
 
 ---
 
-### Step 42B — Build Internal Admin Portal Expansion (Admission Details, 5-Page CSV/Document Export & Patient Finance Management)
-- **Goal:** Add internal patient admission, 5-page form/CSV export, and patient account/finance management sections strictly inside the backend Admin UI (`/admin`).
-- **Depends On:** Step 42, plus **mandatory user inputs** tracked in [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`).
-- **Scope Boundary:** Backend Admin UI portal + `/api/v1/admin/*` ONLY — zero exposure on the public frontend website (`apps/frontend`).
-- **RBAC Access:** `SUPER_ADMIN`, `ADMIN`, `STAFF`, and any additional roles configured/approved by `SUPER_ADMIN`.
-- **Instructions:**
-  1. **STOP AND ASK FOR INPUTS FIRST** before designing schemas or forms (see `PART 0` in [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt)).
-  2. **Admission Details (Entry, Storage Query/Search & Web Display):** Provide an Admin UI form to enter and save Patient details (Name, Weight, Age, etc.) and Guardian details (Name, Contact number, etc.) into PostgreSQL storage, plus search/query functionality so authorised staff can look up any patient from storage at any time and view all of that patient's details clearly on the Admin UI web page.
-  3. **CSV Export & 5-Page Document:** Export patient details from Admission Details via CSV and generate the 5-page document (declaration forms, agreement forms, legal forms, etc.) using the exact template shared during implementation.
-  4. **Patient Account / Finance Management:** Per-patient financial dashboard showing Payment History, Expenses, and Bills (Medicines, Doctor visits, treatment charges, etc.) based on inputs provided during implementation.
-- **Dependencies & Non-Breaking Safeguards (DO NOT SKIP):**
-  - **Depends on completed foundation:** Auth/Sessions (`Step 21–22`), RBAC (`Step 23–24`, plus adding `STAFF` role & configurable role permissions), Audit Logs + PII redaction (`Step 20`, `app.module.ts`, `audit-logs.service.ts`), Admin UI Shell (`Step 36`), and CSV formula-injection sanitizer.
-  - **Non-breaking DB & API rule:** Use strictly additive Prisma models/migrations (never alter existing CMS/Enquiry/Auth schemas) and strictly `/api/v1/admin/*` routes (zero `apps/frontend` changes).
-  - **Post-change regression check:** Run `npm test`, `npm run test:e2e`, `npm run lint`, and `npm run build` in `apps/backend` to verify all existing features continue passing.
-- **How to Check It Worked:** Authorised roles (`SUPER_ADMIN`, `ADMIN`, `STAFF`, or `SUPER_ADMIN`-assigned roles) can enter Admission Details, search/query any patient from storage and view their details clearly on `/admin`, export CSV/5-page documents, and manage Patient Finance; unauthorised requests return `401/403`, zero routes exist in `apps/frontend`, and all existing + new backend tests pass.
-
----
-
 # STAGE 7: PUBLIC FRONTEND WEBSITE (`apps/frontend`)
 
 *(Steps 43–45 set up shared Frontend foundations; Steps 46–53 can then be built independently in any order!)*
@@ -755,7 +738,7 @@
 
 # STAGE 8: TESTING, ACCESSIBILITY & SECURITY QA
 
-> **REMINDER (DO NOT SKIP):** Check **Step 42B** ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) before finalising Stage 8 QA! If Step 42B has not been implemented yet, either complete it cleanly (with all dependencies and regression tests) before running final QA, or explicitly keep it queued for your dedicated post-website backend phase.
+> **Note on Step 42B:** [Step 42B](#independent-extension-track-step-42b--build-internal-admin-portal-expansion-handle-later) is an **independent extension track** and does **not** block Stage 8 QA. Complete Steps 54–56 for the core platform first; Step 42B carries its own standalone unit/integration/regression tests when implemented later. *(Remind user after completing Stage 8 if Step 42B is still pending.)*
 
 ### Step 54 — Write Backend Unit & Supertest RBAC/Consent Integration Tests
 - **Goal:** Automatically test every security lock, role permission, enquiry rule, and consent guardrail in the backend.
@@ -799,7 +782,11 @@
 
 # STAGE 9: CI/CD, DEPLOYMENT & PRODUCTION GO-LIVE
 
-> **REMINDER (DO NOT SKIP):** Check **Step 42B** ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) again before deployment and go-live! If inputs are ready, implement Step 42B (with all dependencies and regression tests) before shipping; otherwise confirm it remains queued for your dedicated post-launch backend phase.
+> **Note on Step 42B:** [Step 42B](#independent-extension-track-step-42b--build-internal-admin-portal-expansion-handle-later) is an **independent extension track** and does **not** block Phase 1 (Vercel + Railway) or Phase 2 (GoDaddy VPS) deployment. Deploy and verify the core platform cleanly first, and roll out Step 42B later using an additive database migration + backend/admin rebuild (`deploymentPlan.md` §6.2). *(Remind user after completing Stage 9 if Step 42B is still pending.)*
+
+> **ISOLATED DEPLOYMENT SPECIFICATION:** All detailed, step-by-step deployment instructions have been isolated into the living document **[deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md)**, structured into two gated phases:
+> 1. **Phase 1 — Pre-Production:** Frontend on **Vercel** + Backend/Admin UI/PostgreSQL on **Railway** (ending in stakeholder verification & sign-off).
+> 2. **Phase 2 — Production:** Full production rollout on **GoDaddy Virtual Private Server (VPS)** after Phase 1 sign-off.
 
 ### Step 57 — Create Independent CI Workflows for Frontend & Backend
 - **Goal:** Automatically check code quality and run tests whenever code changes in either `apps/frontend` or `apps/backend`, without forcing the other app to rebuild.
@@ -812,50 +799,36 @@
 
 ---
 
-### Step 58 — Provision Managed Production Database & Object Storage
-- **Goal:** Set up the live PostgreSQL database and live image storage bucket with automatic daily backups enabled.
-- **Depends On:** Step 01 (`DEC-04`).
-- **Files Touched:** Hosting provider dashboards (no secrets committed to Git).
-- **Instructions:**
-  1. Create production PostgreSQL 16 database (e.g., Supabase / Neon / RDS) and confirm daily automated backups/snapshots are active.
-  2. Create production Object Storage bucket (e.g., Supabase Storage / Cloudflare R2) with bucket versioning enabled and public-read CDN policy for approved media assets.
-- **How to Check It Worked:** Connection test from your local machine or staging runner succeeds; backup schedule is visible in provider dashboard.
+### Steps 58–61 — Execute the Two-Phase Deployment Plan (`docs/deploymentPlan.md`)
+- **Goal:** Safely launch and verify the platform in Pre-Production first, obtain stakeholder sign-off, and then deploy to Production on GoDaddy VPS.
+- **Depends On:** Step 57 and Stage 8 verification (independent of Step 42B).
+- **Files Touched:** [deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md)
+- **Milestones (follow full instructions in [deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md)):**
+  - **Step 58 (Pre-Prod Infra):** Provision Pre-Production S3-compatible Object Storage, SMTP, and Railway PostgreSQL 16 (`deploymentPlan.md` §4.2–§4.3).
+  - **Step 59 (Pre-Prod Backend):** Deploy `apps/backend` (API + Admin UI) to **Railway**, run `prisma migrate deploy` and one-time `prisma db seed`, and rotate Super Admin credentials (`deploymentPlan.md` §4.3).
+  - **Step 60 (Pre-Prod Frontend + Sign-Off):** Deploy `apps/frontend` to **Vercel**, cross-link CORS/revalidation URLs, complete the Phase 1 Verification Checklist, and record Stakeholder Sign-Off (`deploymentPlan.md` §4.4–§4.5).
+  - **Step 61 (Production VPS Go-Live & Handover):** Provision & harden the **GoDaddy VPS**, configure DNS, PM2, Nginx, Let's Encrypt SSL, Production DB/Storage, replace `[PLACEHOLDER]` copy (`INF-01`–`INF-05`), run backup/rollback drills, and update [context.md](file:///d:/BSF%20Website/docs/context.md) (`deploymentPlan.md` §5).
 
 ---
 
-### Step 59 — Deploy the Backend Management App Independently
-- **Goal:** Launch the live Backend API + Admin Panel on your Node.js hosting provider and initialise the production database safely.
-- **Depends On:** Step 57, Step 58.
-- **Files Touched:** Production environment variables on Backend host.
+# INDEPENDENT EXTENSION TRACK: STEP 42B — BUILD INTERNAL ADMIN PORTAL EXPANSION (HANDLE LATER)
+
+> **Self-Contained & Non-Blocking:** Step 42B is intentionally isolated from Stages 7–9 and from both Pre-Production and Production deployments. You can implement, test, and ship it **at any time in the future** (before or after Go-Live) with **zero rework** to `apps/frontend` and zero disruption to existing CMS, Media, Auth, or Enquiry data.
+
+### Step 42B — Internal Admin Portal Expansion (Admission Details, 5-Page CSV/Document Export & Patient Finance Management)
+- **Goal:** Add internal patient admission, 5-page form/CSV export, and patient account/finance management sections strictly inside the backend Admin UI (`/admin`).
+- **Depends On:** Step 42 (already complete), plus **mandatory user inputs** tracked in [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`). **No dependency from Stages 7, 8, or 9.**
+- **Scope Boundary:** Backend (`apps/backend`) + Admin UI (`/admin`) + `/api/v1/admin/*` ONLY — zero routes, components, or rebuilds needed in `apps/frontend`.
+- **RBAC Access:** `SUPER_ADMIN`, `ADMIN`, `STAFF`, and any additional roles configured/approved by `SUPER_ADMIN`.
 - **Instructions:**
-  1. Configure all required production variables from `apps/backend/.env.example` (generate a fresh 64-character random `SESSION_SECRET` and `PREVIEW_SECRET`; use real SMTP credentials and production `FRONTEND_ORIGIN`).
-  2. Deploy `apps/backend` (build command: `npm ci && npx prisma generate && npm run build`; start command: `npx prisma migrate deploy && npm run start:prod`).
-  3. Run `npx prisma db seed` once to create roles, permissions, and the initial Super Admin, then immediately log in at `/admin/login` and change the Super Admin password.
-- **How to Check It Worked:** Opening `https://<backend-domain>/api/v1/health` returns `200 OK` with `db: "up"`, and logging into `/admin` succeeds over HTTPS.
-
----
-
-### Step 60 — Deploy the Public Frontend App & Connect Custom Domains / SSL
-- **Goal:** Launch the live Public Website independently on Vercel (or chosen host) and connect it securely to the Backend API.
-- **Depends On:** Step 59.
-- **Files Touched:** Production environment variables on Frontend host; DNS records.
-- **Instructions:**
-  1. Configure `apps/frontend` production env vars (`NEXT_PUBLIC_SITE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_API_URL`, `REVALIDATE_SECRET`, `PREVIEW_SECRET`).
-  2. Deploy `apps/frontend` and attach custom domain(s) with HTTPS/SSL active.
-  3. Confirm `FRONTEND_ORIGIN` and `REVALIDATE_WEBHOOK_URL` on the Backend match the exact live Frontend URL (and update `apps/backend` env if domain changed).
-- **How to Check It Worked:** Opening the live public website shows HTTPS padlock, loads published CMS pages, and has zero CORS errors in browser DevTools Console.
-
----
-
-### Step 61 — Production Verification, Backup Test & Documentation Sign-Off
-- **Goal:** Verify every critical journey on the live site before handing it over to Bolpur Shanti Foundation staff.
-- **Depends On:** Step 60.
-- **Files Touched:** [context.md](file:///d:/BSF%20Website/docs/context.md), `docs/deployment-runbook.md` (optional handover doc)
-- **Instructions:**
-  1. Verify live `/api/v1/health`, `/sitemap.xml`, `/robots.txt`, and social/SEO tags.
-  2. Submit one live test enquiry on `/enquire`, confirm receipt email arrives, confirm it appears in `/admin/enquiries`, update its status, and clean up/close the test enquiry.
-  3. Verify `SUPER_ADMIN`, `ADMIN`, `CONTENT_MANAGER`, and `ENQUIRY_MANAGER` permissions behave properly in production.
-  4. Verify Sentry error alerts and trigger/verify a database backup snapshot & rollback procedure.
-  5. Confirm **Step 42B** ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) status (implemented & tested, or explicitly scheduled post-launch — DO NOT SKIP).
-  6. Update all Phase checkboxes in [context.md](file:///d:/BSF%20Website/docs/context.md) to complete.
-- **How to Check It Worked:** Every item in Section 12 of `architecturePlan.md` and Section 16 of `problemStatement.txt` passes in production.
+  1. **STOP AND ASK FOR INPUTS FIRST** before designing schemas or forms (see `PART 0` in [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt)).
+  2. **Admission Details (Entry, Storage Query/Search & Web Display):** Provide an Admin UI form to enter and save Patient details (Name, Weight, Age, etc.) and Guardian details (Name, Contact number, etc.) into PostgreSQL storage, plus search/query functionality so authorised staff can look up any patient from storage at any time and view all of that patient's details clearly on the Admin UI web page.
+  3. **CSV Export & 5-Page Document:** Export patient details from Admission Details via CSV and generate the 5-page document (declaration forms, agreement forms, legal forms, etc.) using the exact template shared during implementation.
+  4. **Patient Account / Finance Management:** Per-patient financial dashboard showing Payment History, Expenses, and Bills (Medicines, Doctor visits, treatment charges, etc.) based on inputs provided during implementation.
+- **Isolation, Non-Breaking Safeguards & Independent Deployment:**
+  - **Existing Core Reuse:** Plugs cleanly into completed Auth/Sessions (`Step 21–22`), RBAC (`Step 23–24`, adding `STAFF` role & configurable permissions idempotently via upsert), Audit Logs + PII redaction (`Step 20`, `app.module.ts`, `audit-logs.service.ts`), Admin UI Shell (`Step 36`, `navigation.ts`, `App.tsx`), and CSV formula-injection sanitizer.
+  - **Strictly Additive DB & API Changes:** Add **new** Prisma models + a new incremental migration (never alter/drop existing CMS, Enquiry, Auth, Media, Settings, or AuditLog columns), and mount new routes exclusively under `/api/v1/admin/*`.
+  - **Independent Verification & Ship Path:**
+    1. Run `npm test`, `npm run test:e2e`, `npm run lint`, and `npm run build` in `apps/backend` (plus new Step 42B RBAC/CRUD/export tests).
+    2. Roll out **backend-only** using `deploymentPlan.md` §6.2 (`npx prisma migrate deploy` + idempotent RBAC seed/upsert + `npm run build` + restart `bsf-backend` on Railway/GoDaddy VPS). `apps/frontend` does not need to be touched or redeployed.
+- **How to Check It Worked:** Authorised roles (`SUPER_ADMIN`, `ADMIN`, `STAFF`, or `SUPER_ADMIN`-assigned roles) can enter Admission Details, search/query any patient from storage and view their details clearly on `/admin`, export CSV/5-page documents, and manage Patient Finance; unauthorised requests return `401/403`, zero routes exist in `apps/frontend`, and all existing + new backend tests pass.

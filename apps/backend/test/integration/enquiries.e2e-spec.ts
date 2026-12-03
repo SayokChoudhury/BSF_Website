@@ -133,4 +133,64 @@ describe('Public Enquiry Submission API Integration (e2e)', () => {
     expect(msgJson.Text).not.toContain(secretPhone);
     expect(msgJson.Text).not.toContain(secretMessage);
   });
+
+  it('does not expose any public GET /api/v1/enquiries endpoint', async () => {
+    await request(app.getHttpServer()).get('/api/v1/enquiries').expect(404);
+  });
+});
+
+describe('Public Enquiry Rate Limiting Integration (e2e)', () => {
+  let throttleApp: INestApplication<App>;
+  let prisma: PrismaService;
+  const createdThrottleRefs: string[] = [];
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    throttleApp = moduleFixture.createNestApplication();
+    prisma = moduleFixture.get(PrismaService);
+    await throttleApp.init();
+  });
+
+  afterAll(async () => {
+    if (createdThrottleRefs.length > 0) {
+      await prisma.enquiry.deleteMany({
+        where: { referenceCode: { in: createdThrottleRefs } },
+      });
+    }
+    await fetch('http://localhost:8025/api/v1/messages', {
+      method: 'DELETE',
+    }).catch(() => undefined);
+    await throttleApp.close();
+  });
+
+  it('returns 429 Too Many Requests when exceeding 5 submissions within 10 minutes', async () => {
+    const payload = {
+      enquirerName: 'Rate Limit Visitor',
+      relationship: 'Self',
+      phone: '+919876543210',
+      preferredContactMethod: 'PHONE',
+      category: 'GENERAL',
+      message: 'Checking public enquiry submission rate-limit protection.',
+      consentGiven: true,
+      sourcePage: '/enquire',
+      website: '',
+    };
+
+    for (let i = 0; i < 5; i++) {
+      const res = await request(throttleApp.getHttpServer())
+        .post('/api/v1/enquiries')
+        .send(payload)
+        .expect(201);
+      createdThrottleRefs.push(res.body.data.referenceCode as string);
+    }
+
+    const blocked = await request(throttleApp.getHttpServer())
+      .post('/api/v1/enquiries')
+      .send(payload)
+      .expect(429);
+    expect(blocked.body.success).toBe(false);
+  });
 });

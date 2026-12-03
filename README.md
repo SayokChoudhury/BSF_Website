@@ -90,7 +90,7 @@ flowchart LR
 | **Media & Email** | Sharp, file-type, AWS S3 SDK, Nodemailer | Image sanitisation/optimisation, object storage adapter, transactional email |
 | **Security & Logging** | Argon2id, Helmet, Pino | Password hashing, DB-backed sessions, CSRF guards, PII-redacting JSON logs |
 | **Testing & QA** | Vitest, Supertest, Playwright, Axe | Unit, API/RBAC integration, end-to-end journeys, WCAG accessibility checks |
-| **Deployment & Local Infra** | Vercel (Frontend), Render/Railway (Backend), Managed PostgreSQL, R2/Supabase Storage, Docker Compose | Independent cloud hosting and reproducible local PostgreSQL/S3/SMTP containers |
+| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), GoDaddy VPS (Prod), R2/Supabase Storage, Docker Compose | Two-phase rollout (Pre-Production sign-off before Production VPS) plus reproducible local containers |
 
 ---
 
@@ -144,7 +144,7 @@ BSF Website/
 │   └── backend/           # Independent NestJS REST API, Prisma schema & co-hosted Admin SPA
 │       └── admin-ui/      # React/Vite Administrative Portal UI
 ├── docs/                  # Living requirements, context, architecture & implementation plans
-├── .github/workflows/     # Reserved for path-filtered CI/CD pipelines (Stage 9)
+├── .github/workflows/     # Path-filtered CI/CD pipelines (frontend-ci.yml, backend-ci.yml)
 └── docker-compose.dev.yml # Local PostgreSQL, S3-compatible object storage, and test SMTP stack
 ```
 
@@ -159,12 +159,10 @@ The platform follows a staged, phase-gated engineering roadmap:
   - **Database & Security Foundation:** Full PostgreSQL/Prisma schema, constraints, idempotent seed data, security middleware, response/error standards, audit logging, email/revalidation adapters, session authentication, and RBAC guards.
   - **Backend APIs & Admin Portal:** Full REST API coverage across all public and administrative modules, plus the responsive React/Vite Admin SPA.
   - **Public Website & SEO:** Complete public Next.js website covering all institutional, awareness, enquiry, preview, revalidation, and SEO routes.
-- **Planned Backend Expansion (Step 42B — Internal Admin Portal Only):**
-  - **Admission Details Module:** Dedicated internal form, database persistence, searchable/queryable lookup, and clear Admin web-page display for patient and guardian admission records.
-  - **Document & CSV Export:** Export of admission data to CSV and generation of a structured 5-page institutional admission/agreement document package.
-  - **Patient Account / Finance Management:** Internal per-patient financial view tracking payment history, expenses, and treatment/medical bills, governed by expanded `STAFF` / Admin RBAC permissions.
-- **Upcoming Verification & Launch (Stages 8–9):**
-  - Automated end-to-end, accessibility, security, and performance verification suites, CI/CD workflow enforcement, independent cloud deployments, production smoke tests, backup drills, and replacement of approved placeholders with verified foundation data.
+- **Upcoming Core Verification & Launch (Stages 8–9):**
+  - Automated end-to-end, accessibility, security, and performance verification suites, CI/CD workflow enforcement, **Phase 1 Pre-Production deployment** (Vercel + Railway) with stakeholder sign-off, **Phase 2 Production deployment** (GoDaddy VPS) with backup drills, and replacement of approved placeholders with verified foundation data.
+- **Independent Extension Track (Step 42B — Scheduled Separately / Handle Later):**
+  - **Internal Admin Portal Only (Non-Blocking):** Admission Details (entry, storage search/query & clear web display), CSV Export + 5-Page institutional document generation, and Patient Account / Finance Management (payment history, expenses, bills), governed by expanded `STAFF` / Admin RBAC permissions. Designed to roll out independently at any time via additive backend migration and `/admin` rebuild with zero impact on the public website or core launch timeline.
 - **Future Expansion Hooks (Phase 2+):**
   - Designed to cleanly accommodate bilingual (Bengali/English) CMS content, WhatsApp Business API notifications, volunteer/appointment workflows, and verified donation payment integration.
 
@@ -178,4 +176,5 @@ Detailed specifications and planning records are maintained in the `docs/` direc
 - [Project Context](docs/context.md) — Living record of confirmed architectural decisions (`DEC-01`–`DEC-05`), placeholder rules (`INF-01`–`INF-05`), and progress log.
 - [Architecture Plan](docs/architecturePlan.md) — Detailed system design, database architecture, API conventions, security matrix, and testing/operations blueprint.
 - [Implementation Plan](docs/implementationPlan.md) — Staged, step-by-step build tracker across all 10 stages (including Step 42B).
+- [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production on GoDaddy VPS).
 - [Project To-Do List](docs/todoList.txt) — Admin portal expansion requirements (`PART 0`) and QA, CI/CD, deployment, and handover checklist.

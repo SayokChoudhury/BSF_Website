@@ -133,108 +133,98 @@ async function ContactContent() {
               </p>
 
               <dl className="space-y-4 border-t border-[#F1F5F9] pt-4 text-sm">
-                <div className="flex items-start gap-3">
-                  <MapPin
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <dt className="text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
-                      Campus Address
-                    </dt>
-                    <dd className="mt-0.5 leading-relaxed text-[#1A2423]">
-                      {verifiedAddress}
-                    </dd>
-                  </div>
+                <div>
+                  <dt className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
+                    <MapPin
+                      className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                      aria-hidden="true"
+                    />
+                    <span>Campus Address</span>
+                  </dt>
+                  <dd className="mt-1 pl-6.5 leading-relaxed text-[#1A2423]">
+                    {verifiedAddress}
+                  </dd>
                 </div>
 
                 {verifiedPhones.length > 0 ? (
-                  <div className="flex items-start gap-3">
-                    <Phone
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <dt className="text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
-                        Telephone
-                      </dt>
-                      <dd className="mt-0.5 space-y-1">
-                        {verifiedPhones.map((phone) => (
-                          <a
-                            key={phone}
-                            href={`tel:${phone.replace(/[^\d+]/g, "")}`}
-                            className="block font-semibold text-[#144542] hover:underline"
-                          >
-                            {phone}
-                          </a>
-                        ))}
-                      </dd>
-                    </div>
+                  <div>
+                    <dt className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
+                      <Phone
+                        className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                        aria-hidden="true"
+                      />
+                      <span>Telephone</span>
+                    </dt>
+                    <dd className="mt-1 space-y-1 pl-6.5">
+                      {verifiedPhones.map((phone) => (
+                        <a
+                          key={phone}
+                          href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+                          className="block font-semibold text-[#144542] hover:underline"
+                        >
+                          {phone}
+                        </a>
+                      ))}
+                    </dd>
                   </div>
                 ) : null}
 
                 {verifiedWhatsapp && whatsappDigits.length >= 7 ? (
-                  <div className="flex items-start gap-3">
-                    <MessageCircle
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <dt className="text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
-                        WhatsApp
-                      </dt>
-                      <dd className="mt-0.5">
-                        <a
-                          href={`https://wa.me/${whatsappDigits}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#144542] hover:underline"
-                        >
-                          <span>{verifiedWhatsapp}</span>
-                          <ExternalLink
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                        </a>
-                      </dd>
-                    </div>
+                  <div>
+                    <dt className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
+                      <MessageCircle
+                        className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                        aria-hidden="true"
+                      />
+                      <span>WhatsApp</span>
+                    </dt>
+                    <dd className="mt-1 pl-6.5">
+                      <a
+                        href={`https://wa.me/${whatsappDigits}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[#144542] hover:underline"
+                      >
+                        <span>{verifiedWhatsapp}</span>
+                        <ExternalLink
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    </dd>
                   </div>
                 ) : null}
 
                 {verifiedEmail ? (
-                  <div className="flex items-start gap-3">
-                    <Mail
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <dt className="text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
-                        Official Email
-                      </dt>
-                      <dd className="mt-0.5">
-                        <a
-                          href={`mailto:${verifiedEmail}`}
-                          className="break-all font-semibold text-[#144542] hover:underline"
-                        >
-                          {verifiedEmail}
-                        </a>
-                      </dd>
-                    </div>
+                  <div>
+                    <dt className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
+                      <Mail
+                        className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                        aria-hidden="true"
+                      />
+                      <span>Official Email</span>
+                    </dt>
+                    <dd className="mt-1 pl-6.5">
+                      <a
+                        href={`mailto:${verifiedEmail}`}
+                        className="break-all font-semibold text-[#144542] hover:underline"
+                      >
+                        {verifiedEmail}
+                      </a>
+                    </dd>
                   </div>
                 ) : null}
 
                 {verifiedHours ? (
-                  <div className="flex items-start gap-3">
-                    <Clock
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <dt className="text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
-                        Office Hours
-                      </dt>
-                      <dd className="mt-0.5 text-[#1A2423]">{verifiedHours}</dd>
-                    </div>
+                  <div>
+                    <dt className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
+                      <Clock
+                        className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                        aria-hidden="true"
+                      />
+                      <span>Office Hours</span>
+                    </dt>
+                    <dd className="mt-1 pl-6.5 text-[#1A2423]">{verifiedHours}</dd>
                   </div>
                 ) : null}
               </dl>

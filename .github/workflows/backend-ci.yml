@@ -1,0 +1,127 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "apps/backend/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "apps/backend/**"
+      - ".github/workflows/backend-ci.yml"
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-quality-tests-and-build:
+    name: Prisma, Lint, Typecheck, Unit/Integration Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: bsf
+          POSTGRES_PASSWORD: bsf_dev_pass
+          POSTGRES_DB: bsf_test_db
+        options: >-
+          --health-cmd="pg_isready -U bsf -d bsf_test_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      NODE_ENV: test
+      PORT: "4000"
+      APP_URL: http://localhost:4000
+      DATABASE_URL: postgresql://bsf:bsf_dev_pass@localhost:5432/bsf_test_db?schema=public
+      TEST_DATABASE_URL: postgresql://bsf:bsf_dev_pass@localhost:5432/bsf_test_db?schema=public
+      FRONTEND_ORIGIN: http://localhost:3000
+      SESSION_SECRET: ci_dummy_session_secret_value_at_least_32_chars
+      PREVIEW_SECRET: ci_dummy_preview_secret_value_at_least_32_chars
+      REVALIDATE_WEBHOOK_URL: http://localhost:3000/api/revalidate
+      REVALIDATE_SECRET: ci_dummy_revalidate_secret_at_least_32_chars
+      STORAGE_ENDPOINT: http://localhost:9000
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: bsf-media
+      STORAGE_ACCESS_KEY: bsf_s3_admin
+      STORAGE_SECRET_KEY: bsf_s3_dev_pass
+      STORAGE_PUBLIC_BASE_URL: http://localhost:9000/bsf-media
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      MAIL_FROM: no-reply@bsf.local
+      ADMIN_NOTIFICATION_EMAIL: notifications@bsf.local
+      INITIAL_SUPER_ADMIN_EMAIL: superadmin@bsf.local
+      INITIAL_SUPER_ADMIN_PASSWORD: CiSuperAdminPassword123!
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            apps/backend/package-lock.json
+            apps/backend/admin-ui/package-lock.json
+
+      - name: Start RustFS local S3 storage for media integration tests
+        run: |
+          docker run -d --name bsf_s3_ci -p 9000:9000 \
+            -e RUSTFS_ACCESS_KEY=bsf_s3_admin \
+            -e RUSTFS_SECRET_KEY=bsf_s3_dev_pass \
+            -e RUSTFS_ADDRESS=:9000 \
+            rustfs/rustfs:latest /data
+          for i in $(seq 1 20); do
+            if curl -s -o /dev/null http://localhost:9000; then break; fi
+            sleep 1
+          done
+
+      - name: Install backend and Admin UI dependencies
+        run: npm ci && npm --prefix admin-ui ci
+
+      - name: Generate Prisma Client & validate schema
+        run: npx prisma generate && npx prisma validate
+
+      - name: Run oxlint
+        run: npm run lint
+
+      - name: Run TypeScript typechecks (API & Admin UI)
+        run: npx tsc -p tsconfig.build.json --noEmit && npm --prefix admin-ui run typecheck
+
+      - name: Run Vitest unit tests
+        run: npm test
+
+      - name: Apply Prisma migrations and seed test database
+        run: npx prisma migrate deploy && npx prisma db seed
+
+      - name: Run Supertest integration tests
+        run: npm run test:e2e
+
+      - name: Build Backend API and Admin UI SPA
+        run: npm run build
+
+      - name: Clean up RustFS container
+        if: always()
+        run: docker rm -f bsf_s3_ci || true

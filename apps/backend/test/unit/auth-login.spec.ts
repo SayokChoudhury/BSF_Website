@@ -186,4 +186,12 @@ describe('AuthService', () => {
       UnauthorizedException,
     );
   });
+
+  it('hashes and verifies passwords cleanly using real Argon2id', async () => {
+    const plain = 'BSFStrongPassword@2026';
+    const hash = await argon2.hash(plain, { type: argon2.argon2id });
+    expect(hash).toMatch(/^\$argon2id\$/);
+    await expect(argon2.verify(hash, plain)).resolves.toBe(true);
+    await expect(argon2.verify(hash, 'WrongPassword@2026')).resolves.toBe(false);
+  });
 });

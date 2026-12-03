@@ -210,3 +210,79 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
     expect(postResetLogin.body.data.user.email).toBe(tempEmail);
   });
 });
+
+describe('Auth Login Lockout & Rate Limiting Integration (e2e)', () => {
+  let lockoutApp: INestApplication<App>;
+  let verifyApp: INestApplication<App>;
+  let prisma: PrismaService;
+  const lockoutEmail = 'e2e-lockout-user@bsf.local';
+
+  beforeAll(async () => {
+    const moduleA = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    lockoutApp = moduleA.createNestApplication();
+    await lockoutApp.init();
+
+    const moduleB = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    verifyApp = moduleB.createNestApplication();
+    await verifyApp.init();
+
+    prisma = moduleA.get(PrismaService);
+    await prisma.adminUser.deleteMany({ where: { email: lockoutEmail } });
+
+    const hash = await argon2.hash('LockoutValidPass@123', {
+      type: argon2.argon2id,
+    });
+    const adminRole = await prisma.role.findUniqueOrThrow({
+      where: { name: 'ADMIN' },
+    });
+    const user = await prisma.adminUser.create({
+      data: {
+        email: lockoutEmail,
+        fullName: 'E2E Lockout Test User',
+        passwordHash: hash,
+        isActive: true,
+      },
+    });
+    await prisma.userRoleAssignment.create({
+      data: { userId: user.id, roleId: adminRole.id },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.auditLog.deleteMany({
+      where: { userAgent: 'supertest-lockout-e2e' },
+    });
+    await prisma.adminUser.deleteMany({ where: { email: lockoutEmail } });
+    await verifyApp.close();
+    await lockoutApp.close();
+  });
+
+  it('locks account after 5 invalid login attempts (423 Locked) and rate-limits 6th attempt (429)', async () => {
+    for (let i = 0; i < 5; i++) {
+      await request(lockoutApp.getHttpServer())
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'supertest-lockout-e2e')
+        .send({ email: lockoutEmail, password: 'WrongPassword@999' })
+        .expect(401);
+    }
+
+    // 6th request within 1 minute hits @Throttle limit (5 req/min)
+    await request(lockoutApp.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'supertest-lockout-e2e')
+      .send({ email: lockoutEmail, password: 'LockoutValidPass@123' })
+      .expect(429);
+
+    // Fresh app instance without rate-limit bucket confirms DB account lockout (423)
+    const lockedRes = await request(verifyApp.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'supertest-lockout-e2e')
+      .send({ email: lockoutEmail, password: 'LockoutValidPass@123' })
+      .expect(423);
+    expect(lockedRes.body.success).toBe(false);
+  });
+});
