@@ -113,14 +113,14 @@ jobs:
       - name: Run Vitest unit tests
         run: npm test
 
+      - name: Build Backend API and Admin UI SPA
+        run: npm run build
+
       - name: Apply Prisma migrations and seed test database
         run: npx prisma migrate deploy && npx prisma db seed
 
       - name: Run Supertest integration tests
         run: npm run test:e2e
-
-      - name: Build Backend API and Admin UI SPA
-        run: npm run build
 
       - name: Clean up RustFS container
         if: always()
