@@ -191,6 +191,54 @@ export function computeSectionComparison(
   return rows;
 }
 
+export function computeDraftOnlySectionRows(
+  current: ComparableSectionState,
+): FieldComparisonRow[] {
+  const rows: FieldComparisonRow[] = [
+    {
+      key: 'heading',
+      label: 'Section Heading',
+      publishedValue: '(not published yet)',
+      currentValue: formatDiffDisplay(current.heading),
+      isChanged: true,
+    },
+    {
+      key: 'subheading',
+      label: 'Subheading',
+      publishedValue: '(not published yet)',
+      currentValue: formatDiffDisplay(current.subheading),
+      isChanged: true,
+    },
+    {
+      key: 'displayOrder',
+      label: 'Display Order',
+      publishedValue: '(not published yet)',
+      currentValue: String(current.displayOrder),
+      isChanged: true,
+    },
+    {
+      key: 'isVisible',
+      label: 'Public Visibility',
+      publishedValue: '(not published yet)',
+      currentValue: current.isVisible ? 'Visible' : 'Hidden',
+      isChanged: true,
+    },
+  ];
+
+  const curBody = isPlainRecord(current.bodyJson) ? current.bodyJson : {};
+  for (const fieldKey of Object.keys(curBody)) {
+    rows.push({
+      key: `body:${fieldKey}`,
+      label: formatFieldLabel(fieldKey),
+      publishedValue: '(not published yet)',
+      currentValue: formatDiffDisplay(curBody[fieldKey]),
+      isChanged: true,
+    });
+  }
+
+  return rows;
+}
+
 export function FieldPublishedHint({ row }: { row?: FieldComparisonRow }) {
   if (!row || !row.isChanged) return null;
   return (
@@ -207,12 +255,14 @@ export function FieldPublishedHint({ row }: { row?: FieldComparisonRow }) {
  */
 export function SectionDiffSummaryCard({
   rows,
-  title = 'Published vs Current Values',
+  title = 'Published vs Draft Version',
   defaultOpen,
+  hasPublishedBaseline = true,
 }: {
   rows: FieldComparisonRow[];
   title?: string;
   defaultOpen?: boolean;
+  hasPublishedBaseline?: boolean;
 }) {
   const changedRows = React.useMemo(
     () => rows.filter((row) => row.isChanged),
@@ -251,10 +301,15 @@ export function SectionDiffSummaryCard({
           )}
           <GitCompare className="h-3.5 w-3.5 text-[#1E5F5B]" />
           <span>{title}</span>
-          {changedRows.length > 0 ? (
-            <Badge variant="warning">{changedRows.length} modified</Badge>
+          {!hasPublishedBaseline ? (
+            <Badge variant="warning">Draft Only (Not Published)</Badge>
+          ) : changedRows.length > 0 ? (
+            <Badge variant="warning">
+              {changedRows.length} draft{' '}
+              {changedRows.length === 1 ? 'difference' : 'differences'}
+            </Badge>
           ) : (
-            <Badge variant="success">Matches published</Badge>
+            <Badge variant="success">Synced with Published</Badge>
           )}
         </button>
 
@@ -266,7 +321,7 @@ export function SectionDiffSummaryCard({
           >
             {showAll
               ? `Show modified only (${changedRows.length})`
-              : `Show all published fields (${rows.length})`}
+              : `Show all fields (${rows.length})`}
           </button>
         ) : null}
       </div>
@@ -280,7 +335,7 @@ export function SectionDiffSummaryCard({
             >
               <div className="flex items-start gap-1.5 font-semibold text-[#1A2423] md:col-span-3">
                 <span>{row.label}</span>
-                {row.isChanged ? (
+                {row.isChanged && hasPublishedBaseline ? (
                   <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
                     Modified
                   </span>
@@ -288,7 +343,7 @@ export function SectionDiffSummaryCard({
               </div>
               <div className="rounded bg-[#F8FAF9] p-2 text-[#4A5D5B] md:col-span-4">
                 <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-[#7A8C89]">
-                  Published
+                  Published (Live Website)
                 </span>
                 <p className="whitespace-pre-line break-words">
                   {row.publishedValue}
@@ -302,7 +357,7 @@ export function SectionDiffSummaryCard({
                 }
               >
                 <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-[#7A8C89]">
-                  Current Draft / Value
+                  Draft Version (Editor / Saved)
                 </span>
                 <p className="whitespace-pre-line break-words">
                   {row.currentValue}

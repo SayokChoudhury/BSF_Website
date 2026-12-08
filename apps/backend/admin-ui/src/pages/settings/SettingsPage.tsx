@@ -143,6 +143,17 @@ function asNumber(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+function isVerifiedContactEntry(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return !trimmed.toUpperCase().startsWith('[PLACEHOLDER');
+}
+
+function isValidEmailAddress(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
 export function SettingsPage() {
   const [activeTab, setActiveTab] =
     React.useState<WebsiteSettingKey>('site_identity');
@@ -438,6 +449,15 @@ export function SettingsPage() {
             setSaving(false);
             return;
           }
+          const emailTrimmed = contactInfo.email.trim();
+          if (
+            isVerifiedContactEntry(emailTrimmed) &&
+            !isValidEmailAddress(emailTrimmed)
+          ) {
+            setError('Enter a valid Official Email address (for example: contact@bolpurshantifoundation.org).');
+            setSaving(false);
+            return;
+          }
           payload = {
             address: contactInfo.address.trim(),
             city: contactInfo.city.trim(),
@@ -445,7 +465,7 @@ export function SettingsPage() {
             state: contactInfo.state.trim(),
             phones: cleanedPhones,
             whatsappNumber: contactInfo.whatsappNumber.trim(),
-            email: contactInfo.email.trim(),
+            email: emailTrimmed,
             officeHours: contactInfo.officeHours.trim(),
             googleMapsEmbedUrl: contactInfo.googleMapsEmbedUrl.trim(),
             googleMapsLink: contactInfo.googleMapsLink.trim(),
@@ -706,6 +726,84 @@ export function SettingsPage() {
 
               {activeTab === 'contact_info' ? (
                 <div className="space-y-5">
+                  <Alert variant="info">
+                    Verified telephone numbers, WhatsApp, email, office hours,
+                    and location details saved here populate the Site Header,
+                    Footer, Homepage Contact Summary tiles,{' '}
+                    <code>/contact</code>, and <code>/enquire</code>. Entries
+                    starting with <code>[PLACEHOLDER</code> stay hidden on the
+                    public website until replaced.
+                  </Alert>
+
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] px-3.5 py-2.5 text-xs">
+                    <span className="font-semibold text-[#1A2423]">
+                      Public Verification Status:
+                    </span>
+                    <Badge
+                      variant={
+                        isVerifiedContactEntry(contactInfo.address) &&
+                        isVerifiedContactEntry(contactInfo.city)
+                          ? 'success'
+                          : 'warning'
+                      }
+                    >
+                      Location:{' '}
+                      {isVerifiedContactEntry(contactInfo.address)
+                        ? 'Verified'
+                        : 'Placeholder'}
+                    </Badge>
+                    <Badge
+                      variant={
+                        contactInfo.phones.some((p) => isVerifiedContactEntry(p))
+                          ? 'success'
+                          : 'warning'
+                      }
+                    >
+                      Telephone:{' '}
+                      {contactInfo.phones.some((p) => isVerifiedContactEntry(p))
+                        ? 'Verified'
+                        : 'Placeholder'}
+                    </Badge>
+                    <Badge
+                      variant={
+                        isVerifiedContactEntry(contactInfo.whatsappNumber)
+                          ? 'success'
+                          : 'warning'
+                      }
+                    >
+                      WhatsApp:{' '}
+                      {isVerifiedContactEntry(contactInfo.whatsappNumber)
+                        ? 'Verified'
+                        : 'Placeholder'}
+                    </Badge>
+                    <Badge
+                      variant={
+                        isVerifiedContactEntry(contactInfo.email) &&
+                        isValidEmailAddress(contactInfo.email)
+                          ? 'success'
+                          : 'warning'
+                      }
+                    >
+                      Email:{' '}
+                      {isVerifiedContactEntry(contactInfo.email) &&
+                      isValidEmailAddress(contactInfo.email)
+                        ? 'Verified'
+                        : 'Placeholder'}
+                    </Badge>
+                    <Badge
+                      variant={
+                        isVerifiedContactEntry(contactInfo.officeHours)
+                          ? 'success'
+                          : 'warning'
+                      }
+                    >
+                      Office Hours:{' '}
+                      {isVerifiedContactEntry(contactInfo.officeHours)
+                        ? 'Verified'
+                        : 'Placeholder'}
+                    </Badge>
+                  </div>
+
                   <div className="space-y-1.5">
                     <Label htmlFor="contact-address">Street Address *</Label>
                     <textarea
@@ -838,6 +936,7 @@ export function SettingsPage() {
                       <Label htmlFor="contact-whatsapp">WhatsApp Number *</Label>
                       <Input
                         id="contact-whatsapp"
+                        placeholder="+91 ..."
                         value={contactInfo.whatsappNumber}
                         onChange={(e) =>
                           setContactInfo((prev) => ({
@@ -853,6 +952,7 @@ export function SettingsPage() {
                       <Label htmlFor="contact-email">Official Email *</Label>
                       <Input
                         id="contact-email"
+                        placeholder="contact@bolpurshantifoundation.org"
                         value={contactInfo.email}
                         onChange={(e) =>
                           setContactInfo((prev) => ({
@@ -868,6 +968,7 @@ export function SettingsPage() {
                       <Label htmlFor="contact-hours">Office Hours *</Label>
                       <Input
                         id="contact-hours"
+                        placeholder="Mon–Sat, 9:00 AM – 6:00 PM"
                         value={contactInfo.officeHours}
                         onChange={(e) =>
                           setContactInfo((prev) => ({

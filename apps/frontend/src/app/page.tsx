@@ -19,6 +19,7 @@ import { getOptionalPreviewToken } from "@/lib/preview-server";
 import {
   FALLBACK_PUBLIC_SETTINGS,
   getPublicSettings,
+  resolveContactDetails,
 } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -67,6 +68,8 @@ async function HomeContent() {
   const announcements = announcementsResult.ok ? announcementsResult.data : [];
   const galleryItems = galleryResult.ok ? galleryResult.data : [];
 
+  const contactDetails = resolveContactDetails(settings.contact_info);
+
   return (
     <div className="bg-[#F8FAF9]">
       <HomeHeroAndIntro
@@ -79,6 +82,7 @@ async function HomeContent() {
           useFallbackSections || sections.has("mission_vision")
         }
         establishedYear={settings.site_identity.establishedYear}
+        regionFull={contactDetails.regionFull}
       />
 
       <HomeServicesAndApproach

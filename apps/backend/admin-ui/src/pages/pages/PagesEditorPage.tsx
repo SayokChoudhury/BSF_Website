@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ContentStatusBadge } from '@/components/cms/ContentStatusBadge';
 import {
+  computeDraftOnlySectionRows,
   computePageMetaComparison,
   computeSectionComparison,
   FieldPublishedHint,
@@ -65,6 +66,11 @@ const SHARED_SECTION_NOTICE_MAP: Record<
     message:
       'Shared content with /home (Mission Vision). Saving live or publishing automatically updates both /about and /home.',
   },
+};
+
+const SECTION_GUIDANCE_MAP: Record<string, string> = {
+  'home:contact_summary':
+    'Leave tile value fields (Location Text, Telephone Text, Whatsapp Text, Email Address, Office Hours Text, Map Cta Href) blank to automatically display the verified values saved under Settings → Bolpur Contact & Map. Non-placeholder values entered here override only the Homepage Contact Summary tiles.',
 };
 
 interface PageMetaDraft {
@@ -185,6 +191,7 @@ export function PagesEditorPage() {
     React.useState<WebsitePageView | null>(null);
   const [loadingPreviewPayload, setLoadingPreviewPayload] =
     React.useState(false);
+  const [showAllDraftSections, setShowAllDraftSections] = React.useState(false);
   const [mediaTarget, setMediaTarget] = React.useState<{
     sectionKey: string;
     fieldKey?: string;
@@ -223,6 +230,83 @@ export function PagesEditorPage() {
   const changedMetaRows = React.useMemo(
     () => pageMetaRows.filter((row) => row.isChanged),
     [pageMetaRows],
+  );
+
+  const metaHasUnsavedEdits = React.useMemo(() => {
+    if (!selectedPage) return false;
+    return computePageMetaComparison(pageMeta, {
+      title: selectedPage.title,
+      seoTitle: selectedPage.seoTitle,
+      seoDescription: selectedPage.seoDescription,
+      publishedAt: selectedPage.publishedAt,
+      sections: [],
+    }).some((row) => row.isChanged);
+  }, [pageMeta, selectedPage]);
+
+  const sectionOverviewList = React.useMemo(() => {
+    if (!selectedPage) return [];
+    return selectedPage.sections.map((sec) => {
+      const draft = sectionDrafts[sec.sectionKey] ?? buildSectionDraft(sec);
+      const currentState = getComparableSectionState(sec, draft);
+      const hasUnsavedEdits = computeSectionComparison(currentState, sec).some(
+        (row) => row.isChanged,
+      );
+      const publishedSec = publishedSectionsMap.get(sec.sectionKey);
+      const rows = selectedPage.publishedSnapshot
+        ? computeSectionComparison(
+            currentState,
+            publishedSec ?? {
+              sectionKey: sec.sectionKey,
+              heading: null,
+              subheading: null,
+              bodyJson: {},
+              displayOrder: sec.displayOrder,
+              isVisible: false,
+            },
+          )
+        : computeDraftOnlySectionRows(currentState);
+      const changedCount = selectedPage.publishedSnapshot
+        ? rows.filter((r) => r.isChanged).length
+        : rows.length;
+      const savedDiffCount = publishedSec
+        ? computeSectionComparison(sec, publishedSec).filter((r) => r.isChanged)
+            .length
+        : selectedPage.publishedSnapshot
+          ? rows.length
+          : 0;
+
+      return {
+        id: sec.id,
+        sectionKey: sec.sectionKey,
+        rows,
+        changedCount,
+        hasUnsavedEdits,
+        hasSavedDraftDiff: savedDiffCount > 0,
+      };
+    });
+  }, [publishedSectionsMap, sectionDrafts, selectedPage]);
+
+  const modifiedSections = React.useMemo(
+    () =>
+      selectedPage?.publishedSnapshot
+        ? sectionOverviewList.filter((item) => item.changedCount > 0)
+        : [],
+    [sectionOverviewList, selectedPage],
+  );
+
+  const totalUnsavedEdits = React.useMemo(
+    () =>
+      (metaHasUnsavedEdits ? 1 : 0) +
+      sectionOverviewList.filter((item) => item.hasUnsavedEdits).length,
+    [metaHasUnsavedEdits, sectionOverviewList],
+  );
+
+  const isPublishedAndSynced = Boolean(
+    selectedPage &&
+      selectedPage.status === 'PUBLISHED' &&
+      changedMetaRows.length === 0 &&
+      modifiedSections.length === 0 &&
+      totalUnsavedEdits === 0,
   );
 
   const hydrateDraftsFromPage = React.useCallback((page: WebsitePageView) => {
@@ -339,8 +423,10 @@ export function PagesEditorPage() {
       applyUpdatedPage(updated, { syncPageMeta: true });
       setNotice(
         asDraft
-          ? `Saved "${updated.title}" as a draft.`
-          : `Updated page settings for "${updated.title}".`,
+          ? `Saved "${updated.title}" as an unpublished DRAFT. Click "Publish Draft Changes" to push this page live.`
+          : updated.status === 'PUBLISHED'
+            ? `Saved and published page details live on "${updated.title}".`
+            : `Saved draft page details for "${updated.title}". Click "Publish Draft Changes" to make this page live.`,
       );
     } catch (err) {
       setError(
@@ -355,6 +441,12 @@ export function PagesEditorPage() {
 
   async function handlePublishToggle(action: 'publish' | 'unpublish') {
     if (!selectedPage || !canPublish) return;
+    if (action === 'publish' && totalUnsavedEdits > 0) {
+      setError(
+        'You have unsaved edits in the editor. Save each modified section or page details before publishing.',
+      );
+      return;
+    }
     setSavingPageMode(action);
     setError(null);
     setNotice(null);
@@ -372,8 +464,8 @@ export function PagesEditorPage() {
       }
       setNotice(
         action === 'publish'
-          ? `"${updated.title}" is now published on the public website.`
-          : `"${updated.title}" has been unpublished.`,
+          ? `Published "${updated.title}" — the current draft version is now live on the public website.`
+          : `"${updated.title}" has been unpublished and is no longer shown on the public website.`,
       );
     } catch (err) {
       setError(
@@ -539,10 +631,12 @@ export function PagesEditorPage() {
       }
       setNotice(
         saveAsDraft
-          ? `Saved section "${sectionKey}" as draft on "${updated.title}".`
-          : isSharedSection
-            ? `Saved and synced "${sectionKey}" across /home and /about.`
-            : `Saved section "${sectionKey}" on "${updated.title}".`,
+          ? `Saved section "${sectionKey}" as an unpublished DRAFT on "${updated.title}". Click "Publish Draft Changes" above to publish live.`
+          : updated.status === 'PUBLISHED'
+            ? isSharedSection
+              ? `Saved and published "${sectionKey}" live across /home and /about.`
+              : `Saved and published section "${sectionKey}" live on "${updated.title}".`
+            : `Saved section "${sectionKey}" to Draft on "${updated.title}". Click "Publish Draft Changes" above to make this page live.`,
       );
     } catch (err) {
       setError(
@@ -646,6 +740,7 @@ export function PagesEditorPage() {
                       },
                       verifiedPreviewPayload.publishedSnapshot,
                     )}
+                    title="Page Details & SEO Metadata"
                   />
                   {verifiedPreviewPayload.sections.map((sec) => {
                     const pubSec =
@@ -656,19 +751,33 @@ export function PagesEditorPage() {
                     const secChangedCount = secRows.filter(
                       (r) => r.isChanged,
                     ).length;
-                    if (secChangedCount === 0) return null;
                     return (
-                      <div key={sec.id} className="space-y-1.5">
-                        <p className="text-xs font-semibold text-[#1E5F5B]">
-                          {formatFieldLabel(sec.sectionKey)} (
-                          {secChangedCount} modified)
-                        </p>
-                        <SectionDiffSummaryCard rows={secRows} />
-                      </div>
+                      <SectionDiffSummaryCard
+                        key={sec.id}
+                        rows={secRows}
+                        title={`${formatFieldLabel(sec.sectionKey)} Section`}
+                        defaultOpen={secChangedCount > 0}
+                      />
                     );
                   })}
                 </div>
-              ) : null}
+              ) : (
+                <div className="space-y-3">
+                  <Alert variant="warning">
+                    This page has not been published yet. Below is the complete
+                    Draft Version returned by the preview endpoint.
+                  </Alert>
+                  {verifiedPreviewPayload.sections.map((sec) => (
+                    <SectionDiffSummaryCard
+                      key={sec.id}
+                      rows={computeDraftOnlySectionRows(sec)}
+                      title={`${formatFieldLabel(sec.sectionKey)} Section`}
+                      hasPublishedBaseline={false}
+                      defaultOpen={true}
+                    />
+                  ))}
+                </div>
+              )}
               <details className="rounded-md border border-[#E6ECEA] bg-[#F8FAF9] p-3">
                 <summary className="cursor-pointer text-xs font-semibold text-[#4A5D5B]">
                   Raw Verified Draft &amp; Published Payload (JSON)
@@ -752,12 +861,24 @@ export function PagesEditorPage() {
                       </h3>
                       <Badge variant="brand">/{selectedPage.slug}</Badge>
                       <ContentStatusBadge status={selectedPage.status} />
+                      {totalUnsavedEdits > 0 ? (
+                        <Badge variant="warning">
+                          {totalUnsavedEdits} unsaved{' '}
+                          {totalUnsavedEdits === 1 ? 'change' : 'changes'}
+                        </Badge>
+                      ) : selectedPage.status === 'PUBLISHED' &&
+                        changedMetaRows.length === 0 &&
+                        modifiedSections.length === 0 ? (
+                        <Badge variant="success">Live &amp; Synced</Badge>
+                      ) : selectedPage.status === 'DRAFT' ? (
+                        <Badge variant="warning">Unpublished Draft</Badge>
+                      ) : null}
                     </div>
                     <p className="text-xs text-[#4A5D5B]">
-                      Last updated {formatAdminTimestamp(selectedPage.updatedAt)}
+                      Draft saved {formatAdminTimestamp(selectedPage.updatedAt)}
                       {selectedPage.publishedAt
-                        ? ` · Published ${formatAdminTimestamp(selectedPage.publishedAt)}`
-                        : ''}
+                        ? ` · Last published ${formatAdminTimestamp(selectedPage.publishedAt)}`
+                        : ' · Not yet published'}
                     </p>
                   </div>
 
@@ -773,7 +894,7 @@ export function PagesEditorPage() {
                         <Save className="h-3.5 w-3.5" />
                         {savingPageMode === 'draft'
                           ? 'Saving Draft...'
-                          : 'Save Draft'}
+                          : 'Save Page as Draft'}
                       </Button>
                     ) : null}
 
@@ -785,7 +906,7 @@ export function PagesEditorPage() {
                       disabled={issuingPreview}
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      {issuingPreview ? 'Preparing...' : 'Preview'}
+                      {issuingPreview ? 'Preparing...' : 'Preview Draft'}
                     </Button>
 
                     {canPublish && selectedPage.status === 'PUBLISHED' ? (
@@ -806,172 +927,203 @@ export function PagesEditorPage() {
                       <Button
                         type="button"
                         size="sm"
+                        variant={isPublishedAndSynced ? 'outline' : 'default'}
                         onClick={() => void handlePublishToggle('publish')}
-                        disabled={savingPageMode !== null}
+                        disabled={
+                          savingPageMode !== null || isPublishedAndSynced
+                        }
+                        title={
+                          isPublishedAndSynced
+                            ? 'Current draft is already published live on the website'
+                            : 'Publish the saved draft version to the live website'
+                        }
                       >
-                        <Globe className="h-3.5 w-3.5" />
+                        {isPublishedAndSynced ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#065F46]" />
+                        ) : (
+                          <Globe className="h-3.5 w-3.5" />
+                        )}
                         {savingPageMode === 'publish'
                           ? 'Publishing...'
-                          : 'Publish'}
+                          : isPublishedAndSynced
+                            ? 'Published (Live)'
+                            : selectedPage.status === 'DRAFT'
+                              ? 'Publish Draft Changes'
+                              : 'Publish Page'}
                       </Button>
                     ) : null}
                   </div>
                 </CardContent>
               </Card>
 
-              {/* Draft vs Published Overview */}
-              {selectedPage.publishedSnapshot ? (
-                (() => {
-                  const metaHasUnsavedEdits = computePageMetaComparison(
-                    pageMeta,
-                    {
-                      title: selectedPage.title,
-                      seoTitle: selectedPage.seoTitle,
-                      seoDescription: selectedPage.seoDescription,
-                      publishedAt: selectedPage.publishedAt,
-                      sections: [],
-                    },
-                  ).some((row) => row.isChanged);
-
-                  const modifiedSections = selectedPage.sections
-                    .map((sec) => {
-                      const draft =
-                        sectionDrafts[sec.sectionKey] ??
-                        buildSectionDraft(sec);
-                      const currentState = getComparableSectionState(sec, draft);
-                      const publishedSec = publishedSectionsMap.get(
-                        sec.sectionKey,
-                      ) ?? {
-                        sectionKey: sec.sectionKey,
-                        heading: null,
-                        subheading: null,
-                        bodyJson: {},
-                        displayOrder: sec.displayOrder,
-                        isVisible: false,
-                      };
-                      const rows = computeSectionComparison(
-                        currentState,
-                        publishedSec,
-                      );
-                      const changedCount = rows.filter(
-                        (r) => r.isChanged,
-                      ).length;
-                      const hasUnsavedEdits = computeSectionComparison(
-                        currentState,
-                        sec,
-                      ).some((r) => r.isChanged);
-                      return {
-                        id: sec.id,
-                        sectionKey: sec.sectionKey,
-                        changedCount,
-                        hasUnsavedEdits,
-                        rows,
-                      };
-                    })
-                    .filter((item) => item.changedCount > 0);
-
-                  if (
-                    selectedPage.status === 'PUBLISHED' &&
-                    changedMetaRows.length === 0 &&
-                    modifiedSections.length === 0
-                  ) {
-                    return null;
-                  }
-
-                  return (
-                    <Card className="border-[#FDE68A] bg-[#FEF3C7]/25">
-                      <CardContent className="space-y-3 p-4 text-xs text-[#78350F]">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[#92400E]">
-                            Published Baseline vs. Current Draft Changes
-                          </span>
-                          {selectedPage.publishedSnapshot.publishedAt ? (
-                            <span>
-                              Last published{' '}
-                              {formatAdminTimestamp(
-                                selectedPage.publishedSnapshot.publishedAt,
-                              )}
-                            </span>
-                          ) : null}
-                        </div>
-                        {changedMetaRows.length === 0 &&
-                        modifiedSections.length === 0 ? (
-                          <p>
-                            This page is currently in{' '}
-                            <strong>{selectedPage.status}</strong> status with
-                            no field differences from the last published
-                            snapshot.
-                          </p>
+              {/* Version & Publishing Status + Complete Draft Version Panel */}
+              <Card
+                className={cn(
+                  'border',
+                  selectedPage.status === 'DRAFT' ||
+                    changedMetaRows.length > 0 ||
+                    modifiedSections.length > 0 ||
+                    totalUnsavedEdits > 0
+                    ? 'border-[#FDE68A] bg-[#FEF3C7]/25'
+                    : 'border-[#B9E9E4] bg-[#EEF4F3]/45',
+                )}
+              >
+                <CardContent className="space-y-4 p-4 text-xs">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-lg border border-[#D8E3E1] bg-white p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#1A2423]">
+                          Published Version (Live Website)
+                        </span>
+                        {selectedPage.status === 'PUBLISHED' ? (
+                          <Badge variant="success">Live on /{selectedPage.slug}</Badge>
+                        ) : selectedPage.status === 'DRAFT' ? (
+                          <Badge variant="warning">Paused in Draft Mode</Badge>
                         ) : (
-                          <div className="space-y-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {changedMetaRows.length > 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    document
-                                      .getElementById('page-meta-card')
-                                      ?.scrollIntoView({
-                                        behavior: 'smooth',
-                                        block: 'start',
-                                      })
-                                  }
-                                  className="cursor-pointer rounded-full border border-[#F59E0B]/40 bg-white px-2.5 py-0.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
-                                >
-                                  Page Metadata ({changedMetaRows.length}{' '}
-                                  modified
-                                  {metaHasUnsavedEdits ? ' · unsaved' : ''})
-                                </button>
-                              ) : null}
-                              {modifiedSections.map((mod) => (
-                                <button
-                                  key={mod.sectionKey}
-                                  type="button"
-                                  onClick={() => {
-                                    setExpandedSections((prev) => ({
-                                      ...prev,
-                                      [mod.sectionKey]: true,
-                                    }));
-                                    document
-                                      .getElementById(
-                                        `section-card-${mod.sectionKey}`,
-                                      )
-                                      ?.scrollIntoView({
-                                        behavior: 'smooth',
-                                        block: 'start',
-                                      });
-                                  }}
-                                  className="cursor-pointer rounded-full border border-[#F59E0B]/40 bg-white px-2.5 py-0.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
-                                >
-                                  {formatFieldLabel(mod.sectionKey)} (
-                                  {mod.changedCount} modified
-                                  {mod.hasUnsavedEdits ? ' · unsaved' : ''})
-                                </button>
-                              ))}
-                            </div>
-
-                            {changedMetaRows.length > 0 ? (
-                              <SectionDiffSummaryCard
-                                key={`overview-meta-${selectedPage.id}`}
-                                rows={pageMetaRows}
-                                title="Page Details & SEO Metadata"
-                              />
-                            ) : null}
-
-                            {modifiedSections.map((mod) => (
-                              <SectionDiffSummaryCard
-                                key={`overview-sec-${mod.id}`}
-                                rows={mod.rows}
-                                title={`${formatFieldLabel(mod.sectionKey)} Section`}
-                              />
-                            ))}
-                          </div>
+                          <Badge variant="neutral">Unpublished (Offline)</Badge>
                         )}
-                      </CardContent>
-                    </Card>
-                  );
-                })()
-              ) : null}
+                      </div>
+                      <p className="mt-1.5 text-[#4A5D5B]">
+                        {selectedPage.status === 'PUBLISHED'
+                          ? `Public website is actively serving the published version (${formatAdminTimestamp(
+                              selectedPage.publishedSnapshot?.publishedAt ??
+                                selectedPage.publishedAt ??
+                                selectedPage.updatedAt,
+                            )}).`
+                          : selectedPage.status === 'DRAFT'
+                            ? `Public route /${selectedPage.slug} stays offline while this page is in Draft status until you click "Publish Draft Changes".`
+                            : 'This page is currently unpublished and hidden from public visitors.'}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-[#D8E3E1] bg-white p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#1A2423]">
+                          Draft Version (Pages &amp; Sections Editor)
+                        </span>
+                        {totalUnsavedEdits > 0 ? (
+                          <Badge variant="warning">Unsaved Edits in Form</Badge>
+                        ) : selectedPage.status === 'DRAFT' ||
+                          changedMetaRows.length > 0 ||
+                          modifiedSections.length > 0 ? (
+                          <Badge variant="warning">Draft Pending Publish</Badge>
+                        ) : selectedPage.status === 'PUBLISHED' ? (
+                          <Badge variant="success">Synced with Published</Badge>
+                        ) : (
+                          <Badge variant="neutral">Draft Saved</Badge>
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-[#4A5D5B]">
+                        {totalUnsavedEdits > 0
+                          ? `You have ${totalUnsavedEdits} unsaved editor ${totalUnsavedEdits === 1 ? 'change' : 'changes'}. Save your section or page details, then publish when ready.`
+                          : selectedPage.status === 'PUBLISHED' &&
+                              changedMetaRows.length === 0 &&
+                              modifiedSections.length === 0
+                            ? `All saved draft fields match the live published website (last saved ${formatAdminTimestamp(selectedPage.updatedAt)}).`
+                            : `Draft version last saved ${formatAdminTimestamp(selectedPage.updatedAt)}${
+                                modifiedSections.length > 0
+                                  ? ` with ${modifiedSections.length} modified ${modifiedSections.length === 1 ? 'section' : 'sections'}`
+                                  : ''
+                              }. Click "Publish Draft Changes" above to publish live.`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {changedMetaRows.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            document
+                              .getElementById('page-meta-card')
+                              ?.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'start',
+                              })
+                          }
+                          className="cursor-pointer rounded-full border border-[#F59E0B]/40 bg-white px-2.5 py-0.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
+                        >
+                          Page Metadata ({changedMetaRows.length} modified
+                          {metaHasUnsavedEdits ? ' · unsaved' : ''})
+                        </button>
+                      ) : null}
+                      {modifiedSections.map((mod) => (
+                        <button
+                          key={mod.sectionKey}
+                          type="button"
+                          onClick={() => {
+                            setExpandedSections((prev) => ({
+                              ...prev,
+                              [mod.sectionKey]: true,
+                            }));
+                            document
+                              .getElementById(`section-card-${mod.sectionKey}`)
+                              ?.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'start',
+                              });
+                          }}
+                          className="cursor-pointer rounded-full border border-[#F59E0B]/40 bg-white px-2.5 py-0.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
+                        >
+                          {formatFieldLabel(mod.sectionKey)} (
+                          {mod.changedCount} modified
+                          {mod.hasUnsavedEdits ? ' · unsaved' : ''})
+                        </button>
+                      ))}
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowAllDraftSections((prev) => !prev)}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      {showAllDraftSections
+                        ? 'Hide Draft Comparison'
+                        : 'Compare Full Draft vs Published'}
+                    </Button>
+                  </div>
+
+                  {showAllDraftSections ||
+                  changedMetaRows.length > 0 ||
+                  modifiedSections.length > 0 ? (
+                    <div className="space-y-3 pt-1">
+                      {(showAllDraftSections || changedMetaRows.length > 0) &&
+                      pageMetaRows.length > 0 ? (
+                        <SectionDiffSummaryCard
+                          key={`overview-meta-${selectedPage.id}-${showAllDraftSections ? 'all' : 'diff'}`}
+                          rows={pageMetaRows}
+                          title="Page Details & SEO Metadata"
+                          defaultOpen={
+                            showAllDraftSections || changedMetaRows.length > 0
+                          }
+                        />
+                      ) : null}
+
+                      {(showAllDraftSections
+                        ? sectionOverviewList
+                        : modifiedSections
+                      ).map((mod) => (
+                        <SectionDiffSummaryCard
+                          key={`overview-sec-${mod.id}-${showAllDraftSections ? 'all' : 'diff'}`}
+                          rows={mod.rows}
+                          title={`${formatFieldLabel(mod.sectionKey)} Section`}
+                          hasPublishedBaseline={Boolean(
+                            selectedPage.publishedSnapshot,
+                          )}
+                          defaultOpen={
+                            showAllDraftSections ||
+                            !selectedPage.publishedSnapshot ||
+                            mod.changedCount > 0
+                          }
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
 
               {/* Page metadata & SEO */}
               <Card id="page-meta-card">
@@ -1071,7 +1223,9 @@ export function PagesEditorPage() {
                         <Save className="h-3.5 w-3.5" />
                         {savingPageMode === 'save'
                           ? 'Saving...'
-                          : 'Save Page Details'}
+                          : selectedPage.status === 'PUBLISHED'
+                            ? 'Save & Update Live'
+                            : 'Save Draft Details'}
                       </Button>
                     </div>
                   ) : null}
@@ -1125,6 +1279,10 @@ export function PagesEditorPage() {
                     SHARED_SECTION_NOTICE_MAP[
                       `${selectedPage.slug}:${section.sectionKey}`
                     ];
+                  const guidanceMessage =
+                    SECTION_GUIDANCE_MAP[
+                      `${selectedPage.slug}:${section.sectionKey}`
+                    ];
 
                   return (
                     <Card
@@ -1154,11 +1312,14 @@ export function PagesEditorPage() {
                           ) : null}
                           {modifiedCount > 0 ? (
                             <Badge variant="warning">
-                              Modified ({modifiedCount})
+                              Draft Modified ({modifiedCount})
                             </Badge>
-                          ) : publishedSection ? (
+                          ) : selectedPage.status === 'PUBLISHED' &&
+                            publishedSection ? (
                             <Badge variant="success">Published</Badge>
-                          ) : null}
+                          ) : (
+                            <Badge variant="warning">Draft</Badge>
+                          )}
                           {unsavedCount > 0 ? (
                             <Badge variant="neutral">Unsaved edits</Badge>
                           ) : null}
@@ -1198,10 +1359,25 @@ export function PagesEditorPage() {
                           {sharedNotice ? (
                             <Alert variant="info">{sharedNotice.message}</Alert>
                           ) : null}
+                          {guidanceMessage ? (
+                            <Alert variant="info">{guidanceMessage}</Alert>
+                          ) : null}
                           <SectionDiffSummaryCard
                             key={`sec-diff-${section.id}`}
-                            rows={diffRows}
-                            defaultOpen={modifiedCount > 0}
+                            rows={
+                              diffRows.length > 0
+                                ? diffRows
+                                : computeDraftOnlySectionRows(
+                                    currentSectionState,
+                                  )
+                            }
+                            hasPublishedBaseline={Boolean(
+                              selectedPage.publishedSnapshot,
+                            )}
+                            defaultOpen={
+                              !selectedPage.publishedSnapshot ||
+                              modifiedCount > 0
+                            }
                           />
 
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
@@ -1624,7 +1800,11 @@ export function PagesEditorPage() {
                                 disabled={isSaving}
                               >
                                 <Save className="h-3.5 w-3.5" />
-                                {isSaving ? 'Saving...' : 'Save Section'}
+                                {isSaving
+                                  ? 'Saving...'
+                                  : selectedPage.status === 'PUBLISHED'
+                                    ? 'Save & Publish Live'
+                                    : 'Save Draft Section'}
                               </Button>
                             </div>
                           ) : null}

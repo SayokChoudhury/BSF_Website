@@ -65,9 +65,10 @@ Before deploying to either Vercel/Railway or GoDaddy VPS, verify every item belo
 - [ ] **Core Platform Scope Confirmed:** Core public website + Admin CMS/Enquiries are ready to deploy independently. *(Note: **Step 42B** in [todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt) is an independent extension track handled later — it does **not** block Phase 1 or Phase 2 deployment.)*
 
 ### 3.2 Pre-Deploy Application Readiness Notes (Verify in Code Before Deploying)
-1. **Reverse Proxy IP Forwarding (`trust proxy`):** Both Railway (Phase 1) and Nginx on GoDaddy VPS (Phase 2) act as reverse proxies in front of NestJS (`apps/backend/src/main.ts`). Before live traffic, confirm `trust proxy` is enabled in Express so IP rate-limiting and audit log IPs record the visitor's real IP rather than the proxy IP.
-2. **`INITIAL_SUPER_ADMIN_PASSWORD` Startup Check:** Currently, `apps/backend/src/config/env.schema.ts` requires `INITIAL_SUPER_ADMIN_PASSWORD` (minimum 12 characters) on server boot. After you run `npx prisma db seed` once and change the Super Admin password inside `/admin`, either keep a non-functional dummy value in that env var (never used after seeding) or make that field optional in `env.schema.ts` before deleting it—otherwise deleting it from env will cause `[Startup Blocked]` on restart.
-3. **Custom Storage Domain in Next.js (`next.config.ts`):** `apps/frontend/next.config.ts` already allows `*.r2.dev` and `*.supabase.co` public image URLs. If you connect a custom media CDN domain (e.g., `https://media.bolpurshantifoundation.org`), set `NEXT_PUBLIC_STORAGE_BASE_URL` in the frontend environment so Next.js `<Image>` optimises images from that domain.
+1. **Reverse Proxy IP Forwarding (`trust proxy`):** Both Railway (Phase 1) and Nginx on GoDaddy VPS (Phase 2) act as reverse proxies in front of NestJS (`apps/backend/src/main.ts`). `main.ts` enables Express `trust proxy` (`TRUST_PROXY_HOPS=1` by default) so IP rate-limiting and audit log IPs record the visitor's real IP rather than `127.0.0.1`.
+2. **Low-Memory VPS Tuning Built Into the Codebase:** `apps/backend` caps `PrismaPg` pool size (`PG_POOL_MAX=5`) and `sharp` libvips memory/threads (`SHARP_MEMORY_CACHE_MB=20`, `SHARP_CONCURRENCY=1`), `ecosystem.config.cjs` caps both PM2 Node heaps (`--max-old-space-size=384`, `max_memory_restart: '420M'`), and `apps/frontend/next.config.ts` supports `NEXT_IMAGE_UNOPTIMIZED=true` to avoid CPU/RAM spikes on `1 vCPU / 2 GB RAM` hosts.
+3. **`INITIAL_SUPER_ADMIN_PASSWORD` Startup Check:** `apps/backend/src/config/env.schema.ts` requires `INITIAL_SUPER_ADMIN_PASSWORD` (minimum 12 characters) on server boot. After you run `npx prisma db seed` once and change the Super Admin password inside `/admin`, keep a non-functional placeholder value (never used after seeding) in that env var unless you also make it optional in `env.schema.ts` — deleting it would trigger `[Startup Blocked]` on restart.
+4. **Custom Storage Domain in Next.js (`next.config.ts`):** `apps/frontend/next.config.ts` already allows `*.r2.dev` and `*.supabase.co` public image URLs. If you connect a custom media CDN domain (e.g., `https://media.bolpurshantifoundation.org`), set `NEXT_PUBLIC_STORAGE_BASE_URL` in the frontend environment so Next.js `<Image>` displays and optimises images from that domain.
 
 ### 3.3 How to Generate Strong Random Secrets
 You need **three** separate 64-character random secrets (`SESSION_SECRET`, `PREVIEW_SECRET`, and `REVALIDATE_SECRET`). **Never reuse Phase 1 secrets in Phase 2.**
@@ -116,8 +117,9 @@ flowchart LR
      - `STORAGE_SECRET_KEY` (S3 Secret Access Key)
      - `STORAGE_PUBLIC_BASE_URL` (public base URL where uploaded files are viewed, e.g. `https://pub-xxxx.r2.dev` or `https://<project>.supabase.co/storage/v1/object/public/bsf-preprod-media`)
 2. **Transactional Email (SMTP):**
-   - Create an account on **Resend**, **Brevo**, or **Postmark** (or use a dedicated test SMTP inbox) and copy `SMTP_HOST`, `SMTP_PORT` (usually `587` or `465`), `SMTP_USER`, `SMTP_PASS`, and sender address `MAIL_FROM`.
-   - Set `ADMIN_NOTIFICATION_EMAIL` to the team email address that should receive test enquiry notifications.
+   - **Option 1 (No Custom Email Domain Needed — Regular `@gmail.com` Account):** Use Google Gmail SMTP (`smtp.gmail.com`, port `465`) with a **Google App Password** (full step-by-step instructions in [§5.4 item 3](#gmail-smtp-setup-using-a-regular-gmailcom-account)).
+   - **Option 2 (Dedicated Email Provider):** Create an account on **Resend**, **Brevo**, or **Postmark** and copy `SMTP_HOST`, `SMTP_PORT` (`587` or `465`), `SMTP_USER`, `SMTP_PASS`, and sender address `MAIL_FROM`.
+   - Set `ADMIN_NOTIFICATION_EMAIL` to the inbox address that should receive new enquiry notifications.
 
 ---
 
@@ -242,18 +244,29 @@ flowchart LR
 
 > **Entry Gate:** Start Phase 2 **only after Phase 1 Sign-Off is marked `Approved`** and verified foundation content/policies (`INF-01`–`INF-05`) are ready or approved for CMS entry. *(Independent **Step 42B** does not block Phase 2 launch and can be rolled out later via §6.2.)*
 
-### 5.1 How GoDaddy VPS Production Differs from Phase 1
+### 5.1 Dedicated 1 vCPU / 2 GB RAM Low-Memory GoDaddy VPS Deployment Profile
 
-In Phase 1, Vercel and Railway managed Node.js, web traffic routing, and SSL certificates automatically. On a **GoDaddy VPS**, we manage one Linux virtual server directly. To keep it simple, reliable, and secure for non-experts:
+In Phase 1, Vercel and Railway managed Node.js, routing, and SSL automatically. On a **GoDaddy VPS**, you manage one Linux virtual server directly. The entire platform is aligned to run reliably on the entry-level **1 vCPU / 2 GB RAM** plan:
 
-- **Recommended OS:** **Ubuntu 24.04 LTS** (64-bit) on GoDaddy VPS (recommended minimum: **2 vCPU, 4 GB RAM, 50+ GB NVMe/SSD** so Next.js builds, NestJS, Admin UI builds, and PostgreSQL run comfortably).
+- **Target Host Specification:** **Ubuntu 24.04 LTS** (64-bit) on GoDaddy VPS — **1 vCPU, 2 GB RAM, 25–50+ GB SSD/NVMe** *(plus a mandatory **3 GB Linux swap file** created in Step 2.2 so builds and memory spikes never crash)*. *(2 vCPU / 4 GB RAM is optional later if traffic grows or you prefer faster unswapped local builds.)*
+- **Why 1 vCPU / 2 GB RAM Works (Expected Live RAM Budget):**
+
+  | Component | Estimated Steady RAM | How We Keep It Small |
+  | :--- | :--- | :--- |
+  | **Ubuntu OS + Nginx + Certbot** | ~220–300 MB | Single Nginx worker (`worker_processes 1;`) + gzip enabled |
+  | **`bsf-backend` (NestJS + `/admin`)** | ~160–240 MB | Direct `node dist/main.js`, `--max-old-space-size=384`, `PG_POOL_MAX=5`, `SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20` |
+  | **`bsf-frontend` (Next.js SSR/ISR)** | ~150–250 MB | Direct `next start` binary, `--max-old-space-size=384`, optional `NEXT_IMAGE_UNOPTIMIZED=true` |
+  | **Database (PostgreSQL 16)** | **0 MB on VPS** *(Option A)* / ~150 MB *(Option B)* | **Strongly use Option A (Free Managed Postgres)** on 2 GB RAM; or apply Option B's `128MB` low-memory Postgres config |
+  | **Total Running Footprint** | **~530–790 MB** *(Option A)* / **~700–950 MB** *(Option B)* | Leaves **~1+ GB free RAM** plus **3 GB Swap** for bursts |
+
+- **Critical Rule for 2 GB RAM:** Always build **one app at a time** (never backend and frontend at the same time), stop running PM2 apps briefly during repeat builds (`pm2 stop all`), and set `NODE_OPTIONS="--max-old-space-size=1024"` during `npm run build` (or optionally build off-server in GitHub Actions).
 - **Web Front Door (Nginx + Certbot):** Nginx listens on HTTPS (`443`) and HTTP (`80`), automatically renews free **Let's Encrypt SSL** certificates, and routes traffic cleanly by domain name:
   - `https://<foundation-domain>` and `https://www.<foundation-domain>` → Public Frontend (`127.0.0.1:3000`)
   - `https://admin.<foundation-domain>` → Backend API + Admin Portal (`127.0.0.1:4000`)
-- **24/7 App Manager (PM2):** Runs both Node.js apps in the background and starts them automatically if the server reboots.
+- **24/7 App Manager (PM2):** Runs both Node.js apps directly (without extra `npm` wrapper processes) using the root [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) file and auto-starts them on reboot.
 - **Database & Media Safety:**
   - **Media** stays in a dedicated **Production Object Storage bucket** (`bsf-prod-media` on Cloudflare R2 or Supabase Storage) so images are CDN-cached and safe even if the VPS disk is rebuilt.
-  - **PostgreSQL 16** runs either on a managed provider (Supabase/Neon — easiest automated Point-in-Time Recovery) **or** locally on the GoDaddy VPS (`127.0.0.1:5432` only, firewall-blocked from the internet) paired with **automated daily off-server encrypted backups**.
+  - **PostgreSQL 16 (Option A Recommended for 2 GB VPS):** Use a managed provider (**Supabase** or **Neon** free tier in Mumbai `ap-south-1`) to save ~200–300 MB RAM on your VPS and get automated backups. *(Option B local PostgreSQL on `127.0.0.1:5432` is also documented below with low-memory tuning.)*
 
 ```mermaid
 flowchart LR
@@ -283,67 +296,115 @@ Log into your GoDaddy **Domain Control Center → DNS Management** for `<foundat
 | `A` | `@` | `<VPS_PUBLIC_IP>` | Main public website (`https://<foundation-domain>`) |
 | `A` *(or `CNAME`)* | `www` | `<VPS_PUBLIC_IP>` *(or `@`)* | Redirects `www` cleanly to main site |
 | `A` | `admin` | `<VPS_PUBLIC_IP>` | Backend API & Admin Portal (`https://admin.<foundation-domain>`) |
-| `TXT` / `CNAME` | Per email provider | SPF, DKIM, DMARC values | Ensures enquiry & password-reset emails do not land in Spam |
+| `TXT` / `CNAME` | Per email provider *(skip if using `@gmail.com`)* | SPF, DKIM, DMARC values | Only required if sending from `@<foundation-domain>` (Resend/Brevo/Workspace); skip if using `@gmail.com` |
 
 *(Wait 5–30 minutes for DNS propagation before running SSL setup in Step 2.5.)*
 
 ---
 
-### 5.3 Step 2.2 — Prepare & Secure the GoDaddy VPS (One-Time Server Setup)
+### 5.3 Step 2.2 — Prepare, Add Swap & Secure the GoDaddy VPS (Beginner One-Time Setup)
 
-Connect to the GoDaddy VPS via SSH (using Windows PowerShell `ssh root@<VPS_PUBLIC_IP>` or GoDaddy console) and complete these steps once:
+Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer and type `ssh root@<VPS_PUBLIC_IP>`, replacing `<VPS_PUBLIC_IP>` with your server's IP from GoDaddy, or click **Console** inside GoDaddy VPS dashboard). Run these steps in order:
 
-1. **Update Ubuntu & Create a Non-Root `deploy` User:**
+1. **Update Ubuntu & Create a Non-Root `deploy` User (Safer than using `root`):**
    ```bash
    apt update && apt upgrade -y
    adduser deploy
    usermod -aG sudo deploy
    ```
-   Copy your SSH public key to `/home/deploy/.ssh/authorized_keys`, test logging in as `ssh deploy@<VPS_PUBLIC_IP>`, and once confirmed, disable root SSH login & password SSH login in `/etc/ssh/sshd_config` (`PermitRootLogin no`, `PasswordAuthentication no`, then `sudo systemctl restart ssh`).
-2. **Turn On the Firewall (UFW) — Allow Only SSH, HTTP & HTTPS:**
+   *(Enter a strong password for `deploy` when asked; press Enter through full name/room prompts.)*
+   - Copy your SSH key (or configure key login) into `/home/deploy/.ssh/authorized_keys`, test opening a **second** PowerShell window with `ssh deploy@<VPS_PUBLIC_IP>` to be 100% sure you can log in as `deploy`, and once confirmed, disable root password SSH login:
+     ```bash
+     sudo sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
+     sudo sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
+     sudo systemctl restart ssh
+     ```
+   *(From this point onward, stay logged in as `deploy` and prefix admin commands with `sudo`.)*
+
+2. **Create a 3 GB Swap File (Essential on 2 GB RAM — Do Not Skip):**
+   > **Plain-English Why:** A swap file acts as an emergency overflow memory area on your SSD disk. Live website traffic uses RAM (~600–800 MB), while one-time commands like `npm run build` briefly spike over 2 GB. Swap stops Ubuntu from killing your build or server.
+   ```bash
+   sudo fallocate -l 3G /swapfile
+   sudo chmod 600 /swapfile
+   sudo mkswap /swapfile
+   sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf
+   echo 'vm.vfs_cache_pressure=50' | sudo tee -a /etc/sysctl.conf
+   sudo sysctl -p
+   free -h
+   ```
+   *(Confirm `free -h` shows ~`1.9Gi` under `Mem` and `3.0Gi` under `Swap`.)*
+
+3. **Turn On the Firewall (UFW) — Allow Only SSH, HTTP & HTTPS:**
    ```bash
    sudo ufw allow OpenSSH
    sudo ufw allow 'Nginx Full'
    sudo ufw enable
    sudo ufw status
    ```
-   *(Never open ports `3000`, `4000`, or `5432` to the public internet—only Nginx on `80`/`443` should face the internet.)*
-3. **Install Node.js 22 LTS, Git, Nginx, Certbot & PM2:**
+   *(Never open ports `3000`, `4000`, or `5432` to the public internet—only Nginx on `80`/`443` faces visitors.)*
+
+4. **Install Node.js 22 LTS, Git, Nginx, Certbot & PM2:**
    ```bash
    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
    sudo apt install -y nodejs git nginx certbot python3-certbot-nginx build-essential
    sudo npm install -g pm2
    node -v && npm -v && nginx -v && pm2 -v
    ```
-   *(Check that `node -v` shows `v22.x` or `v20.x` LTS. `build-essential` helps native modules like `sharp` or `argon2` if prebuilds are unavailable.)*
+   *(Confirm `node -v` prints `v22.x`. `build-essential` provides C/C++ build tools if `sharp` or `argon2` need native fallbacks.)*
 
 ---
 
 ### 5.4 Step 2.3 — Provision Production Database, Storage & Email
 
-1. **PostgreSQL 16 Database (Choose Option A or Option B):**
-   - **Option A — Managed PostgreSQL (Recommended: Supabase / Neon / Managed Postgres in Mumbai `ap-south-1`):**
+1. **PostgreSQL 16 Database (Choose Option A — Strongly Recommended for 2 GB RAM — or Option B):**
+   - **Option A — Managed PostgreSQL (Strongly Recommended for 1 vCPU / 2 GB VPS: Supabase or Neon free tier in Mumbai `ap-south-1`):**
+     - Keeps your VPS database-free (saves ~200–300 MB RAM and disk I/O), and gives you automatic backups.
      - Create a dedicated **Production** database project (separate from Phase 1!).
-     - Verify automated **daily backups + Point-in-Time Recovery (PITR)** are enabled.
-     - Copy the SSL connection string (`postgresql://...?sslmode=require`).
-   - **Option B — PostgreSQL 16 Directly on GoDaddy VPS:**
+     - Verify automated **backups** are enabled and copy the SSL connection string (`postgresql://...?sslmode=require`).
+   - **Option B — PostgreSQL 16 Locally on GoDaddy VPS (Tuned for 2 GB RAM):**
      - Install PostgreSQL 16: `sudo apt install -y postgresql postgresql-contrib`
+     - Apply a low-memory tuning config so Postgres uses ~128–160 MB RAM instead of claiming excessive memory:
+       ```bash
+       sudo tee /etc/postgresql/16/main/conf.d/99-low-memory.conf > /dev/null <<'EOF'
+       listen_addresses = 'localhost'
+       max_connections = 25
+       shared_buffers = 128MB
+       effective_cache_size = 384MB
+       work_mem = 4MB
+       maintenance_work_mem = 32MB
+       wal_buffers = 4MB
+       EOF
+       sudo systemctl restart postgresql
+       ```
      - Create dedicated database & strong user:
        ```bash
        sudo -u postgres psql -c "CREATE USER bsf_prod WITH PASSWORD '<STRONG_DB_PASSWORD>';"
        sudo -u postgres psql -c "CREATE DATABASE bsf_prod_db OWNER bsf_prod;"
        ```
-     - Confirm PostgreSQL listens **only** on `localhost` (`listen_addresses = 'localhost'` in `postgresql.conf`) so external hackers cannot probe port `5432`.
-     - **Mandatory:** Configure an automated nightly `pg_dump` cron job that compresses & encrypts backups and copies them **off the VPS** (e.g., to a private backup bucket in Cloudflare R2) so a VPS failure never loses data.
+     - **Mandatory for Option B:** Configure an automated nightly `pg_dump` cron job (`0 2 * * * pg_dump ... | gzip > ...`) that copies compressed encrypted backups **off the VPS** (e.g., to a private backup bucket in Cloudflare R2) so a VPS failure never loses data.
 2. **Dedicated Production Object Storage Bucket:**
    - Create a brand-new production bucket (`bsf-prod-media` — **do not** share the Phase 1 `bsf-preprod-media` bucket) with bucket versioning and public-read CDN URL enabled.
 3. **Production Transactional Email (SMTP) & Error Monitoring (Sentry):**
-   - Verify SPF, DKIM, and DMARC records pass in your SMTP provider dashboard (`Resend` / `Postmark` / `Brevo` / organisation SMTP).
+   - ##### Gmail SMTP Setup (Using a Regular `@gmail.com` Account)
+     This platform only sends **internal admin enquiry alerts** and **admin password-reset emails** (never bulk marketing blasts), so a free `@gmail.com` account (limit: **500 emails/day**) works reliably without buying a dedicated email service:
+     1. **Turn on 2-Step Verification:** Log into your Gmail account → open [Google Account Security](https://myaccount.google.com/security) → enable **2-Step Verification** (Google requires this before App Passwords appear).
+     2. **Create a 16-Character App Password:** In Google Account Security search bar, type **App passwords** → create a new app named `BSF Website Backend` → Google displays a **16-character password** (e.g. `abcd efgh ijkl mnop`). *Do **not** use your regular Gmail login password — Google blocks regular passwords for SMTP.* (`MailerService` strips spaces from copied Google App Passwords automatically, or you can remove spaces yourself.)
+     3. **Set these exact values in `apps/backend/.env` (and Railway Variables in Phase 1):**
+        - `SMTP_HOST=smtp.gmail.com`
+        - `SMTP_PORT=465` *(SSL — or `587` for STARTTLS; test connectivity from your VPS with `nc -vz smtp.gmail.com 465`)*
+        - `SMTP_USER=<your-gmail>@gmail.com`
+        - `SMTP_PASS=<16-char Google App Password>`
+        - `MAIL_FROM=Bolpur Shanti Foundation <<your-gmail>@gmail.com>` *(must use the **same** Gmail address as `SMTP_USER` — Gmail overrides or flags mismatched sender domains)*
+        - `ADMIN_NOTIFICATION_EMAIL=<inbox-email-to-receive-alerts>` *(can be the same `@gmail.com` or another team email)*
+     4. **DNS Note:** Because emails are sent from `@gmail.com`, you do **not** need custom SPF/DKIM/DMARC records on your GoDaddy domain.
+   - **Alternative (Dedicated Provider):** If you switch later to a custom domain email (`@<foundation-domain>` via **Resend**, **Postmark**, or **Brevo**), add their SPF/DKIM/DMARC records in GoDaddy DNS and update `SMTP_*` + `MAIL_FROM` in `.env`.
    - *(Recommended)* Create two Sentry projects (`bsf-frontend`, `bsf-backend`) with PII scrubbing enabled so phone numbers, emails, and enquiry messages are never logged externally.
 
 ---
 
-### 5.5 Step 2.4 — Download Code, Configure Production `.env` & Build Both Apps
+### 5.5 Step 2.4 — Download Code, Configure `.env` & Build Safely on 1 vCPU / 2 GB RAM
 
 Log in as the `deploy` user on the VPS:
 
@@ -355,80 +416,63 @@ Log in as the `deploy` user on the VPS:
    cd /var/www/bsf-website
    ```
 2. **Create Production `apps/backend/.env`:**
-   - Copy `apps/backend/.env.example` to `apps/backend/.env` and fill **freshly generated production secrets** (never copy secrets from local dev or Phase 1):
+   - Copy the template: `cp apps/backend/.env.example apps/backend/.env`
+   - Open with `nano apps/backend/.env` and fill **freshly generated production secrets** (never copy secrets from local dev or Phase 1; use `Ctrl+O`, `Enter`, `Ctrl+X` to save in `nano`):
      - `NODE_ENV=production`
      - `PORT=4000`
      - `APP_URL=https://admin.<foundation-domain>`
-     - `DATABASE_URL=<production PostgreSQL URL>`
-     - `FRONTEND_ORIGIN=https://<foundation-domain>` *(exact apex or `www` canonical URL you choose — no trailing `/`)*
+     - `DATABASE_URL=<production PostgreSQL URL from Step 2.3>`
+     - `FRONTEND_ORIGIN=https://<foundation-domain>` *(exact canonical URL — no trailing `/`)*
      - `SESSION_SECRET=<fresh 64-char hex>`
      - `PREVIEW_SECRET=<fresh 64-char hex>`
      - `REVALIDATE_WEBHOOK_URL=https://<foundation-domain>/api/revalidate`
      - `REVALIDATE_SECRET=<fresh 64-char hex>`
      - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
      - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`
-     - `INITIAL_SUPER_ADMIN_EMAIL` & temporary `INITIAL_SUPER_ADMIN_PASSWORD`
+     - `INITIAL_SUPER_ADMIN_EMAIL` & temporary `INITIAL_SUPER_ADMIN_PASSWORD` *(min 12 chars)*
+     - **Low-Memory VPS settings (uncomment or leave defaults):**
+       - `TRUST_PROXY_HOPS=1`
+       - `PG_POOL_MAX=5`
+       - `SHARP_MEMORY_CACHE_MB=20`
+       - `SHARP_CONCURRENCY=1`
    - Lock file permissions: `chmod 600 /var/www/bsf-website/apps/backend/.env`
-3. **Install, Build, Migrate & Seed the Backend:**
+3. **Install, Build, Migrate & Seed the Backend (One App at a Time + Heap Cap):**
+   > **Beginner Tip:** On 2 GB RAM, `NODE_OPTIONS="--max-old-space-size=1024"` tells Node not to exceed 1 GB during compilation so it finishes cleanly using RAM + Swap. Expect builds to take 2–4 minutes on 1 vCPU — wait patiently for each prompt to return.
    ```bash
    cd /var/www/bsf-website/apps/backend
-   npm ci
-   npm --prefix admin-ui ci
+   npm ci --no-audit --no-fund
+   npm --prefix admin-ui ci --no-audit --no-fund
    npx prisma generate
-   npm run build
+   NODE_OPTIONS="--max-old-space-size=1024" npm run build
    npx prisma migrate deploy
    npx prisma db seed
    ```
-   *(Run `npx prisma db seed` ONLY this one time on first setup!)*
+   *(Run `npx prisma db seed` **ONLY this one time** on first setup!)*
 4. **Create Production `apps/frontend/.env.local` & Build Frontend:**
-   - Copy `apps/frontend/.env.example` to `apps/frontend/.env.local` and set:
+   - Copy template: `cp /var/www/bsf-website/apps/frontend/.env.example /var/www/bsf-website/apps/frontend/.env.local`
+   - Edit with `nano /var/www/bsf-website/apps/frontend/.env.local`:
      - `NEXT_PUBLIC_SITE_URL=https://<foundation-domain>`
      - `API_BASE_URL=https://admin.<foundation-domain>`
      - `NEXT_PUBLIC_API_URL=https://admin.<foundation-domain>`
      - `REVALIDATE_SECRET=<exact match with backend REVALIDATE_SECRET>`
      - `PREVIEW_SECRET=<exact match with backend PREVIEW_SECRET>`
      - `NEXT_PUBLIC_STORAGE_BASE_URL=<same as STORAGE_PUBLIC_BASE_URL if custom CDN domain>`
-   - Lock file permissions and build:
+     - `NEXT_IMAGE_UNOPTIMIZED=true` *(Recommended on 1 vCPU / 2 GB VPS: your backend already optimizes every uploaded image to compressed WebP, so skipping redundant browser-request image resizing saves significant CPU and RAM on Next.js!)*
+   - Lock permissions and build sequentially:
      ```bash
      chmod 600 /var/www/bsf-website/apps/frontend/.env.local
      cd /var/www/bsf-website/apps/frontend
-     npm ci
-     npm run build
+     npm ci --no-audit --no-fund
+     NODE_OPTIONS="--max-old-space-size=1024" npm run build
      ```
+   *(Optional Pro Tip: If `next build` on the VPS ever feels slow later as the project grows, you can build `.next`, `dist/`, and `admin-ui/dist/` inside GitHub Actions — which has 7–16 GB RAM — and `rsync` the built folders onto the VPS so the VPS never runs builds at all.)*
 
 ---
 
-### 5.6 Step 2.5 — Start Apps with PM2 & Configure Nginx + HTTPS SSL
+### 5.6 Step 2.5 — Start Apps with Low-Memory PM2 Profile & Configure Nginx + HTTPS SSL
 
-1. **Create PM2 Configuration (`/var/www/bsf-website/ecosystem.config.cjs`):**
-   ```javascript
-   module.exports = {
-     apps: [
-       {
-         name: 'bsf-backend',
-         cwd: '/var/www/bsf-website/apps/backend',
-         script: 'npm',
-         args: 'run start:prod',
-         env: {
-           NODE_ENV: 'production',
-           PORT: '4000',
-         },
-         max_memory_restart: '700M',
-       },
-       {
-         name: 'bsf-frontend',
-         cwd: '/var/www/bsf-website/apps/frontend',
-         script: 'npm',
-         args: 'run start -- -p 3000 -H 127.0.0.1',
-         env: {
-           NODE_ENV: 'production',
-         },
-         max_memory_restart: '700M',
-       },
-     ],
-   };
-   ```
-   Start both apps and enable auto-start on server reboot:
+1. **Start Both Apps Using the Pre-Configured Root `ecosystem.config.cjs`:**
+   The repository already includes [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) tuned specifically for **1 vCPU / 2 GB RAM** (direct Node entrypoints with `--max-old-space-size=384`, `max_memory_restart: '420M'`, `instances: 1`, `exec_mode: 'fork'`, `TRUST_PROXY_HOPS: '1'`, `PG_POOL_MAX: '5'`, `SHARP_CONCURRENCY: '1'`, `SHARP_MEMORY_CACHE_MB: '20'`).
    ```bash
    cd /var/www/bsf-website
    pm2 start ecosystem.config.cjs
@@ -436,13 +480,19 @@ Log in as the `deploy` user on the VPS:
    pm2 startup
    ```
    *(Copy and run the `sudo env ...` command printed by `pm2 startup` so PM2 launches automatically after VPS reboots.)*
-   Verify both apps respond locally on the VPS:
+   Verify both apps respond locally and check memory usage:
    ```bash
    curl -i http://127.0.0.1:4000/api/v1/health
    curl -I http://127.0.0.1:3000
+   pm2 status
+   free -h
    ```
-2. **Configure Nginx Reverse Proxy (`/etc/nginx/sites-available/bsf-website`):**
-   Replace `<foundation-domain>` with your real domain (e.g. `bolpurshantifoundation.org`):
+2. **Tune Nginx for 1 vCPU / 2 GB RAM & Add Reverse Proxy Config:**
+   - Set Nginx to 1 worker process (matches 1 vCPU cleanly) and confirm gzip is enabled in `/etc/nginx/nginx.conf`:
+     ```bash
+     sudo sed -i 's/^worker_processes .*/worker_processes 1;/' /etc/nginx/nginx.conf
+     ```
+   - Create `/etc/nginx/sites-available/bsf-website` (`sudo nano /etc/nginx/sites-available/bsf-website`) replacing `<foundation-domain>` with your real domain (e.g. `bolpurshantifoundation.org`):
    ```nginx
    # Redirect www -> apex domain cleanly (prevents duplicate SEO & CORS origin mismatch)
    server {
@@ -544,28 +594,35 @@ Log in as the `deploy` user on the VPS:
 
 ## 6. ROUTINE UPDATES, BACKUPS & TROUBLESHOOTING
 
-### 6.1 How to Deploy Future Updates on GoDaddy VPS (Safe Repeat Procedure)
+### 6.1 How to Deploy Future Updates on 1 vCPU / 2 GB GoDaddy VPS (OOM-Safe Repeat Procedure)
+
+> **Important on 2 GB RAM:** Stop the live PM2 apps during `npm run build` (~1–3 minutes maintenance window) so builds get the full ~1.7 GB free RAM + Swap instead of fighting live Node processes.
 ```bash
 cd /var/www/bsf-website
 git pull origin master
 
+# Pause running processes briefly so builds have maximum RAM
+pm2 stop all
+
 # Update Backend + Admin UI
 cd /var/www/bsf-website/apps/backend
-npm ci && npm --prefix admin-ui ci
+npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund
 npx prisma generate
-npm run build
+NODE_OPTIONS="--max-old-space-size=1024" npm run build
 npx prisma migrate deploy
 
 # Update Public Frontend
 cd /var/www/bsf-website/apps/frontend
-npm ci
-npm run build
+npm ci --no-audit --no-fund
+NODE_OPTIONS="--max-old-space-size=1024" npm run build
 
-# Restart both services cleanly
-pm2 reload all
+# Start both tuned services back up cleanly
+cd /var/www/bsf-website
+pm2 start ecosystem.config.cjs
 pm2 status
+free -h
 ```
-*(If a code change only touches `apps/frontend` and not `apps/backend`, you only need to rebuild and `pm2 reload bsf-frontend`.)*
+*(If a commit only changed `apps/frontend`, only stop/rebuild/start `bsf-frontend`: `pm2 stop bsf-frontend`, run the frontend build steps, then `pm2 start bsf-frontend`. Same for `bsf-backend`!)*
 
 ### 6.2 How to Roll Out Independent Extension Track (Step 42B) Later Without Downtime
 Because **Step 42B** (Admission Details, CSV/5-Page Document Export, and Patient Finance Management) is strictly scoped to `apps/backend` + `/admin` using **additive** database tables:
@@ -582,6 +639,8 @@ Because **Step 42B** (Admission Details, CSV/5-Page Document Export, and Patient
 | **Publish works in Admin UI, but Public Website still shows old text** | `REVALIDATE_WEBHOOK_URL` or `REVALIDATE_SECRET` mismatch between Backend and Frontend. | Verify `REVALIDATE_WEBHOOK_URL` points to `https://<frontend-domain>/api/revalidate` and `REVALIDATE_SECRET` matches identically on both apps. |
 | **Backend refuses to start with `[Startup Blocked]`** | A required `.env` variable is missing or shorter than 32 chars (including `INITIAL_SUPER_ADMIN_PASSWORD` min 12 chars). | Run `pm2 logs bsf-backend --lines 50` to read the exact missing variable name printed by Zod startup validation. |
 | **Images appear broken on Public Website** | `STORAGE_PUBLIC_BASE_URL` uses a custom domain not permitted in `next.config.ts`, or bucket lacks public-read policy. | Add `NEXT_PUBLIC_STORAGE_BASE_URL` on Frontend and rebuild, and ensure public `GET` access on the media bucket. |
+| **Build stops suddenly with `Killed` or `exit code 137`** | Server ran out of RAM during `npm run build` on 2 GB VPS. | Confirm `free -h` shows the 3 GB swap file active, run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. |
+| **PM2 app keeps restarting or server feels sluggish after uploads** | Swap missing, `sharp` holding memory, or `NEXT_IMAGE_UNOPTIMIZED` unset on 1 vCPU. | Confirm `ecosystem.config.cjs` (`SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20`, `--max-old-space-size=384`) is active and set `NEXT_IMAGE_UNOPTIMIZED=true` in `apps/frontend/.env.local`. |
 
 ---
 

@@ -1,9 +1,18 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Clock, Lock, Phone, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Clock,
+  ExternalLink,
+  Lock,
+  Mail,
+  MessageCircle,
+  Phone,
+  ShieldCheck,
+} from "lucide-react";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
-import { getPublicSettings, isVerifiedValue } from "@/lib/public-settings";
+import { getPublicSettings, resolveContactDetails } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 import { ENQUIRY_CATEGORIES } from "@/lib/validators";
 import type { EnquiryCategory } from "@/types/api";
@@ -41,12 +50,14 @@ async function EnquireContent({
   ]);
 
   const defaultCategory = resolveCategoryParam(resolvedParams.category);
-  const verifiedPhones = settings.contact_info.phones.filter((p) =>
-    isVerifiedValue(p),
-  );
-  const verifiedHours = isVerifiedValue(settings.contact_info.officeHours)
-    ? settings.contact_info.officeHours
-    : null;
+  const {
+    city,
+    phones: verifiedPhones,
+    whatsappNumber: verifiedWhatsapp,
+    whatsappHref,
+    email: verifiedEmail,
+    officeHours: verifiedHours,
+  } = resolveContactDetails(settings.contact_info);
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-10">
@@ -123,12 +134,45 @@ async function EnquireContent({
                   </a>
                 ))}
               </div>
-            ) : (
+            ) : null}
+
+            {verifiedWhatsapp && whatsappHref ? (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-[#4A5D5B]">WhatsApp</p>
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-[#144542] hover:underline"
+                >
+                  <MessageCircle className="h-4 w-4 text-[#1E5F5B]" aria-hidden="true" />
+                  <span>{verifiedWhatsapp}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            ) : null}
+
+            {verifiedEmail ? (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-[#4A5D5B]">
+                  Official Email
+                </p>
+                <a
+                  href={`mailto:${verifiedEmail}`}
+                  className="flex items-center gap-2 break-all text-sm font-semibold text-[#144542] hover:underline"
+                >
+                  <Mail className="h-4 w-4 shrink-0 text-[#1E5F5B]" aria-hidden="true" />
+                  <span>{verifiedEmail}</span>
+                </a>
+              </div>
+            ) : null}
+
+            {verifiedPhones.length === 0 && !whatsappHref && !verifiedEmail ? (
               <p className="text-sm text-[#4A5D5B]">
                 Submit the enquiry form to request a confidential callback from
-                our Bolpur campus team.
+                our {city} campus team.
               </p>
-            )}
+            ) : null}
 
             {verifiedHours ? (
               <p className="flex items-center gap-2 pt-1 text-xs text-[#4A5D5B]">

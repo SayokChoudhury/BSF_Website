@@ -46,7 +46,14 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().min(1).max(65535),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
-  MAIL_FROM: z.email({ message: 'MAIL_FROM must be a valid email address' }),
+  MAIL_FROM: z
+    .string()
+    .trim()
+    .refine((val) => {
+      const angleMatch = val.match(/^[^<>]+<([^<>]+)>$/);
+      const candidate = angleMatch ? angleMatch[1].trim() : val;
+      return z.email().safeParse(candidate).success;
+    }, 'MAIL_FROM must be a valid email address or "Name <email@domain>"'),
   ADMIN_NOTIFICATION_EMAIL: z.email({
     message: 'ADMIN_NOTIFICATION_EMAIL must be a valid email address',
   }),
@@ -57,6 +64,12 @@ const envSchema = z.object({
   INITIAL_SUPER_ADMIN_PASSWORD: z
     .string()
     .min(12, 'INITIAL_SUPER_ADMIN_PASSWORD must be at least 12 characters long'),
+
+  // Low-Memory / Reverse-Proxy Runtime Tuning (safe defaults for 1 vCPU / 2 GB VPS)
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+  PG_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+  SHARP_MEMORY_CACHE_MB: z.coerce.number().int().min(0).max(256).default(20),
+  SHARP_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
 });
 
 export type BackendEnv = z.infer<typeof envSchema>;

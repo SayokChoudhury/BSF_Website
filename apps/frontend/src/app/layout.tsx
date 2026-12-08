@@ -11,7 +11,7 @@ import {
 import {
   FALLBACK_PUBLIC_SETTINGS,
   getPublicSettings,
-  isVerifiedValue,
+  resolveContactDetails,
 } from "@/lib/public-settings";
 import { buildOrganizationJsonLd, buildPageMetadata } from "@/lib/seo";
 import "./globals.css";
@@ -49,9 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function LayoutShell({ children }: { children: React.ReactNode }) {
   const settings = await getPublicSettings();
-  const primaryPhone =
-    settings.contact_info.phones.find((phone) => isVerifiedValue(phone)) ??
-    null;
+  const contactDetails = resolveContactDetails(settings.contact_info);
   const organizationJsonLd = buildOrganizationJsonLd(settings);
 
   return (
@@ -66,7 +64,8 @@ async function LayoutShell({ children }: { children: React.ReactNode }) {
       <AnnouncementBanner banner={settings.announcement_banner} />
       <SiteHeader
         siteIdentity={settings.site_identity}
-        primaryPhone={primaryPhone}
+        primaryPhone={contactDetails.primaryPhone}
+        locationLabel={contactDetails.regionShort}
       />
       <main id="main-content" className="flex-1">
         {children}

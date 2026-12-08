@@ -84,6 +84,40 @@ describe('MailerService', () => {
     const ok = await mailer.sendNewEnquiryAlert('BSF-2026-000043', 'GENERAL');
     expect(ok).toBe(false);
   });
+
+  it('configures Gmail SSL/TLS and strips spaces from copied Google App Passwords', async () => {
+    vi.resetModules();
+    process.env.SMTP_HOST = 'smtp.gmail.com';
+    process.env.SMTP_PORT = '465';
+    process.env.SMTP_USER = 'bsf.official@gmail.com';
+    process.env.SMTP_PASS = 'abcd efgh ijkl mnop';
+    process.env.MAIL_FROM = 'Bolpur Shanti Foundation <bsf.official@gmail.com>';
+
+    const { default: freshNodemailer } = await import('nodemailer');
+    const { MailerService: FreshMailerService } = await import(
+      '../../src/infrastructure/mailer/mailer.service.js'
+    );
+
+    const createSpy = vi.spyOn(freshNodemailer, 'createTransport').mockReturnValue({
+      sendMail: vi.fn(),
+    } as never);
+
+    new FreshMailerService();
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        connectionTimeout: 10_000,
+        socketTimeout: 15_000,
+        auth: {
+          user: 'bsf.official@gmail.com',
+          pass: 'abcdefghijklmnop',
+        },
+      }),
+    );
+  });
 });
 
 describe('RevalidationService', () => {

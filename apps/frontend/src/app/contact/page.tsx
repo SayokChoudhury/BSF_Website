@@ -19,8 +19,7 @@ import {
 import { getOptionalPreviewToken } from "@/lib/preview-server";
 import {
   getPublicSettings,
-  isVerifiedValue,
-  resolveCampusContact,
+  resolveContactDetails,
 } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -55,13 +54,30 @@ async function ContactContent() {
   const introSection = sections.get("intro");
   const enquirySection = sections.get("enquiry_form");
 
+  const contactDetails = resolveContactDetails(settings.contact_info);
+  const {
+    address: verifiedAddress,
+    city,
+    regionFull,
+    phones: verifiedPhones,
+    whatsappNumber: verifiedWhatsapp,
+    whatsappHref,
+    email: verifiedEmail,
+    officeHours: verifiedHours,
+    googleMapsLink: verifiedMapLink,
+    googleMapsEmbedUrl: verifiedMapEmbed,
+  } = contactDetails;
+  const whatsappDigits = verifiedWhatsapp
+    ? verifiedWhatsapp.replace(/\D/g, "")
+    : "";
+
   const showIntro = useFallbackSections || Boolean(introSection);
   const showEnquiryForm = useFallbackSections || Boolean(enquirySection);
 
   const heroBadge = getSectionString(
     heroSection?.bodyJson,
     "badgeText",
-    `${settings.contact_info.city}, ${settings.contact_info.district}, ${settings.contact_info.state}`,
+    regionFull,
   );
   const heroHeading =
     heroSection?.heading?.trim() || contactPage?.title || "Contact Us";
@@ -71,7 +87,7 @@ async function ContactContent() {
     "Confidential and supportive communication for individuals and families";
 
   const introHeading =
-    introSection?.heading?.trim() || "Reach Our Bolpur Campus";
+    introSection?.heading?.trim() || `Reach Our ${city} Campus`;
   const introContent = getSectionString(
     introSection?.bodyJson,
     "content",
@@ -83,26 +99,6 @@ async function ContactContent() {
   const enquiryDescription =
     enquirySection?.subheading?.trim() ||
     "Use this form for general questions, appointment requests, or callback enquiries.";
-
-  const { contact_info } = settings;
-  const {
-    address: verifiedAddress,
-    googleMapsLink: verifiedMapLink,
-    googleMapsEmbedUrl: verifiedMapEmbed,
-  } = resolveCampusContact(contact_info);
-  const verifiedPhones = contact_info.phones.filter((p) => isVerifiedValue(p));
-  const verifiedWhatsapp = isVerifiedValue(contact_info.whatsappNumber)
-    ? contact_info.whatsappNumber
-    : null;
-  const whatsappDigits = verifiedWhatsapp
-    ? verifiedWhatsapp.replace(/\D/g, "")
-    : "";
-  const verifiedEmail = isVerifiedValue(contact_info.email)
-    ? contact_info.email
-    : null;
-  const verifiedHours = isVerifiedValue(contact_info.officeHours)
-    ? contact_info.officeHours
-    : null;
 
   const isOffline = !contactResult.ok && contactResult.isOffline;
 
@@ -188,7 +184,7 @@ async function ContactContent() {
                   </div>
                 ) : null}
 
-                {verifiedWhatsapp && whatsappDigits.length >= 7 ? (
+                {verifiedWhatsapp && whatsappHref && whatsappDigits.length >= 7 ? (
                   <div>
                     <dt className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
                       <MessageCircle
@@ -199,7 +195,7 @@ async function ContactContent() {
                     </dt>
                     <dd className="mt-1 pl-6.5">
                       <a
-                        href={`https://wa.me/${whatsappDigits}`}
+                        href={whatsappHref}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-[#144542] hover:underline"

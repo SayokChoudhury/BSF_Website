@@ -47,7 +47,7 @@ Final confirmation of items tagged `DEC-*` occurs in Phase 2 prior to Phase 3/4 
 | **Email Transport** | **Nodemailer (SMTP) / Resend Adapter** | Transactional password-reset links and internal new-enquiry notifications behind a swappable `NotificationService` interface. | Direct provider lock-in |
 | **Observability** | **Pino (JSON logs with PII redaction) + Sentry** | Redacts `password`, `token`, `phone`, `email`, `message` fields automatically while capturing latency and errors. | Winston |
 | **Testing Stack** | **Vitest + Supertest + Playwright + `@axe-core/playwright` + Lighthouse CI** | Covers unit tests, API/RBAC integration tests against test PostgreSQL, E2E journeys, and automated WCAG 2.2 AA gates. | Jest + Cypress |
-| **Hosting & Infra** | **Frontend:** Vercel · **Backend:** Render / Railway / Fly.io · **DB:** Managed PostgreSQL · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, managed TLS/SSL, instant release rollbacks, reproducible local development. (`DEC-04`) | Self-managed VPS |
+| **Hosting & Infra** | **Frontend:** Vercel · **Backend:** Render / Railway · **Prod VPS Profile:** GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS (+ 3 GB Swap, Option A Managed DB) · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, managed TLS/SSL, instant release rollbacks, reproducible local development, and low-memory production footprint. (`DEC-04`) | Self-managed 4 GB VPS |
 
 ---
 

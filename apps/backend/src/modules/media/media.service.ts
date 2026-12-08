@@ -86,7 +86,24 @@ export class MediaService {
     private readonly prisma: PrismaService,
     private readonly storage: ObjectStorageService,
     private readonly auditLogs: AuditLogsService,
-  ) {}
+  ) {
+    const rawCacheMb = Number.parseInt(
+      process.env.SHARP_MEMORY_CACHE_MB ?? '20',
+      10,
+    );
+    const rawConcurrency = Number.parseInt(
+      process.env.SHARP_CONCURRENCY ?? '1',
+      10,
+    );
+    sharp.cache({
+      memory: Number.isNaN(rawCacheMb) ? 20 : Math.max(0, rawCacheMb),
+      files: 0,
+      items: 20,
+    });
+    sharp.concurrency(
+      Number.isNaN(rawConcurrency) ? 1 : Math.max(1, Math.min(8, rawConcurrency)),
+    );
+  }
 
   async listMedia(query: ListMediaQueryInput): Promise<{
     data: MediaAssetView[];

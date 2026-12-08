@@ -392,6 +392,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
             locationText: '',
             telephoneLabel: 'Telephone',
             telephoneText: '',
+            whatsappLabel: 'WhatsApp',
+            whatsappText: '',
             emailLabel: 'Official Email',
             emailAddress: '',
             officeHoursLabel: 'Office Hours',

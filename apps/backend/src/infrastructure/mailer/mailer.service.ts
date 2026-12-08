@@ -25,18 +25,35 @@ export class MailerService {
     this.adminNotificationEmail = env.ADMIN_NOTIFICATION_EMAIL;
     this.appUrl = env.APP_URL;
 
-    const hasCredentials =
-      env.SMTP_USER.trim().length > 0 && env.SMTP_PASS.trim().length > 0;
+    const smtpHost = env.SMTP_HOST.trim();
+    const smtpUser = env.SMTP_USER.trim();
+    const rawPass = env.SMTP_PASS.trim();
+    // Google App Passwords are displayed in 4-char space-separated groups;
+    // strip spaces automatically for Gmail SMTP so copy-pasted App Passwords work.
+    const smtpPass = smtpHost.toLowerCase().includes('gmail.com')
+      ? rawPass.replace(/\s+/g, '')
+      : rawPass;
+
+    const hasCredentials = smtpUser.length > 0 && smtpPass.length > 0;
+    if (smtpHost.toLowerCase().includes('gmail.com') && !hasCredentials) {
+      this.logger.warn(
+        'Gmail SMTP configured without SMTP_USER/SMTP_PASS; outgoing emails will fail until App Password credentials are set.',
+      );
+    }
 
     this.transporter = nodemailer.createTransport({
-      host: env.SMTP_HOST,
+      host: smtpHost,
       port: env.SMTP_PORT,
       secure: env.SMTP_PORT === 465,
+      requireTLS: env.SMTP_PORT === 587,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
       ...(hasCredentials
         ? {
             auth: {
-              user: env.SMTP_USER,
-              pass: env.SMTP_PASS,
+              user: smtpUser,
+              pass: smtpPass,
             },
           }
         : {}),

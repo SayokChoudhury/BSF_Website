@@ -1,8 +1,15 @@
 import Link from "next/link";
-import { Clock, Mail, MapPin, Phone } from "lucide-react";
+import {
+  Clock,
+  ExternalLink,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+} from "lucide-react";
 import { BrandLogoMark } from "@/components/layout/BrandLogoMark";
 import { FooterCampusMap } from "@/components/layout/FooterCampusMap";
-import { isVerifiedValue, resolveCampusContact } from "@/lib/public-settings";
+import { isVerifiedValue, resolveContactDetails } from "@/lib/public-settings";
 import type { PublicSettingsPayload } from "@/types/settings";
 
 interface SiteFooterProps {
@@ -118,20 +125,17 @@ function SocialBrandIcon({ platform }: { platform: SocialPlatformKey }) {
 export function SiteFooter({ settings }: SiteFooterProps) {
   const { site_identity, contact_info, social_links } = settings;
 
-  const verifiedPhones = contact_info.phones.filter((phone) =>
-    isVerifiedValue(phone),
-  );
-  const verifiedEmail = isVerifiedValue(contact_info.email)
-    ? contact_info.email
-    : null;
   const {
     address: verifiedAddress,
+    city,
+    phones: verifiedPhones,
+    whatsappNumber: verifiedWhatsapp,
+    whatsappHref,
+    email: verifiedEmail,
+    officeHours: verifiedOfficeHours,
     googleMapsLink: resolvedMapLink,
     googleMapsEmbedUrl: resolvedMapEmbed,
-  } = resolveCampusContact(contact_info);
-  const verifiedOfficeHours = isVerifiedValue(contact_info.officeHours)
-    ? contact_info.officeHours
-    : null;
+  } = resolveContactDetails(contact_info);
 
   const activeSocials = SOCIAL_PLATFORMS.flatMap((platform) => {
     const rawUrl = social_links[platform.key];
@@ -238,7 +242,7 @@ export function SiteFooter({ settings }: SiteFooterProps) {
           {/* Bolpur Campus Contact */}
           <div className="space-y-3 lg:col-span-3">
             <h2 className="font-[family-name:var(--font-plus-jakarta)] text-sm font-bold tracking-wide text-[#144542] uppercase">
-              Bolpur Campus
+              {city} Campus
             </h2>
             <ul className="space-y-2.5 text-sm text-[#4A5D5B]">
               <li className="flex items-start gap-2.5">
@@ -263,6 +267,27 @@ export function SiteFooter({ settings }: SiteFooterProps) {
                   </a>
                 </li>
               ))}
+
+              {verifiedWhatsapp && whatsappHref ? (
+                <li className="flex items-center gap-2.5">
+                  <MessageCircle
+                    className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                    aria-hidden="true"
+                  />
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-[#144542] hover:underline"
+                  >
+                    <span>WhatsApp: {verifiedWhatsapp}</span>
+                    <ExternalLink
+                      className="h-3 w-3 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </a>
+                </li>
+              ) : null}
 
               {verifiedEmail ? (
                 <li className="flex items-center gap-2.5">

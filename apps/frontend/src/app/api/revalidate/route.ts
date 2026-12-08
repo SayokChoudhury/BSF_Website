@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
 
   const uniqueTags = Array.from(new Set(parsed.data.tags));
   for (const tag of uniqueTags) {
-    revalidateTag(tag, "max");
+    revalidateTag(tag, { expire: 0 });
   }
 
   return NextResponse.json({

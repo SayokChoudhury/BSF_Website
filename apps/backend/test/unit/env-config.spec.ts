@@ -69,6 +69,18 @@ describe('Backend Env Configuration Validation (env.schema.ts)', () => {
     const parsed = loadAndValidateEnv();
     expect(parsed.PORT).toBe(4000);
     expect(parsed.DATABASE_URL).toBe(VALID_BASE_ENV.DATABASE_URL);
+    expect(parsed.TRUST_PROXY_HOPS).toBe(1);
+    expect(parsed.PG_POOL_MAX).toBe(5);
+    expect(parsed.SHARP_MEMORY_CACHE_MB).toBe(20);
+    expect(parsed.SHARP_CONCURRENCY).toBe(1);
     expect(getBackendEnv()).toBe(parsed);
+  });
+
+  it('accepts display-name MAIL_FROM format for Gmail/SMTP senders', async () => {
+    process.env.MAIL_FROM = 'Bolpur Shanti Foundation <bsf@gmail.com>';
+    const { loadAndValidateEnv } = await import('../../src/config/env.schema.js');
+
+    const parsed = loadAndValidateEnv();
+    expect(parsed.MAIL_FROM).toBe('Bolpur Shanti Foundation <bsf@gmail.com>');
   });
 });

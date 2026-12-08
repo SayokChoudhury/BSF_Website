@@ -62,6 +62,25 @@ export function isVerifiedValue(value: string | null | undefined): value is stri
   return !trimmed.toUpperCase().startsWith("[PLACEHOLDER");
 }
 
+function isValidEmail(value: string | null | undefined): value is string {
+  if (!isVerifiedValue(value)) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+export function toTelHref(phone: string | null | undefined): string | null {
+  if (!isVerifiedValue(phone)) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 6) return null;
+  const cleaned = phone.trim().replace(/[^\d+]/g, "");
+  return cleaned ? `tel:${cleaned}` : null;
+}
+
+export function toWhatsappHref(value: string | null | undefined): string | null {
+  if (!isVerifiedValue(value)) return null;
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 7 ? `https://wa.me/${digits}` : null;
+}
+
 /**
  * Resolves verified campus address and Google Maps URLs consistently across
  * the footer, home Contact Summary, and /contact page.
@@ -96,6 +115,199 @@ export function resolveCampusContact(
     address,
     googleMapsLink,
     googleMapsEmbedUrl,
+  };
+}
+
+export interface ResolvedContactDetails {
+  address: string;
+  city: string;
+  district: string;
+  state: string;
+  regionShort: string;
+  regionFull: string;
+  phones: string[];
+  primaryPhone: string | null;
+  whatsappNumber: string | null;
+  whatsappHref: string | null;
+  email: string | null;
+  officeHours: string | null;
+  googleMapsLink: string;
+  googleMapsEmbedUrl: string;
+}
+
+/**
+ * Resolves all verified fields from settings.contact_info so Header, Footer,
+ * Homepage Contact Summary, /contact, and /enquire consume one consistent source.
+ */
+export function resolveContactDetails(
+  contactInfo: PublicSettingsPayload["contact_info"],
+): ResolvedContactDetails {
+  const { address, googleMapsLink, googleMapsEmbedUrl } =
+    resolveCampusContact(contactInfo);
+
+  const city = isVerifiedValue(contactInfo.city)
+    ? contactInfo.city.trim()
+    : FALLBACK_PUBLIC_SETTINGS.contact_info.city;
+  const district = isVerifiedValue(contactInfo.district)
+    ? contactInfo.district.trim()
+    : FALLBACK_PUBLIC_SETTINGS.contact_info.district;
+  const state = isVerifiedValue(contactInfo.state)
+    ? contactInfo.state.trim()
+    : FALLBACK_PUBLIC_SETTINGS.contact_info.state;
+
+  const phones = contactInfo.phones
+    .filter((phone) => isVerifiedValue(phone))
+    .map((phone) => phone.trim());
+  const primaryPhone = phones[0] ?? null;
+
+  const whatsappNumber = isVerifiedValue(contactInfo.whatsappNumber)
+    ? contactInfo.whatsappNumber.trim()
+    : null;
+  const whatsappHref = toWhatsappHref(whatsappNumber);
+
+  const email = isValidEmail(contactInfo.email)
+    ? contactInfo.email.trim()
+    : null;
+  const officeHours = isVerifiedValue(contactInfo.officeHours)
+    ? contactInfo.officeHours.trim()
+    : null;
+
+  return {
+    address,
+    city,
+    district,
+    state,
+    regionShort: `${city}, ${district}`,
+    regionFull: `${city}, ${district}, ${state}`,
+    phones,
+    primaryPhone,
+    whatsappNumber,
+    whatsappHref,
+    email,
+    officeHours,
+    googleMapsLink,
+    googleMapsEmbedUrl,
+  };
+}
+
+export interface ContactSummaryPhoneItem {
+  display: string;
+  href: string | null;
+}
+
+export interface ResolvedContactSummaryTiles {
+  city: string;
+  district: string;
+  state: string;
+  regionShort: string;
+  regionFull: string;
+  locationLabel: string;
+  address: string;
+  mapHref: string;
+  mapCtaLabel: string;
+  telephoneLabel: string;
+  phones: ContactSummaryPhoneItem[];
+  whatsappLabel: string;
+  whatsappNumber: string | null;
+  whatsappHref: string | null;
+  emailLabel: string;
+  email: string | null;
+  officeHoursLabel: string;
+  officeHours: string | null;
+}
+
+function toBodyRecord(
+  bodyJson: unknown,
+): Record<string, unknown> | undefined {
+  if (typeof bodyJson === "object" && bodyJson !== null && !Array.isArray(bodyJson)) {
+    return bodyJson as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+function readSectionString(
+  bodyJson: Record<string, unknown> | undefined,
+  key: string,
+): string | null {
+  const raw = bodyJson?.[key];
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return isVerifiedValue(trimmed) ? trimmed : null;
+}
+
+function isSafeExternalOrRelativeUrl(value: string): boolean {
+  return (
+    value.startsWith("https://") ||
+    value.startsWith("http://") ||
+    value.startsWith("/")
+  );
+}
+
+/**
+ * Resolves verified Contact Summary tile labels and values, preferring verified
+ * section overrides when provided and falling back to Admin Settings
+ * (Bolpur Contact & Map).
+ */
+export function resolveContactSummaryTiles(
+  contactInfo: PublicSettingsPayload["contact_info"],
+  rawBodyJson?: unknown,
+): ResolvedContactSummaryTiles {
+  const details = resolveContactDetails(contactInfo);
+  const bodyJson = toBodyRecord(rawBodyJson);
+
+  const rawMapOverride = readSectionString(bodyJson, "mapCtaHref");
+  const mapHref =
+    rawMapOverride && isSafeExternalOrRelativeUrl(rawMapOverride)
+      ? rawMapOverride
+      : details.googleMapsLink;
+
+  const customPhoneRaw = readSectionString(bodyJson, "telephoneText");
+  const customPhones = customPhoneRaw
+    ? customPhoneRaw
+        .split(",")
+        .map((item) => item.trim())
+        .filter((item) => isVerifiedValue(item))
+    : [];
+  const rawPhones = customPhones.length > 0 ? customPhones : details.phones;
+  const phones = rawPhones.map((display) => ({
+    display,
+    href: toTelHref(display),
+  }));
+
+  const customWhatsapp =
+    readSectionString(bodyJson, "whatsappText") ??
+    readSectionString(bodyJson, "whatsappNumber");
+  const whatsappNumber = customWhatsapp ?? details.whatsappNumber;
+  const whatsappHref = toWhatsappHref(whatsappNumber);
+
+  const customEmail = readSectionString(bodyJson, "emailAddress");
+  const email = isValidEmail(customEmail) ? customEmail : details.email;
+
+  const officeHours =
+    readSectionString(bodyJson, "officeHoursText") ?? details.officeHours;
+
+  return {
+    city: details.city,
+    district: details.district,
+    state: details.state,
+    regionShort: details.regionShort,
+    regionFull: details.regionFull,
+    locationLabel: readSectionString(bodyJson, "locationLabel") ?? "Location",
+    address: readSectionString(bodyJson, "locationText") ?? details.address,
+    mapHref,
+    mapCtaLabel:
+      readSectionString(bodyJson, "mapCtaLabel") ?? "Open in Google Maps",
+    telephoneLabel:
+      readSectionString(bodyJson, "telephoneLabel") ?? "Telephone",
+    phones,
+    whatsappLabel: readSectionString(bodyJson, "whatsappLabel") ?? "WhatsApp",
+    whatsappNumber,
+    whatsappHref,
+    emailLabel: readSectionString(bodyJson, "emailLabel") ?? "Official Email",
+    email,
+    officeHoursLabel:
+      readSectionString(bodyJson, "officeHoursLabel") ?? "Office Hours",
+    officeHours,
   };
 }
 

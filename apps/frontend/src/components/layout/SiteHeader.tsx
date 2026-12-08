@@ -26,6 +26,7 @@ const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
 interface SiteHeaderProps {
   siteIdentity: PublicSiteIdentity;
   primaryPhone: string | null;
+  locationLabel?: string;
 }
 
 function isNavItemActive(pathname: string, href: string): boolean {
@@ -35,7 +36,11 @@ function isNavItemActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function SiteHeader({ siteIdentity, primaryPhone }: SiteHeaderProps) {
+export function SiteHeader({
+  siteIdentity,
+  primaryPhone,
+  locationLabel = "Bolpur, Birbhum",
+}: SiteHeaderProps) {
   const pathname = usePathname();
   const [openForPathname, setOpenForPathname] = React.useState<string | null>(
     null,
@@ -98,7 +103,7 @@ export function SiteHeader({ siteIdentity, primaryPhone }: SiteHeaderProps) {
               {siteIdentity.name}
             </span>
             <span className="block truncate text-xs font-medium text-[#4A5D5B]">
-              Estd. {siteIdentity.establishedYear} &middot; Bolpur, Birbhum
+              Estd. {siteIdentity.establishedYear} &middot; {locationLabel}
             </span>
           </div>
         </Link>

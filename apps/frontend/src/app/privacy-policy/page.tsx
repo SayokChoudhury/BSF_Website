@@ -10,7 +10,7 @@ import {
   indexVisibleSections,
 } from "@/lib/cms-data";
 import { getOptionalPreviewToken } from "@/lib/preview-server";
-import { getPublicSettings, isVerifiedValue } from "@/lib/public-settings";
+import { getPublicSettings, resolveContactDetails } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -113,9 +113,7 @@ async function PrivacyContent() {
     "Aligned with Indian data protection principles including purpose limitation, explicit consent, and confidential access controls.",
   );
 
-  const verifiedEmail = isVerifiedValue(settings.contact_info.email)
-    ? settings.contact_info.email
-    : null;
+  const verifiedEmail = resolveContactDetails(settings.contact_info).email;
   const isOffline = !result.ok && result.isOffline;
 
   return (

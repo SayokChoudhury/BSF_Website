@@ -1,7 +1,15 @@
 import Link from "next/link";
-import { ArrowRight, Clock, Mail, MapPin, Phone } from "lucide-react";
+import {
+  ArrowRight,
+  Clock,
+  ExternalLink,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+} from "lucide-react";
 import { getSectionString, resolveSafeCtaHref } from "@/lib/cms-data";
-import { isVerifiedValue, resolveCampusContact } from "@/lib/public-settings";
+import { resolveContactSummaryTiles } from "@/lib/public-settings";
 import type { PageSectionView } from "@/types/api";
 import type { PublicContactInfo } from "@/types/settings";
 
@@ -20,23 +28,18 @@ export function HomeContactAndCta({
   showContact = true,
   showCta = true,
 }: HomeContactAndCtaProps) {
-  const { address: verifiedAddress, googleMapsLink: verifiedMapLink } =
-    resolveCampusContact(contactInfo);
-  const verifiedPhones = contactInfo.phones.filter((p) => isVerifiedValue(p));
-  const verifiedEmail = isVerifiedValue(contactInfo.email)
-    ? contactInfo.email
-    : null;
-  const verifiedHours = isVerifiedValue(contactInfo.officeHours)
-    ? contactInfo.officeHours
-    : null;
+  const tiles = resolveContactSummaryTiles(
+    contactInfo,
+    contactSection?.bodyJson,
+  );
 
   const contactEyebrow =
-    contactSection?.subheading?.trim() || "Reach Our Bolpur Office";
+    contactSection?.subheading?.trim() || `Reach Our ${tiles.city} Office`;
   const contactHeading = contactSection?.heading?.trim() || "Contact Summary";
   const contactDescription = getSectionString(
     contactSection?.bodyJson,
     "content",
-    `Individuals and family members can reach out confidentially for admission guidance, counselling enquiries, or institutional visits in ${contactInfo.city}, ${contactInfo.district}.`,
+    `Individuals and family members can reach out confidentially for admission guidance, counselling enquiries, or institutional visits in ${tiles.city}, ${tiles.district}.`,
   );
   const contactCtaLabel = getSectionString(
     contactSection?.bodyJson,
@@ -46,69 +49,6 @@ export function HomeContactAndCta({
   const contactCtaHref = resolveSafeCtaHref(
     getSectionString(contactSection?.bodyJson, "ctaHref", "/contact"),
     "/contact",
-  );
-  const mapCtaLabel = getSectionString(
-    contactSection?.bodyJson,
-    "mapCtaLabel",
-    "Open in Google Maps",
-  );
-  const customMapHref = getSectionString(
-    contactSection?.bodyJson,
-    "mapCtaHref",
-    "",
-  );
-  const resolvedMapHref = customMapHref
-    ? resolveSafeCtaHref(customMapHref, verifiedMapLink ?? "")
-    : verifiedMapLink;
-
-  const locationLabel = getSectionString(
-    contactSection?.bodyJson,
-    "locationLabel",
-    "Location",
-  );
-  const resolvedLocation = getSectionString(
-    contactSection?.bodyJson,
-    "locationText",
-    verifiedAddress,
-  );
-
-  const telephoneLabel = getSectionString(
-    contactSection?.bodyJson,
-    "telephoneLabel",
-    "Telephone",
-  );
-  const customTelephoneRaw = getSectionString(
-    contactSection?.bodyJson,
-    "telephoneText",
-    "",
-  );
-  const resolvedPhones = customTelephoneRaw
-    ? customTelephoneRaw
-        .split(",")
-        .map((phone) => phone.trim())
-        .filter(Boolean)
-    : verifiedPhones;
-
-  const emailLabel = getSectionString(
-    contactSection?.bodyJson,
-    "emailLabel",
-    "Official Email",
-  );
-  const resolvedEmail = getSectionString(
-    contactSection?.bodyJson,
-    "emailAddress",
-    verifiedEmail ?? "",
-  );
-
-  const officeHoursLabel = getSectionString(
-    contactSection?.bodyJson,
-    "officeHoursLabel",
-    "Office Hours",
-  );
-  const resolvedHours = getSectionString(
-    contactSection?.bodyJson,
-    "officeHoursText",
-    verifiedHours ?? "",
   );
 
   const ctaHeading =
@@ -163,46 +103,71 @@ export function HomeContactAndCta({
                   <span>{contactCtaLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
-                {resolvedMapHref ? (
+                {tiles.mapHref ? (
                   <a
-                    href={resolvedMapHref}
+                    href={tiles.mapHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-11 items-center rounded-lg border border-[#D8E3E1] bg-white px-4 py-2 text-sm font-medium text-[#144542] transition-colors hover:bg-[#EEF4F3]"
                   >
-                    {mapCtaLabel}
+                    {tiles.mapCtaLabel}
                   </a>
                 ) : null}
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-              <div className="rounded-lg border border-[#D8E3E1] bg-white p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1E5F5B] uppercase">
-                  <MapPin className="h-4 w-4" aria-hidden="true" />
-                  <span>{locationLabel}</span>
+              <div className="rounded-lg border border-[#D8E3E1] bg-white p-4 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1E5F5B] uppercase">
+                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                    <span>{tiles.locationLabel}</span>
+                  </div>
+                  {tiles.mapHref ? (
+                    <a
+                      href={tiles.mapHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E5F5B] hover:underline"
+                    >
+                      <span>{tiles.mapCtaLabel}</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  ) : null}
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-[#1A2423]">
-                  {resolvedLocation}
+                  {tiles.address}
+                </p>
+                <p className="mt-1 text-xs font-medium text-[#4A5D5B]">
+                  {tiles.regionFull}
                 </p>
               </div>
 
               <div className="rounded-lg border border-[#D8E3E1] bg-white p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1E5F5B] uppercase">
                   <Phone className="h-4 w-4" aria-hidden="true" />
-                  <span>{telephoneLabel}</span>
+                  <span>{tiles.telephoneLabel}</span>
                 </div>
-                {resolvedPhones.length > 0 ? (
+                {tiles.phones.length > 0 ? (
                   <div className="mt-2 space-y-1">
-                    {resolvedPhones.map((phone) => (
-                      <a
-                        key={phone}
-                        href={`tel:${phone.replace(/[^\d+]/g, "")}`}
-                        className="block text-sm font-semibold text-[#144542] hover:underline"
-                      >
-                        {phone}
-                      </a>
-                    ))}
+                    {tiles.phones.map((phone) =>
+                      phone.href ? (
+                        <a
+                          key={phone.display}
+                          href={phone.href}
+                          className="block text-sm font-semibold text-[#144542] hover:underline"
+                        >
+                          {phone.display}
+                        </a>
+                      ) : (
+                        <p
+                          key={phone.display}
+                          className="text-sm font-semibold text-[#144542]"
+                        >
+                          {phone.display}
+                        </p>
+                      ),
+                    )}
                   </div>
                 ) : (
                   <p className="mt-2 text-sm text-[#4A5D5B]">
@@ -220,15 +185,50 @@ export function HomeContactAndCta({
 
               <div className="rounded-lg border border-[#D8E3E1] bg-white p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1E5F5B] uppercase">
-                  <Mail className="h-4 w-4" aria-hidden="true" />
-                  <span>{emailLabel}</span>
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>{tiles.whatsappLabel}</span>
                 </div>
-                {resolvedEmail ? (
+                {tiles.whatsappNumber ? (
+                  tiles.whatsappHref ? (
+                    <a
+                      href={tiles.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#144542] hover:underline"
+                    >
+                      <span>{tiles.whatsappNumber}</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <p className="mt-2 text-sm font-semibold text-[#144542]">
+                      {tiles.whatsappNumber}
+                    </p>
+                  )
+                ) : (
+                  <p className="mt-2 text-sm text-[#4A5D5B]">
+                    Reach us via our{" "}
+                    <Link
+                      href="/enquire"
+                      className="font-semibold text-[#1E5F5B] underline"
+                    >
+                      confidential enquiry form
+                    </Link>
+                    .
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-[#D8E3E1] bg-white p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1E5F5B] uppercase">
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                  <span>{tiles.emailLabel}</span>
+                </div>
+                {tiles.email ? (
                   <a
-                    href={`mailto:${resolvedEmail}`}
+                    href={`mailto:${tiles.email}`}
                     className="mt-2 block break-all text-sm font-semibold text-[#144542] hover:underline"
                   >
-                    {resolvedEmail}
+                    {tiles.email}
                   </a>
                 ) : (
                   <p className="mt-2 text-sm text-[#4A5D5B]">
@@ -247,10 +247,11 @@ export function HomeContactAndCta({
               <div className="rounded-lg border border-[#D8E3E1] bg-white p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1E5F5B] uppercase">
                   <Clock className="h-4 w-4" aria-hidden="true" />
-                  <span>{officeHoursLabel}</span>
+                  <span>{tiles.officeHoursLabel}</span>
                 </div>
                 <p className="mt-2 text-sm text-[#1A2423]">
-                  {resolvedHours || "Verified hours displayed once published."}
+                  {tiles.officeHours ||
+                    "Verified hours displayed once published."}
                 </p>
               </div>
             </div>

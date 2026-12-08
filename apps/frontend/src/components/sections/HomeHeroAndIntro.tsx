@@ -15,6 +15,7 @@ interface HomeHeroAndIntroProps {
   showIntro?: boolean;
   showMissionVision?: boolean;
   establishedYear: number;
+  regionFull?: string;
 }
 
 export function HomeHeroAndIntro({
@@ -25,11 +26,12 @@ export function HomeHeroAndIntro({
   showIntro = true,
   showMissionVision = true,
   establishedYear,
+  regionFull = "Bolpur, Birbhum, West Bengal",
 }: HomeHeroAndIntroProps) {
   const heroBadge = getSectionString(
     heroSection?.bodyJson,
     "badgeText",
-    `Established ${establishedYear} · Bolpur, Birbhum, West Bengal`,
+    `Established ${establishedYear} · ${regionFull}`,
   );
   const heroHeading =
     heroSection?.heading?.trim() ||
@@ -65,7 +67,7 @@ export function HomeHeroAndIntro({
     introSection?.heading?.trim() || "About Bolpur Shanti Foundation";
   const introSubheading =
     introSection?.subheading?.trim() ||
-    `Established in ${establishedYear} in Bolpur, Birbhum, West Bengal`;
+    `Established in ${establishedYear} in ${regionFull}`;
   const introContent = getSectionString(
     introSection?.bodyJson,
     "content",

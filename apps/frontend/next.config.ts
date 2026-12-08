@@ -102,6 +102,16 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: buildStorageRemotePatterns(allowLocalStorage),
     dangerouslyAllowLocalIP: allowLocalStorage,
+    unoptimized: process.env.NEXT_IMAGE_UNOPTIMIZED === "true",
+  },
+  async redirects() {
+    return [
+      {
+        source: "/home",
+        destination: "/",
+        permanent: false,
+      },
+    ];
   },
   async rewrites() {
     return [
