@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { ContentStatusBadge } from '@/components/cms/ContentStatusBadge';
+import { SuggestedSelectField } from '@/components/cms/SuggestedSelectField';
 import { MediaPickerModal } from '@/components/media/MediaPickerModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -191,6 +192,11 @@ export function BlogAdminPage() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modalOpen, pickerOpen, submittingMode]);
+
+  const existingTopics = React.useMemo(
+    () => articles.map((article) => article.topic),
+    [articles],
+  );
 
   function openCreateModal() {
     setEditingArticle(null);
@@ -816,24 +822,19 @@ export function BlogAdminPage() {
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="blog-topic">Topic *</Label>
-                  <Input
-                    id="blog-topic"
-                    list="blog-topic-suggestions"
-                    value={form.topic}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, topic: e.target.value }))
-                    }
-                    maxLength={80}
-                    placeholder="Family Support"
-                  />
-                  <datalist id="blog-topic-suggestions">
-                    {BLOG_TOPIC_SUGGESTIONS.map((topic) => (
-                      <option key={topic} value={topic} />
-                    ))}
-                  </datalist>
-                </div>
+                <SuggestedSelectField
+                  id="blog-topic"
+                  label="Topic *"
+                  value={form.topic}
+                  onChange={(nextTopic) =>
+                    setForm((prev) => ({ ...prev, topic: nextTopic }))
+                  }
+                  suggestions={BLOG_TOPIC_SUGGESTIONS}
+                  existingValues={existingTopics}
+                  customOptionLabel="Other / Custom topic..."
+                  customPlaceholder="Enter custom topic (e.g., Aftercare)"
+                  customAriaLabel="Custom topic"
+                />
               </div>
 
               <div className="space-y-1.5">

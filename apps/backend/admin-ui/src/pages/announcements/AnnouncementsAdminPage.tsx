@@ -993,7 +993,7 @@ export function AnnouncementsAdminPage() {
         onClose={() => setPickerOpen(false)}
         onSelect={handleMediaSelected}
         selectedMediaId={form.coverMediaId}
-        defaultCategory="announcement"
+        defaultCategory="announcements"
         title="Select Announcement Cover Image"
       />
     </div>

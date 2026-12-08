@@ -17,7 +17,11 @@ import {
   indexVisibleSections,
 } from "@/lib/cms-data";
 import { getOptionalPreviewToken } from "@/lib/preview-server";
-import { getPublicSettings, isVerifiedValue } from "@/lib/public-settings";
+import {
+  getPublicSettings,
+  isVerifiedValue,
+  resolveCampusContact,
+} from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -46,23 +50,46 @@ async function ContactContent() {
 
   const contactPage = contactResult.ok ? contactResult.data : null;
   const sections = indexVisibleSections(contactPage?.sections);
+  const useFallbackSections = contactPage === null;
+  const heroSection = sections.get("hero");
   const introSection = sections.get("intro");
+  const enquirySection = sections.get("enquiry_form");
+
+  const showIntro = useFallbackSections || Boolean(introSection);
+  const showEnquiryForm = useFallbackSections || Boolean(enquirySection);
+
+  const heroBadge = getSectionString(
+    heroSection?.bodyJson,
+    "badgeText",
+    `${settings.contact_info.city}, ${settings.contact_info.district}, ${settings.contact_info.state}`,
+  );
+  const heroHeading =
+    heroSection?.heading?.trim() || contactPage?.title || "Contact Us";
+  const heroSubheading =
+    heroSection?.subheading?.trim() ||
+    introSection?.subheading?.trim() ||
+    "Confidential and supportive communication for individuals and families";
 
   const introHeading =
     introSection?.heading?.trim() || "Reach Our Bolpur Campus";
-  const introSubheading =
-    introSection?.subheading?.trim() ||
-    "Confidential and supportive communication for individuals and families";
   const introContent = getSectionString(
     introSection?.bodyJson,
     "content",
     "Connect with our authorised office staff during verified office hours or send a confidential enquiry online.",
   );
 
+  const enquiryHeading =
+    enquirySection?.heading?.trim() || "Send Us a Message";
+  const enquiryDescription =
+    enquirySection?.subheading?.trim() ||
+    "Use this form for general questions, appointment requests, or callback enquiries.";
+
   const { contact_info } = settings;
-  const verifiedAddress = isVerifiedValue(contact_info.address)
-    ? contact_info.address
-    : `${contact_info.city}, ${contact_info.district}, ${contact_info.state}`;
+  const {
+    address: verifiedAddress,
+    googleMapsLink: verifiedMapLink,
+    googleMapsEmbedUrl: verifiedMapEmbed,
+  } = resolveCampusContact(contact_info);
   const verifiedPhones = contact_info.phones.filter((p) => isVerifiedValue(p));
   const verifiedWhatsapp = isVerifiedValue(contact_info.whatsappNumber)
     ? contact_info.whatsappNumber
@@ -75,12 +102,6 @@ async function ContactContent() {
     : null;
   const verifiedHours = isVerifiedValue(contact_info.officeHours)
     ? contact_info.officeHours
-    : null;
-  const verifiedMapLink = isVerifiedValue(contact_info.googleMapsLink)
-    ? contact_info.googleMapsLink
-    : null;
-  const verifiedMapEmbed = isVerifiedValue(contact_info.googleMapsEmbedUrl)
-    ? contact_info.googleMapsEmbedUrl
     : null;
 
   const isOffline = !contactResult.ok && contactResult.isOffline;
@@ -96,18 +117,15 @@ async function ContactContent() {
                 className="h-3.5 w-3.5 text-[#1E5F5B]"
                 aria-hidden="true"
               />
-              <span>
-                {contact_info.city}, {contact_info.district},{" "}
-                {contact_info.state}
-              </span>
+              <span>{heroBadge}</span>
             </span>
 
             <h1 className="font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#1A2423] sm:text-4xl">
-              {contactPage?.title || "Contact Us"}
+              {heroHeading}
             </h1>
 
             <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
-              {introSubheading}
+              {heroSubheading}
             </p>
           </div>
         </div>
@@ -123,6 +141,7 @@ async function ContactContent() {
 
         <div className="grid gap-8 lg:grid-cols-12">
           {/* Contact Details Column */}
+          {showIntro ? (
           <div className="space-y-6 lg:col-span-5">
             <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 space-y-4">
               <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
@@ -256,16 +275,19 @@ async function ContactContent() {
               </div>
             ) : null}
           </div>
+          ) : null}
 
           {/* Contact / Enquiry Form Column */}
-          <div className="lg:col-span-7">
+          {showEnquiryForm ? (
+          <div className={showIntro ? "lg:col-span-7" : "lg:col-span-12"}>
             <EnquiryForm
               defaultCategory="GENERAL"
               sourcePage="/contact"
-              heading="Send Us a Message"
-              description="Use this form for general questions, appointment requests, or callback enquiries."
+              heading={enquiryHeading}
+              description={enquiryDescription}
             />
           </div>
+          ) : null}
         </div>
       </div>
     </div>

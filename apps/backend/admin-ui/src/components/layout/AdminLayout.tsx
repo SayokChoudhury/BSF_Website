@@ -1,5 +1,9 @@
 import * as React from 'react';
-import { LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
+import {
+  AdminBrandLogo,
+  useAdminSiteIdentity,
+} from '@/components/layout/AdminBrandLogo';
 import {
   NavLink,
   Navigate,
@@ -30,6 +34,7 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const siteIdentity = useAdminSiteIdentity();
 
   React.useEffect(() => {
     setMobileMenuOpen(false);
@@ -98,16 +103,19 @@ export function AdminLayout() {
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white">
-      <div className="flex h-16 items-center gap-3 border-b border-[#D8E3E1] px-5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1E5F5B] text-white">
-          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-        </div>
+      <div className="flex min-h-16 items-center gap-3 border-b border-[#D8E3E1] py-2.5 pl-4 pr-10 lg:px-4">
+        <AdminBrandLogo
+          logoUrl={siteIdentity.logoUrl}
+          name={siteIdentity.name}
+          sizeClassName="h-10 w-10 rounded-lg"
+          iconClassName="h-5 w-5"
+        />
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-[#1A2423]">
-            Bolpur Shanti
+          <p className="text-[13px] font-bold leading-snug text-[#1A2423]">
+            {siteIdentity.name}, Estd. {siteIdentity.establishedYear}
           </p>
           <p className="truncate text-[11px] font-medium text-[#4A5D5B] uppercase tracking-wider">
-            Admin Portal • 2018
+            Admin Portal
           </p>
         </div>
       </div>

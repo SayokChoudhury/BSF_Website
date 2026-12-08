@@ -12,11 +12,13 @@ import {
 } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import {
+  DEFAULT_VISION_MISSION,
   getCachedPage,
   getPageWithOptionalDraft,
   getSectionString,
   getSectionStringArray,
   indexVisibleSections,
+  resolveSafeCtaHref,
 } from "@/lib/cms-data";
 import { getOptionalPreviewToken } from "@/lib/preview-server";
 import { getPublicSettings } from "@/lib/public-settings";
@@ -65,14 +67,37 @@ async function AboutContent() {
   const homeSections = indexVisibleSections(
     homeResult.ok ? homeResult.data.sections : undefined,
   );
+  const isOffline = !aboutResult.ok && aboutResult.isOffline;
+  const useFallbackSections = aboutPage === null;
 
+  const heroSection = aboutSections.get("hero");
   const historySection = aboutSections.get("history");
   const valuesSection = aboutSections.get("values");
   const objectivesSection = aboutSections.get("objectives");
   const managementSection = aboutSections.get("management");
   const visionMissionSection =
     aboutSections.get("vision_mission") ??
-    homeSections.get("mission_vision");
+    (useFallbackSections ? homeSections.get("mission_vision") : undefined);
+
+  const showHistory = useFallbackSections || Boolean(historySection);
+  const showVisionMission =
+    useFallbackSections || Boolean(visionMissionSection);
+  const showValues = useFallbackSections || Boolean(valuesSection);
+  const showObjectives = useFallbackSections || Boolean(objectivesSection);
+  const showManagement = useFallbackSections || Boolean(managementSection);
+
+  const heroBadge = getSectionString(
+    heroSection?.bodyJson,
+    "badgeText",
+    `Established ${settings.site_identity.establishedYear} · ${settings.contact_info.city}, ${settings.contact_info.district}`,
+  );
+  const heroHeading =
+    heroSection?.heading?.trim() ||
+    aboutPage?.title ||
+    `About ${settings.site_identity.name}`;
+  const heroSubheading =
+    heroSection?.subheading?.trim() ||
+    `${settings.site_identity.tagline} dedicated to dignified recovery, counselling, and family guidance in West Bengal.`;
 
   const historyHeading =
     historySection?.heading?.trim() ||
@@ -86,15 +111,25 @@ async function AboutContent() {
     `Established in ${settings.site_identity.establishedYear} in Bolpur, Birbhum, West Bengal, ${settings.site_identity.name} supports individuals affected by substance dependence and helps families navigate recovery with dignity and structured care.`,
   );
 
+  const visionHeading = getSectionString(
+    visionMissionSection?.bodyJson,
+    "visionHeading",
+    DEFAULT_VISION_MISSION.visionHeading,
+  );
   const visionText = getSectionString(
     visionMissionSection?.bodyJson,
     "vision",
-    "A supportive community where individuals affected by substance addiction and their families can access dignified, structured recovery support.",
+    DEFAULT_VISION_MISSION.vision,
+  );
+  const missionHeading = getSectionString(
+    visionMissionSection?.bodyJson,
+    "missionHeading",
+    DEFAULT_VISION_MISSION.missionHeading,
   );
   const missionText = getSectionString(
     visionMissionSection?.bodyJson,
     "mission",
-    "To provide compassionate rehabilitation, counselling, and family education rooted in confidentiality, respect, and responsible guidance.",
+    DEFAULT_VISION_MISSION.mission,
   );
 
   const valuesList = getSectionStringArray(valuesSection?.bodyJson, "values");
@@ -108,6 +143,8 @@ async function AboutContent() {
   const resolvedObjectives =
     objectivesList.length > 0 ? objectivesList : [...DEFAULT_OBJECTIVES];
 
+  const managementEyebrow =
+    managementSection?.subheading?.trim() || "Leadership & Staff";
   const managementHeading =
     managementSection?.heading?.trim() || "Governance & Care Team";
   const managementBody = getSectionString(
@@ -115,8 +152,28 @@ async function AboutContent() {
     "content",
     "Our centre operates through structured institutional governance, dedicated counselling personnel, and verified team oversight.",
   );
-
-  const isOffline = !aboutResult.ok && aboutResult.isOffline;
+  const managementPrimaryCtaLabel = getSectionString(
+    managementSection?.bodyJson,
+    "primaryCtaLabel",
+    "Meet Our Team",
+  );
+  const managementPrimaryCtaHref = resolveSafeCtaHref(
+    getSectionString(managementSection?.bodyJson, "primaryCtaHref", "/team"),
+    "/team",
+  );
+  const managementSecondaryCtaLabel = getSectionString(
+    managementSection?.bodyJson,
+    "secondaryCtaLabel",
+    "Explore Admission Process",
+  );
+  const managementSecondaryCtaHref = resolveSafeCtaHref(
+    getSectionString(
+      managementSection?.bodyJson,
+      "secondaryCtaHref",
+      "/process",
+    ),
+    "/process",
+  );
 
   return (
     <div className="bg-[#F8FAF9]">
@@ -129,19 +186,15 @@ async function AboutContent() {
                 className="h-3.5 w-3.5 text-[#1E5F5B]"
                 aria-hidden="true"
               />
-              <span>
-                Established {settings.site_identity.establishedYear} &middot;{" "}
-                {settings.contact_info.city}, {settings.contact_info.district}
-              </span>
+              <span>{heroBadge}</span>
             </span>
 
             <h1 className="font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#1A2423] sm:text-4xl">
-              {aboutPage?.title || `About ${settings.site_identity.name}`}
+              {heroHeading}
             </h1>
 
             <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
-              {settings.site_identity.tagline} dedicated to dignified recovery,
-              counselling, and family guidance in West Bengal.
+              {heroSubheading}
             </p>
           </div>
         </div>
@@ -156,130 +209,144 @@ async function AboutContent() {
         ) : null}
 
         {/* History Since 2018 */}
-        <section className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-10">
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="space-y-2 lg:col-span-4">
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
-                <Landmark className="h-5 w-5" aria-hidden="true" />
+        {showHistory ? (
+          <section className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-10">
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-2 lg:col-span-4">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
+                  <Landmark className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423]">
+                  {historyHeading}
+                </h2>
+                <p className="text-sm font-medium text-[#4A5D5B]">
+                  {historySubheading}
+                </p>
               </div>
-              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423]">
-                {historyHeading}
-              </h2>
-              <p className="text-sm font-medium text-[#4A5D5B]">
-                {historySubheading}
-              </p>
+              <div className="lg:col-span-8">
+                <p className="max-w-[68ch] whitespace-pre-line text-base leading-relaxed text-[#4A5D5B]">
+                  {historyBody}
+                </p>
+              </div>
             </div>
-            <div className="lg:col-span-8">
-              <p className="max-w-[68ch] whitespace-pre-line text-base leading-relaxed text-[#4A5D5B]">
-                {historyBody}
-              </p>
-            </div>
-          </div>
-        </section>
+          </section>
+        ) : null}
 
         {/* Vision & Mission */}
-        <section className="grid gap-6 md:grid-cols-2">
-          <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
-            <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
-              <Eye className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <h2 className="mt-4 font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
-              Our Vision
-            </h2>
-            <p className="mt-2 max-w-[65ch] text-base leading-relaxed text-[#4A5D5B]">
-              {visionText}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
-            <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
-              <Target className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <h2 className="mt-4 font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
-              Our Mission
-            </h2>
-            <p className="mt-2 max-w-[65ch] text-base leading-relaxed text-[#4A5D5B]">
-              {missionText}
-            </p>
-          </div>
-        </section>
-
-        {/* Core Values & Objectives */}
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
-            <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
-              {valuesSection?.heading?.trim() || "Core Values"}
-            </h2>
-            <ul className="mt-4 space-y-3">
-              {resolvedValues.map((value) => (
-                <li
-                  key={value}
-                  className="flex items-start gap-2.5 text-sm leading-relaxed text-[#1A2423]"
-                >
-                  <CheckCircle2
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
-                    aria-hidden="true"
-                  />
-                  <span>{value}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
-            <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
-              {objectivesSection?.heading?.trim() || "Key Objectives"}
-            </h2>
-            <ul className="mt-4 space-y-3">
-              {resolvedObjectives.map((objective) => (
-                <li
-                  key={objective}
-                  className="flex items-start gap-2.5 text-sm leading-relaxed text-[#4A5D5B]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1E5F5B]"
-                  />
-                  <span>{objective}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* Management & Team Overview */}
-        <section className="rounded-xl border border-[#D8E3E1] bg-[#EEF4F3] p-6 sm:p-8">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-2xl space-y-2">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
-                <Users className="h-4 w-4" aria-hidden="true" />
-                <span>Leadership &amp; Staff</span>
+        {showVisionMission ? (
+          <section className="grid gap-6 md:grid-cols-2">
+            <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
+                <Eye className="h-5 w-5" aria-hidden="true" />
               </div>
-              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423]">
-                {managementHeading}
+              <h2 className="mt-4 font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
+                {visionHeading}
               </h2>
-              <p className="text-sm leading-relaxed text-[#4A5D5B]">
-                {managementBody}
+              <p className="mt-2 max-w-[65ch] whitespace-pre-line text-base leading-relaxed text-[#4A5D5B]">
+                {visionText}
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-3">
-              <Link
-                href="/team"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#1E5F5B] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2A7B76]"
-              >
-                <span>Meet Our Team</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/process"
-                className="inline-flex min-h-11 items-center rounded-lg border border-[#1E5F5B] bg-white px-5 py-2.5 text-sm font-semibold text-[#1E5F5B] transition-colors hover:bg-[#F8FAF9]"
-              >
-                Explore Admission Process
-              </Link>
+            <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
+                <Target className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h2 className="mt-4 font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
+                {missionHeading}
+              </h2>
+              <p className="mt-2 max-w-[65ch] whitespace-pre-line text-base leading-relaxed text-[#4A5D5B]">
+                {missionText}
+              </p>
             </div>
-          </div>
-        </section>
+          </section>
+        ) : null}
+
+        {/* Core Values & Objectives */}
+        {showValues || showObjectives ? (
+          <section
+            className={`grid gap-6 ${showValues && showObjectives ? "lg:grid-cols-2" : ""}`}
+          >
+            {showValues ? (
+              <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
+                <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
+                  {valuesSection?.heading?.trim() || "Core Values"}
+                </h2>
+                <ul className="mt-4 space-y-3">
+                  {resolvedValues.map((value) => (
+                    <li
+                      key={value}
+                      className="flex items-start gap-2.5 text-sm leading-relaxed text-[#1A2423]"
+                    >
+                      <CheckCircle2
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
+                        aria-hidden="true"
+                      />
+                      <span>{value}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {showObjectives ? (
+              <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
+                <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
+                  {objectivesSection?.heading?.trim() || "Key Objectives"}
+                </h2>
+                <ul className="mt-4 space-y-3">
+                  {resolvedObjectives.map((objective) => (
+                    <li
+                      key={objective}
+                      className="flex items-start gap-2.5 text-sm leading-relaxed text-[#4A5D5B]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1E5F5B]"
+                      />
+                      <span>{objective}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* Management & Team Overview */}
+        {showManagement ? (
+          <section className="rounded-xl border border-[#D8E3E1] bg-[#EEF4F3] p-6 sm:p-8">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-2xl space-y-2">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
+                  <Users className="h-4 w-4" aria-hidden="true" />
+                  <span>{managementEyebrow}</span>
+                </div>
+                <h2 className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423]">
+                  {managementHeading}
+                </h2>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A5D5B]">
+                  {managementBody}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href={managementPrimaryCtaHref}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#1E5F5B] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2A7B76]"
+                >
+                  <span>{managementPrimaryCtaLabel}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  href={managementSecondaryCtaHref}
+                  className="inline-flex min-h-11 items-center rounded-lg border border-[#1E5F5B] bg-white px-5 py-2.5 text-sm font-semibold text-[#1E5F5B] transition-colors hover:bg-[#F8FAF9]"
+                >
+                  {managementSecondaryCtaLabel}
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   );

@@ -1,20 +1,64 @@
 import type { NextConfig } from "next";
 import type { RemotePattern } from "next/dist/shared/lib/image-config";
 
-function buildStorageRemotePatterns(): RemotePattern[] {
+function isLoopbackHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "localhost" ||
+    lower === "127.0.0.1" ||
+    lower === "::1" ||
+    lower === "[::1]"
+  );
+}
+
+function isLocalStorageOrigin(): boolean {
+  if (process.env.NODE_ENV !== "production") {
+    return true;
+  }
+
+  const storageUrl =
+    process.env.STORAGE_PUBLIC_BASE_URL ??
+    process.env.NEXT_PUBLIC_STORAGE_BASE_URL;
+  if (storageUrl) {
+    try {
+      return isLoopbackHostname(new URL(storageUrl).hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  const apiOrSiteUrl =
+    process.env.API_BASE_URL ??
+    process.env.NEXT_PUBLIC_API_URL ??
+    process.env.NEXT_PUBLIC_SITE_URL;
+  if (!apiOrSiteUrl) {
+    return false;
+  }
+  try {
+    return isLoopbackHostname(new URL(apiOrSiteUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function buildStorageRemotePatterns(allowLocal: boolean): RemotePattern[] {
   const patterns: RemotePattern[] = [
-    {
-      protocol: "http",
-      hostname: "localhost",
-      port: "9000",
-      pathname: "/**",
-    },
-    {
-      protocol: "http",
-      hostname: "127.0.0.1",
-      port: "9000",
-      pathname: "/**",
-    },
+    ...(allowLocal
+      ? [
+          {
+            protocol: "http" as const,
+            hostname: "localhost",
+            port: "9000",
+            pathname: "/**",
+          },
+          {
+            protocol: "http" as const,
+            hostname: "127.0.0.1",
+            port: "9000",
+            pathname: "/**",
+          },
+        ]
+      : []),
     {
       protocol: "https",
       hostname: "**.r2.dev",
@@ -50,11 +94,22 @@ function buildStorageRemotePatterns(): RemotePattern[] {
   return patterns;
 }
 
+const allowLocalStorage = isLocalStorageOrigin();
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
-    remotePatterns: buildStorageRemotePatterns(),
+    remotePatterns: buildStorageRemotePatterns(allowLocalStorage),
+    dangerouslyAllowLocalIP: allowLocalStorage,
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/favicon.ico",
+        destination: "/api/favicon",
+      },
+    ];
   },
   turbopack: {
     rules: {

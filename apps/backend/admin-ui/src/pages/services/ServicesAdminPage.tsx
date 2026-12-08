@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ContentStatusBadge } from '@/components/cms/ContentStatusBadge';
+import { SuggestedSelectField } from '@/components/cms/SuggestedSelectField';
 import { MediaPickerModal } from '@/components/media/MediaPickerModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -175,6 +176,11 @@ export function ServicesAdminPage() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modalOpen, pickerOpen, submittingMode]);
+
+  const existingCategories = React.useMemo(
+    () => services.map((service) => service.category),
+    [services],
+  );
 
   function openCreateModal() {
     setEditingService(null);
@@ -860,24 +866,19 @@ export function ServicesAdminPage() {
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="svc-category">Category *</Label>
-                  <Input
-                    id="svc-category"
-                    list="service-category-suggestions"
-                    value={form.category}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, category: e.target.value }))
-                    }
-                    maxLength={80}
-                    placeholder="Counselling"
-                  />
-                  <datalist id="service-category-suggestions">
-                    {SERVICE_CATEGORY_SUGGESTIONS.map((cat) => (
-                      <option key={cat} value={cat} />
-                    ))}
-                  </datalist>
-                </div>
+                <SuggestedSelectField
+                  id="svc-category"
+                  label="Category *"
+                  value={form.category}
+                  onChange={(nextCategory) =>
+                    setForm((prev) => ({ ...prev, category: nextCategory }))
+                  }
+                  suggestions={SERVICE_CATEGORY_SUGGESTIONS}
+                  existingValues={existingCategories}
+                  customOptionLabel="Other / Custom category..."
+                  customPlaceholder="Enter custom category (e.g., Detoxification)"
+                  customAriaLabel="Custom category"
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -1078,7 +1079,7 @@ export function ServicesAdminPage() {
         onClose={() => setPickerOpen(false)}
         onSelect={handleMediaSelected}
         selectedMediaId={form.coverMediaId}
-        defaultCategory="service"
+        defaultCategory="services"
         title="Select Cover Image for Service"
       />
     </div>

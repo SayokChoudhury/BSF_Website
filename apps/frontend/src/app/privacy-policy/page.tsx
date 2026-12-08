@@ -39,8 +39,79 @@ async function PrivacyContent() {
 
   const page = result.ok ? result.data : null;
   const sections = indexVisibleSections(page?.sections);
+  const useFallbackSections = page === null;
+
+  const heroSection = sections.get("hero");
   const policySection = sections.get("policy");
+  const dataCollectionSection = sections.get("data_collection");
+  const consentPurposeSection = sections.get("consent_purpose");
+  const confidentialitySection = sections.get("confidentiality");
+  const retentionSection = sections.get("retention_deletion");
+  const complianceSection = sections.get("compliance_note");
+
+  const heroBadge = getSectionString(
+    heroSection?.bodyJson,
+    "badgeText",
+    "Privacy & Data Protection",
+  );
+  const heroHeading = heroSection?.heading?.trim() || page?.title || "Privacy Policy";
+  const heroSubheading =
+    heroSection?.subheading?.trim() ||
+    "How we protect confidentiality, limit data collection, and respect your privacy when you enquire online.";
+
   const cmsPolicyText = getSectionString(policySection?.bodyJson, "content");
+  const showPolicy = useFallbackSections
+    ? Boolean(cmsPolicyText)
+    : Boolean(policySection) && Boolean(cmsPolicyText);
+  const showDataCollection =
+    useFallbackSections || Boolean(dataCollectionSection);
+  const showConsentPurpose =
+    useFallbackSections || Boolean(consentPurposeSection);
+  const showConfidentiality =
+    useFallbackSections || Boolean(confidentialitySection);
+  const showRetention = useFallbackSections || Boolean(retentionSection);
+  const showCompliance = useFallbackSections || Boolean(complianceSection);
+
+  const dataCollectionHeading =
+    dataCollectionSection?.heading?.trim() || "1. Minimal Data Collection";
+  const dataCollectionBody = getSectionString(
+    dataCollectionSection?.bodyJson,
+    "content",
+    "Our public enquiry forms collect only basic contact information (name, relationship, phone number, optional email, preferred contact method, and a brief enquiry note). We explicitly ask visitors not to submit medical diagnoses, clinical histories, or government ID numbers through public web forms.",
+  );
+
+  const consentHeading =
+    consentPurposeSection?.heading?.trim() ||
+    "2. Explicit Consent & Purpose Limitation";
+  const consentBody = getSectionString(
+    consentPurposeSection?.bodyJson,
+    "content",
+    `Enquiry details are collected only after you tick the explicit consent checkbox and are used solely by authorised ${settings.site_identity.name} staff to respond to your request.`,
+  );
+
+  const confidentialityHeading =
+    confidentialitySection?.heading?.trim() ||
+    "3. Confidentiality & Restricted Access";
+  const confidentialityBody = getSectionString(
+    confidentialitySection?.bodyJson,
+    "content",
+    "Submitted enquiries are never published or shared publicly. Access in the backend Admin Portal is restricted via role-based permissions and encrypted transport. Identifiable photos or testimonials are never published without documented informed consent.",
+  );
+
+  const retentionHeading =
+    retentionSection?.heading?.trim() ||
+    "4. Data Retention & Deletion Requests";
+  const retentionBody = getSectionString(
+    retentionSection?.bodyJson,
+    "content",
+    "Enquiry records are retained only as long as reasonably needed to handle your enquiry and institutional record-keeping obligations. You may request review, correction, or deletion of your submitted enquiry contact details by contacting our office.",
+  );
+
+  const complianceBody = getSectionString(
+    complianceSection?.bodyJson,
+    "content",
+    "Aligned with Indian data protection principles including purpose limitation, explicit consent, and confidential access controls.",
+  );
 
   const verifiedEmail = isVerifiedValue(settings.contact_info.email)
     ? settings.contact_info.email
@@ -48,101 +119,120 @@ async function PrivacyContent() {
   const isOffline = !result.ok && result.isOffline;
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-8 px-4 py-12 sm:px-6 lg:px-10">
-      {isOffline ? (
-        <BackendFallbackCard
-          title="Live policy text is temporarily unavailable"
-          description="Displaying our standard confidentiality and minimal-data notice below."
-        />
-      ) : null}
+    <div className="bg-[#F8FAF9]">
+      <section className="border-b border-[#D8E3E1] bg-gradient-to-b from-[#EEF4F3] to-[#F8FAF9]">
+        <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 sm:py-16 lg:px-10">
+          <div className="max-w-3xl space-y-4">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#D8E3E1] bg-white px-3.5 py-1 text-xs font-semibold text-[#144542]">
+              <Lock className="h-3.5 w-3.5 text-[#1E5F5B]" aria-hidden="true" />
+              <span>{heroBadge}</span>
+            </span>
 
-      <div className="mx-auto max-w-3xl space-y-6 rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-10">
-        {cmsPolicyText ? (
-          <section className="space-y-2 border-b border-[#F1F5F9] pb-6">
-            <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
-              {policySection?.heading?.trim() ||
-                "Privacy & Confidentiality Notice"}
-            </h2>
-            <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A5D5B]">
-              {cmsPolicyText}
+            <h1 className="font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#1A2423] sm:text-4xl">
+              {heroHeading}
+            </h1>
+
+            <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
+              {heroSubheading}
             </p>
-          </section>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-[1200px] space-y-8 px-4 py-12 sm:px-6 lg:px-10">
+        {isOffline ? (
+          <BackendFallbackCard
+            title="Live policy text is temporarily unavailable"
+            description="Displaying our standard confidentiality and minimal-data notice below."
+          />
         ) : null}
 
-        <section className="space-y-2">
-          <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
-            1. Minimal Data Collection
-          </h2>
-          <p className="text-sm leading-relaxed text-[#4A5D5B]">
-            Our public enquiry forms collect only basic contact information
-            (name, relationship, phone number, optional email, preferred contact
-            method, and a brief enquiry note). We explicitly ask visitors{" "}
-            <strong>not</strong> to submit medical diagnoses, clinical
-            histories, or government ID numbers through public web forms.
-          </p>
-        </section>
+        <div className="mx-auto max-w-3xl space-y-6 rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-10">
+          {showPolicy ? (
+            <section className="space-y-2 border-b border-[#F1F5F9] pb-6">
+              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
+                {policySection?.heading?.trim() ||
+                  "Privacy & Confidentiality Notice"}
+              </h2>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A5D5B]">
+                {cmsPolicyText}
+              </p>
+            </section>
+          ) : null}
 
-        <section className="space-y-2">
-          <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
-            2. Explicit Consent &amp; Purpose Limitation
-          </h2>
-          <p className="text-sm leading-relaxed text-[#4A5D5B]">
-            Enquiry details are collected only after you tick the explicit
-            consent checkbox and are used solely by authorised{" "}
-            {settings.site_identity.name} staff to respond to your request.
-          </p>
-        </section>
+          {showDataCollection ? (
+            <section className="space-y-2">
+              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
+                {dataCollectionHeading}
+              </h2>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A5D5B]">
+                {dataCollectionBody}
+              </p>
+            </section>
+          ) : null}
 
-        <section className="space-y-2">
-          <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
-            3. Confidentiality &amp; Restricted Access
-          </h2>
-          <p className="text-sm leading-relaxed text-[#4A5D5B]">
-            Submitted enquiries are never published or shared publicly. Access in
-            the backend Admin Portal is restricted via role-based permissions
-            and encrypted transport. Identifiable photos or testimonials are
-            never published without documented informed consent.
-          </p>
-        </section>
+          {showConsentPurpose ? (
+            <section className="space-y-2">
+              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
+                {consentHeading}
+              </h2>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A5D5B]">
+                {consentBody}
+              </p>
+            </section>
+          ) : null}
 
-        <section className="space-y-2">
-          <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
-            4. Data Retention &amp; Deletion Requests
-          </h2>
-          <p className="text-sm leading-relaxed text-[#4A5D5B]">
-            Enquiry records are retained only as long as reasonably needed to
-            handle your enquiry and institutional record-keeping obligations. You
-            may request review, correction, or deletion of your submitted
-            enquiry contact details{" "}
-            {verifiedEmail ? (
-              <>
-                by emailing{" "}
-                <a
-                  href={`mailto:${verifiedEmail}`}
+          {showConfidentiality ? (
+            <section className="space-y-2">
+              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
+                {confidentialityHeading}
+              </h2>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A5D5B]">
+                {confidentialityBody}
+              </p>
+            </section>
+          ) : null}
+
+          {showRetention ? (
+            <section className="space-y-2">
+              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
+                {retentionHeading}
+              </h2>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A5D5B]">
+                {retentionBody}
+              </p>
+              <p className="text-sm leading-relaxed text-[#4A5D5B]">
+                {verifiedEmail ? (
+                  <>
+                    You can reach us directly by emailing{" "}
+                    <a
+                      href={`mailto:${verifiedEmail}`}
+                      className="font-semibold text-[#1E5F5B] underline"
+                    >
+                      {verifiedEmail}
+                    </a>{" "}
+                    or via our{" "}
+                  </>
+                ) : (
+                  <>Reach us via our </>
+                )}
+                <Link
+                  href="/contact"
                   className="font-semibold text-[#1E5F5B] underline"
                 >
-                  {verifiedEmail}
-                </a>{" "}
-                or{" "}
-              </>
-            ) : null}
-            via our{" "}
-            <Link
-              href="/contact"
-              className="font-semibold text-[#1E5F5B] underline"
-            >
-              Contact Us
-            </Link>{" "}
-            page.
-          </p>
-        </section>
+                  Contact Us
+                </Link>{" "}
+                page.
+              </p>
+            </section>
+          ) : null}
 
-        <div className="flex items-center gap-2 rounded-lg border border-[#D8E3E1] bg-[#EEF4F3] px-4 py-3 text-xs text-[#144542]">
-          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            Aligned with Indian data protection principles including purpose
-            limitation, explicit consent, and confidential access controls.
-          </span>
+          {showCompliance ? (
+            <div className="flex items-center gap-2 rounded-lg border border-[#D8E3E1] bg-[#EEF4F3] px-4 py-3 text-xs text-[#144542]">
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{complianceBody}</span>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -159,30 +249,8 @@ function PrivacyFallback() {
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="bg-[#F8FAF9]">
-      <section className="border-b border-[#D8E3E1] bg-gradient-to-b from-[#EEF4F3] to-[#F8FAF9]">
-        <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 sm:py-16 lg:px-10">
-          <div className="max-w-3xl space-y-4">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#D8E3E1] bg-white px-3.5 py-1 text-xs font-semibold text-[#144542]">
-              <Lock className="h-3.5 w-3.5 text-[#1E5F5B]" aria-hidden="true" />
-              <span>Privacy &amp; Data Protection</span>
-            </span>
-
-            <h1 className="font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#1A2423] sm:text-4xl">
-              Privacy Policy
-            </h1>
-
-            <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
-              How we protect confidentiality, limit data collection, and respect
-              your privacy when you enquire online.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <Suspense fallback={<PrivacyFallback />}>
-        <PrivacyContent />
-      </Suspense>
-    </div>
+    <Suspense fallback={<PrivacyFallback />}>
+      <PrivacyContent />
+    </Suspense>
   );
 }

@@ -33,6 +33,7 @@ import {
   fetchPublicSettings,
   updateAdminSetting,
 } from '@/lib/api-client';
+import { notifySiteIdentityUpdated } from '@/components/layout/AdminBrandLogo';
 import { cn } from '@/lib/utils';
 import { formatAdminTimestamp } from '@/types/cms';
 import type {
@@ -507,6 +508,14 @@ export function SettingsPage() {
         ...prev,
         [activeTab]: saved.updatedAt,
       }));
+      if (activeTab === 'site_identity') {
+        notifySiteIdentityUpdated({
+          name: siteIdentity.name.trim(),
+          establishedYear: Number(siteIdentity.establishedYear),
+          logoUrl: mediaPreviewUrls.logoMediaId,
+          faviconUrl: mediaPreviewUrls.faviconMediaId,
+        });
+      }
       const tabLabel =
         SETTINGS_TABS.find((t) => t.key === activeTab)?.label ?? activeTab;
       setNotice(
@@ -1289,7 +1298,7 @@ export function SettingsPage() {
               ? siteIdentity.faviconMediaId
               : seoDefaults.ogImageMediaId
         }
-        defaultCategory="branding"
+        defaultCategory="brand"
         title="Select Asset from Media Library"
       />
     </div>

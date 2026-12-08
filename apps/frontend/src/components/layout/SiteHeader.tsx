@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowRight, HeartHandshake, Menu, Phone, X } from "lucide-react";
+import { ArrowRight, Menu, Phone, X } from "lucide-react";
+import { BrandLogoMark } from "@/components/layout/BrandLogoMark";
 import { cn } from "@/lib/utils";
 import type { PublicSiteIdentity } from "@/types/settings";
 
@@ -47,62 +47,58 @@ export function SiteHeader({ siteIdentity, primaryPhone }: SiteHeaderProps) {
   const wasOpenRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (mobileOpen) {
-      wasOpenRef.current = true;
-      closeButtonRef.current?.focus();
-      const previousOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-
-      const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key === "Escape") {
-          setOpenForPathname(null);
-        }
-      };
-
-      window.addEventListener("keydown", handleKeyDown);
-      return () => {
-        document.body.style.overflow = previousOverflow;
-        window.removeEventListener("keydown", handleKeyDown);
-      };
+    if (!mobileOpen) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        menuButtonRef.current?.focus();
+      }
+      return undefined;
     }
 
-    if (wasOpenRef.current) {
-      wasOpenRef.current = false;
-      menuButtonRef.current?.focus();
-    }
-    return undefined;
+    wasOpenRef.current = true;
+    closeButtonRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenForPathname(null);
+      }
+    };
+
+    const desktopMedia = window.matchMedia("(min-width: 1024px)");
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setOpenForPathname(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    desktopMedia.addEventListener("change", handleViewportChange);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      desktopMedia.removeEventListener("change", handleViewportChange);
+    };
   }, [mobileOpen]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#D8E3E1] bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
+    <>
+      <header className="sticky top-0 z-40 border-b border-[#D8E3E1] bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-6 xl:px-10">
         {/* Brand Identity */}
         <Link
           href="/"
           className="flex min-w-0 items-center gap-3 rounded-lg py-1 pr-2 transition-colors hover:opacity-90"
         >
-          {siteIdentity.logoUrl ? (
-            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#EEF4F3]">
-              <Image
-                src={siteIdentity.logoUrl}
-                alt={`${siteIdentity.name} logo`}
-                fill
-                sizes="40px"
-                className="object-contain p-1"
-              />
-            </div>
-          ) : (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#1E5F5B] text-white">
-              <HeartHandshake className="h-5 w-5" aria-hidden="true" />
-            </div>
-          )}
+          <BrandLogoMark siteIdentity={siteIdentity} />
 
           <div className="min-w-0">
             <span className="block truncate font-[family-name:var(--font-plus-jakarta)] text-base font-bold tracking-tight text-[#1A2423] sm:text-lg">
               {siteIdentity.name}
             </span>
             <span className="block truncate text-xs font-medium text-[#4A5D5B]">
-              Est. {siteIdentity.establishedYear} &middot; Bolpur, Birbhum
+              Estd. {siteIdentity.establishedYear} &middot; Bolpur, Birbhum
             </span>
           </div>
         </Link>
@@ -120,7 +116,7 @@ export function SiteHeader({ siteIdentity, primaryPhone }: SiteHeaderProps) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors xl:px-3",
                   active
                     ? "bg-[#EEF4F3] font-semibold text-[#144542]"
                     : "text-[#4A5D5B] hover:bg-[#EEF4F3]/70 hover:text-[#1A2423]",
@@ -165,8 +161,9 @@ export function SiteHeader({ siteIdentity, primaryPhone }: SiteHeaderProps) {
           </button>
         </div>
       </div>
+      </header>
 
-      {/* Accessible Mobile Navigation Drawer */}
+      {/* Rendered outside <header> because header backdrop-blur-sm creates a fixed containing block */}
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-50 lg:hidden"
@@ -279,6 +276,6 @@ export function SiteHeader({ siteIdentity, primaryPhone }: SiteHeaderProps) {
           </div>
         </div>
       ) : null}
-    </header>
+    </>
   );
 }

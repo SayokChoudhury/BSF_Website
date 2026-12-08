@@ -6,6 +6,7 @@ import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import { getCachedGallery } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
+import { resolveVideoThumbnailsMap } from "@/lib/video-thumbnail";
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getPublicSettings();
@@ -30,6 +31,11 @@ async function GalleryContent({
 
   const isOffline = !galleryResult.ok && galleryResult.isOffline;
   const items = galleryResult.ok ? galleryResult.data : [];
+  const videoThumbnails = await resolveVideoThumbnailsMap(
+    items
+      .filter((item) => item.mediaType === "VIDEO_EMBED")
+      .map((item) => item.externalVideoUrl),
+  );
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-10">
@@ -42,6 +48,7 @@ async function GalleryContent({
         <GalleryClientView
           items={items}
           initialCategory={resolvedParams.category ?? ""}
+          videoThumbnails={videoThumbnails}
         />
       )}
     </div>

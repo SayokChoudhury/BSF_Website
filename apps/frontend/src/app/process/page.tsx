@@ -9,6 +9,7 @@ import {
   getSectionString,
   getSectionStringArray,
   indexVisibleSections,
+  resolveSafeCtaHref,
 } from "@/lib/cms-data";
 import { getOptionalPreviewToken } from "@/lib/preview-server";
 import { getPublicSettings } from "@/lib/public-settings";
@@ -54,13 +55,30 @@ async function ProcessContent() {
 
   const processPage = processResult.ok ? processResult.data : null;
   const sections = indexVisibleSections(processPage?.sections);
+  const useFallbackSections = processPage === null;
+  const heroSection = sections.get("hero");
   const stepsSection = sections.get("steps");
+  const ctaSection = sections.get("cta");
+
+  const showSteps = useFallbackSections || Boolean(stepsSection);
+  const showCta = useFallbackSections || Boolean(ctaSection);
+
+  const heroBadge = getSectionString(
+    heroSection?.bodyJson,
+    "badgeText",
+    "Admission & Care Pathway",
+  );
+  const heroHeading =
+    heroSection?.heading?.trim() ||
+    processPage?.title ||
+    "Rehabilitation Process";
+  const heroSubheading =
+    heroSection?.subheading?.trim() ||
+    stepsSection?.subheading?.trim() ||
+    "Clear, supportive guidance for individuals and families";
 
   const sectionHeading =
     stepsSection?.heading?.trim() || "Our General Rehabilitation Journey";
-  const sectionSubheading =
-    stepsSection?.subheading?.trim() ||
-    "Clear, supportive guidance for individuals and families";
   const disclaimerText = getSectionString(
     stepsSection?.bodyJson,
     "disclaimer",
@@ -69,6 +87,31 @@ async function ProcessContent() {
   const cmsSteps = getSectionStringArray(stepsSection?.bodyJson, "steps");
   const resolvedSteps =
     cmsSteps.length > 0 ? cmsSteps : [...DEFAULT_PROCESS_STEPS];
+
+  const ctaHeading = ctaSection?.heading?.trim() || "Ready to take Stage 1?";
+  const ctaBody = getSectionString(
+    ctaSection?.bodyJson,
+    "content",
+    `Submit a confidential admission or counselling enquiry to speak with ${settings.site_identity.name} staff. No sensitive medical history or ID documents are collected in the online enquiry form.`,
+  );
+  const ctaPrimaryLabel = getSectionString(
+    ctaSection?.bodyJson,
+    "primaryCtaLabel",
+    "Start Confidential Enquiry",
+  );
+  const ctaPrimaryHref = resolveSafeCtaHref(
+    getSectionString(ctaSection?.bodyJson, "primaryCtaHref", "/enquire"),
+    "/enquire",
+  );
+  const ctaSecondaryLabel = getSectionString(
+    ctaSection?.bodyJson,
+    "secondaryCtaLabel",
+    "Read Admissions FAQs",
+  );
+  const ctaSecondaryHref = resolveSafeCtaHref(
+    getSectionString(ctaSection?.bodyJson, "secondaryCtaHref", "/faq"),
+    "/faq",
+  );
 
   const isOffline = !processResult.ok && processResult.isOffline;
 
@@ -83,15 +126,15 @@ async function ProcessContent() {
                 className="h-3.5 w-3.5 text-[#1E5F5B]"
                 aria-hidden="true"
               />
-              <span>Admission &amp; Care Pathway</span>
+              <span>{heroBadge}</span>
             </span>
 
             <h1 className="font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#1A2423] sm:text-4xl">
-              {processPage?.title || "Rehabilitation Process"}
+              {heroHeading}
             </h1>
 
             <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
-              {sectionSubheading}
+              {heroSubheading}
             </p>
           </div>
         </div>
@@ -105,100 +148,106 @@ async function ProcessContent() {
           />
         ) : null}
 
-        {/* Mandatory Informational & Medical Assessment Disclaimer */}
-        <aside
-          role="note"
-          aria-label="Medical assessment disclaimer"
-          className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-5 text-[#92400E] sm:p-6"
-        >
-          <div className="flex items-start gap-3">
-            <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-[#92400E]"
-              aria-hidden="true"
-            />
-            <div className="space-y-1">
-              <p className="font-[family-name:var(--font-plus-jakarta)] text-sm font-bold tracking-wide uppercase">
-                Important Informational Disclaimer
-              </p>
-              <p className="max-w-[75ch] text-sm leading-relaxed text-[#78350F]">
-                {disclaimerText}
-              </p>
-            </div>
-          </div>
-        </aside>
-
-        {/* 8 Numbered Stages */}
-        <section aria-labelledby="process-stages-heading" className="space-y-6">
-          <div>
-            <h2
-              id="process-stages-heading"
-              className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423]"
+        {/* Mandatory Informational & Medical Assessment Disclaimer & Numbered Stages */}
+        {showSteps ? (
+          <>
+            <aside
+              role="note"
+              aria-label="Medical assessment disclaimer"
+              className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-5 text-[#92400E] sm:p-6"
             >
-              {sectionHeading}
-            </h2>
-            <p className="mt-1 text-sm text-[#4A5D5B]">
-              {resolvedSteps.length} structured stages from initial confidential
-              contact through ongoing follow-up where available.
-            </p>
-          </div>
-
-          <ol className="grid gap-4 md:grid-cols-2">
-            {resolvedSteps.map((stepLabel, index) => (
-              <li
-                key={`${index + 1}-${stepLabel}`}
-                className="flex items-start gap-4 rounded-xl border border-[#D8E3E1] bg-white p-5 sm:p-6"
-              >
-                <span
+              <div className="flex items-start gap-3">
+                <AlertTriangle
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#92400E]"
                   aria-hidden="true"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#B9E9E4] bg-[#EEF4F3] font-[family-name:var(--font-plus-jakarta)] text-sm font-bold text-[#144542]"
-                >
-                  {index + 1}
-                </span>
+                />
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
-                    Stage {index + 1}
+                  <p className="font-[family-name:var(--font-plus-jakarta)] text-sm font-bold tracking-wide uppercase">
+                    Important Informational Disclaimer
                   </p>
-                  <p className="font-[family-name:var(--font-plus-jakarta)] text-base font-semibold text-[#1A2423]">
-                    {stepLabel}
+                  <p className="max-w-[75ch] text-sm leading-relaxed text-[#78350F]">
+                    {disclaimerText}
                   </p>
                 </div>
-              </li>
-            ))}
-          </ol>
-        </section>
+              </div>
+            </aside>
+
+            <section
+              aria-labelledby="process-stages-heading"
+              className="space-y-6"
+            >
+              <div>
+                <h2
+                  id="process-stages-heading"
+                  className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423]"
+                >
+                  {sectionHeading}
+                </h2>
+                <p className="mt-1 text-sm text-[#4A5D5B]">
+                  {resolvedSteps.length} structured stages from initial
+                  confidential contact through ongoing follow-up where
+                  available.
+                </p>
+              </div>
+
+              <ol className="grid gap-4 md:grid-cols-2">
+                {resolvedSteps.map((stepLabel, index) => (
+                  <li
+                    key={`${index + 1}-${stepLabel}`}
+                    className="flex items-start gap-4 rounded-xl border border-[#D8E3E1] bg-white p-5 sm:p-6"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#B9E9E4] bg-[#EEF4F3] font-[family-name:var(--font-plus-jakarta)] text-sm font-bold text-[#144542]"
+                    >
+                      {index + 1}
+                    </span>
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
+                        Stage {index + 1}
+                      </p>
+                      <p className="font-[family-name:var(--font-plus-jakarta)] text-base font-semibold text-[#1A2423]">
+                        {stepLabel}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </>
+        ) : null}
 
         {/* Next Step CTA */}
+        {showCta ? (
         <section className="rounded-xl border border-[#D8E3E1] bg-[#EEF4F3] p-6 sm:p-8">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl space-y-1.5">
               <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423] sm:text-2xl">
-                Ready to take Stage 1?
+                {ctaHeading}
               </h2>
               <p className="text-sm leading-relaxed text-[#4A5D5B]">
-                Submit a confidential admission or counselling enquiry to speak
-                with {settings.site_identity.name} staff. No sensitive medical
-                history or ID documents are collected in the online enquiry
-                form.
+                {ctaBody}
               </p>
             </div>
 
             <div className="flex flex-wrap gap-3">
               <Link
-                href="/enquire"
+                href={ctaPrimaryHref}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#1E5F5B] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2A7B76]"
               >
-                <span>Start Confidential Enquiry</span>
+                <span>{ctaPrimaryLabel}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
-                href="/faq"
+                href={ctaSecondaryHref}
                 className="inline-flex min-h-11 items-center rounded-lg border border-[#1E5F5B] bg-white px-5 py-2.5 text-sm font-semibold text-[#1E5F5B] transition-colors hover:bg-[#F8FAF9]"
               >
-                Read Admissions FAQs
+                {ctaSecondaryLabel}
               </Link>
             </div>
           </div>
         </section>
+        ) : null}
       </div>
     </div>
   );

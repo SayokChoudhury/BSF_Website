@@ -176,6 +176,27 @@ export function getSectionStringArray(
   return [];
 }
 
+export const DEFAULT_VISION_MISSION = {
+  heading: "Our Vision & Mission",
+  visionHeading: "Our Vision",
+  vision:
+    "A supportive community where individuals affected by substance addiction and their families can access dignified, structured recovery support.",
+  missionHeading: "Our Mission",
+  mission:
+    "To provide compassionate rehabilitation, counselling, and family education rooted in confidentiality, respect, and responsible guidance.",
+} as const;
+
+export function resolveSafeCtaHref(
+  rawHref: string,
+  fallbackHref: string,
+): string {
+  const trimmed = rawHref.trim();
+  if (trimmed.startsWith("/") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  return fallbackHref;
+}
+
 export function indexVisibleSections(
   sections: WebsitePageView["sections"] | undefined,
 ): Map<string, WebsitePageView["sections"][number]> {

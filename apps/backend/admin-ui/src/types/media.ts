@@ -54,3 +54,18 @@ export function getMediaCategoryLabel(category: string): string {
   const match = MEDIA_CATEGORY_OPTIONS.find((opt) => opt.value === category);
   return match ? match.label : category;
 }
+
+const CATEGORY_ALIAS_MAP: Record<string, string> = {
+  branding: 'brand',
+  service: 'services',
+  announcement: 'announcements',
+};
+
+export function normalizeMediaCategory(category?: string): string {
+  if (!category) return '';
+  const trimmed = category.trim().toLowerCase();
+  const mapped = CATEGORY_ALIAS_MAP[trimmed] ?? trimmed;
+  return MEDIA_CATEGORY_OPTIONS.some((opt) => opt.value === mapped)
+    ? mapped
+    : '';
+}

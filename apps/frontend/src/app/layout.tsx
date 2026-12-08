@@ -30,13 +30,22 @@ const inter = Inter({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  ...buildPageMetadata(),
-  title: {
-    default: FALLBACK_PUBLIC_SETTINGS.seo_defaults.defaultTitle,
-    template: FALLBACK_PUBLIC_SETTINGS.seo_defaults.titleTemplate,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getPublicSettings();
+  const base = buildPageMetadata({
+    description: settings.seo_defaults.defaultDescription,
+    path: "/",
+    settings,
+  });
+
+  return {
+    ...base,
+    title: {
+      default: settings.seo_defaults.defaultTitle,
+      template: settings.seo_defaults.titleTemplate,
+    },
+  };
+}
 
 async function LayoutShell({ children }: { children: React.ReactNode }) {
   const settings = await getPublicSettings();
@@ -77,7 +86,7 @@ function LayoutShellFallback({ children }: { children: React.ReactNode }) {
               {FALLBACK_PUBLIC_SETTINGS.site_identity.name}
             </span>
             <span className="block text-xs font-medium text-[#4A5D5B]">
-              Est. {FALLBACK_PUBLIC_SETTINGS.site_identity.establishedYear}{" "}
+              Estd. {FALLBACK_PUBLIC_SETTINGS.site_identity.establishedYear}{" "}
               &middot; Bolpur, Birbhum
             </span>
           </div>

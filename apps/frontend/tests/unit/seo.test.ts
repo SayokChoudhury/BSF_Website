@@ -76,4 +76,34 @@ describe("SEO Metadata & JSON-LD Builders", () => {
     expect(address.streetAddress).toBeUndefined();
     expect(jsonLd.sameAs).toEqual(["https://instagram.com/bolpurshanti"]);
   });
+
+  it("includes cache-busted /api/favicon icons when site_identity.faviconUrl is set", () => {
+    const withFavicon = buildPageMetadata({
+      title: "Home",
+      path: "/",
+      settings: {
+        ...FALLBACK_PUBLIC_SETTINGS,
+        site_identity: {
+          ...FALLBACK_PUBLIC_SETTINGS.site_identity,
+          faviconMediaId: "abc-123",
+          faviconUrl: "http://localhost:9000/bsf-media/favicon.webp",
+        },
+      },
+    });
+    expect(withFavicon.icons).toEqual({
+      icon: [{ url: "/api/favicon?v=abc-123" }],
+      shortcut: [{ url: "/api/favicon?v=abc-123" }],
+      apple: [{ url: "/api/favicon?v=abc-123" }],
+    });
+
+    const withoutFavicon = buildPageMetadata({
+      title: "Home",
+      path: "/",
+    });
+    expect(withoutFavicon.icons).toEqual({
+      icon: [{ url: "/default-favicon.ico" }],
+      shortcut: [{ url: "/default-favicon.ico" }],
+      apple: [{ url: "/default-favicon.ico" }],
+    });
+  });
 });

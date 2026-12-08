@@ -9,7 +9,7 @@ import {
   MessageSquareQuote,
   Pin,
 } from "lucide-react";
-import { getSectionString } from "@/lib/cms-data";
+import { getSectionString, resolveSafeCtaHref } from "@/lib/cms-data";
 import type {
   AnnouncementView,
   GalleryItemView,
@@ -20,6 +20,12 @@ import type {
 interface HomeFacilitiesAndCommunityProps {
   facilitiesSection?: PageSectionView;
   activitiesSection?: PageSectionView;
+  testimonialsSection?: PageSectionView;
+  announcementsSection?: PageSectionView;
+  showFacilities?: boolean;
+  showActivities?: boolean;
+  showTestimonials?: boolean;
+  showAnnouncements?: boolean;
   galleryItems: GalleryItemView[];
   testimonials: PublicTestimonialView[];
   announcements: AnnouncementView[];
@@ -41,6 +47,12 @@ function formatShortDate(iso: string | null): string | null {
 export function HomeFacilitiesAndCommunity({
   facilitiesSection,
   activitiesSection,
+  testimonialsSection,
+  announcementsSection,
+  showFacilities = true,
+  showActivities = true,
+  showTestimonials = true,
+  showAnnouncements = true,
   galleryItems,
   testimonials,
   announcements,
@@ -70,6 +82,19 @@ export function HomeFacilitiesAndCommunity({
     "content",
     "Located in Bolpur, Birbhum, our campus is structured around calm daily routines, dedicated counselling spaces, and a respectful residential environment.",
   );
+  const facilitiesCtaLabel = getSectionString(
+    facilitiesSection?.bodyJson,
+    "ctaLabel",
+    "View Campus Gallery",
+  );
+  const facilitiesCtaHref = resolveSafeCtaHref(
+    getSectionString(
+      facilitiesSection?.bodyJson,
+      "ctaHref",
+      "/gallery?category=INFRASTRUCTURE",
+    ),
+    "/gallery?category=INFRASTRUCTURE",
+  );
 
   const activitiesHeading =
     activitiesSection?.heading?.trim() || "Activities & Community Programmes";
@@ -78,14 +103,54 @@ export function HomeFacilitiesAndCommunity({
     "content",
     "Daily group counselling, awareness workshops, wellness routines, and family engagement sessions form an essential part of structured recovery.",
   );
+  const activitiesCtaLabel = getSectionString(
+    activitiesSection?.bodyJson,
+    "ctaLabel",
+    "Explore Activities & Events",
+  );
+  const activitiesCtaHref = resolveSafeCtaHref(
+    getSectionString(activitiesSection?.bodyJson, "ctaHref", "/gallery"),
+    "/gallery",
+  );
+
+  const testimonialsEyebrow = getSectionString(
+    testimonialsSection?.bodyJson,
+    "eyebrow",
+    "Verified Voices",
+  );
+  const testimonialsHeading =
+    testimonialsSection?.heading?.trim() || "Family & Community Reflections";
+  const testimonialsSubheading =
+    testimonialsSection?.subheading?.trim() ||
+    "Shared strictly with documented informed consent.";
+
+  const announcementsEyebrow =
+    announcementsSection?.subheading?.trim() || "Notices & Events";
+  const announcementsHeading =
+    announcementsSection?.heading?.trim() || "Latest Announcements";
+  const announcementsCtaLabel = getSectionString(
+    announcementsSection?.bodyJson,
+    "ctaLabel",
+    "All Announcements",
+  );
+  const announcementsCtaHref = resolveSafeCtaHref(
+    getSectionString(
+      announcementsSection?.bodyJson,
+      "ctaHref",
+      "/announcements",
+    ),
+    "/announcements",
+  );
 
   return (
     <>
       {/* 7. Facilities & Infrastructure + 8. Activities & Programmes */}
+      {showFacilities || showActivities ? (
       <section className="border-y border-[#D8E3E1] bg-white">
         <div className="mx-auto max-w-[1200px] space-y-12 px-4 py-14 sm:px-6 lg:px-10">
           <div className="grid gap-8 lg:grid-cols-2">
             {/* Facilities */}
+            {showFacilities ? (
             <div className="flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-[#F8FAF9] p-6 sm:p-8">
               <div className="space-y-3">
                 <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
@@ -122,16 +187,18 @@ export function HomeFacilitiesAndCommunity({
 
               <div className="pt-5">
                 <Link
-                  href="/gallery?category=INFRASTRUCTURE"
+                  href={facilitiesCtaHref}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1E5F5B] hover:underline"
                 >
-                  <span>View Campus Gallery</span>
+                  <span>{facilitiesCtaLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </div>
             </div>
+            ) : null}
 
             {/* Activities & Programmes */}
+            {showActivities ? (
             <div className="flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-[#F8FAF9] p-6 sm:p-8">
               <div className="space-y-3">
                 <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
@@ -168,31 +235,33 @@ export function HomeFacilitiesAndCommunity({
 
               <div className="pt-5">
                 <Link
-                  href="/gallery"
+                  href={activitiesCtaHref}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1E5F5B] hover:underline"
                 >
-                  <span>Explore Activities &amp; Events</span>
+                  <span>{activitiesCtaLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </div>
             </div>
+            ) : null}
           </div>
         </div>
       </section>
+      ) : null}
 
       {/* 9. Consent-Verified Testimonials (hidden cleanly if 0 published) */}
-      {testimonials.length > 0 ? (
+      {showTestimonials && testimonials.length > 0 ? (
         <section className="border-b border-[#D8E3E1] bg-[#EEF4F3]/50">
           <div className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
-                Verified Voices
+                {testimonialsEyebrow}
               </p>
               <h2 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423] sm:text-3xl">
-                Family &amp; Community Reflections
+                {testimonialsHeading}
               </h2>
               <p className="mt-2 text-sm text-[#4A5D5B]">
-                Shared strictly with documented informed consent.
+                {testimonialsSubheading}
               </p>
             </div>
 
@@ -229,22 +298,23 @@ export function HomeFacilitiesAndCommunity({
       ) : null}
 
       {/* 10. Latest Announcements */}
+      {showAnnouncements ? (
       <section className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
-              Notices &amp; Events
+              {announcementsEyebrow}
             </p>
             <h2 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-[#1A2423] sm:text-3xl">
-              Latest Announcements
+              {announcementsHeading}
             </h2>
           </div>
 
           <Link
-            href="/announcements"
+            href={announcementsCtaHref}
             className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#1E5F5B] bg-white px-4 py-2 text-sm font-semibold text-[#1E5F5B] transition-colors hover:bg-[#EEF4F3]"
           >
-            <span>All Announcements</span>
+            <span>{announcementsCtaLabel}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
@@ -315,6 +385,7 @@ export function HomeFacilitiesAndCommunity({
           )}
         </div>
       </section>
+      ) : null}
     </>
   );
 }

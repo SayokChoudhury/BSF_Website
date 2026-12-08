@@ -36,7 +36,8 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     faviconUrl: null,
   },
   contact_info: {
-    address: '[PLACEHOLDER: Verified street address in Bolpur, Birbhum, West Bengal]',
+    address:
+      'Kalikapur Bus Stand, Bolpur Palitpur Road, Kalikapur, West Bengal 731204',
     city: 'Bolpur',
     district: 'Birbhum',
     state: 'West Bengal',
@@ -44,20 +45,21 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     whatsappNumber: '[PLACEHOLDER: Official WhatsApp number]',
     email: '[PLACEHOLDER: Official contact email]',
     officeHours: '[PLACEHOLDER: Verified office hours]',
-    googleMapsEmbedUrl: '',
-    googleMapsLink: '',
+    googleMapsEmbedUrl:
+      'https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s23.6648652,87.713755!6i16!3m1!1sen!5m1!1sen',
+    googleMapsLink: 'https://maps.app.goo.gl/hhPA67xL7ezK3w8j6',
   },
   social_links: {
-    facebook: null,
+    facebook: 'https://tinyurl.com/bsf-facebook',
     instagram: null,
-    youtube: null,
+    youtube: 'https://tinyurl.com/bsf-youtube',
     linkedin: null,
   },
   seo_defaults: {
     defaultTitle: 'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre',
     titleTemplate: '%s | Bolpur Shanti Foundation',
     defaultDescription:
-      'Bolpur Shanti Foundation (Est. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal.',
+      'Bolpur Shanti Foundation (Estd. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal.',
     ogImageMediaId: null,
     ogImageUrl: null,
   },

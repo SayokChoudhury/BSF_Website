@@ -9,7 +9,7 @@
 | Attribute | Value / Current State |
 | :--- | :--- |
 | **Project Name** | Bolpur Shanti Foundation Digital Platform |
-| **Organisation** | Bolpur Shanti Foundation (Est. 2018 — Bolpur, Birbhum, West Bengal, India) |
+| **Organisation** | Bolpur Shanti Foundation (Estd. 2018 — Bolpur, Birbhum, West Bengal, India) |
 | **Deployment Strategy** | **2-Phase Rollout:** Phase 1 Pre-Production (Vercel + Railway) → Sign-Off → Phase 2 Production (GoDaddy VPS) |
 | **Phase 1 Status** | `[ ] Not Started` (Pre-Production: Frontend on Vercel, Backend + Admin UI + Postgres on Railway) |
 | **Phase 1 Sign-Off** | `[ ] Pending Verification & Stakeholder Approval` |

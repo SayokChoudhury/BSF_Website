@@ -10,6 +10,23 @@ export interface ActiveMediaRefView {
   height: number | null;
 }
 
+export interface PublishedPageSectionSnapshot {
+  sectionKey: string;
+  heading: string | null;
+  subheading: string | null;
+  bodyJson: unknown;
+  displayOrder: number;
+  isVisible: boolean;
+}
+
+export interface PublishedPageSnapshot {
+  title: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  publishedAt: string | null;
+  sections: PublishedPageSectionSnapshot[];
+}
+
 export interface PageSectionView {
   id: string;
   sectionKey: string;
@@ -33,6 +50,7 @@ export interface WebsitePageView {
   createdAt: string;
   updatedAt: string;
   sections: PageSectionView[];
+  publishedSnapshot?: PublishedPageSnapshot | null;
   isPreview?: boolean;
 }
 
@@ -144,12 +162,12 @@ export const GALLERY_CATEGORY_OPTIONS: ReadonlyArray<{
   value: GalleryCategory;
   label: string;
 }> = [
-  { value: 'ACTIVITIES', label: 'Activities' },
-  { value: 'AWARENESS', label: 'Awareness Programmes' },
-  { value: 'EVENTS', label: 'Events' },
-  { value: 'CELEBRATIONS', label: 'Celebrations' },
-  { value: 'INFRASTRUCTURE', label: 'Infrastructure' },
-];
+    { value: 'ACTIVITIES', label: 'Activities' },
+    { value: 'AWARENESS', label: 'Awareness Programmes' },
+    { value: 'EVENTS', label: 'Events' },
+    { value: 'CELEBRATIONS', label: 'Celebrations' },
+    { value: 'INFRASTRUCTURE', label: 'Infrastructure' },
+  ];
 
 export interface GalleryItemView {
   id: string;
@@ -208,11 +226,11 @@ export const ANNOUNCEMENT_TYPE_OPTIONS: ReadonlyArray<{
   value: AnnouncementType;
   label: string;
 }> = [
-  { value: 'NOTICE', label: 'Notice' },
-  { value: 'EVENT', label: 'Event' },
-  { value: 'AWARENESS_PROGRAMME', label: 'Awareness Programme' },
-  { value: 'UPDATE', label: 'Update' },
-];
+    { value: 'NOTICE', label: 'Notice' },
+    { value: 'EVENT', label: 'Event' },
+    { value: 'AWARENESS_PROGRAMME', label: 'Awareness Programme' },
+    { value: 'UPDATE', label: 'Update' },
+  ];
 
 export interface AnnouncementView {
   id: string;

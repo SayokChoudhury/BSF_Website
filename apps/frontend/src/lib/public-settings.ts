@@ -13,7 +13,8 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     faviconUrl: null,
   },
   contact_info: {
-    address: "Bolpur, Birbhum, West Bengal",
+    address:
+      "Kalikapur Bus Stand, Bolpur Palitpur Road, Kalikapur, West Bengal 731204",
     city: "Bolpur",
     district: "Birbhum",
     state: "West Bengal",
@@ -21,20 +22,21 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     whatsappNumber: "",
     email: "",
     officeHours: "",
-    googleMapsEmbedUrl: "",
-    googleMapsLink: "",
+    googleMapsEmbedUrl:
+      "https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s23.6648652,87.713755!6i16!3m1!1sen!5m1!1sen",
+    googleMapsLink: "https://maps.app.goo.gl/hhPA67xL7ezK3w8j6",
   },
   social_links: {
-    facebook: null,
+    facebook: "https://tinyurl.com/bsf-facebook",
     instagram: null,
-    youtube: null,
+    youtube: "https://tinyurl.com/bsf-youtube",
     linkedin: null,
   },
   seo_defaults: {
     defaultTitle: "Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre",
     titleTemplate: "%s | Bolpur Shanti Foundation",
     defaultDescription:
-      "Bolpur Shanti Foundation (Est. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal with structured rehabilitation, counselling, and recovery guidance.",
+      "Bolpur Shanti Foundation (Estd. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal with structured rehabilitation, counselling, and recovery guidance.",
     ogImageMediaId: null,
     ogImageUrl: null,
   },
@@ -58,6 +60,43 @@ export function isVerifiedValue(value: string | null | undefined): value is stri
   const trimmed = value.trim();
   if (!trimmed) return false;
   return !trimmed.toUpperCase().startsWith("[PLACEHOLDER");
+}
+
+/**
+ * Resolves verified campus address and Google Maps URLs consistently across
+ * the footer, home Contact Summary, and /contact page.
+ */
+export function resolveCampusContact(
+  contactInfo: PublicSettingsPayload["contact_info"],
+): {
+  address: string;
+  googleMapsLink: string;
+  googleMapsEmbedUrl: string;
+} {
+  const address = isVerifiedValue(contactInfo.address)
+    ? contactInfo.address.trim()
+    : FALLBACK_PUBLIC_SETTINGS.contact_info.address;
+
+  const rawMapLink = isVerifiedValue(contactInfo.googleMapsLink)
+    ? contactInfo.googleMapsLink.trim()
+    : "";
+  const googleMapsLink =
+    rawMapLink.startsWith("https://") || rawMapLink.startsWith("http://")
+      ? rawMapLink
+      : FALLBACK_PUBLIC_SETTINGS.contact_info.googleMapsLink;
+
+  const rawMapEmbed = isVerifiedValue(contactInfo.googleMapsEmbedUrl)
+    ? contactInfo.googleMapsEmbedUrl.trim()
+    : "";
+  const googleMapsEmbedUrl = rawMapEmbed.startsWith("https://")
+    ? rawMapEmbed
+    : FALLBACK_PUBLIC_SETTINGS.contact_info.googleMapsEmbedUrl;
+
+  return {
+    address,
+    googleMapsLink,
+    googleMapsEmbedUrl,
+  };
 }
 
 /**

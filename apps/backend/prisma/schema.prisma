@@ -296,16 +296,17 @@ model AuditLog {
 // ============================================================================
 
 model WebsitePage {
-  id             String        @id @default(uuid()) @db.Uuid
-  slug           String        @unique @db.VarChar(100)
-  title          String        @db.VarChar(200)
-  seoTitle       String?       @map("seo_title") @db.VarChar(160)
-  seoDescription String?       @map("seo_description") @db.VarChar(320)
-  status         ContentStatus @default(DRAFT)
-  publishedAt    DateTime?     @map("published_at") @db.Timestamptz
-  updatedById    String?       @map("updated_by") @db.Uuid
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  id                    String        @id @default(uuid()) @db.Uuid
+  slug                  String        @unique @db.VarChar(100)
+  title                 String        @db.VarChar(200)
+  seoTitle              String?       @map("seo_title") @db.VarChar(160)
+  seoDescription        String?       @map("seo_description") @db.VarChar(320)
+  status                ContentStatus @default(DRAFT)
+  publishedAt           DateTime?     @map("published_at") @db.Timestamptz
+  publishedSnapshotJson Json?         @map("published_snapshot_json")
+  updatedById           String?       @map("updated_by") @db.Uuid
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
   updatedBy AdminUser?    @relation("UpdatedPages", fields: [updatedById], references: [id], onDelete: SetNull)
   sections  PageSection[]

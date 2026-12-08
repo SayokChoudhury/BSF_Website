@@ -28,9 +28,33 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
     seoDescription: string | null;
     status: ContentStatus;
     publishedAt: Date | null;
+    publishedSnapshotJson: unknown;
+    updatedById: string | null;
+  } | null = null;
+  let originalHomePage: {
+    title: string;
+    seoTitle: string | null;
+    seoDescription: string | null;
+    status: ContentStatus;
+    publishedAt: Date | null;
+    publishedSnapshotJson: unknown;
     updatedById: string | null;
   } | null = null;
   let originalHistorySection: {
+    id: string;
+    heading: string | null;
+    subheading: string | null;
+    bodyJson: unknown;
+    isVisible: boolean;
+  } | null = null;
+  let originalAboutVisionSection: {
+    id: string;
+    heading: string | null;
+    subheading: string | null;
+    bodyJson: unknown;
+    isVisible: boolean;
+  } | null = null;
+  let originalHomeVisionSection: {
     id: string;
     heading: string | null;
     subheading: string | null;
@@ -55,10 +79,16 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
     prisma = moduleFixture.get(PrismaService);
     await app.init();
 
-    const aboutPage = await prisma.websitePage.findUnique({
-      where: { slug: 'about' },
-      include: { sections: true },
-    });
+    const [aboutPage, homePage] = await Promise.all([
+      prisma.websitePage.findUnique({
+        where: { slug: 'about' },
+        include: { sections: true },
+      }),
+      prisma.websitePage.findUnique({
+        where: { slug: 'home' },
+        include: { sections: true },
+      }),
+    ]);
     if (aboutPage) {
       originalAboutPage = {
         title: aboutPage.title,
@@ -66,6 +96,7 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
         seoDescription: aboutPage.seoDescription,
         status: aboutPage.status,
         publishedAt: aboutPage.publishedAt,
+        publishedSnapshotJson: aboutPage.publishedSnapshotJson,
         updatedById: aboutPage.updatedById,
       };
       const historySection = aboutPage.sections.find(
@@ -78,6 +109,41 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
           subheading: historySection.subheading,
           bodyJson: historySection.bodyJson,
           isVisible: historySection.isVisible,
+        };
+      }
+      const aboutVision = aboutPage.sections.find(
+        (s) => s.sectionKey === 'vision_mission',
+      );
+      if (aboutVision) {
+        originalAboutVisionSection = {
+          id: aboutVision.id,
+          heading: aboutVision.heading,
+          subheading: aboutVision.subheading,
+          bodyJson: aboutVision.bodyJson,
+          isVisible: aboutVision.isVisible,
+        };
+      }
+    }
+    if (homePage) {
+      originalHomePage = {
+        title: homePage.title,
+        seoTitle: homePage.seoTitle,
+        seoDescription: homePage.seoDescription,
+        status: homePage.status,
+        publishedAt: homePage.publishedAt,
+        publishedSnapshotJson: homePage.publishedSnapshotJson,
+        updatedById: homePage.updatedById,
+      };
+      const homeVision = homePage.sections.find(
+        (s) => s.sectionKey === 'mission_vision',
+      );
+      if (homeVision) {
+        originalHomeVisionSection = {
+          id: homeVision.id,
+          heading: homeVision.heading,
+          subheading: homeVision.subheading,
+          bodyJson: homeVision.bodyJson,
+          isVisible: homeVision.isVisible,
         };
       }
     }
@@ -106,21 +172,41 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
   });
 
   afterAll(async () => {
-    if (originalHistorySection) {
-      await prisma.pageSection.update({
-        where: { id: originalHistorySection.id },
-        data: {
-          heading: originalHistorySection.heading,
-          subheading: originalHistorySection.subheading,
-          bodyJson: originalHistorySection.bodyJson as Prisma.InputJsonValue,
-          isVisible: originalHistorySection.isVisible,
-        },
-      });
+    for (const sec of [
+      originalHistorySection,
+      originalAboutVisionSection,
+      originalHomeVisionSection,
+    ]) {
+      if (sec) {
+        await prisma.pageSection.update({
+          where: { id: sec.id },
+          data: {
+            heading: sec.heading,
+            subheading: sec.subheading,
+            bodyJson: sec.bodyJson as Prisma.InputJsonValue,
+            isVisible: sec.isVisible,
+          },
+        });
+      }
     }
     if (originalAboutPage) {
       await prisma.websitePage.update({
         where: { slug: 'about' },
-        data: originalAboutPage,
+        data: {
+          ...originalAboutPage,
+          publishedSnapshotJson:
+            originalAboutPage.publishedSnapshotJson as Prisma.InputJsonValue,
+        },
+      });
+    }
+    if (originalHomePage) {
+      await prisma.websitePage.update({
+        where: { slug: 'home' },
+        data: {
+          ...originalHomePage,
+          publishedSnapshotJson:
+            originalHomePage.publishedSnapshotJson as Prisma.InputJsonValue,
+        },
       });
     }
     await prisma.authSession.deleteMany({
@@ -176,7 +262,7 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
     const cmCsrf = extractCsrfValue(cmCookies);
 
     const draftHeading = 'Draft Updated History Section (E2E)';
-    await request(app.getHttpServer())
+    const draftPatchRes = await request(app.getHttpServer())
       .patch('/api/v1/admin/pages/about/sections/history')
       .set('User-Agent', 'supertest-pages-e2e')
       .set('Cookie', cmCookies)
@@ -188,6 +274,22 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
         saveAsDraft: true,
       })
       .expect(200);
+
+    expect(draftPatchRes.body.data.status).toBe('DRAFT');
+    expect(draftPatchRes.body.data.publishedSnapshot).toBeTruthy();
+    expect(
+      draftPatchRes.body.data.publishedSnapshot.sections.some(
+        (s: { sectionKey: string; heading: string | null }) =>
+          s.sectionKey === 'history' &&
+          s.heading === originalHistorySection?.heading,
+      ),
+    ).toBe(true);
+    expect(
+      draftPatchRes.body.data.sections.some(
+        (s: { sectionKey: string; heading: string | null }) =>
+          s.sectionKey === 'history' && s.heading === draftHeading,
+      ),
+    ).toBe(true);
 
     // Draft page must NOT be exposed on public GET /api/v1/pages/about
     await request(app.getHttpServer()).get('/api/v1/pages/about').expect(404);
@@ -239,5 +341,75 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
         (s: { heading: string | null }) => s.heading === draftHeading,
       ),
     ).toBe(true);
+  });
+
+  it('synchronizes Our Vision & Mission bidirectionally between /home and /about', async () => {
+    const cmLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'supertest-pages-e2e')
+      .send({ email: cmEmail, password: testPassword })
+      .expect(200);
+    const cmCookies = cmLogin.headers['set-cookie'] as string[];
+    const cmCsrf = extractCsrfValue(cmCookies);
+
+    // 1. Update Vision & Mission on /about -> /home mission_vision updates automatically
+    await request(app.getHttpServer())
+      .patch('/api/v1/admin/pages/about/sections/vision_mission')
+      .set('User-Agent', 'supertest-pages-e2e')
+      .set('Cookie', cmCookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', cmCsrf)
+      .send({
+        heading: 'Synced Vision & Mission',
+        bodyJson: {
+          visionHeading: 'Our Shared Vision',
+          vision: 'Updated shared vision across both pages.',
+          missionHeading: 'Our Shared Mission',
+          mission: 'Updated shared mission across both pages.',
+        },
+        saveAsDraft: false,
+      })
+      .expect(200);
+
+    const homeAfterAboutEdit = await request(app.getHttpServer())
+      .get('/api/v1/pages/home')
+      .expect(200);
+    const homeVisionSection = homeAfterAboutEdit.body.data.sections.find(
+      (s: { sectionKey: string }) => s.sectionKey === 'mission_vision',
+    );
+    expect(homeVisionSection.heading).toBe('Synced Vision & Mission');
+    expect(homeVisionSection.bodyJson.vision).toBe(
+      'Updated shared vision across both pages.',
+    );
+
+    // 2. Update Vision & Mission on /home -> /about vision_mission updates automatically
+    await request(app.getHttpServer())
+      .patch('/api/v1/admin/pages/home/sections/mission_vision')
+      .set('User-Agent', 'supertest-pages-e2e')
+      .set('Cookie', cmCookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', cmCsrf)
+      .send({
+        heading: 'Home Synced Vision & Mission',
+        bodyJson: {
+          visionHeading: 'Our Vision',
+          vision: 'Updated from Home and reflected on About.',
+          missionHeading: 'Our Mission',
+          mission: 'Updated mission from Home.',
+        },
+        saveAsDraft: false,
+      })
+      .expect(200);
+
+    const aboutAfterHomeEdit = await request(app.getHttpServer())
+      .get('/api/v1/pages/about')
+      .expect(200);
+    const aboutVisionSection = aboutAfterHomeEdit.body.data.sections.find(
+      (s: { sectionKey: string }) => s.sectionKey === 'vision_mission',
+    );
+    expect(aboutVisionSection.heading).toBe('Home Synced Vision & Mission');
+    expect(aboutVisionSection.bodyJson.vision).toBe(
+      'Updated from Home and reflected on About.',
+    );
   });
 });

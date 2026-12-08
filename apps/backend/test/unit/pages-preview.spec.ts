@@ -4,7 +4,10 @@ import type { PrismaService } from '../../src/infrastructure/prisma/prisma.servi
 import type { RevalidationService } from '../../src/infrastructure/revalidation/revalidation.service.js';
 import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
-import { PREVIEW_TOKEN_TTL_MS } from '../../src/modules/pages/pages.schemas.js';
+import {
+  PREVIEW_TOKEN_TTL_MS,
+  updatePageSectionSchema,
+} from '../../src/modules/pages/pages.schemas.js';
 import { PagesService } from '../../src/modules/pages/pages.service.js';
 import {
   signPreviewToken,
@@ -139,5 +142,16 @@ describe('PagesService', () => {
       }),
     );
     expect(revalidateTags).toHaveBeenCalledWith(['pages', 'page:about']);
+  });
+
+  it('allows updating heading/subheading when section bodyJson is an empty object {}', () => {
+    const parsed = updatePageSectionSchema.safeParse({
+      heading: 'Donation & Support Enquiry',
+      subheading: 'Updated subheading for support enquiries.',
+      bodyJson: {},
+      displayOrder: 4,
+      isVisible: true,
+    });
+    expect(parsed.success).toBe(true);
   });
 });

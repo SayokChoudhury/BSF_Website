@@ -15,6 +15,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ContentStatusBadge } from '@/components/cms/ContentStatusBadge';
+import {
+  computePageMetaComparison,
+  computeSectionComparison,
+  FieldPublishedHint,
+  SectionDiffSummaryCard,
+} from '@/components/cms/PageDiffPanel';
 import { MediaPickerModal } from '@/components/media/MediaPickerModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -44,6 +50,22 @@ import type { MediaAssetView } from '@/types/media';
 
 const TEXTAREA_CLASSES =
   'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15 disabled:cursor-not-allowed disabled:bg-[#F1F5F4]';
+
+const SHARED_SECTION_NOTICE_MAP: Record<
+  string,
+  { badge: string; message: string }
+> = {
+  'home:mission_vision': {
+    badge: 'Synced with /about',
+    message:
+      'Shared content with /about (Vision Mission). Saving live or publishing automatically updates both /home and /about.',
+  },
+  'about:vision_mission': {
+    badge: 'Synced with /home',
+    message:
+      'Shared content with /home (Mission Vision). Saving live or publishing automatically updates both /about and /home.',
+  },
+};
 
 interface PageMetaDraft {
   title: string;
@@ -99,6 +121,34 @@ function buildPageMetaDraft(page: WebsitePageView): PageMetaDraft {
   };
 }
 
+function resolveSectionBodyForComparison(
+  draft: SectionDraft,
+): Record<string, unknown> {
+  if (!draft.rawMode) return draft.bodyObject;
+  try {
+    const parsed = JSON.parse(draft.rawJson) as unknown;
+    return isPlainRecord(parsed) ? parsed : draft.bodyObject;
+  } catch {
+    return draft.bodyObject;
+  }
+}
+
+function getComparableSectionState(
+  section: PageSectionView,
+  draft: SectionDraft,
+) {
+  const parsedOrder = Number.parseInt(draft.displayOrder, 10);
+  return {
+    heading: draft.heading.trim() || null,
+    subheading: draft.subheading.trim() || null,
+    displayOrder: Number.isNaN(parsedOrder)
+      ? section.displayOrder
+      : parsedOrder,
+    isVisible: draft.isVisible,
+    bodyJson: resolveSectionBodyForComparison(draft),
+  };
+}
+
 export function PagesEditorPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('content:write');
@@ -143,6 +193,36 @@ export function PagesEditorPage() {
   const selectedPage = React.useMemo(
     () => pages.find((page) => page.slug === selectedSlug) ?? null,
     [pages, selectedSlug],
+  );
+
+  const publishedSectionsMap = React.useMemo(() => {
+    const map = new Map<
+      string,
+      NonNullable<WebsitePageView['publishedSnapshot']>['sections'][number]
+    >();
+    if (!selectedPage?.publishedSnapshot) return map;
+    for (const sec of selectedPage.publishedSnapshot.sections) {
+      map.set(sec.sectionKey, sec);
+    }
+    return map;
+  }, [selectedPage]);
+
+  const pageMetaRows = React.useMemo(
+    () =>
+      selectedPage
+        ? computePageMetaComparison(pageMeta, selectedPage.publishedSnapshot)
+        : [],
+    [pageMeta, selectedPage],
+  );
+
+  const pageMetaRowMap = React.useMemo(
+    () => new Map(pageMetaRows.map((row) => [row.key, row])),
+    [pageMetaRows],
+  );
+
+  const changedMetaRows = React.useMemo(
+    () => pageMetaRows.filter((row) => row.isChanged),
+    [pageMetaRows],
   );
 
   const hydrateDraftsFromPage = React.useCallback((page: WebsitePageView) => {
@@ -196,16 +276,45 @@ export function PagesEditorPage() {
     hydrateDraftsFromPage(page);
   }
 
-  function applyUpdatedPage(updated: WebsitePageView) {
+  function applyUpdatedPage(
+    updated: WebsitePageView,
+    options: { syncPageMeta?: boolean; syncSectionKey?: string | 'all' } = {
+      syncPageMeta: true,
+      syncSectionKey: 'all',
+    },
+  ) {
     setPages((prev) =>
       prev.map((page) => (page.slug === updated.slug ? updated : page)),
     );
-    setPageMeta(buildPageMetaDraft(updated));
-    const nextDrafts: Record<string, SectionDraft> = {};
-    for (const sec of updated.sections) {
-      nextDrafts[sec.sectionKey] = buildSectionDraft(sec);
+    if (options.syncPageMeta) {
+      setPageMeta(buildPageMetaDraft(updated));
     }
-    setSectionDrafts(nextDrafts);
+    if (options.syncSectionKey === 'all') {
+      const nextDrafts: Record<string, SectionDraft> = {};
+      for (const sec of updated.sections) {
+        nextDrafts[sec.sectionKey] = buildSectionDraft(sec);
+      }
+      setSectionDrafts(nextDrafts);
+    } else if (options.syncSectionKey) {
+      const targetSec = updated.sections.find(
+        (sec) => sec.sectionKey === options.syncSectionKey,
+      );
+      if (targetSec) {
+        setSectionDrafts((prev) => ({
+          ...prev,
+          [targetSec.sectionKey]: buildSectionDraft(targetSec),
+        }));
+      }
+    }
+  }
+
+  async function refreshAllPagesInBackground() {
+    try {
+      const latest = await fetchAdminPages();
+      setPages(latest);
+    } catch {
+      // Best-effort refresh for paired shared sections
+    }
   }
 
   async function handleSavePageMeta(asDraft: boolean) {
@@ -227,7 +336,7 @@ export function PagesEditorPage() {
           : null,
         ...(asDraft ? { status: 'DRAFT' as const } : {}),
       });
-      applyUpdatedPage(updated);
+      applyUpdatedPage(updated, { syncPageMeta: true });
       setNotice(
         asDraft
           ? `Saved "${updated.title}" as a draft.`
@@ -255,6 +364,12 @@ export function PagesEditorPage() {
           ? await publishAdminPage(selectedPage.slug)
           : await unpublishAdminPage(selectedPage.slug);
       applyUpdatedPage(updated);
+      if (
+        action === 'publish' &&
+        (selectedPage.slug === 'home' || selectedPage.slug === 'about')
+      ) {
+        void refreshAllPagesInBackground();
+      }
       setNotice(
         action === 'publish'
           ? `"${updated.title}" is now published on the public website.`
@@ -348,8 +463,8 @@ export function PagesEditorPage() {
     if (draft.rawMode) {
       try {
         const parsed = JSON.parse(draft.rawJson) as unknown;
-        if (!isPlainRecord(parsed) || Object.keys(parsed).length === 0) {
-          setError('Section body JSON must be a non-empty JSON object.');
+        if (!isPlainRecord(parsed)) {
+          setError('Section body JSON must be a valid JSON object.');
           return;
         }
         setError(null);
@@ -379,8 +494,8 @@ export function PagesEditorPage() {
     if (draft.rawMode) {
       try {
         const parsed = JSON.parse(draft.rawJson) as unknown;
-        if (!isPlainRecord(parsed) || Object.keys(parsed).length === 0) {
-          setError('Section body JSON must be a non-empty JSON object.');
+        if (!isPlainRecord(parsed)) {
+          setError('Section body JSON must be a valid JSON object.');
           return;
         }
         bodyJson = parsed;
@@ -412,11 +527,22 @@ export function PagesEditorPage() {
           saveAsDraft,
         },
       );
-      applyUpdatedPage(updated);
+      applyUpdatedPage(updated, {
+        syncPageMeta: false,
+        syncSectionKey: sectionKey,
+      });
+      const isSharedSection = Boolean(
+        SHARED_SECTION_NOTICE_MAP[`${selectedPage.slug}:${sectionKey}`],
+      );
+      if (isSharedSection && !saveAsDraft) {
+        void refreshAllPagesInBackground();
+      }
       setNotice(
         saveAsDraft
           ? `Saved section "${sectionKey}" as draft on "${updated.title}".`
-          : `Saved section "${sectionKey}" on "${updated.title}".`,
+          : isSharedSection
+            ? `Saved and synced "${sectionKey}" across /home and /about.`
+            : `Saved section "${sectionKey}" on "${updated.title}".`,
       );
     } catch (err) {
       setError(
@@ -494,10 +620,10 @@ export function PagesEditorPage() {
             </div>
           </CardContent>
           {verifiedPreviewPayload ? (
-            <div className="border-t border-[#D8E3E1] bg-white p-4">
-              <div className="mb-2 flex items-center justify-between">
+            <div className="space-y-4 border-t border-[#D8E3E1] bg-white p-4">
+              <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[#1A2423]">
-                  Verified Backend Draft Response (
+                  Verified Draft vs. Published Snapshot (
                   {verifiedPreviewPayload.sections.length} sections)
                 </span>
                 <button
@@ -508,9 +634,49 @@ export function PagesEditorPage() {
                   Hide
                 </button>
               </div>
-              <pre className="max-h-60 overflow-auto rounded-md bg-[#F8FAF9] p-3 text-xs text-[#1A2423]">
-                {JSON.stringify(verifiedPreviewPayload, null, 2)}
-              </pre>
+              {verifiedPreviewPayload.publishedSnapshot ? (
+                <div className="space-y-3">
+                  <SectionDiffSummaryCard
+                    rows={computePageMetaComparison(
+                      {
+                        title: verifiedPreviewPayload.title,
+                        seoTitle: verifiedPreviewPayload.seoTitle ?? '',
+                        seoDescription:
+                          verifiedPreviewPayload.seoDescription ?? '',
+                      },
+                      verifiedPreviewPayload.publishedSnapshot,
+                    )}
+                  />
+                  {verifiedPreviewPayload.sections.map((sec) => {
+                    const pubSec =
+                      verifiedPreviewPayload.publishedSnapshot?.sections.find(
+                        (s) => s.sectionKey === sec.sectionKey,
+                      );
+                    const secRows = computeSectionComparison(sec, pubSec);
+                    const secChangedCount = secRows.filter(
+                      (r) => r.isChanged,
+                    ).length;
+                    if (secChangedCount === 0) return null;
+                    return (
+                      <div key={sec.id} className="space-y-1.5">
+                        <p className="text-xs font-semibold text-[#1E5F5B]">
+                          {formatFieldLabel(sec.sectionKey)} (
+                          {secChangedCount} modified)
+                        </p>
+                        <SectionDiffSummaryCard rows={secRows} />
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <details className="rounded-md border border-[#E6ECEA] bg-[#F8FAF9] p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-[#4A5D5B]">
+                  Raw Verified Draft &amp; Published Payload (JSON)
+                </summary>
+                <pre className="mt-2 max-h-60 overflow-auto rounded bg-white p-3 text-xs text-[#1A2423]">
+                  {JSON.stringify(verifiedPreviewPayload, null, 2)}
+                </pre>
+              </details>
             </div>
           ) : null}
         </Card>
@@ -653,14 +819,179 @@ export function PagesEditorPage() {
                 </CardContent>
               </Card>
 
+              {/* Draft vs Published Overview */}
+              {selectedPage.publishedSnapshot ? (
+                (() => {
+                  const metaHasUnsavedEdits = computePageMetaComparison(
+                    pageMeta,
+                    {
+                      title: selectedPage.title,
+                      seoTitle: selectedPage.seoTitle,
+                      seoDescription: selectedPage.seoDescription,
+                      publishedAt: selectedPage.publishedAt,
+                      sections: [],
+                    },
+                  ).some((row) => row.isChanged);
+
+                  const modifiedSections = selectedPage.sections
+                    .map((sec) => {
+                      const draft =
+                        sectionDrafts[sec.sectionKey] ??
+                        buildSectionDraft(sec);
+                      const currentState = getComparableSectionState(sec, draft);
+                      const publishedSec = publishedSectionsMap.get(
+                        sec.sectionKey,
+                      ) ?? {
+                        sectionKey: sec.sectionKey,
+                        heading: null,
+                        subheading: null,
+                        bodyJson: {},
+                        displayOrder: sec.displayOrder,
+                        isVisible: false,
+                      };
+                      const rows = computeSectionComparison(
+                        currentState,
+                        publishedSec,
+                      );
+                      const changedCount = rows.filter(
+                        (r) => r.isChanged,
+                      ).length;
+                      const hasUnsavedEdits = computeSectionComparison(
+                        currentState,
+                        sec,
+                      ).some((r) => r.isChanged);
+                      return {
+                        id: sec.id,
+                        sectionKey: sec.sectionKey,
+                        changedCount,
+                        hasUnsavedEdits,
+                        rows,
+                      };
+                    })
+                    .filter((item) => item.changedCount > 0);
+
+                  if (
+                    selectedPage.status === 'PUBLISHED' &&
+                    changedMetaRows.length === 0 &&
+                    modifiedSections.length === 0
+                  ) {
+                    return null;
+                  }
+
+                  return (
+                    <Card className="border-[#FDE68A] bg-[#FEF3C7]/25">
+                      <CardContent className="space-y-3 p-4 text-xs text-[#78350F]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[#92400E]">
+                            Published Baseline vs. Current Draft Changes
+                          </span>
+                          {selectedPage.publishedSnapshot.publishedAt ? (
+                            <span>
+                              Last published{' '}
+                              {formatAdminTimestamp(
+                                selectedPage.publishedSnapshot.publishedAt,
+                              )}
+                            </span>
+                          ) : null}
+                        </div>
+                        {changedMetaRows.length === 0 &&
+                        modifiedSections.length === 0 ? (
+                          <p>
+                            This page is currently in{' '}
+                            <strong>{selectedPage.status}</strong> status with
+                            no field differences from the last published
+                            snapshot.
+                          </p>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {changedMetaRows.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    document
+                                      .getElementById('page-meta-card')
+                                      ?.scrollIntoView({
+                                        behavior: 'smooth',
+                                        block: 'start',
+                                      })
+                                  }
+                                  className="cursor-pointer rounded-full border border-[#F59E0B]/40 bg-white px-2.5 py-0.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
+                                >
+                                  Page Metadata ({changedMetaRows.length}{' '}
+                                  modified
+                                  {metaHasUnsavedEdits ? ' · unsaved' : ''})
+                                </button>
+                              ) : null}
+                              {modifiedSections.map((mod) => (
+                                <button
+                                  key={mod.sectionKey}
+                                  type="button"
+                                  onClick={() => {
+                                    setExpandedSections((prev) => ({
+                                      ...prev,
+                                      [mod.sectionKey]: true,
+                                    }));
+                                    document
+                                      .getElementById(
+                                        `section-card-${mod.sectionKey}`,
+                                      )
+                                      ?.scrollIntoView({
+                                        behavior: 'smooth',
+                                        block: 'start',
+                                      });
+                                  }}
+                                  className="cursor-pointer rounded-full border border-[#F59E0B]/40 bg-white px-2.5 py-0.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
+                                >
+                                  {formatFieldLabel(mod.sectionKey)} (
+                                  {mod.changedCount} modified
+                                  {mod.hasUnsavedEdits ? ' · unsaved' : ''})
+                                </button>
+                              ))}
+                            </div>
+
+                            {changedMetaRows.length > 0 ? (
+                              <SectionDiffSummaryCard
+                                key={`overview-meta-${selectedPage.id}`}
+                                rows={pageMetaRows}
+                                title="Page Details & SEO Metadata"
+                              />
+                            ) : null}
+
+                            {modifiedSections.map((mod) => (
+                              <SectionDiffSummaryCard
+                                key={`overview-sec-${mod.id}`}
+                                rows={mod.rows}
+                                title={`${formatFieldLabel(mod.sectionKey)} Section`}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })()
+              ) : null}
+
               {/* Page metadata & SEO */}
-              <Card>
-                <CardHeader>
+              <Card id="page-meta-card">
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
                   <CardTitle className="text-base">
                     Page Details &amp; SEO Metadata
                   </CardTitle>
+                  {changedMetaRows.length > 0 ? (
+                    <Badge variant="warning">
+                      {changedMetaRows.length} modified
+                    </Badge>
+                  ) : null}
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  <SectionDiffSummaryCard
+                    key={`meta-diff-${selectedPage.id}`}
+                    rows={pageMetaRows}
+                    title="Published vs Current Page Details"
+                    defaultOpen={changedMetaRows.length > 0}
+                  />
                   <div className="space-y-1.5">
                     <Label htmlFor="page-title">Page Title</Label>
                     <Input
@@ -675,6 +1006,7 @@ export function PagesEditorPage() {
                       maxLength={200}
                       disabled={!canWrite}
                     />
+                    <FieldPublishedHint row={pageMetaRowMap.get('title')} />
                   </div>
 
                   <div className="space-y-1.5">
@@ -697,6 +1029,7 @@ export function PagesEditorPage() {
                       placeholder="Optional search engine title"
                       disabled={!canWrite}
                     />
+                    <FieldPublishedHint row={pageMetaRowMap.get('seoTitle')} />
                   </div>
 
                   <div className="space-y-1.5">
@@ -720,6 +1053,9 @@ export function PagesEditorPage() {
                       placeholder="Concise search snippet describing this page"
                       className={TEXTAREA_CLASSES}
                       disabled={!canWrite}
+                    />
+                    <FieldPublishedHint
+                      row={pageMetaRowMap.get('seoDescription')}
                     />
                   </div>
 
@@ -755,9 +1091,46 @@ export function PagesEditorPage() {
                   const isExpanded =
                     expandedSections[section.sectionKey] ?? false;
                   const isSaving = savingSectionKey === section.sectionKey;
+                  const currentSectionState = getComparableSectionState(
+                    section,
+                    draft,
+                  );
+                  const publishedSection =
+                    publishedSectionsMap.get(section.sectionKey) ??
+                    (selectedPage.publishedSnapshot
+                      ? {
+                          sectionKey: section.sectionKey,
+                          heading: null,
+                          subheading: null,
+                          bodyJson: {},
+                          displayOrder: section.displayOrder,
+                          isVisible: false,
+                        }
+                      : undefined);
+                  const diffRows = computeSectionComparison(
+                    currentSectionState,
+                    publishedSection,
+                  );
+                  const diffRowMap = new Map(
+                    diffRows.map((row) => [row.key, row]),
+                  );
+                  const modifiedCount = diffRows.filter(
+                    (row) => row.isChanged,
+                  ).length;
+                  const unsavedCount = computeSectionComparison(
+                    currentSectionState,
+                    section,
+                  ).filter((row) => row.isChanged).length;
+                  const sharedNotice =
+                    SHARED_SECTION_NOTICE_MAP[
+                      `${selectedPage.slug}:${section.sectionKey}`
+                    ];
 
                   return (
-                    <Card key={section.id}>
+                    <Card
+                      key={section.id}
+                      id={`section-card-${section.sectionKey}`}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
                         <button
                           type="button"
@@ -767,14 +1140,28 @@ export function PagesEditorPage() {
                               [section.sectionKey]: !isExpanded,
                             }))
                           }
-                          className="flex cursor-pointer items-center gap-2.5 text-left"
+                          className="flex cursor-pointer flex-wrap items-center gap-2.5 text-left"
                         >
                           <Badge variant="brand">
                             {formatFieldLabel(section.sectionKey)}
                           </Badge>
                           <span className="text-sm font-semibold text-[#1A2423]">
-                            {draft.heading || 'Untitled section'}
+                            {draft.heading ||
+                              `${formatFieldLabel(section.sectionKey)} Section`}
                           </span>
+                          {sharedNotice ? (
+                            <Badge variant="neutral">{sharedNotice.badge}</Badge>
+                          ) : null}
+                          {modifiedCount > 0 ? (
+                            <Badge variant="warning">
+                              Modified ({modifiedCount})
+                            </Badge>
+                          ) : publishedSection ? (
+                            <Badge variant="success">Published</Badge>
+                          ) : null}
+                          {unsavedCount > 0 ? (
+                            <Badge variant="neutral">Unsaved edits</Badge>
+                          ) : null}
                         </button>
 
                         <div className="flex items-center gap-2 text-xs text-[#4A5D5B]">
@@ -808,6 +1195,15 @@ export function PagesEditorPage() {
 
                       {isExpanded ? (
                         <CardContent className="space-y-4 border-t border-[#E6ECEA] pt-5">
+                          {sharedNotice ? (
+                            <Alert variant="info">{sharedNotice.message}</Alert>
+                          ) : null}
+                          <SectionDiffSummaryCard
+                            key={`sec-diff-${section.id}`}
+                            rows={diffRows}
+                            defaultOpen={modifiedCount > 0}
+                          />
+
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                             <div className="space-y-1.5 sm:col-span-3">
                               <Label htmlFor={`sec-heading-${section.id}`}>
@@ -824,6 +1220,9 @@ export function PagesEditorPage() {
                                 }
                                 maxLength={200}
                                 disabled={!canWrite}
+                              />
+                              <FieldPublishedHint
+                                row={diffRowMap.get('heading')}
                               />
                             </div>
                             <div className="space-y-1.5">
@@ -843,6 +1242,9 @@ export function PagesEditorPage() {
                                   }))
                                 }
                                 disabled={!canWrite}
+                              />
+                              <FieldPublishedHint
+                                row={diffRowMap.get('displayOrder')}
                               />
                             </div>
                           </div>
@@ -866,23 +1268,31 @@ export function PagesEditorPage() {
                               className={TEXTAREA_CLASSES}
                               disabled={!canWrite}
                             />
+                            <FieldPublishedHint
+                              row={diffRowMap.get('subheading')}
+                            />
                           </div>
 
-                          <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[#1A2423]">
-                            <input
-                              type="checkbox"
-                              checked={draft.isVisible}
-                              onChange={(e) =>
-                                updateDraft(section.sectionKey, (prev) => ({
-                                  ...prev,
-                                  isVisible: e.target.checked,
-                                }))
-                              }
-                              disabled={!canWrite}
-                              className="h-4 w-4 rounded border-[#D8E3E1] text-[#1E5F5B] focus:ring-[#1E5F5B]"
+                          <div>
+                            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[#1A2423]">
+                              <input
+                                type="checkbox"
+                                checked={draft.isVisible}
+                                onChange={(e) =>
+                                  updateDraft(section.sectionKey, (prev) => ({
+                                    ...prev,
+                                    isVisible: e.target.checked,
+                                  }))
+                                }
+                                disabled={!canWrite}
+                                className="h-4 w-4 rounded border-[#D8E3E1] text-[#1E5F5B] focus:ring-[#1E5F5B]"
+                              />
+                              Show this section on the public page
+                            </label>
+                            <FieldPublishedHint
+                              row={diffRowMap.get('isVisible')}
                             />
-                            Show this section on the public page
-                          </label>
+                          </div>
 
                           <div className="rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4 space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -939,6 +1349,12 @@ export function PagesEditorPage() {
                               </div>
                             ) : (
                               <div className="space-y-4">
+                                {Object.keys(draft.bodyObject).length === 0 ? (
+                                  <p className="text-xs text-[#4A5D5B]">
+                                    This section uses Heading and Subheading
+                                    above (no extra structured body fields).
+                                  </p>
+                                ) : null}
                                 {Object.entries(draft.bodyObject).map(
                                   ([fieldKey, fieldValue]) => {
                                     if (typeof fieldValue === 'string') {
@@ -1010,6 +1426,11 @@ export function PagesEditorPage() {
                                               disabled={!canWrite}
                                             />
                                           )}
+                                          <FieldPublishedHint
+                                            row={diffRowMap.get(
+                                              `body:${fieldKey}`,
+                                            )}
+                                          />
                                         </div>
                                       );
                                     }
@@ -1146,6 +1567,11 @@ export function PagesEditorPage() {
                                               </div>
                                             ))}
                                           </div>
+                                          <FieldPublishedHint
+                                            row={diffRowMap.get(
+                                              `body:${fieldKey}`,
+                                            )}
+                                          />
                                         </div>
                                       );
                                     }

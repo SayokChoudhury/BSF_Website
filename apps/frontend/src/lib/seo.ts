@@ -59,10 +59,21 @@ export function buildPageMetadata(input: BuildPageMetadataInput = {}): Metadata 
     input.ogImageUrl?.trim() || settings.seo_defaults.ogImageUrl || null;
   const images = imageCandidate ? [{ url: imageCandidate }] : undefined;
 
+  const faviconUrl = settings.site_identity.faviconUrl?.trim() || null;
+  const faviconVersion = settings.site_identity.faviconMediaId || faviconUrl;
+  const iconHref = faviconUrl
+    ? `/api/favicon?v=${encodeURIComponent(faviconVersion ?? "")}`
+    : "/default-favicon.ico";
+
   return {
     metadataBase: new URL(`${siteUrl}/`),
     title: rawTitle || settings.seo_defaults.defaultTitle,
     description: resolvedDescription,
+    icons: {
+      icon: [{ url: iconHref }],
+      shortcut: [{ url: iconHref }],
+      apple: [{ url: iconHref }],
+    },
     alternates: {
       canonical,
     },

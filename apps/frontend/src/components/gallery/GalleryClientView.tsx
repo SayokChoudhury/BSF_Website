@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ExternalLink,
   Images,
+  Play,
   Video,
   X,
 } from "lucide-react";
@@ -52,11 +53,83 @@ function formatEventDate(iso: string | null): string | null {
 interface GalleryClientViewProps {
   items: GalleryItemView[];
   initialCategory?: string;
+  videoThumbnails?: Record<string, string>;
+}
+
+function VideoEmbedMediaCard({
+  title,
+  externalVideoUrl,
+  thumbnailUrl,
+}: {
+  title: string;
+  externalVideoUrl: string | null;
+  thumbnailUrl?: string;
+}) {
+  const [thumbFailed, setThumbFailed] = React.useState(false);
+
+  if (thumbnailUrl && !thumbFailed && externalVideoUrl) {
+    return (
+      <a
+        href={externalVideoUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Watch ${title} (opens external video)`}
+        className="group relative block aspect-[4/3] w-full overflow-hidden border-b border-[#D8E3E1] bg-[#1A2423]"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={thumbnailUrl}
+          alt={title}
+          loading="lazy"
+          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+          onError={() => setThumbFailed(true)}
+          onLoad={(event) => {
+            const img = event.currentTarget;
+            if (
+              thumbnailUrl.includes("i.ytimg.com") &&
+              img.naturalWidth === 120 &&
+              img.naturalHeight === 90
+            ) {
+              setThumbFailed(true);
+            }
+          }}
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A2423]/75 via-[#1A2423]/15 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-[#144542] shadow-md transition-transform duration-200 group-hover:scale-105">
+            <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+          </span>
+        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-white">
+          <span>Watch Programme Video</span>
+          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </div>
+      </a>
+    );
+  }
+
+  return (
+    <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 border-b border-[#D8E3E1] bg-[#EEF4F3] p-6 text-center">
+      <Video className="h-10 w-10 text-[#1E5F5B]" aria-hidden="true" />
+      {externalVideoUrl ? (
+        <a
+          href={externalVideoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#1E5F5B] bg-white px-4 py-2 text-xs font-semibold text-[#1E5F5B] hover:bg-[#F8FAF9]"
+        >
+          <span>Watch Programme Video</span>
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        </a>
+      ) : null}
+    </div>
+  );
 }
 
 export function GalleryClientView({
   items,
   initialCategory = "",
+  videoThumbnails = {},
 }: GalleryClientViewProps) {
   const normalizedInitial = GALLERY_TABS.some(
     (tab) => tab.value === initialCategory.toUpperCase(),
@@ -224,23 +297,15 @@ export function GalleryClientView({
                     />
                   </button>
                 ) : (
-                  <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 border-b border-[#D8E3E1] bg-[#EEF4F3] p-6 text-center">
-                    <Video
-                      className="h-10 w-10 text-[#1E5F5B]"
-                      aria-hidden="true"
-                    />
-                    {item.externalVideoUrl ? (
-                      <a
-                        href={item.externalVideoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#1E5F5B] bg-white px-4 py-2 text-xs font-semibold text-[#1E5F5B] hover:bg-[#F8FAF9]"
-                      >
-                        <span>Watch Programme Video</span>
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
-                    ) : null}
-                  </div>
+                  <VideoEmbedMediaCard
+                    title={item.title}
+                    externalVideoUrl={item.externalVideoUrl}
+                    thumbnailUrl={
+                      item.externalVideoUrl
+                        ? videoThumbnails[item.externalVideoUrl]
+                        : undefined
+                    }
+                  />
                 )}
 
                 <div className="flex flex-1 flex-col justify-between p-5">

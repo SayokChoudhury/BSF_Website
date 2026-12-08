@@ -9,6 +9,7 @@ import type { RequestClientInfo } from '../auth/auth.service.js';
 import type {
   CreatePreviewTokenInput,
   PreviewTokenResponse,
+  PublishedPageSnapshot,
   UpdatePageInput,
   UpdatePageSectionInput,
   WebsitePageView,
@@ -32,10 +33,137 @@ type PageWithSections = Prisma.WebsitePageGetPayload<{
   include: typeof PAGE_SELECT_INCLUDE_ALL;
 }>;
 
+const SHARED_SECTION_PAIR_MAP: Record<
+  string,
+  { targetSlug: string; targetSectionKey: string }
+> = {
+  'home:mission_vision': {
+    targetSlug: 'about',
+    targetSectionKey: 'vision_mission',
+  },
+  'about:vision_mission': {
+    targetSlug: 'home',
+    targetSectionKey: 'mission_vision',
+  },
+};
+
+async function syncPairedSection(
+  tx: Prisma.TransactionClient,
+  sourceSlug: string,
+  sourceSection: {
+    sectionKey: string;
+    heading: string | null;
+    subheading: string | null;
+    bodyJson: Prisma.JsonValue;
+  },
+  actorId: string,
+): Promise<string | null> {
+  const pair =
+    SHARED_SECTION_PAIR_MAP[`${sourceSlug}:${sourceSection.sectionKey}`];
+  if (!pair) return null;
+
+  const siblingPage = await tx.websitePage.findUnique({
+    where: { slug: pair.targetSlug },
+    include: PAGE_SELECT_INCLUDE_ALL,
+  });
+  if (!siblingPage) return null;
+
+  const siblingSection = siblingPage.sections.find(
+    (sec) => sec.sectionKey === pair.targetSectionKey,
+  );
+  if (!siblingSection) return null;
+
+  await tx.pageSection.update({
+    where: { id: siblingSection.id },
+    data: {
+      heading: sourceSection.heading,
+      subheading: sourceSection.subheading,
+      bodyJson: sourceSection.bodyJson as Prisma.InputJsonValue,
+    },
+  });
+
+  if (siblingPage.status === ContentStatus.PUBLISHED) {
+    const updatedSiblingSections = siblingPage.sections.map((sec) =>
+      sec.id === siblingSection.id
+        ? {
+            ...sec,
+            heading: sourceSection.heading,
+            subheading: sourceSection.subheading,
+            bodyJson: sourceSection.bodyJson,
+          }
+        : sec,
+    );
+    const updatedSiblingSnapshot = buildPublishedSnapshot({
+      ...siblingPage,
+      sections: updatedSiblingSections,
+    });
+    await tx.websitePage.update({
+      where: { id: siblingPage.id },
+      data: {
+        publishedSnapshotJson:
+          updatedSiblingSnapshot as unknown as Prisma.InputJsonValue,
+        updatedById: actorId,
+      },
+    });
+  }
+
+  return siblingPage.slug;
+}
+
+function buildPublishedSnapshot(
+  page: Pick<
+    PageWithSections,
+    'title' | 'seoTitle' | 'seoDescription' | 'publishedAt' | 'sections'
+  >,
+  publishedAtOverride?: Date | null,
+): PublishedPageSnapshot {
+  const sortedSections = [...page.sections].sort(
+    (a, b) =>
+      a.displayOrder - b.displayOrder ||
+      a.sectionKey.localeCompare(b.sectionKey),
+  );
+  return {
+    title: page.title,
+    seoTitle: page.seoTitle,
+    seoDescription: page.seoDescription,
+    publishedAt:
+      (publishedAtOverride ?? page.publishedAt)?.toISOString() ?? null,
+    sections: sortedSections.map((section) => ({
+      sectionKey: section.sectionKey,
+      heading: section.heading,
+      subheading: section.subheading,
+      bodyJson: section.bodyJson,
+      displayOrder: section.displayOrder,
+      isVisible: section.isVisible,
+    })),
+  };
+}
+
+function parsePublishedSnapshot(raw: unknown): PublishedPageSnapshot | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.title !== 'string' || !Array.isArray(obj.sections)) {
+    return null;
+  }
+  return raw as PublishedPageSnapshot;
+}
+
 function mapPage(
   page: PageWithSections,
-  isPreview?: boolean,
+  options?: { isPreview?: boolean; includePublishedSnapshot?: boolean },
 ): WebsitePageView {
+  const publishedSnapshotRaw = (
+    page as { publishedSnapshotJson?: unknown }
+  ).publishedSnapshotJson;
+  const publishedSnapshot = options?.includePublishedSnapshot
+    ? (parsePublishedSnapshot(publishedSnapshotRaw) ??
+      (page.status === ContentStatus.PUBLISHED
+        ? buildPublishedSnapshot(page)
+        : null))
+    : undefined;
+
   return {
     id: page.id,
     slug: page.slug,
@@ -57,7 +185,10 @@ function mapPage(
       isVisible: section.isVisible,
       updatedAt: section.updatedAt.toISOString(),
     })),
-    ...(isPreview !== undefined ? { isPreview } : {}),
+    ...(options?.includePublishedSnapshot ? { publishedSnapshot } : {}),
+    ...(options?.isPreview !== undefined
+      ? { isPreview: options.isPreview }
+      : {}),
   };
 }
 
@@ -107,7 +238,10 @@ export class PagesService {
       throw new NotFoundException('Page not found.');
     }
 
-    return mapPage(page, true);
+    return mapPage(page, {
+      isPreview: true,
+      includePublishedSnapshot: true,
+    });
   }
 
   async listAdminPages(): Promise<WebsitePageView[]> {
@@ -116,12 +250,14 @@ export class PagesService {
       orderBy: { slug: 'asc' },
     });
 
-    return pages.map((page) => mapPage(page));
+    return pages.map((page) =>
+      mapPage(page, { includePublishedSnapshot: true }),
+    );
   }
 
   async getAdminPageBySlug(slug: string): Promise<WebsitePageView> {
     const page = await this.findPageBySlugOrThrow(slug);
-    return mapPage(page);
+    return mapPage(page, { includePublishedSnapshot: true });
   }
 
   async updatePage(
@@ -131,6 +267,31 @@ export class PagesService {
     clientInfo: RequestClientInfo,
   ): Promise<WebsitePageView> {
     const existing = await this.findPageBySlugOrThrow(slug);
+    const nextStatus = input.status ?? existing.status;
+
+    let nextSnapshot: Prisma.InputJsonValue | undefined;
+    if (
+      existing.status === ContentStatus.PUBLISHED &&
+      nextStatus === ContentStatus.DRAFT
+    ) {
+      nextSnapshot = ((existing as { publishedSnapshotJson?: unknown })
+        .publishedSnapshotJson ??
+        buildPublishedSnapshot(existing)) as Prisma.InputJsonValue;
+    } else if (
+      existing.status === ContentStatus.PUBLISHED &&
+      nextStatus === ContentStatus.PUBLISHED
+    ) {
+      nextSnapshot = buildPublishedSnapshot({
+        ...existing,
+        title: input.title ?? existing.title,
+        seoTitle:
+          input.seoTitle !== undefined ? input.seoTitle : existing.seoTitle,
+        seoDescription:
+          input.seoDescription !== undefined
+            ? input.seoDescription
+            : existing.seoDescription,
+      }) as unknown as Prisma.InputJsonValue;
+    }
 
     const updated = await this.prisma.websitePage.update({
       where: { id: existing.id },
@@ -141,6 +302,9 @@ export class PagesService {
           ? { seoDescription: input.seoDescription }
           : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(nextSnapshot !== undefined
+          ? { publishedSnapshotJson: nextSnapshot }
+          : {}),
         updatedById: actor.id,
       },
       include: PAGE_SELECT_INCLUDE_ALL,
@@ -167,7 +331,7 @@ export class PagesService {
       await this.revalidation.revalidateTags(['pages', `page:${updated.slug}`]);
     }
 
-    return mapPage(updated);
+    return mapPage(updated, { includePublishedSnapshot: true });
   }
 
   async updatePageSection(
@@ -196,35 +360,98 @@ export class PagesService {
       );
     }
 
-    const updatedPage = await this.prisma.$transaction(async (tx) => {
-      await tx.pageSection.update({
-        where: { id: section.id },
-        data: {
-          ...(input.heading !== undefined ? { heading: input.heading } : {}),
-          ...(input.subheading !== undefined
-            ? { subheading: input.subheading }
-            : {}),
-          ...(input.bodyJson !== undefined
-            ? { bodyJson: input.bodyJson as Prisma.InputJsonValue }
-            : {}),
-          ...(input.displayOrder !== undefined
-            ? { displayOrder: input.displayOrder }
-            : {}),
-          ...(input.isVisible !== undefined
-            ? { isVisible: input.isVisible }
-            : {}),
-        },
-      });
+    const nextStatus = input.saveAsDraft
+      ? ContentStatus.DRAFT
+      : existingPage.status;
 
-      return tx.websitePage.update({
-        where: { id: existingPage.id },
-        data: {
-          updatedById: actor.id,
-          ...(input.saveAsDraft ? { status: ContentStatus.DRAFT } : {}),
-        },
-        include: PAGE_SELECT_INCLUDE_ALL,
+    let nextSnapshot: Prisma.InputJsonValue | undefined;
+    if (
+      existingPage.status === ContentStatus.PUBLISHED &&
+      nextStatus === ContentStatus.DRAFT
+    ) {
+      nextSnapshot = ((existingPage as { publishedSnapshotJson?: unknown })
+        .publishedSnapshotJson ??
+        buildPublishedSnapshot(existingPage)) as Prisma.InputJsonValue;
+    } else if (
+      existingPage.status === ContentStatus.PUBLISHED &&
+      nextStatus === ContentStatus.PUBLISHED
+    ) {
+      const mergedSections = existingPage.sections.map((sec) =>
+        sec.id === section.id
+          ? {
+              ...sec,
+              heading:
+                input.heading !== undefined ? input.heading : sec.heading,
+              subheading:
+                input.subheading !== undefined
+                  ? input.subheading
+                  : sec.subheading,
+              bodyJson:
+                input.bodyJson !== undefined
+                  ? (input.bodyJson as Prisma.JsonValue)
+                  : sec.bodyJson,
+              displayOrder:
+                input.displayOrder !== undefined
+                  ? input.displayOrder
+                  : sec.displayOrder,
+              isVisible:
+                input.isVisible !== undefined
+                  ? input.isVisible
+                  : sec.isVisible,
+            }
+          : sec,
+      );
+      nextSnapshot = buildPublishedSnapshot({
+        ...existingPage,
+        sections: mergedSections,
+      }) as unknown as Prisma.InputJsonValue;
+    }
+
+    const { savedPage: updatedPage, syncedSlug } =
+      await this.prisma.$transaction(async (tx) => {
+        const savedSection = await tx.pageSection.update({
+          where: { id: section.id },
+          data: {
+            ...(input.heading !== undefined ? { heading: input.heading } : {}),
+            ...(input.subheading !== undefined
+              ? { subheading: input.subheading }
+              : {}),
+            ...(input.bodyJson !== undefined
+              ? { bodyJson: input.bodyJson as Prisma.InputJsonValue }
+              : {}),
+            ...(input.displayOrder !== undefined
+              ? { displayOrder: input.displayOrder }
+              : {}),
+            ...(input.isVisible !== undefined
+              ? { isVisible: input.isVisible }
+              : {}),
+          },
+        });
+
+        const savedPage = await tx.websitePage.update({
+          where: { id: existingPage.id },
+          data: {
+            updatedById: actor.id,
+            ...(input.saveAsDraft ? { status: ContentStatus.DRAFT } : {}),
+            ...(nextSnapshot !== undefined
+              ? { publishedSnapshotJson: nextSnapshot }
+              : {}),
+          },
+          include: PAGE_SELECT_INCLUDE_ALL,
+        });
+
+        const synced =
+          savedPage.status === ContentStatus.PUBLISHED
+            ? await syncPairedSection(
+                tx,
+                savedPage.slug,
+                savedSection,
+                actor.id,
+              )
+            : null;
+
+        return { savedPage, syncedSlug: synced };
       });
-    });
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -236,6 +463,7 @@ export class PagesService {
         pageSlug: updatedPage.slug,
         sectionKey: normalizedKey,
         savedAsDraft: Boolean(input.saveAsDraft),
+        ...(syncedSlug ? { syncedPageSlug: syncedSlug } : {}),
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
@@ -245,13 +473,14 @@ export class PagesService {
       updatedPage.status === ContentStatus.PUBLISHED ||
       existingPage.status === ContentStatus.PUBLISHED
     ) {
-      await this.revalidation.revalidateTags([
-        'pages',
-        `page:${updatedPage.slug}`,
-      ]);
+      const tags = ['pages', `page:${updatedPage.slug}`];
+      if (syncedSlug) {
+        tags.push(`page:${syncedSlug}`);
+      }
+      await this.revalidation.revalidateTags(tags);
     }
 
-    return mapPage(updatedPage);
+    return mapPage(updatedPage, { includePublishedSnapshot: true });
   }
 
   async publishPage(
@@ -260,16 +489,54 @@ export class PagesService {
     clientInfo: RequestClientInfo,
   ): Promise<WebsitePageView> {
     const existing = await this.findPageBySlugOrThrow(slug);
+    const effectivePublishedAt = existing.publishedAt ?? new Date();
+    const publishedSnapshot = buildPublishedSnapshot(
+      existing,
+      effectivePublishedAt,
+    );
 
-    const published = await this.prisma.websitePage.update({
-      where: { id: existing.id },
-      data: {
-        status: ContentStatus.PUBLISHED,
-        publishedAt: existing.publishedAt ?? new Date(),
-        updatedById: actor.id,
-      },
-      include: PAGE_SELECT_INCLUDE_ALL,
-    });
+    const sharedSections = existing.sections.filter(
+      (sec) =>
+        Boolean(SHARED_SECTION_PAIR_MAP[`${existing.slug}:${sec.sectionKey}`]),
+    );
+
+    const syncedSlugs: string[] = [];
+    const published =
+      sharedSections.length > 0
+        ? await this.prisma.$transaction(async (tx) => {
+            const page = await tx.websitePage.update({
+              where: { id: existing.id },
+              data: {
+                status: ContentStatus.PUBLISHED,
+                publishedAt: effectivePublishedAt,
+                publishedSnapshotJson:
+                  publishedSnapshot as unknown as Prisma.InputJsonValue,
+                updatedById: actor.id,
+              },
+              include: PAGE_SELECT_INCLUDE_ALL,
+            });
+            for (const sec of sharedSections) {
+              const target = await syncPairedSection(
+                tx,
+                page.slug,
+                sec,
+                actor.id,
+              );
+              if (target) syncedSlugs.push(target);
+            }
+            return page;
+          })
+        : await this.prisma.websitePage.update({
+            where: { id: existing.id },
+            data: {
+              status: ContentStatus.PUBLISHED,
+              publishedAt: effectivePublishedAt,
+              publishedSnapshotJson:
+                publishedSnapshot as unknown as Prisma.InputJsonValue,
+              updatedById: actor.id,
+            },
+            include: PAGE_SELECT_INCLUDE_ALL,
+          });
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -279,6 +546,7 @@ export class PagesService {
       resourceId: published.id,
       metadata: {
         slug: published.slug,
+        ...(syncedSlugs.length > 0 ? { syncedPageSlugs: syncedSlugs } : {}),
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
@@ -287,9 +555,10 @@ export class PagesService {
     await this.revalidation.revalidateTags([
       'pages',
       `page:${published.slug}`,
+      ...syncedSlugs.map((s) => `page:${s}`),
     ]);
 
-    return mapPage(published);
+    return mapPage(published, { includePublishedSnapshot: true });
   }
 
   async unpublishPage(
@@ -326,7 +595,7 @@ export class PagesService {
       `page:${unpublished.slug}`,
     ]);
 
-    return mapPage(unpublished);
+    return mapPage(unpublished, { includePublishedSnapshot: true });
   }
 
   async createPreviewToken(

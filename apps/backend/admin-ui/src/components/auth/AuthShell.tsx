@@ -1,5 +1,9 @@
 import * as React from 'react';
 import { ShieldCheck } from 'lucide-react';
+import {
+  AdminBrandLogo,
+  useAdminSiteIdentity,
+} from '@/components/layout/AdminBrandLogo';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 
@@ -10,19 +14,25 @@ interface AuthShellProps {
 }
 
 export function AuthShell({ title, subtitle, children }: AuthShellProps) {
+  const siteIdentity = useAdminSiteIdentity();
+
   return (
     <div className="min-h-screen bg-[#F8FAF9] px-4 py-8 sm:py-12 flex flex-col items-center justify-center">
       <div className="w-full max-w-md space-y-5">
         <div className="flex flex-col items-center text-center space-y-2">
-          <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#D8E3E1] bg-white text-[#1E5F5B] shadow-xs">
-            <ShieldCheck className="h-7 w-7" aria-hidden="true" />
-          </div>
+          <AdminBrandLogo
+            logoUrl={siteIdentity.logoUrl}
+            name={siteIdentity.name}
+            sizeClassName="h-14 w-14 rounded-xl shadow-xs"
+            iconClassName="h-7 w-7"
+          />
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#1A2423]">
-              Bolpur Shanti Foundation
+              {siteIdentity.name}
             </h1>
             <p className="mt-0.5 text-xs font-semibold tracking-wider text-[#4A5D5B] uppercase">
-              Administrative &amp; CMS Portal • Est. 2018
+              Administrative &amp; CMS Portal • Estd.{' '}
+              {siteIdentity.establishedYear}
             </p>
           </div>
         </div>

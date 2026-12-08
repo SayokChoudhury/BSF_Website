@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CloudUpload,
+  RotateCcw,
   Search,
   ShieldCheck,
   X,
@@ -20,6 +21,7 @@ import {
   formatFileSize,
   getMediaCategoryLabel,
   MEDIA_CATEGORY_OPTIONS,
+  normalizeMediaCategory,
   type MediaAssetView,
 } from '@/types/media';
 
@@ -54,21 +56,22 @@ export function MediaPickerModal({
   const [totalPages, setTotalPages] = React.useState(1);
   const [searchDraft, setSearchDraft] = React.useState('');
   const [search, setSearch] = React.useState('');
-  const [category, setCategory] = React.useState(defaultCategory);
+  const [category, setCategory] = React.useState('');
   const [consentOnly, setConsentOnly] = React.useState(requireConsentVerified);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = React.useState(false);
+  const requestSeqRef = React.useRef(0);
+  const normalizedUploadCategory = normalizeMediaCategory(defaultCategory);
 
   React.useEffect(() => {
-    if (!open) return;
-    setCategory(defaultCategory);
     setConsentOnly(requireConsentVerified);
     setPage(1);
-  }, [open, defaultCategory, requireConsentVerified]);
+  }, [requireConsentVerified]);
 
   const loadAssets = React.useCallback(async () => {
     if (!open) return;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -79,22 +82,35 @@ export function MediaPickerModal({
         category,
         consentVerified: consentOnly ? 'true' : '',
       });
+      if (seq !== requestSeqRef.current) return;
       setAssets(response.data);
       setTotalPages(response.meta?.totalPages ?? 1);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(
         err instanceof ApiClientError
           ? err.message
           : 'Unable to load media assets.',
       );
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [open, page, search, category, consentOnly]);
 
   React.useEffect(() => {
+    if (!open) {
+      setCategory('');
+      setSearchDraft('');
+      setSearch('');
+      setConsentOnly(requireConsentVerified);
+      setPage(1);
+      setError(null);
+      return;
+    }
     void loadAssets();
-  }, [loadAssets]);
+  }, [open, requireConsentVerified, loadAssets]);
 
   React.useEffect(() => {
     if (!open || uploadOpen) return;
@@ -201,6 +217,18 @@ export function MediaPickerModal({
               />
               <span>Consent Verified Only</span>
             </label>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={() => void loadAssets()}
+              aria-label="Refresh media assets"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Refresh</span>
+            </Button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-6">
@@ -312,7 +340,7 @@ export function MediaPickerModal({
 
       <UploadMediaModal
         open={uploadOpen}
-        defaultCategory={category || defaultCategory}
+        defaultCategory={category || normalizedUploadCategory}
         onClose={() => setUploadOpen(false)}
         onUploaded={(created) => {
           onSelect(created);

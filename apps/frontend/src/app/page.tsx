@@ -57,9 +57,9 @@ async function HomeContent() {
     getCachedGallery(),
   ]);
 
-  const sections = indexVisibleSections(
-    homePageResult.ok ? homePageResult.data.sections : undefined,
-  );
+  const homePage = homePageResult.ok ? homePageResult.data : null;
+  const sections = indexVisibleSections(homePage?.sections);
+  const useFallbackSections = homePage === null;
   const services = servicesResult.ok ? servicesResult.data : [];
   const servicesUnavailable =
     !servicesResult.ok && servicesResult.isOffline;
@@ -73,25 +73,46 @@ async function HomeContent() {
         heroSection={sections.get("hero")}
         introSection={sections.get("introduction")}
         missionVisionSection={sections.get("mission_vision")}
+        showHero={useFallbackSections || sections.has("hero")}
+        showIntro={useFallbackSections || sections.has("introduction")}
+        showMissionVision={
+          useFallbackSections || sections.has("mission_vision")
+        }
         establishedYear={settings.site_identity.establishedYear}
       />
 
       <HomeServicesAndApproach
         services={services}
         servicesUnavailable={servicesUnavailable}
+        servicesSection={sections.get("services_overview")}
         whyChooseUsSection={sections.get("why_choose_us")}
         awarenessSection={sections.get("awareness_info")}
+        showServices={useFallbackSections || sections.has("services_overview")}
+        showWhyChooseUs={useFallbackSections || sections.has("why_choose_us")}
+        showAwareness={useFallbackSections || sections.has("awareness_info")}
       />
 
       <HomeFacilitiesAndCommunity
         facilitiesSection={sections.get("facilities")}
         activitiesSection={sections.get("activities")}
+        testimonialsSection={sections.get("testimonials")}
+        announcementsSection={sections.get("announcements")}
+        showFacilities={useFallbackSections || sections.has("facilities")}
+        showActivities={useFallbackSections || sections.has("activities")}
+        showTestimonials={useFallbackSections || sections.has("testimonials")}
+        showAnnouncements={useFallbackSections || sections.has("announcements")}
         galleryItems={galleryItems}
         testimonials={testimonials}
         announcements={announcements}
       />
 
-      <HomeContactAndCta contactInfo={settings.contact_info} />
+      <HomeContactAndCta
+        contactInfo={settings.contact_info}
+        contactSection={sections.get("contact_summary")}
+        ctaSection={sections.get("cta")}
+        showContact={useFallbackSections || sections.has("contact_summary")}
+        showCta={useFallbackSections || sections.has("cta")}
+      />
     </div>
   );
 }

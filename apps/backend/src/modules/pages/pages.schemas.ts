@@ -42,12 +42,7 @@ export const updatePageSectionSchema = z
   .object({
     heading: z.string().trim().max(200).nullable().optional(),
     subheading: z.string().trim().max(2000).nullable().optional(),
-    bodyJson: z
-      .record(z.string(), z.unknown())
-      .refine((obj) => Object.keys(obj).length > 0, {
-        message: 'bodyJson must be a non-empty JSON object.',
-      })
-      .optional(),
+    bodyJson: z.record(z.string(), z.unknown()).optional(),
     displayOrder: z.coerce.number().int().min(0).max(1000).optional(),
     isVisible: z.boolean().optional(),
     saveAsDraft: z.boolean().optional(),
@@ -79,6 +74,23 @@ export type UpdatePageInput = z.infer<typeof updatePageSchema>;
 export type UpdatePageSectionInput = z.infer<typeof updatePageSectionSchema>;
 export type CreatePreviewTokenInput = z.infer<typeof createPreviewTokenSchema>;
 
+export interface PublishedPageSectionSnapshot {
+  sectionKey: string;
+  heading: string | null;
+  subheading: string | null;
+  bodyJson: unknown;
+  displayOrder: number;
+  isVisible: boolean;
+}
+
+export interface PublishedPageSnapshot {
+  title: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  publishedAt: string | null;
+  sections: PublishedPageSectionSnapshot[];
+}
+
 export interface PageSectionView {
   id: string;
   sectionKey: string;
@@ -102,6 +114,7 @@ export interface WebsitePageView {
   createdAt: string;
   updatedAt: string;
   sections: PageSectionView[];
+  publishedSnapshot?: PublishedPageSnapshot | null;
   isPreview?: boolean;
 }
 

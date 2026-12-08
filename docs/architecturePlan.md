@@ -609,7 +609,7 @@ Designed cleanly without complicating Release 1:
 
 ### 13.2 Verified Institutional Inputs (`INF`)
 
-5. **`INF-01` Identity & Legal — `Use Placeholder`:** Keep Bolpur Shanti Foundation (Est. 2018) and use clearly marked `[PLACEHOLDER]` copy for registration details, history, vision, mission, and core values until verified.
+5. **`INF-01` Identity & Legal — `Use Placeholder`:** Keep Bolpur Shanti Foundation (Estd. 2018) and use clearly marked `[PLACEHOLDER]` copy for registration details, history, vision, mission, and core values until verified.
 6. **`INF-02` Contact Details — `Use Placeholder`:** Keep Bolpur, Birbhum, West Bengal location with `[PLACEHOLDER]` street address, Google Maps link, phone(s), WhatsApp, email, and office hours until verified.
 7. **`INF-03` Verified Services — `Use Placeholder`:** Use `[PLACEHOLDER]` non-clinical draft services based on `problemStatement.txt` until exact offered/clinical services are verified.
 8. **`INF-04` Team & Consent-Approved Media — `Use Placeholder`:** Use `[PLACEHOLDER]` profiles/media and hide unverified qualifications and unconsented testimonials until consent and verified records are supplied.

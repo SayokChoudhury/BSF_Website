@@ -2282,6 +2282,7 @@ export const WebsitePageScalarFieldEnum = {
   seoDescription: 'seoDescription',
   status: 'status',
   publishedAt: 'publishedAt',
+  publishedSnapshotJson: 'publishedSnapshotJson',
   updatedById: 'updatedById',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

@@ -39,14 +39,68 @@ async function DonateContent() {
 
   const donatePage = donateResult.ok ? donateResult.data : null;
   const sections = indexVisibleSections(donatePage?.sections);
+  const useFallbackSections = donatePage === null;
+  const heroSection = sections.get("hero");
   const overviewSection = sections.get("overview");
+  const verificationSection = sections.get("verification_notice");
+  const enquirySection = sections.get("enquiry_form");
+
+  const showOverview = useFallbackSections || Boolean(overviewSection);
+  const showVerification =
+    useFallbackSections || Boolean(verificationSection);
+  const showEnquiryForm = useFallbackSections || Boolean(enquirySection);
+  const showLeftColumn = showOverview || showVerification;
+
+  const { donation_info } = settings;
+  const heroBadge = getSectionString(
+    heroSection?.bodyJson,
+    "badgeText",
+    "Institutional Support",
+  );
+  const heroHeading =
+    heroSection?.heading?.trim() ||
+    donatePage?.title ||
+    `Support ${settings.site_identity.name}`;
+  const heroSubheading =
+    heroSection?.subheading?.trim() || donation_info.introText;
+
+  const overviewHeading =
+    overviewSection?.heading?.trim() || "How Support Helps Recovery";
   const overviewContent = getSectionString(
     overviewSection?.bodyJson,
     "content",
-    settings.donation_info.introText,
+    donation_info.introText,
+  );
+  const transparencyTitle = getSectionString(
+    overviewSection?.bodyJson,
+    "transparencyTitle",
+    "Transparency & Verification",
+  );
+  const transparencyText = getSectionString(
+    overviewSection?.bodyJson,
+    "transparencyText",
+    "We do not process unverified online card payments on this website. All contributions are coordinated transparently through authorised foundation channels.",
   );
 
-  const { donation_info } = settings;
+  const verificationHeading =
+    verificationSection?.heading?.trim() || "Direct Contribution Verification";
+  const verificationText = getSectionString(
+    verificationSection?.bodyJson,
+    "content",
+    "Official bank transfer details are shared directly by our authorised office once verified. Please submit the donation enquiry form to connect with our team.",
+  );
+  const authorizedBankHeading = getSectionString(
+    verificationSection?.bodyJson,
+    "authorizedHeading",
+    "Authorised Bank Transfer Details",
+  );
+
+  const enquiryHeading =
+    enquirySection?.heading?.trim() || "Donation & Support Enquiry";
+  const enquiryDescription =
+    enquirySection?.subheading?.trim() ||
+    "Share your contact details if you would like to support our awareness camps, facility upkeep, or community programmes.";
+
   const showAuthorizedBankDetails =
     donation_info.enabled &&
     donation_info.bankDetailsAuthorized &&
@@ -65,15 +119,15 @@ async function DonateContent() {
                 className="h-3.5 w-3.5 text-[#1E5F5B]"
                 aria-hidden="true"
               />
-              <span>Institutional Support</span>
+              <span>{heroBadge}</span>
             </span>
 
             <h1 className="font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#1A2423] sm:text-4xl">
-              {donatePage?.title || `Support ${settings.site_identity.name}`}
+              {heroHeading}
             </h1>
 
             <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
-              {donation_info.introText}
+              {heroSubheading}
             </p>
           </div>
         </div>
@@ -89,11 +143,12 @@ async function DonateContent() {
 
         <div className="grid gap-8 lg:grid-cols-12">
           {/* Donation Info & Authorised Bank Details */}
+          {showLeftColumn ? (
           <div className="space-y-6 lg:col-span-5">
+            {showOverview ? (
             <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 space-y-4">
               <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423]">
-                {overviewSection?.heading?.trim() ||
-                  "How Support Helps Recovery"}
+                {overviewHeading}
               </h2>
               <p className="text-sm leading-relaxed text-[#4A5D5B]">
                 {overviewContent}
@@ -105,17 +160,15 @@ async function DonateContent() {
                     className="h-4 w-4 text-[#1E5F5B]"
                     aria-hidden="true"
                   />
-                  <span>Transparency &amp; Verification</span>
+                  <span>{transparencyTitle}</span>
                 </p>
-                <p className="mt-1">
-                  We do not process unverified online card payments on this
-                  website. All contributions are coordinated transparently
-                  through authorised foundation channels.
-                </p>
+                <p className="mt-1">{transparencyText}</p>
               </div>
             </div>
+            ) : null}
 
-            {showAuthorizedBankDetails && donation_info.bankDetails ? (
+            {showVerification ? (
+            showAuthorizedBankDetails && donation_info.bankDetails ? (
               <div className="rounded-xl border border-[#B9E9E4] bg-white p-6 space-y-4">
                 <div className="flex items-center gap-2">
                   <Landmark
@@ -123,7 +176,7 @@ async function DonateContent() {
                     aria-hidden="true"
                   />
                   <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
-                    Authorised Bank Transfer Details
+                    {authorizedBankHeading}
                   </h2>
                 </div>
 
@@ -187,28 +240,30 @@ async function DonateContent() {
                   />
                   <div className="space-y-1.5">
                     <h2 className="font-[family-name:var(--font-plus-jakarta)] text-base font-bold text-[#1A2423]">
-                      Direct Contribution Verification
+                      {verificationHeading}
                     </h2>
                     <p className="text-sm leading-relaxed text-[#4A5D5B]">
-                      Official bank transfer details are shared directly by our
-                      authorised office once verified. Please submit the
-                      donation enquiry form to connect with our team.
+                      {verificationText}
                     </p>
                   </div>
                 </div>
               </div>
-            )}
+            )
+            ) : null}
           </div>
+          ) : null}
 
           {/* Donation Enquiry Form */}
-          <div className="lg:col-span-7">
+          {showEnquiryForm ? (
+          <div className={showLeftColumn ? "lg:col-span-7" : "lg:col-span-12"}>
             <EnquiryForm
               defaultCategory="DONATION"
               sourcePage="/donate"
-              heading="Donation & Support Enquiry"
-              description="Share your contact details if you would like to support our awareness camps, facility upkeep, or community programmes."
+              heading={enquiryHeading}
+              description={enquiryDescription}
             />
           </div>
+          ) : null}
         </div>
       </div>
     </div>

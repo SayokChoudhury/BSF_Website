@@ -58,6 +58,7 @@ export type WebsitePageCountAggregateOutputType = {
   seoDescription: number
   status: number
   publishedAt: number
+  publishedSnapshotJson: number
   updatedById: number
   createdAt: number
   updatedAt: number
@@ -99,6 +100,7 @@ export type WebsitePageCountAggregateInputType = {
   seoDescription?: true
   status?: true
   publishedAt?: true
+  publishedSnapshotJson?: true
   updatedById?: true
   createdAt?: true
   updatedAt?: true
@@ -185,6 +187,7 @@ export type WebsitePageGroupByOutputType = {
   seoDescription: string | null
   status: $Enums.ContentStatus
   publishedAt: Date | null
+  publishedSnapshotJson: runtime.JsonValue | null
   updatedById: string | null
   createdAt: Date
   updatedAt: Date
@@ -219,6 +222,7 @@ export type WebsitePageWhereInput = {
   seoDescription?: Prisma.StringNullableFilter<"WebsitePage"> | string | null
   status?: Prisma.EnumContentStatusFilter<"WebsitePage"> | $Enums.ContentStatus
   publishedAt?: Prisma.DateTimeNullableFilter<"WebsitePage"> | Date | string | null
+  publishedSnapshotJson?: Prisma.JsonNullableFilter<"WebsitePage">
   updatedById?: Prisma.UuidNullableFilter<"WebsitePage"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WebsitePage"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WebsitePage"> | Date | string
@@ -234,6 +238,7 @@ export type WebsitePageOrderByWithRelationInput = {
   seoDescription?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   publishedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  publishedSnapshotJson?: Prisma.SortOrderInput | Prisma.SortOrder
   updatedById?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -252,6 +257,7 @@ export type WebsitePageWhereUniqueInput = Prisma.AtLeast<{
   seoDescription?: Prisma.StringNullableFilter<"WebsitePage"> | string | null
   status?: Prisma.EnumContentStatusFilter<"WebsitePage"> | $Enums.ContentStatus
   publishedAt?: Prisma.DateTimeNullableFilter<"WebsitePage"> | Date | string | null
+  publishedSnapshotJson?: Prisma.JsonNullableFilter<"WebsitePage">
   updatedById?: Prisma.UuidNullableFilter<"WebsitePage"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WebsitePage"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WebsitePage"> | Date | string
@@ -267,6 +273,7 @@ export type WebsitePageOrderByWithAggregationInput = {
   seoDescription?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   publishedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  publishedSnapshotJson?: Prisma.SortOrderInput | Prisma.SortOrder
   updatedById?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -286,6 +293,7 @@ export type WebsitePageScalarWhereWithAggregatesInput = {
   seoDescription?: Prisma.StringNullableWithAggregatesFilter<"WebsitePage"> | string | null
   status?: Prisma.EnumContentStatusWithAggregatesFilter<"WebsitePage"> | $Enums.ContentStatus
   publishedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WebsitePage"> | Date | string | null
+  publishedSnapshotJson?: Prisma.JsonNullableWithAggregatesFilter<"WebsitePage">
   updatedById?: Prisma.UuidNullableWithAggregatesFilter<"WebsitePage"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"WebsitePage"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"WebsitePage"> | Date | string
@@ -299,6 +307,7 @@ export type WebsitePageCreateInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedPagesInput
@@ -313,6 +322,7 @@ export type WebsitePageUncheckedCreateInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -327,6 +337,7 @@ export type WebsitePageUpdateInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedPagesNestedInput
@@ -341,6 +352,7 @@ export type WebsitePageUncheckedUpdateInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -355,6 +367,7 @@ export type WebsitePageCreateManyInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -368,6 +381,7 @@ export type WebsitePageUpdateManyMutationInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -380,6 +394,7 @@ export type WebsitePageUncheckedUpdateManyInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -403,6 +418,7 @@ export type WebsitePageCountOrderByAggregateInput = {
   seoDescription?: Prisma.SortOrder
   status?: Prisma.SortOrder
   publishedAt?: Prisma.SortOrder
+  publishedSnapshotJson?: Prisma.SortOrder
   updatedById?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -507,6 +523,7 @@ export type WebsitePageCreateWithoutUpdatedByInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   sections?: Prisma.PageSectionCreateNestedManyWithoutPageInput
@@ -520,6 +537,7 @@ export type WebsitePageUncheckedCreateWithoutUpdatedByInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   sections?: Prisma.PageSectionUncheckedCreateNestedManyWithoutPageInput
@@ -562,6 +580,7 @@ export type WebsitePageScalarWhereInput = {
   seoDescription?: Prisma.StringNullableFilter<"WebsitePage"> | string | null
   status?: Prisma.EnumContentStatusFilter<"WebsitePage"> | $Enums.ContentStatus
   publishedAt?: Prisma.DateTimeNullableFilter<"WebsitePage"> | Date | string | null
+  publishedSnapshotJson?: Prisma.JsonNullableFilter<"WebsitePage">
   updatedById?: Prisma.UuidNullableFilter<"WebsitePage"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WebsitePage"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WebsitePage"> | Date | string
@@ -575,6 +594,7 @@ export type WebsitePageCreateWithoutSectionsInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedPagesInput
@@ -588,6 +608,7 @@ export type WebsitePageUncheckedCreateWithoutSectionsInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -617,6 +638,7 @@ export type WebsitePageUpdateWithoutSectionsInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedPagesNestedInput
@@ -630,6 +652,7 @@ export type WebsitePageUncheckedUpdateWithoutSectionsInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -643,6 +666,7 @@ export type WebsitePageCreateManyUpdatedByInput = {
   seoDescription?: string | null
   status?: $Enums.ContentStatus
   publishedAt?: Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -655,6 +679,7 @@ export type WebsitePageUpdateWithoutUpdatedByInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   sections?: Prisma.PageSectionUpdateManyWithoutPageNestedInput
@@ -668,6 +693,7 @@ export type WebsitePageUncheckedUpdateWithoutUpdatedByInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   sections?: Prisma.PageSectionUncheckedUpdateManyWithoutPageNestedInput
@@ -681,6 +707,7 @@ export type WebsitePageUncheckedUpdateManyWithoutUpdatedByInput = {
   seoDescription?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumContentStatusFieldUpdateOperationsInput | $Enums.ContentStatus
   publishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  publishedSnapshotJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -724,6 +751,7 @@ export type WebsitePageSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   seoDescription?: boolean
   status?: boolean
   publishedAt?: boolean
+  publishedSnapshotJson?: boolean
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -740,6 +768,7 @@ export type WebsitePageSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   seoDescription?: boolean
   status?: boolean
   publishedAt?: boolean
+  publishedSnapshotJson?: boolean
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -754,6 +783,7 @@ export type WebsitePageSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   seoDescription?: boolean
   status?: boolean
   publishedAt?: boolean
+  publishedSnapshotJson?: boolean
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -768,12 +798,13 @@ export type WebsitePageSelectScalar = {
   seoDescription?: boolean
   status?: boolean
   publishedAt?: boolean
+  publishedSnapshotJson?: boolean
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type WebsitePageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "slug" | "title" | "seoTitle" | "seoDescription" | "status" | "publishedAt" | "updatedById" | "createdAt" | "updatedAt", ExtArgs["result"]["websitePage"]>
+export type WebsitePageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "slug" | "title" | "seoTitle" | "seoDescription" | "status" | "publishedAt" | "publishedSnapshotJson" | "updatedById" | "createdAt" | "updatedAt", ExtArgs["result"]["websitePage"]>
 export type WebsitePageInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   updatedBy?: boolean | Prisma.WebsitePage$updatedByArgs<ExtArgs>
   sections?: boolean | Prisma.WebsitePage$sectionsArgs<ExtArgs>
@@ -800,6 +831,7 @@ export type $WebsitePagePayload<ExtArgs extends runtime.Types.Extensions.Interna
     seoDescription: string | null
     status: $Enums.ContentStatus
     publishedAt: Date | null
+    publishedSnapshotJson: runtime.JsonValue | null
     updatedById: string | null
     createdAt: Date
     updatedAt: Date
@@ -1235,6 +1267,7 @@ export interface WebsitePageFieldRefs {
   readonly seoDescription: Prisma.FieldRef<"WebsitePage", 'String'>
   readonly status: Prisma.FieldRef<"WebsitePage", 'ContentStatus'>
   readonly publishedAt: Prisma.FieldRef<"WebsitePage", 'DateTime'>
+  readonly publishedSnapshotJson: Prisma.FieldRef<"WebsitePage", 'Json'>
   readonly updatedById: Prisma.FieldRef<"WebsitePage", 'String'>
   readonly createdAt: Prisma.FieldRef<"WebsitePage", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"WebsitePage", 'DateTime'>
