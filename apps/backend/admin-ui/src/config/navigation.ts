@@ -1,10 +1,12 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   BriefcaseMedical,
+  ClipboardCheck,
   ClipboardList,
   FileText,
   HelpCircle,
   Images,
+  IndianRupee,
   LayoutDashboard,
   Megaphone,
   MessageSquareQuote,
@@ -41,6 +43,22 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     icon: ClipboardList,
     section: 'workspace',
     requiredAnyPermissions: ['enquiry:read'],
+  },
+  {
+    id: 'admissions',
+    label: 'Admission Details',
+    to: '/admissions',
+    icon: ClipboardCheck,
+    section: 'workspace',
+    requiredAnyPermissions: ['admission:read'],
+  },
+  {
+    id: 'finance',
+    label: 'Patient Finance',
+    to: '/finance',
+    icon: IndianRupee,
+    section: 'workspace',
+    requiredAnyPermissions: ['finance:read'],
   },
   {
     id: 'pages',

@@ -14,12 +14,14 @@ import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
 import { RevalidationModule } from './infrastructure/revalidation/revalidation.module.js';
 import { StorageModule } from './infrastructure/storage/storage.module.js';
 import { AnnouncementsModule } from './modules/announcements/announcements.module.js';
+import { AdmissionsModule } from './modules/admissions/admissions.module.js';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BlogModule } from './modules/blog/blog.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { EnquiriesModule } from './modules/enquiries/enquiries.module.js';
 import { FaqsModule } from './modules/faqs/faqs.module.js';
+import { FinanceModule } from './modules/finance/finance.module.js';
 import { GalleryModule } from './modules/gallery/gallery.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { MediaModule } from './modules/media/media.module.js';
@@ -40,8 +42,17 @@ const PII_REDACT_PATHS = [
   'req.body.confirmPassword',
   'req.body.token',
   'req.body.phone',
+  'req.body.mobileNumber',
+  'req.body.emergencyContactNumber',
+  'req.body.fullAddress',
   'req.body.email',
   'req.body.message',
+  'req.body.psychiatricHistory',
+  'req.body.currentMedications',
+  'req.body.doctorObservations',
+  'req.body.emergencyMedicalNotes',
+  'req.body.dailyProgressReport',
+  'req.body.medicationRecords',
 ];
 
 @Module({
@@ -82,12 +93,14 @@ const PII_REDACT_PATHS = [
     RevalidationModule,
     StorageModule,
     AnnouncementsModule,
+    AdmissionsModule,
     AuditLogsModule,
     AuthModule,
     BlogModule,
     DashboardModule,
     EnquiriesModule,
     FaqsModule,
+    FinanceModule,
     GalleryModule,
     HealthModule,
     MediaModule,

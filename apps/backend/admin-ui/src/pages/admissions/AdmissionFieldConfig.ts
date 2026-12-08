@@ -1,0 +1,231 @@
+import type { PatientAdmissionDetailView } from '@/types/step42b';
+
+export type AdmissionEditableKey = Exclude<
+  keyof PatientAdmissionDetailView,
+  'createdById' | 'updatedById' | 'createdAt' | 'updatedAt'
+>;
+
+export interface AdmissionFieldDef {
+  key: AdmissionEditableKey;
+  label: string;
+  inputType: 'text' | 'number' | 'date' | 'textarea';
+  requiredOnCreate?: boolean;
+  placeholder?: string;
+  helperText?: string;
+  fullWidth?: boolean;
+}
+
+export interface AdmissionSectionDef {
+  id: string;
+  number: string;
+  title: string;
+  badge: string;
+  description: string;
+  fields: readonly AdmissionFieldDef[];
+}
+
+export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
+  {
+    id: 'personal',
+    number: '01',
+    title: 'Patient Personal Information',
+    badge: 'Required',
+    description:
+      'Primary demographic & residential identification. Patient Full Name (PATIENT_NAME) is the unique primary key.',
+    fields: [
+      {
+        key: 'patientId',
+        label: 'Patient ID',
+        inputType: 'text',
+        placeholder: 'Auto-generated (e.g. BSF-PAT-2026-0001) if blank',
+      },
+      {
+        key: 'patientName',
+        label: 'Patient Full Name',
+        inputType: 'text',
+        requiredOnCreate: true,
+        placeholder: 'Full legal name (Primary Key)',
+      },
+      { key: 'fatherName', label: "Father's Name", inputType: 'text' },
+      { key: 'age', label: 'Age', inputType: 'number' },
+      { key: 'gender', label: 'Gender', inputType: 'text', placeholder: 'Male / Female / Other' },
+      { key: 'dateOfBirth', label: 'Date of Birth', inputType: 'date' },
+      { key: 'mobileNumber', label: 'Mobile Number', inputType: 'text', placeholder: '+91 ...' },
+      {
+        key: 'emergencyContactNumber',
+        label: 'Emergency Contact Number',
+        inputType: 'text',
+        placeholder: '+91 ...',
+      },
+      { key: 'occupation', label: 'Occupation', inputType: 'text' },
+      { key: 'maritalStatus', label: 'Marital Status', inputType: 'text' },
+      {
+        key: 'fullAddress',
+        label: 'Full Address',
+        inputType: 'textarea',
+        fullWidth: true,
+      },
+    ],
+  },
+  {
+    id: 'admission',
+    number: '02',
+    title: 'Admission Information',
+    badge: 'Intake',
+    description: 'Intake schedule, referral source, substance profile, and facility assignment.',
+    fields: [
+      {
+        key: 'admissionDate',
+        label: 'Admission Date',
+        inputType: 'date',
+        requiredOnCreate: true,
+      },
+      { key: 'admissionTime', label: 'Admission Time', inputType: 'text', placeholder: 'e.g. 10:30 AM' },
+      { key: 'referredBy', label: 'Referred By', inputType: 'text' },
+      { key: 'admissionType', label: 'Admission Type', inputType: 'text', placeholder: 'Voluntary / Family-Assisted' },
+      { key: 'mainAddiction', label: 'Main Addiction', inputType: 'text' },
+      { key: 'durationOfAddiction', label: 'Duration of Addiction', inputType: 'text' },
+      { key: 'assignedCounsellor', label: 'Assigned Counsellor', inputType: 'text' },
+      { key: 'assignedRoomBedNo', label: 'Assigned Room / Bed No.', inputType: 'text' },
+      {
+        key: 'previousRehabHistory',
+        label: 'Previous Rehabilitation History',
+        inputType: 'textarea',
+        fullWidth: true,
+      },
+      {
+        key: 'reasonForAdmission',
+        label: 'Reason for Admission',
+        inputType: 'textarea',
+        fullWidth: true,
+      },
+    ],
+  },
+  {
+    id: 'addiction',
+    number: '03',
+    title: 'Addiction History',
+    badge: 'History',
+    description: 'Substance consumption timeline, frequency, withdrawal, and relapse background.',
+    fields: [
+      { key: 'substanceType', label: 'Type of substance used', inputType: 'text' },
+      { key: 'dailyConsumptionQuantity', label: 'Daily consumption quantity (if known)', inputType: 'text' },
+      { key: 'consumptionFrequency', label: 'Frequency of consumption', inputType: 'text' },
+      { key: 'ageAtFirstUse', label: 'Age at first use', inputType: 'number' },
+      { key: 'lastConsumptionDate', label: 'Last consumption date', inputType: 'date' },
+      { key: 'alcoholConsumptionHistory', label: 'Alcohol consumption history', inputType: 'textarea', fullWidth: true },
+      { key: 'drugConsumptionHistory', label: 'Drug consumption history', inputType: 'textarea', fullWidth: true },
+      { key: 'withdrawalSymptoms', label: 'Withdrawal symptoms', inputType: 'textarea', fullWidth: true },
+      { key: 'previousRelapseHistory', label: 'Previous relapse history', inputType: 'textarea', fullWidth: true },
+      { key: 'familyAddictionHistory', label: 'Family history of addiction', inputType: 'textarea', fullWidth: true },
+    ],
+  },
+  {
+    id: 'medical',
+    number: '04',
+    title: 'Medical and Psychological History',
+    badge: 'Clinical',
+    description: 'Physical health, medications, allergies, psychiatric assessment, and doctor observations.',
+    fields: [
+      { key: 'sleepPattern', label: 'Sleep pattern', inputType: 'text' },
+      { key: 'appetite', label: 'Appetite', inputType: 'text' },
+      { key: 'previousMedicalIllness', label: 'Previous medical illness', inputType: 'textarea', fullWidth: true },
+      { key: 'currentMedicalProblems', label: 'Current medical problems', inputType: 'textarea', fullWidth: true },
+      { key: 'previousSurgery', label: 'Previous surgery', inputType: 'textarea', fullWidth: true },
+      { key: 'currentMedications', label: 'Current medications', inputType: 'textarea', fullWidth: true },
+      { key: 'allergies', label: 'Allergies', inputType: 'textarea', fullWidth: true },
+      { key: 'psychiatricHistory', label: 'Psychiatric history', inputType: 'textarea', fullWidth: true },
+      { key: 'mentalHealthAssessment', label: 'Mental health assessment', inputType: 'textarea', fullWidth: true },
+      { key: "doctorObservations", label: "Doctor's observations", inputType: 'textarea', fullWidth: true },
+      { key: 'emergencyMedicalNotes', label: 'Emergency medical notes', inputType: 'textarea', fullWidth: true },
+    ],
+  },
+  {
+    id: 'treatment',
+    number: '05',
+    title: 'Treatment and Counselling Records',
+    badge: 'Treatment',
+    description: 'Assessments, individual & family therapy sessions, consultations, and progress notes.',
+    fields: [
+      { key: 'initialAssessmentDate', label: 'Initial assessment date', inputType: 'date' },
+      { key: 'individualCounsellingSessions', label: 'Individual counselling sessions', inputType: 'textarea', fullWidth: true },
+      { key: 'familyCounsellingSessions', label: 'Family counselling sessions', inputType: 'textarea', fullWidth: true },
+      { key: 'psychiatristConsultation', label: 'Psychiatrist consultation', inputType: 'textarea', fullWidth: true },
+      { key: 'generalPhysicianConsultation', label: 'General physician consultation', inputType: 'textarea', fullWidth: true },
+      { key: 'dailyProgressReport', label: 'Daily progress report', inputType: 'textarea', fullWidth: true },
+      { key: 'behaviouralObservations', label: 'Behavioural observations', inputType: 'textarea', fullWidth: true },
+      { key: 'treatmentPlan', label: 'Treatment plan', inputType: 'textarea', fullWidth: true },
+      { key: 'medicationRecords', label: 'Medication records', inputType: 'textarea', fullWidth: true },
+      { key: 'recoveryProgress', label: 'Recovery progress', inputType: 'textarea', fullWidth: true },
+    ],
+  },
+  {
+    id: 'discharge',
+    number: '06',
+    title: 'Discharge Information',
+    badge: 'Discharge',
+    description: 'Completion summary, clinician final remarks, follow-up schedule, and family handover.',
+    fields: [
+      { key: 'dischargeDate', label: 'Discharge Date', inputType: 'date' },
+      { key: 'totalTreatmentDays', label: 'Total Treatment Days', inputType: 'number' },
+      { key: 'dischargeStatus', label: 'Discharge Status', inputType: 'text', placeholder: 'Active / Completed / Discharged / AMA' },
+      { key: 'followUpAppointmentDate', label: 'Follow-up Appointment Date', inputType: 'date' },
+      { key: 'reasonForDischarge', label: 'Reason for Discharge', inputType: 'textarea', fullWidth: true },
+      { key: 'counsellorFinalRemarks', label: "Counsellor's Final Remarks", inputType: 'textarea', fullWidth: true },
+      { key: 'doctorFinalRemarks', label: "Doctor's Final Remarks", inputType: 'textarea', fullWidth: true },
+      { key: 'aftercarePlan', label: 'Aftercare Plan', inputType: 'textarea', fullWidth: true },
+      { key: 'familyHandoverDetails', label: 'Family Handover Details', inputType: 'textarea', fullWidth: true },
+    ],
+  },
+];
+
+export type AdmissionFormValues = Record<AdmissionEditableKey, string>;
+
+export function createEmptyAdmissionForm(): AdmissionFormValues {
+  const today = new Date().toISOString().slice(0, 10);
+  const values = {} as AdmissionFormValues;
+  for (const sec of ADMISSION_SECTIONS) {
+    for (const field of sec.fields) {
+      values[field.key] = field.key === 'admissionDate' ? today : '';
+    }
+  }
+  return values;
+}
+
+export function admissionDetailToFormValues(
+  detail: PatientAdmissionDetailView,
+): AdmissionFormValues {
+  const values = {} as AdmissionFormValues;
+  for (const sec of ADMISSION_SECTIONS) {
+    for (const field of sec.fields) {
+      const raw = detail[field.key];
+      values[field.key] = raw === null || raw === undefined ? '' : String(raw);
+    }
+  }
+  return values;
+}
+
+export function formValuesToApiPayload(
+  values: AdmissionFormValues,
+  mode: 'create' | 'update',
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  for (const sec of ADMISSION_SECTIONS) {
+    for (const field of sec.fields) {
+      const raw = (values[field.key] ?? '').trim();
+      if (field.key === 'patientId' && mode === 'create' && !raw) {
+        continue;
+      }
+      if (field.inputType === 'number') {
+        if (raw === '') {
+          payload[field.key] = mode === 'create' ? null : null;
+        } else {
+          payload[field.key] = Number(raw);
+        }
+      } else {
+        payload[field.key] = raw === '' ? null : raw;
+      }
+    }
+  }
+  return payload;
+}

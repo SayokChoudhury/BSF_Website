@@ -56,6 +56,40 @@ enum AnnouncementType {
   UPDATE
 }
 
+enum FinanceTransactionType {
+  PAYMENT
+  BILL
+  EXPENSE
+  ADVANCE
+  ADJUSTMENT
+}
+
+enum FinanceCategory {
+  TREATMENT_FEE
+  MEDICINE
+  DOCTOR_VISIT
+  ROOM_BOARD
+  DIAGNOSTICS
+  ADMISSION_ADVANCE
+  OTHER
+}
+
+enum FinancePaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CARD
+  CHEQUE
+  N_A
+}
+
+enum FinanceTransactionStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
 // ============================================================================
 // AUTHENTICATION & RBAC
 // ============================================================================
@@ -86,6 +120,10 @@ model AdminUser {
   updatedPages        WebsitePage[]        @relation("UpdatedPages")
   createdServices     Service[]            @relation("CreatedServices")
   updatedServices     Service[]            @relation("UpdatedServices")
+  createdAdmissions   PatientAdmission[]   @relation("CreatedAdmissions")
+  updatedAdmissions   PatientAdmission[]   @relation("UpdatedAdmissions")
+  createdTransactions PatientFinancialTransaction[] @relation("CreatedFinanceTx")
+  updatedTransactions PatientFinancialTransaction[] @relation("UpdatedFinanceTx")
 
   @@index([email])
   @@map("admin_users")
@@ -508,4 +546,128 @@ model Faq {
 
   @@index([categoryId, status, displayOrder])
   @@map("faqs")
+}
+
+// ============================================================================
+// STEP 42B: INTERNAL ADMISSION DETAILS & PATIENT FINANCE (ADMIN-ONLY)
+// ============================================================================
+
+model PatientAdmission {
+  // Patient Full Name (PATIENT_NAME) primary key per institutional requirement
+  patientName                   String    @id @map("patient_name") @db.VarChar(160)
+  patientId                     String    @unique @map("patient_id") @db.VarChar(60)
+  fatherName                    String?   @map("father_name") @db.VarChar(160)
+  age                           Int?
+  gender                        String?   @db.VarChar(40)
+  dateOfBirth                   DateTime? @map("date_of_birth") @db.Date
+  mobileNumber                  String?   @map("mobile_number") @db.VarChar(40)
+  fullAddress                   String?   @map("full_address") @db.Text
+  occupation                    String?   @db.VarChar(120)
+  maritalStatus                 String?   @map("marital_status") @db.VarChar(40)
+  emergencyContactNumber        String?   @map("emergency_contact_number") @db.VarChar(40)
+
+  // Admission Information
+  admissionDate                 DateTime  @map("admission_date") @db.Date
+  admissionTime                 String?   @map("admission_time") @db.VarChar(30)
+  referredBy                    String?   @map("referred_by") @db.VarChar(160)
+  admissionType                 String?   @map("admission_type") @db.VarChar(80)
+  mainAddiction                 String?   @map("main_addiction") @db.VarChar(160)
+  durationOfAddiction           String?   @map("duration_of_addiction") @db.VarChar(120)
+  previousRehabHistory          String?   @map("previous_rehab_history") @db.Text
+  reasonForAdmission            String?   @map("reason_for_admission") @db.Text
+  assignedCounsellor            String?   @map("assigned_counsellor") @db.VarChar(160)
+  assignedRoomBedNo             String?   @map("assigned_room_bed_no") @db.VarChar(60)
+
+  // Addiction History
+  alcoholConsumptionHistory     String?   @map("alcohol_consumption_history") @db.Text
+  drugConsumptionHistory        String?   @map("drug_consumption_history") @db.Text
+  substanceType                 String?   @map("substance_type") @db.VarChar(200)
+  dailyConsumptionQuantity      String?   @map("daily_consumption_quantity") @db.VarChar(160)
+  consumptionFrequency          String?   @map("consumption_frequency") @db.VarChar(120)
+  ageAtFirstUse                 Int?      @map("age_at_first_use")
+  lastConsumptionDate           DateTime? @map("last_consumption_date") @db.Date
+  withdrawalSymptoms            String?   @map("withdrawal_symptoms") @db.Text
+  previousRelapseHistory        String?   @map("previous_relapse_history") @db.Text
+  familyAddictionHistory        String?   @map("family_addiction_history") @db.Text
+
+  // Medical and Psychological History
+  previousMedicalIllness        String?   @map("previous_medical_illness") @db.Text
+  currentMedicalProblems        String?   @map("current_medical_problems") @db.Text
+  previousSurgery               String?   @map("previous_surgery") @db.Text
+  currentMedications            String?   @map("current_medications") @db.Text
+  allergies                     String?   @db.Text
+  psychiatricHistory            String?   @map("psychiatric_history") @db.Text
+  sleepPattern                  String?   @map("sleep_pattern") @db.VarChar(160)
+  appetite                      String?   @db.VarChar(160)
+  mentalHealthAssessment        String?   @map("mental_health_assessment") @db.Text
+  doctorObservations            String?   @map("doctor_observations") @db.Text
+  emergencyMedicalNotes         String?   @map("emergency_medical_notes") @db.Text
+
+  // Treatment and Counselling Records
+  initialAssessmentDate         DateTime? @map("initial_assessment_date") @db.Date
+  individualCounsellingSessions String?   @map("individual_counselling_sessions") @db.Text
+  familyCounsellingSessions     String?   @map("family_counselling_sessions") @db.Text
+  psychiatristConsultation      String?   @map("psychiatrist_consultation") @db.Text
+  generalPhysicianConsultation  String?   @map("general_physician_consultation") @db.Text
+  dailyProgressReport           String?   @map("daily_progress_report") @db.Text
+  behaviouralObservations       String?   @map("behavioural_observations") @db.Text
+  treatmentPlan                 String?   @map("treatment_plan") @db.Text
+  medicationRecords             String?   @map("medication_records") @db.Text
+  recoveryProgress              String?   @map("recovery_progress") @db.Text
+
+  // Discharge Information
+  dischargeDate                 DateTime? @map("discharge_date") @db.Date
+  totalTreatmentDays            Int?      @map("total_treatment_days")
+  dischargeStatus               String?   @map("discharge_status") @db.VarChar(80)
+  reasonForDischarge            String?   @map("reason_for_discharge") @db.Text
+  counsellorFinalRemarks        String?   @map("counsellor_final_remarks") @db.Text
+  doctorFinalRemarks            String?   @map("doctor_final_remarks") @db.Text
+  followUpAppointmentDate       DateTime? @map("follow_up_appointment_date") @db.Date
+  aftercarePlan                 String?   @map("aftercare_plan") @db.Text
+  familyHandoverDetails         String?   @map("family_handover_details") @db.Text
+
+  createdById                   String?   @map("created_by") @db.Uuid
+  updatedById                   String?   @map("updated_by") @db.Uuid
+  createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  createdBy    AdminUser?                    @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    AdminUser?                    @relation("UpdatedAdmissions", fields: [updatedById], references: [id], onDelete: SetNull)
+  transactions PatientFinancialTransaction[]
+
+  @@index([admissionDate(sort: Desc)])
+  @@index([dischargeStatus])
+  @@map("patient_admissions")
+}
+
+model PatientFinancialTransaction {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  patientName           String                   @map("patient_name") @db.VarChar(160)
+  transactionType       FinanceTransactionType   @map("transaction_type")
+  category              FinanceCategory          @default(TREATMENT_FEE)
+  currency              String                   @default("INR") @db.VarChar(3)
+  // SQL CHECK (transaction_amount_inr > 0 AND currency = 'INR') enforced in migration SQL
+  transactionAmountInr  Decimal                  @map("transaction_amount_inr") @db.Decimal(12, 2)
+  transactionDate       DateTime                 @map("transaction_date") @db.Timestamptz
+  transactionReason     String                   @map("transaction_reason") @db.VarChar(500)
+  paymentMethod         FinancePaymentMethod?    @map("payment_method")
+  referenceNo           String?                  @map("reference_no") @db.VarChar(100)
+  status                FinanceTransactionStatus @default(PENDING)
+  isSettled             Boolean                  @default(false) @map("is_settled")
+  settledAt             DateTime?                @map("settled_at") @db.Timestamptz
+  cancelledOrRefundedAt DateTime?                @map("cancelled_or_refunded_at") @db.Timestamptz
+  statusNote            String?                  @map("status_note") @db.VarChar(300)
+  createdById           String?                  @map("created_by") @db.Uuid
+  updatedById           String?                  @map("updated_by") @db.Uuid
+  createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
+
+  patient   PatientAdmission @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  createdBy AdminUser?       @relation("CreatedFinanceTx", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy AdminUser?       @relation("UpdatedFinanceTx", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([patientName, transactionDate(sort: Desc)])
+  @@index([status, transactionDate(sort: Desc)])
+  @@index([transactionType])
+  @@map("patient_financial_transactions")
 }

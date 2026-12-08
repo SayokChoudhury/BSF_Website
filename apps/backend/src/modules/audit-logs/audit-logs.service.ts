@@ -31,6 +31,15 @@ const SENSITIVE_KEY_FRAGMENTS = [
   'api_key',
   'session',
   'phone',
+  'mobile',
+  'address',
+  'emergencycontact',
+  'psychiatric',
+  'medication',
+  'medical',
+  'relapse',
+  'remarks',
+  'diagnosis',
   'message',
 ];
 

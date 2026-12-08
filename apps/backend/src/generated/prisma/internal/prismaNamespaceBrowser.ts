@@ -72,7 +72,9 @@ export const ModelName = {
   Announcement: 'Announcement',
   BlogArticle: 'BlogArticle',
   FaqCategory: 'FaqCategory',
-  Faq: 'Faq'
+  Faq: 'Faq',
+  PatientAdmission: 'PatientAdmission',
+  PatientFinancialTransaction: 'PatientFinancialTransaction'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -444,6 +446,102 @@ export const FaqScalarFieldEnum = {
 } as const
 
 export type FaqScalarFieldEnum = (typeof FaqScalarFieldEnum)[keyof typeof FaqScalarFieldEnum]
+
+
+export const PatientAdmissionScalarFieldEnum = {
+  patientName: 'patientName',
+  patientId: 'patientId',
+  fatherName: 'fatherName',
+  age: 'age',
+  gender: 'gender',
+  dateOfBirth: 'dateOfBirth',
+  mobileNumber: 'mobileNumber',
+  fullAddress: 'fullAddress',
+  occupation: 'occupation',
+  maritalStatus: 'maritalStatus',
+  emergencyContactNumber: 'emergencyContactNumber',
+  admissionDate: 'admissionDate',
+  admissionTime: 'admissionTime',
+  referredBy: 'referredBy',
+  admissionType: 'admissionType',
+  mainAddiction: 'mainAddiction',
+  durationOfAddiction: 'durationOfAddiction',
+  previousRehabHistory: 'previousRehabHistory',
+  reasonForAdmission: 'reasonForAdmission',
+  assignedCounsellor: 'assignedCounsellor',
+  assignedRoomBedNo: 'assignedRoomBedNo',
+  alcoholConsumptionHistory: 'alcoholConsumptionHistory',
+  drugConsumptionHistory: 'drugConsumptionHistory',
+  substanceType: 'substanceType',
+  dailyConsumptionQuantity: 'dailyConsumptionQuantity',
+  consumptionFrequency: 'consumptionFrequency',
+  ageAtFirstUse: 'ageAtFirstUse',
+  lastConsumptionDate: 'lastConsumptionDate',
+  withdrawalSymptoms: 'withdrawalSymptoms',
+  previousRelapseHistory: 'previousRelapseHistory',
+  familyAddictionHistory: 'familyAddictionHistory',
+  previousMedicalIllness: 'previousMedicalIllness',
+  currentMedicalProblems: 'currentMedicalProblems',
+  previousSurgery: 'previousSurgery',
+  currentMedications: 'currentMedications',
+  allergies: 'allergies',
+  psychiatricHistory: 'psychiatricHistory',
+  sleepPattern: 'sleepPattern',
+  appetite: 'appetite',
+  mentalHealthAssessment: 'mentalHealthAssessment',
+  doctorObservations: 'doctorObservations',
+  emergencyMedicalNotes: 'emergencyMedicalNotes',
+  initialAssessmentDate: 'initialAssessmentDate',
+  individualCounsellingSessions: 'individualCounsellingSessions',
+  familyCounsellingSessions: 'familyCounsellingSessions',
+  psychiatristConsultation: 'psychiatristConsultation',
+  generalPhysicianConsultation: 'generalPhysicianConsultation',
+  dailyProgressReport: 'dailyProgressReport',
+  behaviouralObservations: 'behaviouralObservations',
+  treatmentPlan: 'treatmentPlan',
+  medicationRecords: 'medicationRecords',
+  recoveryProgress: 'recoveryProgress',
+  dischargeDate: 'dischargeDate',
+  totalTreatmentDays: 'totalTreatmentDays',
+  dischargeStatus: 'dischargeStatus',
+  reasonForDischarge: 'reasonForDischarge',
+  counsellorFinalRemarks: 'counsellorFinalRemarks',
+  doctorFinalRemarks: 'doctorFinalRemarks',
+  followUpAppointmentDate: 'followUpAppointmentDate',
+  aftercarePlan: 'aftercarePlan',
+  familyHandoverDetails: 'familyHandoverDetails',
+  createdById: 'createdById',
+  updatedById: 'updatedById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientAdmissionScalarFieldEnum = (typeof PatientAdmissionScalarFieldEnum)[keyof typeof PatientAdmissionScalarFieldEnum]
+
+
+export const PatientFinancialTransactionScalarFieldEnum = {
+  id: 'id',
+  patientName: 'patientName',
+  transactionType: 'transactionType',
+  category: 'category',
+  currency: 'currency',
+  transactionAmountInr: 'transactionAmountInr',
+  transactionDate: 'transactionDate',
+  transactionReason: 'transactionReason',
+  paymentMethod: 'paymentMethod',
+  referenceNo: 'referenceNo',
+  status: 'status',
+  isSettled: 'isSettled',
+  settledAt: 'settledAt',
+  cancelledOrRefundedAt: 'cancelledOrRefundedAt',
+  statusNote: 'statusNote',
+  createdById: 'createdById',
+  updatedById: 'updatedById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientFinancialTransactionScalarFieldEnum = (typeof PatientFinancialTransactionScalarFieldEnum)[keyof typeof PatientFinancialTransactionScalarFieldEnum]
 
 
 export const SortOrder = {

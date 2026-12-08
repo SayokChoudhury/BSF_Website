@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Patient Finance &amp; Transaction Search | Bolpur Shanti Foundation</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-error": "#ffffff",
+            "outline-variant": "#bfc8c7",
+            "background": "#f8faf9",
+            "on-surface-variant": "#3f4947",
+            "surface-container-highest": "#e1e3e2",
+            "surface-container-high": "#e6e9e8",
+            "surface-variant": "#e1e3e2",
+            "error-container": "#ffdad6",
+            "inverse-on-surface": "#eff1f0",
+            "on-primary-container": "#99d7d1",
+            "on-tertiary-fixed": "#351002",
+            "primary-fixed": "#b0eee8",
+            "secondary-fixed-dim": "#b6cbc8",
+            "on-tertiary": "#ffffff",
+            "tertiary-fixed-dim": "#feb69b",
+            "on-secondary-container": "#556866",
+            "tertiary-container": "#7d4833",
+            "surface-container": "#eceeed",
+            "on-tertiary-fixed-variant": "#6b3925",
+            "surface-container-low": "#f2f4f3",
+            "on-tertiary-container": "#ffbca3",
+            "tertiary": "#61321e",
+            "on-primary": "#ffffff",
+            "surface-container-lowest": "#ffffff",
+            "inverse-surface": "#2e3131",
+            "outline": "#6f7978",
+            "on-error-container": "#93000a",
+            "surface-bright": "#f8faf9",
+            "secondary-fixed": "#d2e7e4",
+            "primary-container": "#1e5f5b",
+            "on-primary-fixed": "#00201e",
+            "on-secondary": "#ffffff",
+            "error": "#ba1a1a",
+            "on-primary-fixed-variant": "#05504c",
+            "secondary-container": "#d2e7e4",
+            "inverse-primary": "#94d2cc",
+            "surface-dim": "#d8dada",
+            "on-background": "#191c1c",
+            "surface": "#f8faf9",
+            "on-surface": "#191c1c",
+            "on-secondary-fixed-variant": "#384a48",
+            "on-secondary-fixed": "#0c1f1d",
+            "surface-tint": "#296864",
+            "secondary": "#4f6260",
+            "primary": "#004743",
+            "tertiary-fixed": "#ffdbce",
+            "primary-fixed-dim": "#94d2cc"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem",
+            "margin": "1.5rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "headline-lg-mobile": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "label-lg": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "body-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline flex justify-between items-center w-full px-6 py-3 sticky top-0 z-30">
+<div class="flex items-center gap-8">
+<a class="text-title-md font-title-md text-primary dark:text-inverse-primary tracking-tight flex items-center gap-2.5" href="#">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container inline-block"></span>
+<span>Bolpur Shanti Foundation</span>
+</a>
+<nav class="hidden md:flex items-center gap-6">
+<a class="text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 px-2 py-1 rounded-lg font-label-lg text-label-lg" href="#">Dashboard</a>
+<a class="text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 px-2 py-1 rounded-lg font-label-lg text-label-lg" href="#">Admissions</a>
+<a class="text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 px-2 py-1 rounded-lg font-label-lg text-label-lg" href="#">Residents</a>
+<a class="text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 px-2 py-1 rounded-lg font-label-lg text-label-lg" href="#">Programs</a>
+</nav>
+</div>
+<div class="flex items-center gap-3">
+<button class="px-3.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+        Cancel
+      </button>
+<button class="px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" type="button">
+        Save Draft
+      </button>
+<div class="h-6 w-px bg-outline-variant mx-1"></div>
+<img alt="Clinical coordinator avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="Portrait of a calm, professional Indian clinical coordinator in smart casual attire inside a bright, minimalist healthcare administrative office with soft natural daylight and neutral sage-tinted walls." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDfDWUbUvdDEfVeLcJcyRZnWyGTGhJS4INrlDckxLjhtMVBo2Lbbvay-njc1KF9_tkqf6zGKw13Wqhrx8MzQnlOxrmq6hQjKixjUTrId4Ahd9_g-SwV843cUE_cfcxHZjnhn0PeOg22NKZS_nK0f91rCYYdW7Z2FLEt0Gw_GmzBh2WkMmouZAt_QAFBlnb_0zZ6oUkZWmez2BT2iKgN2Ubf3r-xeF1e3kYCIA3Rqxtl"/>
+</div>
+</header>
+<div class="flex flex-1 min-h-0">
+<!-- SideNavBar -->
+<aside class="hidden lg:flex flex-col justify-between w-64 shrink-0 bg-surface-container-lowest dark:bg-inverse-surface border-r border-outline-variant dark:border-outline px-4 py-6">
+<div class="space-y-6">
+<!-- Header Identity -->
+<div class="flex items-center gap-3 px-2">
+<img alt="Bolpur Shanti Foundation emblem" class="w-10 h-10 rounded-xl object-cover border border-outline-variant bg-surface-container-low" data-alt="Minimalist institutional emblem for Bolpur Shanti Foundation featuring a serene deep sage teal leaf and geometric arch motif on a crisp white background, clean corporate healthcare aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBoAYPCUch7m3mAY6GirGqpJYn93RDGMVla4S11xhTSpx-AvMlItBKeUFwt4u-SQGGaKFaCLvcJf_xCLrf4Vtp4zD9Ace-kqxH9bNxGvarQFARi7vm47oAqKmkPIBU1tv6adqQ8FtD8QD_7EHVLFSqO6AmpLxASbKrSKFl873JbTZLnc_HYNRKP59f230ybWOiWO7uIPmPPBTFB-qUk9WYE6N8dLkgPRmyJ2OV-hvSw"/>
+<div>
+<div class="text-title-md font-title-md text-primary dark:text-inverse-primary leading-tight">Bolpur Shanti</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Clinical Portal</div>
+</div>
+</div>
+<!-- Primary Nav Tabs -->
+<nav class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 font-label-lg text-label-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 font-label-lg text-label-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">person_add</span>
+<span>Admissions</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 font-label-lg text-label-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span>Residents</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 font-label-lg text-label-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">medical_services</span>
+<span>Programs</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 font-label-lg text-label-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">assessment</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Tabs -->
+<div class="space-y-1 pt-4 border-t border-outline-variant">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 font-label-lg text-label-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150 font-label-lg text-label-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">help</span>
+<span>Help</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="flex-1 min-w-0 p-6 space-y-6 max-w-[1440px]">
+<!-- Breadcrumbs & Page Header -->
+<div class="space-y-2">
+<nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-body-sm font-body-sm text-on-surface-variant">
+<a class="hover:text-primary transition-colors" href="#">Admin Portal</a>
+<span class="material-symbols-outlined text-[16px]">chevron_right</span>
+<a class="hover:text-primary transition-colors" href="#">Finance</a>
+<span class="material-symbols-outlined text-[16px]">chevron_right</span>
+<span class="text-on-surface font-medium">Search Transactions</span>
+</nav>
+<div class="flex flex-wrap items-center justify-between gap-4">
+<h1 class="font-headline-md text-headline-md text-on-surface">Patient Finance &amp; Transaction Search</h1>
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>+ New Transaction</span>
+</button>
+</div>
+</div>
+<!-- Query Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<form class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end" id="finance-query-form">
+<div class="md:col-span-4 space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant" for="patient-name-input">Patient Name</label>
+<div class="relative">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full pl-9 pr-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="patient-name-input" placeholder="Search by patient name or ID..." type="text" value="Subhajit Chatterjee"/>
+</div>
+</div>
+<div class="md:col-span-2 space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant" for="payment-status-select">Payment Status</label>
+<select class="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="payment-status-select">
+<option value="all">All Statuses</option>
+<option value="partial">Partial</option>
+<option value="paid">Paid in Full</option>
+<option value="pending">Pending</option>
+</select>
+</div>
+<div class="md:col-span-2 space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant" for="payment-method-select">Payment Method</label>
+<select class="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="payment-method-select">
+<option value="all">All Methods</option>
+<option value="upi">UPI / Bank Transfer</option>
+<option value="cash">Cash</option>
+<option value="card">Card / POS</option>
+</select>
+</div>
+<div class="md:col-span-2 space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant" for="date-range-select">Date Range</label>
+<select class="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="date-range-select">
+<option value="90">Last 90 Days</option>
+<option value="30">Last 30 Days</option>
+<option value="quarter">This Quarter</option>
+<option value="all">All Time</option>
+</select>
+</div>
+<div class="md:col-span-2 flex items-center justify-end gap-2">
+<button class="px-3.5 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" id="reset-query-btn" type="button">
+              Reset
+            </button>
+<button class="px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150 whitespace-nowrap" type="submit">
+              Search Database
+            </button>
+</div>
+</form>
+</section>
+<!-- Results Section -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-6 py-4 border-b border-outline-variant flex flex-wrap items-center justify-between gap-4">
+<div class="flex items-center gap-2.5">
+<h2 class="font-title-md text-title-md text-on-surface" id="results-heading">Showing 3 matching transactions for Subhajit Chatterjee</h2>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">download</span>
+<span>Export CSV</span>
+</button>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface border-b border-outline-variant">
+<th class="px-6 py-3 font-label-md text-label-md text-on-surface-variant">Receipt/Txn ID</th>
+<th class="px-6 py-3 font-label-md text-label-md text-on-surface-variant">Patient Name &amp; Admission ID</th>
+<th class="px-6 py-3 font-label-md text-label-md text-on-surface-variant">Payer/Guardian</th>
+<th class="px-6 py-3 font-label-md text-label-md text-on-surface-variant">Billing Category</th>
+<th class="px-6 py-3 font-label-md text-label-md text-on-surface-variant text-right">Amount Paid / Total</th>
+<th class="px-6 py-3 font-label-md text-label-md text-on-surface-variant">Date</th>
+<th class="px-6 py-3 font-label-md text-label-md text-on-surface-variant">Status</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60" id="transactions-tbody">
+<!-- Row 1 (Selected) -->
+<tr class="txn-row cursor-pointer bg-surface-container-low hover:bg-surface-container-low transition-colors duration-150" data-txn-id="BSF-TXN-2026-0318">
+<td class="px-6 py-4 font-body-md text-body-md font-medium text-primary tabular-nums whitespace-nowrap">
+                  BSF-TXN-2026-0318
+                </td>
+<td class="px-6 py-4">
+<div class="font-body-md text-body-md font-medium text-on-surface">Subhajit Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">BSF-ADM-2026-0142</div>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface">
+                  Anirban Chatterjee <span class="text-on-surface-variant">(Brother)</span>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface">
+                  Inpatient Rehab - Month 2
+                </td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface text-right tabular-nums whitespace-nowrap">
+<span class="font-semibold">₹22,500</span> <span class="text-on-surface-variant">/ ₹45,000</span>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
+                  18 Mar 2026
+                </td>
+<td class="px-6 py-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed-variant">
+                    Partial
+                  </span>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="txn-row cursor-pointer hover:bg-surface-container-low transition-colors duration-150" data-txn-id="BSF-TXN-2026-0214">
+<td class="px-6 py-4 font-body-md text-body-md font-medium text-primary tabular-nums whitespace-nowrap">
+                  BSF-TXN-2026-0214
+                </td>
+<td class="px-6 py-4">
+<div class="font-body-md text-body-md font-medium text-on-surface">Subhajit Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">BSF-ADM-2026-0142</div>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface">
+                  Anirban Chatterjee <span class="text-on-surface-variant">(Brother)</span>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface">
+                  Admission &amp; Detox Deposit
+                </td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface text-right tabular-nums whitespace-nowrap">
+<span class="font-semibold">₹45,000</span> <span class="text-on-surface-variant">/ ₹45,000</span>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
+                  14 Feb 2026
+                </td>
+<td class="px-6 py-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full font-label-sm text-label-sm bg-primary-fixed text-on-primary-fixed-variant">
+                    Paid in Full
+                  </span>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="txn-row cursor-pointer hover:bg-surface-container-low transition-colors duration-150" data-txn-id="BSF-TXN-2026-0322">
+<td class="px-6 py-4 font-body-md text-body-md font-medium text-primary tabular-nums whitespace-nowrap">
+                  BSF-TXN-2026-0322
+                </td>
+<td class="px-6 py-4">
+<div class="font-body-md text-body-md font-medium text-on-surface">Subhajit Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">BSF-ADM-2026-0142</div>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface">
+                  Meera Chatterjee <span class="text-on-surface-variant">(Mother)</span>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface">
+                  Psychiatric &amp; Lab Assessment
+                </td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface text-right tabular-nums whitespace-nowrap">
+<span class="font-semibold">₹0</span> <span class="text-on-surface-variant">/ ₹6,500</span>
+</td>
+<td class="px-6 py-4 font-body-md text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
+                  22 Mar 2026
+                </td>
+<td class="px-6 py-4 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full font-label-sm text-label-sm bg-error-container text-on-error-container">
+                    Pending
+                  </span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- Selected Transaction Quick Preview Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 space-y-6" id="txn-preview-card">
+<!-- Preview Header -->
+<div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-outline-variant">
+<div class="flex flex-wrap items-center gap-3">
+<div>
+<div class="flex items-center gap-2.5">
+<h3 class="font-headline-sm text-headline-sm text-on-surface" id="preview-title">Subhajit Chatterjee</h3>
+<span class="font-label-md text-label-md text-primary bg-surface-container-low px-2.5 py-0.5 rounded-lg border border-outline-variant tabular-nums" id="preview-txn-id">BSF-TXN-2026-0318</span>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-label-sm bg-primary-fixed text-on-primary-fixed-variant">
+<span class="material-symbols-outlined text-[14px]">verified</span>
+<span>Receipt Verified</span>
+</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Admission ID: <span class="tabular-nums font-medium text-on-surface">BSF-ADM-2026-0142</span> • Ward: Serenity Wing (Room 204)</p>
+</div>
+</div>
+<button class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">print</span>
+<span>Print / Download Receipt</span>
+</button>
+</div>
+<!-- 3-Column Details -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+<!-- Column 1: Billing Breakdown -->
+<div class="space-y-3">
+<h4 class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Billing Breakdown</h4>
+<div class="bg-surface rounded-lg border border-outline-variant p-4 space-y-2.5">
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Inpatient Rehab (Month 2)</span>
+<span class="text-on-surface tabular-nums">₹35,000.00</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Counseling &amp; Therapy</span>
+<span class="text-on-surface tabular-nums">₹6,500.00</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Medication &amp; Dietary</span>
+<span class="text-on-surface tabular-nums">₹3,500.00</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex justify-between items-center font-body-md text-body-md font-semibold">
+<span class="text-on-surface">Total Billed</span>
+<span class="text-on-surface tabular-nums" id="preview-total">₹45,000.00</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md font-semibold text-primary">
+<span>Amount Paid</span>
+<span class="tabular-nums" id="preview-paid">₹22,500.00</span>
+</div>
+</div>
+</div>
+<!-- Column 2: Payment & UTR Details -->
+<div class="space-y-3">
+<h4 class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Payment &amp; UTR Details</h4>
+<div class="bg-surface rounded-lg border border-outline-variant p-4 space-y-2.5">
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Payment Method</span>
+<span class="text-on-surface font-medium" id="preview-method">UPI / Bank Transfer</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">UTR / Ref No.</span>
+<span class="text-on-surface tabular-nums font-medium" id="preview-utr">UTR607719482311</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Payer / Guardian</span>
+<span class="text-on-surface" id="preview-payer">Anirban Chatterjee</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Received By</span>
+<span class="text-on-surface">S. Mukherjee (Accounts)</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Timestamp</span>
+<span class="text-on-surface tabular-nums" id="preview-date">18 Mar 2026, 11:42 AM</span>
+</div>
+</div>
+</div>
+<!-- Column 3: Balance & Follow-up -->
+<div class="space-y-3">
+<h4 class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Balance &amp; Follow-up</h4>
+<div class="bg-surface rounded-lg border border-outline-variant p-4 space-y-2.5">
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Outstanding Balance</span>
+<span class="text-tertiary font-semibold tabular-nums" id="preview-balance">₹22,500.00</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Balance Due Date</span>
+<span class="text-on-surface tabular-nums" id="preview-due">28 Mar 2026</span>
+</div>
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface-variant">Follow-up Status</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed-variant" id="preview-followup-badge">
+                  Scheduled Reminder
+                </span>
+</div>
+<div class="pt-2 border-t border-outline-variant">
+<div class="font-label-sm text-label-sm text-on-surface-variant mb-1">Coordinator Notes</div>
+<p class="font-body-sm text-body-sm text-on-surface leading-relaxed" id="preview-notes">
+                  First installment received via NEFT/UPI. Guardian confirmed remaining ₹22,500 will be settled by 28 Mar 2026.
+                </p>
+</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+<script>
+    const txnData = {
+      "BSF-TXN-2026-0318": {
+        total: "₹45,000.00",
+        paid: "₹22,500.00",
+        method: "UPI / Bank Transfer",
+        utr: "UTR607719482311",
+        payer: "Anirban Chatterjee",
+        date: "18 Mar 2026, 11:42 AM",
+        balance: "₹22,500.00",
+        due: "28 Mar 2026",
+        notes: "First installment received via NEFT/UPI. Guardian confirmed remaining ₹22,500 will be settled by 28 Mar 2026."
+      },
+      "BSF-TXN-2026-0214": {
+        total: "₹45,000.00",
+        paid: "₹45,000.00",
+        method: "UPI / Bank Transfer",
+        utr: "UTR604588219004",
+        payer: "Anirban Chatterjee",
+        date: "14 Feb 2026, 02:15 PM",
+        balance: "₹0.00",
+        due: "Settled",
+        notes: "Full admission & detox deposit cleared at intake. Official receipt issued to guardian."
+      },
+      "BSF-TXN-2026-0322": {
+        total: "₹6,500.00",
+        paid: "₹0.00",
+        method: "Awaiting Payment",
+        utr: "—",
+        payer: "Meera Chatterjee",
+        date: "22 Mar 2026, 09:30 AM",
+        balance: "₹6,500.00",
+        due: "25 Mar 2026",
+        notes: "Invoice generated for psychiatric & lab assessment panel. Payment link shared via WhatsApp & SMS."
+      }
+    };
+
+    document.querySelectorAll(".txn-row").forEach(row => {
+      row.addEventListener("click", () => {
+        document.querySelectorAll(".txn-row").forEach(r => r.classList.remove("bg-surface-container-low"));
+        row.classList.add("bg-surface-container-low");
+
+        const id = row.getAttribute("data-txn-id");
+        const data = txnData[id];
+        if (!data) return;
+
+        document.getElementById("preview-txn-id").textContent = id;
+        document.getElementById("preview-total").textContent = data.total;
+        document.getElementById("preview-paid").textContent = data.paid;
+        document.getElementById("preview-method").textContent = data.method;
+        document.getElementById("preview-utr").textContent = data.utr;
+        document.getElementById("preview-payer").textContent = data.payer;
+        document.getElementById("preview-date").textContent = data.date;
+        document.getElementById("preview-balance").textContent = data.balance;
+        document.getElementById("preview-due").textContent = data.due;
+        document.getElementById("preview-notes").textContent = data.notes;
+      });
+    });
+
+    document.getElementById("reset-query-btn").addEventListener("click", () => {
+      document.getElementById("patient-name-input").value = "";
+      document.getElementById("payment-status-select").value = "all";
+      document.getElementById("payment-method-select").value = "all";
+      document.getElementById("date-range-select").value = "90";
+    });
+
+    document.getElementById("finance-query-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+    });
+  </script>
+</body></html>

@@ -77,3 +77,49 @@ export const AnnouncementType = {
 } as const
 
 export type AnnouncementType = (typeof AnnouncementType)[keyof typeof AnnouncementType]
+
+
+export const FinanceTransactionType = {
+  PAYMENT: 'PAYMENT',
+  BILL: 'BILL',
+  EXPENSE: 'EXPENSE',
+  ADVANCE: 'ADVANCE',
+  ADJUSTMENT: 'ADJUSTMENT'
+} as const
+
+export type FinanceTransactionType = (typeof FinanceTransactionType)[keyof typeof FinanceTransactionType]
+
+
+export const FinanceCategory = {
+  TREATMENT_FEE: 'TREATMENT_FEE',
+  MEDICINE: 'MEDICINE',
+  DOCTOR_VISIT: 'DOCTOR_VISIT',
+  ROOM_BOARD: 'ROOM_BOARD',
+  DIAGNOSTICS: 'DIAGNOSTICS',
+  ADMISSION_ADVANCE: 'ADMISSION_ADVANCE',
+  OTHER: 'OTHER'
+} as const
+
+export type FinanceCategory = (typeof FinanceCategory)[keyof typeof FinanceCategory]
+
+
+export const FinancePaymentMethod = {
+  CASH: 'CASH',
+  UPI: 'UPI',
+  BANK_TRANSFER: 'BANK_TRANSFER',
+  CARD: 'CARD',
+  CHEQUE: 'CHEQUE',
+  N_A: 'N_A'
+} as const
+
+export type FinancePaymentMethod = (typeof FinancePaymentMethod)[keyof typeof FinancePaymentMethod]
+
+
+export const FinanceTransactionStatus = {
+  PENDING: 'PENDING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+  REFUNDED: 'REFUNDED'
+} as const
+
+export type FinanceTransactionStatus = (typeof FinanceTransactionStatus)[keyof typeof FinanceTransactionStatus]

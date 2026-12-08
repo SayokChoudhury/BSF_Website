@@ -1,0 +1,1235 @@
+import * as React from 'react';
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Download,
+  Edit3,
+  FileSpreadsheet,
+  FileText,
+  IndianRupee,
+  RotateCcw,
+  Save,
+  Search,
+  ShieldCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useAuth } from '@/context/auth-context';
+import {
+  ApiClientError,
+  createAdminAdmission,
+  exportAdmissionDocument,
+  fetchAdminAdmissionByName,
+  fetchAdminAdmissions,
+  updateAdminAdmission,
+} from '@/lib/api-client';
+import { cn } from '@/lib/utils';
+import type {
+  PatientAdmissionDetailView,
+  PatientAdmissionListItemView,
+} from '@/types/step42b';
+import {
+  ADMISSION_SECTIONS,
+  type AdmissionFormValues,
+  admissionDetailToFormValues,
+  createEmptyAdmissionForm,
+  formValuesToApiPayload,
+} from './AdmissionFieldConfig';
+
+const TEXTAREA_CLASSES =
+  'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15 disabled:cursor-not-allowed disabled:bg-[#F1F5F4]';
+
+const SELECT_CLASSES =
+  'h-9 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
+
+function statusPillVariant(status: string | null) {
+  const normalized = (status ?? '').trim().toLowerCase();
+  if (!normalized || normalized === 'active' || normalized === 'admitted') {
+    return 'brand' as const;
+  }
+  if (normalized === 'completed' || normalized === 'discharged') {
+    return 'success' as const;
+  }
+  return 'warning' as const;
+}
+
+export function AdmissionsPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams<{ patientName?: string }>();
+
+  const isCreateRoute = location.pathname.endsWith('/admissions/new');
+  const selectedRouteName =
+    !isCreateRoute &&
+    params.patientName &&
+    params.patientName !== 'search'
+      ? decodeURIComponent(params.patientName)
+      : null;
+
+  const { hasPermission } = useAuth();
+  const canWrite = hasPermission('admission:write');
+  const canExport = hasPermission('admission:export');
+  const canViewFinance = hasPermission('finance:read');
+
+  // Search / filter state matching search mock
+  const [autocompleteValue, setAutocompleteValue] = React.useState(
+    selectedRouteName ?? '',
+  );
+  const [appliedSearch, setAppliedSearch] = React.useState('');
+  const [admissionTypeFilter, setAdmissionTypeFilter] = React.useState('');
+  const [statusFilter, setStatusFilter] = React.useState('');
+  const [fromDate, setFromDate] = React.useState('');
+  const [toDate, setToDate] = React.useState('');
+  const [items, setItems] = React.useState<PatientAdmissionListItemView[]>([]);
+  const [meta, setMeta] = React.useState({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+  });
+  const [page, setPage] = React.useState(1);
+  const [loadingList, setLoadingList] = React.useState(true);
+  const [previewListItem, setPreviewListItem] =
+    React.useState<PatientAdmissionListItemView | null>(null);
+
+  // Selected dossier detail
+  const [selectedRecord, setSelectedRecord] =
+    React.useState<PatientAdmissionDetailView | null>(null);
+  const [loadingDetail, setLoadingDetail] = React.useState(false);
+
+  // Create / Edit 6-section intake form
+  const [editingFromDossier, setEditingFromDossier] = React.useState(false);
+  const [formValues, setFormValues] = React.useState<AdmissionFormValues>(
+    createEmptyAdmissionForm,
+  );
+  const [saving, setSaving] = React.useState(false);
+  const [exportingFormat, setExportingFormat] = React.useState<
+    'txt' | 'docx' | 'csv' | null
+  >(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+
+  const isFormView = isCreateRoute || editingFromDossier;
+
+  const loadList = React.useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const res = await fetchAdminAdmissions({
+        page,
+        limit: 20,
+        search: appliedSearch,
+        dischargeStatus: statusFilter,
+        admissionType: admissionTypeFilter,
+        fromDate,
+        toDate,
+      });
+      setItems(res.data.items);
+      setMeta(res.data.meta);
+      setPreviewListItem((prev) =>
+        prev
+          ? res.data.items.find((i) => i.patientName === prev.patientName) ??
+            res.data.items[0] ??
+            null
+          : res.data.items[0] ?? null,
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to load admission records.',
+      );
+    } finally {
+      setLoadingList(false);
+    }
+  }, [page, appliedSearch, statusFilter, admissionTypeFilter, fromDate, toDate]);
+
+  const loadDetail = React.useCallback(async (patientName: string) => {
+    setLoadingDetail(true);
+    setError(null);
+    try {
+      const detail = await fetchAdminAdmissionByName(patientName);
+      setSelectedRecord(detail);
+      setAutocompleteValue(detail.patientName);
+      setEditingFromDossier(false);
+    } catch (err) {
+      setSelectedRecord(null);
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to load patient admission record.',
+      );
+    } finally {
+      setLoadingDetail(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  React.useEffect(() => {
+    if (isCreateRoute) {
+      setSelectedRecord(null);
+      setEditingFromDossier(false);
+      setFormValues(createEmptyAdmissionForm());
+      setError(null);
+      return;
+    }
+    if (selectedRouteName) {
+      void loadDetail(selectedRouteName);
+    } else {
+      setSelectedRecord(null);
+      setEditingFromDossier(false);
+    }
+  }, [isCreateRoute, selectedRouteName, loadDetail]);
+
+  function handleSearchDatabase(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setAppliedSearch(autocompleteValue.trim());
+  }
+
+  function handleResetFilters() {
+    setAutocompleteValue('');
+    setAppliedSearch('');
+    setAdmissionTypeFilter('');
+    setStatusFilter('');
+    setFromDate('');
+    setToDate('');
+    setPage(1);
+  }
+
+  function openEditForm() {
+    if (!selectedRecord) return;
+    setError(null);
+    setNotice(null);
+    setFormValues(admissionDetailToFormValues(selectedRecord));
+    setEditingFromDossier(true);
+  }
+
+  async function handleSaveForm(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canWrite) return;
+
+    if (formValues.patientName.trim().length < 2) {
+      setError('Patient Full Name must be at least 2 characters.');
+      return;
+    }
+    if (!formValues.admissionDate.trim()) {
+      setError('Admission Date is required.');
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (isCreateRoute) {
+        const created = await createAdminAdmission(
+          formValuesToApiPayload(formValues, 'create'),
+        );
+        setNotice(
+          `Saved admission record for "${created.patientName}" (Patient ID: ${created.patientId}).`,
+        );
+        void loadList();
+        navigate(`/admissions/${encodeURIComponent(created.patientName)}`);
+      } else if (editingFromDossier && selectedRecord) {
+        const updated = await updateAdminAdmission(
+          selectedRecord.patientName,
+          formValuesToApiPayload(formValues, 'update'),
+        );
+        setSelectedRecord(updated);
+        setEditingFromDossier(false);
+        setNotice(`Updated admission details for "${updated.patientName}".`);
+        void loadList();
+        if (updated.patientName !== selectedRecord.patientName) {
+          navigate(`/admissions/${encodeURIComponent(updated.patientName)}`, {
+            replace: true,
+          });
+        }
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to save admission record.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleExport(
+    patientName: string,
+    format: 'txt' | 'docx' | 'csv',
+  ) {
+    if (!canExport) return;
+    setExportingFormat(format);
+    setError(null);
+    try {
+      await exportAdmissionDocument(patientName, format);
+      setNotice(`Exported "${patientName}" admission record as .${format}.`);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : `Failed to export .${format} document.`,
+      );
+    } finally {
+      setExportingFormat(null);
+    }
+  }
+
+  const sectionCompletion = React.useMemo(() => {
+    return ADMISSION_SECTIONS.map((sec) => {
+      const filled = sec.fields.filter(
+        (f) => (formValues[f.key] ?? '').trim().length > 0,
+      ).length;
+      return {
+        id: sec.id,
+        number: sec.number,
+        title: sec.title,
+        filled,
+        total: sec.fields.length,
+      };
+    });
+  }, [formValues]);
+
+  return (
+    <div className="space-y-6">
+      {/* Breadcrumb */}
+      <nav
+        aria-label="Breadcrumb"
+        className="flex flex-wrap items-center gap-1.5 text-xs text-[#4A5D5B]"
+      >
+        <Link to="/dashboard" className="hover:text-[#1E5F5B] hover:underline">
+          Admin Portal
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <Link to="/admissions" className="hover:text-[#1E5F5B] hover:underline">
+          Admissions
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="font-semibold text-[#1A2423]">
+          {isCreateRoute
+            ? 'New Patient Admission'
+            : editingFromDossier
+              ? `Edit: ${selectedRecord?.patientName ?? ''}`
+              : selectedRecord
+                ? selectedRecord.patientName
+                : 'Search Patient Records'}
+        </span>
+      </nav>
+
+      {/* Top Page Header */}
+      <div className="flex flex-col gap-3 rounded-lg border border-[#D8E3E1] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#191C1C]">
+            {isFormView
+              ? 'Patient Admission & Clinical Intake'
+              : selectedRecord
+                ? 'Patient Admission Dossier'
+                : 'Patient Admission Search & Records'}
+          </h1>
+          <p className="mt-1 text-sm text-[#4A5D5B]">
+            {isFormView
+              ? 'Confidential resident registration across 6 intake sections (keyed by PATIENT_NAME) restricted to SUPER_ADMIN & ADMIN.'
+              : selectedRecord
+                ? 'Complete 6-section intake profile with Simple Text (.txt), Word (.docx), and CSV document export.'
+                : 'Query the clinical intake database by Patient Name (prefilled DB suggestions), admission type, status, or date range.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isFormView ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (isCreateRoute) {
+                    navigate('/admissions');
+                  } else {
+                    setEditingFromDossier(false);
+                  }
+                }}
+              >
+                <X className="h-4 w-4" />
+                <span>Cancel</span>
+              </Button>
+              {canWrite ? (
+                <Button
+                  type="submit"
+                  form="admission-intake-form"
+                  disabled={saving}
+                >
+                  <Save className="h-4 w-4" />
+                  <span>
+                    {saving
+                      ? 'Saving...'
+                      : isCreateRoute
+                        ? 'Submit Admission'
+                        : 'Save Changes'}
+                  </span>
+                </Button>
+              ) : null}
+            </>
+          ) : selectedRecord ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate('/admissions')}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>All Records</span>
+              </Button>
+              {canWrite ? (
+                <Button type="button" onClick={openEditForm}>
+                  <Edit3 className="h-4 w-4" />
+                  <span>Edit Dossier</span>
+                </Button>
+              ) : null}
+            </>
+          ) : canWrite ? (
+            <Button type="button" onClick={() => navigate('/admissions/new')}>
+              <UserPlus className="h-4 w-4" />
+              <span>+ New Admission</span>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {notice ? <Alert variant="success">{notice}</Alert> : null}
+
+      {/* ================================================================= */}
+      {/* VIEW 1: 2-COLUMN 6-SECTION INTAKE / EDIT FORM (/admissions/new)   */}
+      {/* ================================================================= */}
+      {isFormView ? (
+        <form
+          id="admission-intake-form"
+          onSubmit={(e) => void handleSaveForm(e)}
+          className="grid grid-cols-1 gap-6 lg:grid-cols-12"
+        >
+          <div className="space-y-5 lg:col-span-8">
+            {ADMISSION_SECTIONS.map((section) => (
+              <Card key={section.id} id={`adm-sec-${section.number}`}>
+                <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-[#F1F5F4] pb-3.5">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-base text-[#191C1C]">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-[#EEF4F3] font-mono text-xs font-bold text-[#1E5F5B] tabular-nums">
+                        {section.number}
+                      </span>
+                      <span>{section.title}</span>
+                    </CardTitle>
+                    <p className="mt-1 text-xs text-[#4A5D5B]">
+                      {section.description}
+                    </p>
+                  </div>
+                  <Badge variant="neutral" className="shrink-0">
+                    {section.badge}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="grid gap-4 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {section.fields.map((field) => {
+                    const val = formValues[field.key] ?? '';
+                    return (
+                      <div
+                        key={field.key}
+                        className={cn(
+                          'space-y-1.5',
+                          field.fullWidth && 'sm:col-span-2 lg:col-span-3',
+                        )}
+                      >
+                        <Label htmlFor={`adm-${field.key}`}>
+                          {field.label}
+                          {field.requiredOnCreate ? (
+                            <span className="text-[#BA1A1A]"> *</span>
+                          ) : null}
+                        </Label>
+                        {field.inputType === 'textarea' ? (
+                          <textarea
+                            id={`adm-${field.key}`}
+                            rows={3}
+                            value={val}
+                            placeholder={field.placeholder}
+                            onChange={(e) =>
+                              setFormValues((prev) => ({
+                                ...prev,
+                                [field.key]: e.target.value,
+                              }))
+                            }
+                            className={TEXTAREA_CLASSES}
+                          />
+                        ) : (
+                          <Input
+                            id={`adm-${field.key}`}
+                            type={field.inputType}
+                            value={val}
+                            required={field.requiredOnCreate}
+                            placeholder={field.placeholder}
+                            className="tabular-nums"
+                            onChange={(e) =>
+                              setFormValues((prev) => ({
+                                ...prev,
+                                [field.key]: e.target.value,
+                              }))
+                            }
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Sticky Right Sidebar Rail */}
+          <aside className="space-y-5 lg:col-span-4">
+            <div className="space-y-5 lg:sticky lg:top-6">
+              <Card className="border-[#B9E9E4] bg-[#EEF4F3]/75">
+                <CardContent className="space-y-2 p-5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1E5F5B]">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>Clinical Privacy Notice</span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#3F4947]">
+                    All patient intake records are persisted under{' '}
+                    <code>patient_admissions</code> keyed by{' '}
+                    <strong>PATIENT_NAME</strong>, audit-logged with redacted PII,
+                    and strictly restricted to <code>SUPER_ADMIN</code> &amp;{' '}
+                    <code>ADMIN</code> roles.
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="border-b border-[#F1F5F4] pb-3">
+                  <CardTitle className="text-base">Admission Summary</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 pt-4">
+                  <ul className="space-y-2.5 text-xs">
+                    {sectionCompletion.map((sec, idx) => {
+                      const hasData = sec.filled > 0;
+                      return (
+                        <li
+                          key={sec.id}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <a
+                            href={`#adm-sec-${sec.number}`}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              document
+                                .getElementById(`adm-sec-${sec.number}`)
+                                ?.scrollIntoView({ behavior: 'smooth' });
+                            }}
+                            className="flex items-center gap-2 font-medium text-[#1A2423] hover:text-[#1E5F5B]"
+                          >
+                            {hasData ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#1E5F5B]" />
+                            ) : (
+                              <Circle className="h-3.5 w-3.5 text-[#7A8C89]" />
+                            )}
+                            <span className="tabular-nums">
+                              {sec.number}.{' '}
+                              {sec.title.replace(' Information', '').replace(' History', '')}
+                            </span>
+                          </a>
+                          <Badge
+                            variant={
+                              idx === 0 && hasData
+                                ? 'brand'
+                                : hasData
+                                  ? 'success'
+                                  : 'neutral'
+                            }
+                            className="tabular-nums"
+                          >
+                            {sec.filled}/{sec.total}
+                          </Badge>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <div className="border-t border-[#F1F5F4] pt-3">
+                    <Button
+                      type="submit"
+                      className="w-full"
+                      disabled={saving}
+                    >
+                      <Save className="h-4 w-4" />
+                      <span>
+                        {saving
+                          ? 'Saving...'
+                          : isCreateRoute
+                            ? 'Complete & Register Patient'
+                            : 'Save Updated Dossier'}
+                      </span>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </aside>
+        </form>
+      ) : loadingDetail ? (
+        <Card>
+          <CardContent className="p-8 text-center text-sm text-[#4A5D5B]">
+            Loading patient admission dossier...
+          </CardContent>
+        </Card>
+      ) : selectedRecord ? (
+        /* =============================================================== */
+        /* VIEW 2: FULL 6-SECTION DOSSIER (/admissions/:patientName)       */
+        /* =============================================================== */
+        <div className="space-y-5">
+          <Card className="border-[#B9E9E4] bg-white">
+            <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-bold text-[#1A2423]">
+                    {selectedRecord.patientName}
+                  </h2>
+                  <Badge variant="brand" className="font-mono tabular-nums">
+                    {selectedRecord.patientId}
+                  </Badge>
+                  <Badge variant={statusPillVariant(selectedRecord.dischargeStatus)}>
+                    {selectedRecord.dischargeStatus || 'Active'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#4A5D5B] tabular-nums">
+                  Admitted {selectedRecord.admissionDate}
+                  {selectedRecord.assignedRoomBedNo
+                    ? ` · Room/Bed: ${selectedRecord.assignedRoomBedNo}`
+                    : ''}
+                  {selectedRecord.assignedCounsellor
+                    ? ` · Counsellor: ${selectedRecord.assignedCounsellor}`
+                    : ''}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {canViewFinance ? (
+                  <Link
+                    to={`/admissions/${encodeURIComponent(selectedRecord.patientName)}/finance`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#1E5F5B] bg-[#EEF4F3] px-3 text-xs font-semibold text-[#1E5F5B] hover:bg-[#DCE9E7]"
+                  >
+                    <IndianRupee className="h-3.5 w-3.5" />
+                    <span>Open Patient Finance</span>
+                  </Link>
+                ) : null}
+                {canExport ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={exportingFormat !== null}
+                      onClick={() =>
+                        void handleExport(selectedRecord.patientName, 'txt')
+                      }
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>
+                        {exportingFormat === 'txt'
+                          ? 'Exporting...'
+                          : 'Export Text (.txt)'}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={exportingFormat !== null}
+                      onClick={() =>
+                        void handleExport(selectedRecord.patientName, 'docx')
+                      }
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>
+                        {exportingFormat === 'docx'
+                          ? 'Exporting...'
+                          : 'Export Word (.docx)'}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={exportingFormat !== null}
+                      onClick={() =>
+                        void handleExport(selectedRecord.patientName, 'csv')
+                      }
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      <span>
+                        {exportingFormat === 'csv'
+                          ? 'Exporting...'
+                          : 'Export CSV'}
+                      </span>
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-5">
+            {ADMISSION_SECTIONS.map((section) => (
+              <Card key={section.id}>
+                <CardHeader className="flex flex-row items-center justify-between border-b border-[#F1F5F4] pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base text-[#1E5F5B]">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-[#EEF4F3] font-mono text-xs font-bold tabular-nums">
+                      {section.number}
+                    </span>
+                    <span>{section.title}</span>
+                  </CardTitle>
+                  <Badge variant="neutral">{section.badge}</Badge>
+                </CardHeader>
+                <CardContent className="grid gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {section.fields.map((field) => {
+                    const raw = selectedRecord[field.key];
+                    const display =
+                      raw === null ||
+                      raw === undefined ||
+                      String(raw).trim() === ''
+                        ? '—'
+                        : String(raw);
+                    return (
+                      <div
+                        key={field.key}
+                        className={cn(
+                          'rounded-md border border-[#F1F5F4] bg-[#F8FAF9] p-3',
+                          field.fullWidth && 'sm:col-span-2 lg:col-span-3',
+                        )}
+                      >
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
+                          {field.label}
+                        </p>
+                        <p className="mt-1 whitespace-pre-line break-words text-sm text-[#1A2423] tabular-nums">
+                          {display}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      ) : (
+        /* =============================================================== */
+        /* VIEW 3: SEARCH & RECORDS DASHBOARD (/admissions)                */
+        /* =============================================================== */
+        <div className="space-y-5">
+          {/* Multi-Column Search Card */}
+          <Card>
+            <CardContent className="pt-5">
+              <form onSubmit={handleSearchDatabase} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                    <Label htmlFor="admission-dashboard-autocomplete">
+                      Patient Name (Prefilled DB Suggestions)
+                    </Label>
+                    <PatientNameAutocomplete
+                      id="admission-dashboard-autocomplete"
+                      value={autocompleteValue}
+                      onChange={setAutocompleteValue}
+                      onSelect={(item) =>
+                        navigate(
+                          `/admissions/${encodeURIComponent(item.patientName)}`,
+                        )
+                      }
+                      placeholder="Type Patient Full Name or Patient ID..."
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 lg:col-span-3">
+                    <Label htmlFor="adm-filter-type">Admission Type</Label>
+                    <select
+                      id="adm-filter-type"
+                      className={SELECT_CLASSES}
+                      value={admissionTypeFilter}
+                      onChange={(e) => {
+                        setAdmissionTypeFilter(e.target.value);
+                        setPage(1);
+                      }}
+                    >
+                      <option value="">All Admission Types</option>
+                      <option value="Voluntary">Voluntary</option>
+                      <option value="Family-Assisted">Family-Assisted</option>
+                      <option value="Medical Detox">Medical Detox</option>
+                      <option value="Outpatient">Outpatient</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 lg:col-span-2">
+                    <Label htmlFor="adm-filter-status">Discharge Status</Label>
+                    <select
+                      id="adm-filter-status"
+                      className={SELECT_CLASSES}
+                      value={statusFilter}
+                      onChange={(e) => {
+                        setStatusFilter(e.target.value);
+                        setPage(1);
+                      }}
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="Active">Active</option>
+                      <option value="Admitted">Admitted</option>
+                      <option value="Completed">Completed</option>
+                      <option value="Discharged">Discharged</option>
+                      <option value="AMA">AMA</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 lg:col-span-3">
+                    <Label htmlFor="adm-filter-from">Admission Date Range</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        id="adm-filter-from"
+                        type="date"
+                        aria-label="Admission from date"
+                        value={fromDate}
+                        onChange={(e) => {
+                          setFromDate(e.target.value);
+                          setPage(1);
+                        }}
+                      />
+                      <Input
+                        id="adm-filter-to"
+                        type="date"
+                        aria-label="Admission to date"
+                        value={toDate}
+                        onChange={(e) => {
+                          setToDate(e.target.value);
+                          setPage(1);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F4] pt-3">
+                  <p className="text-xs text-[#4A5D5B]">
+                    Tip: Pick a suggestion from Patient Name to open their full
+                    6-section dossier, or filter the registry below.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleResetFilters}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset</span>
+                    </Button>
+                    <Button type="submit" size="sm">
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Search Database</span>
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* Results Table Card */}
+          <Card>
+            <CardHeader className="flex flex-col gap-3 border-b border-[#F1F5F4] pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <CardTitle className="text-base tabular-nums">
+                Showing {items.length} of {meta.total} matching records
+                {appliedSearch ? ` for "${appliedSearch}"` : ''}
+              </CardTitle>
+              {previewListItem && canExport ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={exportingFormat !== null}
+                    onClick={() =>
+                      void handleExport(previewListItem.patientName, 'txt')
+                    }
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>Export Selected .txt</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={exportingFormat !== null}
+                    onClick={() =>
+                      void handleExport(previewListItem.patientName, 'docx')
+                    }
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Export Selected .docx</span>
+                  </Button>
+                </div>
+              ) : null}
+            </CardHeader>
+            <CardContent className="p-0">
+              {loadingList ? (
+                <div className="p-8 text-center text-sm text-[#4A5D5B]">
+                  Loading patient admissions...
+                </div>
+              ) : items.length === 0 ? (
+                <div className="p-8 text-center text-sm text-[#4A5D5B]">
+                  No admission records match your query. Click{' '}
+                  <strong>+ New Admission</strong> to add a patient record.
+                </div>
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] text-xs font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                          <th className="px-4 py-3">Patient ID</th>
+                          <th className="px-4 py-3">Patient Name &amp; Demographics</th>
+                          <th className="px-4 py-3">Contact &amp; Guardian</th>
+                          <th className="px-4 py-3">Program &amp; Counsellor / Room</th>
+                          <th className="px-4 py-3">Admission Date</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F5F4]">
+                        {items.map((item) => {
+                          const isSelected =
+                            previewListItem?.patientName === item.patientName;
+                          return (
+                            <tr
+                              key={item.patientName}
+                              onClick={() => setPreviewListItem(item)}
+                              className={cn(
+                                'cursor-pointer transition-colors',
+                                isSelected
+                                  ? 'bg-[#EEF4F3]/60'
+                                  : 'hover:bg-[#F8FAF9]',
+                              )}
+                            >
+                              <td className="px-4 py-3 font-mono text-xs font-semibold text-[#1E5F5B] tabular-nums">
+                                {item.patientId}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="block font-semibold text-[#1A2423]">
+                                  {item.patientName}
+                                </span>
+                                <span className="text-xs text-[#4A5D5B] tabular-nums">
+                                  {item.age ? `${item.age} yrs` : 'Age —'}
+                                  {item.gender ? `, ${item.gender}` : ''}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
+                                <span className="block font-medium text-[#1A2423]">
+                                  {item.fatherName || 'Guardian —'}
+                                </span>
+                                <span>{item.mobileNumber || item.emergencyContactNumber || '—'}</span>
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#4A5D5B]">
+                                <span className="block font-medium text-[#1A2423]">
+                                  {item.admissionType || item.mainAddiction || 'General Intake'}
+                                </span>
+                                <span>
+                                  {item.assignedCounsellor || 'Unassigned'}
+                                  {item.assignedRoomBedNo
+                                    ? ` · ${item.assignedRoomBedNo}`
+                                    : ''}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
+                                {item.admissionDate}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge variant={statusPillVariant(item.dischargeStatus)}>
+                                  {item.dischargeStatus || 'Active'}
+                                </Badge>
+                              </td>
+                              <td
+                                className="px-4 py-3 text-right"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center gap-1.5">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      navigate(
+                                        `/admissions/${encodeURIComponent(item.patientName)}`,
+                                      )
+                                    }
+                                  >
+                                    Dossier
+                                  </Button>
+                                  {canViewFinance ? (
+                                    <Link
+                                      to={`/admissions/${encodeURIComponent(item.patientName)}/finance`}
+                                      className="inline-flex h-8 items-center rounded-md border border-[#D8E3E1] px-2.5 text-xs font-medium text-[#1E5F5B] hover:bg-[#EEF4F3]"
+                                    >
+                                      Finance
+                                    </Link>
+                                  ) : null}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Card Stack (< 768px) */}
+                  <div className="divide-y divide-[#F1F5F4] md:hidden">
+                    {items.map((item) => (
+                      <div
+                        key={item.patientName}
+                        onClick={() => setPreviewListItem(item)}
+                        className={cn(
+                          'space-y-2 p-4',
+                          previewListItem?.patientName === item.patientName
+                            ? 'bg-[#EEF4F3]/60'
+                            : 'bg-white',
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-[#1A2423]">
+                              {item.patientName}
+                            </p>
+                            <p className="font-mono text-xs text-[#1E5F5B] tabular-nums">
+                              {item.patientId}
+                            </p>
+                          </div>
+                          <Badge variant={statusPillVariant(item.dischargeStatus)}>
+                            {item.dischargeStatus || 'Active'}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-[#4A5D5B] tabular-nums">
+                          Admitted {item.admissionDate}
+                          {item.mobileNumber ? ` · ${item.mobileNumber}` : ''}
+                        </p>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              navigate(
+                                `/admissions/${encodeURIComponent(item.patientName)}`,
+                              )
+                            }
+                          >
+                            Open Full Dossier
+                          </Button>
+                          {canViewFinance ? (
+                            <Link
+                              to={`/admissions/${encodeURIComponent(item.patientName)}/finance`}
+                              className="inline-flex h-8 items-center rounded-md border border-[#D8E3E1] px-2.5 text-xs font-medium text-[#1E5F5B]"
+                            >
+                              Finance
+                            </Link>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {meta.totalPages > 1 ? (
+                <div className="flex items-center justify-between border-t border-[#F1F5F4] px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
+                  <span>
+                    Page {meta.page} of {meta.totalPages} ({meta.total} total)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={page >= meta.totalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          {/* Selected Patient Quick-Preview Card (matches bottom card in mock) */}
+          {previewListItem ? (
+            <Card>
+              <CardContent className="space-y-4 p-5">
+                <div className="flex flex-col gap-3 border-b border-[#F1F5F4] pb-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-bold text-[#1A2423]">
+                        {previewListItem.patientName}
+                      </h3>
+                      <Badge variant="brand" className="font-mono tabular-nums">
+                        {previewListItem.patientId}
+                      </Badge>
+                      <Badge
+                        variant={statusPillVariant(previewListItem.dischargeStatus)}
+                      >
+                        {previewListItem.dischargeStatus || 'Active'}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-[#4A5D5B] tabular-nums">
+                      {previewListItem.admissionType || 'Standard Admission'}
+                      {previewListItem.assignedRoomBedNo
+                        ? ` · ${previewListItem.assignedRoomBedNo}`
+                        : ''}
+                      {` · Admitted ${previewListItem.admissionDate}`}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canExport ? (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={exportingFormat !== null}
+                          onClick={() =>
+                            void handleExport(previewListItem.patientName, 'txt')
+                          }
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          <span>Export .txt</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={exportingFormat !== null}
+                          onClick={() =>
+                            void handleExport(
+                              previewListItem.patientName,
+                              'docx',
+                            )
+                          }
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Export .docx</span>
+                        </Button>
+                      </>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() =>
+                        navigate(
+                          `/admissions/${encodeURIComponent(previewListItem.patientName)}`,
+                        )
+                      }
+                    >
+                      <span>Open Full Dossier</span>
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
+                    <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                      Personal Details
+                    </p>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#4A5D5B]">Age / Gender:</span>
+                      <span className="font-medium text-[#1A2423] tabular-nums">
+                        {previewListItem.age ?? '—'}
+                        {previewListItem.gender
+                          ? `, ${previewListItem.gender}`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#4A5D5B]">Father / Guardian:</span>
+                      <span className="font-medium text-[#1A2423]">
+                        {previewListItem.fatherName || '—'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#4A5D5B]">Mobile:</span>
+                      <span className="font-medium text-[#1A2423] tabular-nums">
+                        {previewListItem.mobileNumber || '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
+                    <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                      Care &amp; Assignment
+                    </p>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#4A5D5B]">Main Addiction:</span>
+                      <span className="font-medium text-[#1A2423]">
+                        {previewListItem.mainAddiction || '—'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#4A5D5B]">Counsellor:</span>
+                      <span className="font-medium text-[#1A2423]">
+                        {previewListItem.assignedCounsellor || '—'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#4A5D5B]">Room / Bed:</span>
+                      <span className="font-medium text-[#1A2423]">
+                        {previewListItem.assignedRoomBedNo || '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
+                    <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                      Reason for Admission
+                    </p>
+                    <p className="leading-relaxed text-[#1A2423]">
+                      {previewListItem.reasonForAdmission ||
+                        'Open Full Dossier to inspect complete 6-section medical, counselling, and discharge records.'}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}

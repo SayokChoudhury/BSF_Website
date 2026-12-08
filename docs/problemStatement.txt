@@ -595,6 +595,28 @@ Maintain immutable administrative activity records protected against unauthorise
 - User, role, and permission changes
 - Website configuration and settings changes
 
+### 7.10 Patient Admission Details Portal (Admin-Only Step 42B Expansion)
+
+Strictly restricted to authorised internal roles (`SUPER_ADMIN` and `ADMIN`) inside the backend Admin UI (`/admin`) with zero public frontend routes or exposure:
+
+- **Patient Details Input Form (6 Structured Sections):**
+  1. **Patient Personal Information:** `Patient ID`, `Patient Full Name` (`PATIENT_NAME` primary key), `Father's Name`, `Age`, `Gender`, `Date of Birth`, `Mobile Number`, `Full Address`, `Occupation`, `Marital Status`, `Emergency Contact Number`.
+  2. **Admission Information:** `Admission Date`, `Admission Time`, `Referred By`, `Admission Type`, `Main Addiction`, `Duration of Addiction`, `Previous Rehabilitation History`, `Reason for Admission`, `Assigned Counsellor`, `Assigned Room / Bed No.`.
+  3. **Addiction History:** Alcohol consumption history, Drug consumption history, Type of substance used, Daily consumption quantity (if known), Frequency of consumption, Age at first use, Last consumption date, Withdrawal symptoms, Previous relapse history, Family history of addiction.
+  4. **Medical and Psychological History:** Previous medical illness, Current medical problems, Previous surgery, Current medications, Allergies, Psychiatric history, Sleep pattern, Appetite, Mental health assessment, Doctor's observations, Emergency medical notes.
+  5. **Treatment and Counselling Records:** Initial assessment date, Individual counselling sessions, Family counselling sessions, Psychiatrist consultation, General physician consultation, Daily progress report, Behavioural observations, Treatment plan, Medication records, Recovery progress.
+  6. **Discharge Information:** Discharge Date, Total Treatment Days, Discharge Status, Reason for Discharge, Counsellor's Final Remarks, Doctor's Final Remarks, Follow-up Appointment Date, Aftercare Plan, Family Handover Details.
+- **Query, Autocomplete Search, Dashboard Display & Document Export:** Look up any stored patient record using a **Patient Name (`PATIENT_NAME`) search input with prefilled/auto-complete suggestions queried from database entries** (showing `PATIENT_NAME` and `Patient ID`) and display the full record on an internal Admin UI dashboard, with export of all inputted details into a Simple Text (`.txt`) or Word (`.docx`) document (plus optional CSV export). All create/query/update/export actions are server-side RBAC-checked and audit-logged.
+
+### 7.11 Patient Account & Finance Management Portal (Admin-Only Step 42B Expansion)
+
+Strictly restricted to authorised internal roles (`SUPER_ADMIN` and `ADMIN`) inside the backend Admin UI (`/admin`) with zero public exposure:
+
+- **Patient Account Linkage & Currency:** All financial records and transactions are recorded strictly in **INR (`₹`)** and linked via Foreign Key to the patient account in `patient_admissions` (`PATIENT_NAME` primary key, cross-indexed with `Patient ID`).
+- **Transaction Entry Fields:** Captures comprehensive per-transaction records including `transaction_type` (Payment, Bill/Charge, Expense, Advance, Adjustment), `category` (Treatment Fees, Medicines, Doctor Visits, Room/Board, Diagnostics, Admission Advance, Other), `transaction_date`, `transaction_amount_inr`, `transaction_reason`, `payment_method` (Cash, UPI, Bank Transfer, Card, Cheque, N/A), `reference_no` / receipt number, and `status_note`.
+- **Pending, Completed & Cancelled/Refunded Controls:** Every transaction tracks settlement status (`PENDING`, `COMPLETED`, `CANCELLED`, `REFUNDED`) with an interactive dashboard **check/uncheck** action to toggle transactions completed vs. pending, alongside explicit **Cancelled / Refunded** status actions, timestamps, and immutable audit logging.
+- **Finance Dashboard, Autocomplete Search & Excel CSV Export:** Dedicated Admin UI dashboard featuring a **Patient Name (`PATIENT_NAME`) search bar with prefilled/auto-complete suggestions from database entries** (matching Admission Details) to quickly load any patient's account, display per-patient INR totals (Total Billed, Total Paid, Expenses, Pending Amount, Cancelled/Refunded Amount, Net Balance Due) with full inline update/edit capability, and provide an Excel-compatible **CSV export** containing the patient's complete financial transaction history.
+
 ---
 
 ## 8. DATABASE REQUIREMENTS
@@ -621,6 +643,8 @@ Use a relational database, with **PostgreSQL** as the preferred technology.
 16. `media_assets`
 17. `website_settings`
 18. `audit_logs`
+19. `patient_admissions` *(Admin-only Step 42B expansion; `PATIENT_NAME` primary key storing the 6-section admission record)*
+20. `patient_financial_transactions` *(Admin-only Step 42B expansion; INR ledger linked via `PATIENT_NAME` FK tracking payments, bills, expenses, pending/completed check states, and cancelled/refunded statuses)*
 
 ### 8.2 Schema Standards
 
@@ -784,6 +808,8 @@ The backend must expose documented, versioned REST APIs.
 - `/api/v1/media` — Media upload and asset library management
 - `/api/v1/settings` — Global website settings
 - `/api/v1/admin` — Dashboard metrics, user/role management, audit logs
+- `/api/v1/admin/admissions` — Admin-only patient admission CRUD, query dashboard, and Text/Word/CSV export (`SUPER_ADMIN` & `ADMIN` only; Step 42B)
+- `/api/v1/admin/finance` — Admin-only patient INR financial transactions CRUD, pending/completed & cancel/refund status toggles, dashboard summaries, and Excel CSV history export (`SUPER_ADMIN` & `ADMIN` only; Step 42B)
 
 ### 12.2 API Design Standards
 

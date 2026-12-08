@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Patient Finance &amp; Transaction Entry — Bolpur Shanti Foundation</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-error": "#ffffff",
+            "outline-variant": "#bfc8c7",
+            "background": "#f8faf9",
+            "on-surface-variant": "#3f4947",
+            "surface-container-highest": "#e1e3e2",
+            "surface-container-high": "#e6e9e8",
+            "surface-variant": "#e1e3e2",
+            "error-container": "#ffdad6",
+            "inverse-on-surface": "#eff1f0",
+            "on-primary-container": "#99d7d1",
+            "on-tertiary-fixed": "#351002",
+            "primary-fixed": "#b0eee8",
+            "secondary-fixed-dim": "#b6cbc8",
+            "on-tertiary": "#ffffff",
+            "tertiary-fixed-dim": "#feb69b",
+            "on-secondary-container": "#556866",
+            "tertiary-container": "#7d4833",
+            "surface-container": "#eceeed",
+            "on-tertiary-fixed-variant": "#6b3925",
+            "surface-container-low": "#f2f4f3",
+            "on-tertiary-container": "#ffbca3",
+            "tertiary": "#61321e",
+            "on-primary": "#ffffff",
+            "surface-container-lowest": "#ffffff",
+            "inverse-surface": "#2e3131",
+            "outline": "#6f7978",
+            "on-error-container": "#93000a",
+            "surface-bright": "#f8faf9",
+            "secondary-fixed": "#d2e7e4",
+            "primary-container": "#1e5f5b",
+            "on-primary-fixed": "#00201e",
+            "on-secondary": "#ffffff",
+            "error": "#ba1a1a",
+            "on-primary-fixed-variant": "#05504c",
+            "secondary-container": "#d2e7e4",
+            "inverse-primary": "#94d2cc",
+            "surface-dim": "#d8dada",
+            "on-background": "#191c1c",
+            "surface": "#f8faf9",
+            "on-surface": "#191c1c",
+            "on-secondary-fixed-variant": "#384a48",
+            "on-secondary-fixed": "#0c1f1d",
+            "surface-tint": "#296864",
+            "secondary": "#4f6260",
+            "primary": "#004743",
+            "tertiary-fixed": "#ffdbce",
+            "primary-fixed-dim": "#94d2cc"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem",
+            "margin": "1.5rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "headline-lg-mobile": [
+              "Plus Jakarta Sans"
+            ],
+            "title-md": [
+              "Plus Jakarta Sans"
+            ],
+            "label-md": [
+              "Inter"
+            ],
+            "label-lg": [
+              "Inter"
+            ],
+            "headline-lg": [
+              "Plus Jakarta Sans"
+            ],
+            "body-sm": [
+              "Inter"
+            ],
+            "body-md": [
+              "Inter"
+            ],
+            "headline-sm": [
+              "Plus Jakarta Sans"
+            ],
+            "label-sm": [
+              "Inter"
+            ],
+            "headline-md": [
+              "Plus Jakarta Sans"
+            ],
+            "body-lg": [
+              "Inter"
+            ]
+          },
+          "fontSize": {
+            "headline-lg-mobile": [
+              "28px",
+              {
+                "lineHeight": "36px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ],
+            "title-md": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "600"
+              }
+            ],
+            "label-md": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "letterSpacing": "0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "label-lg": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-lg": [
+              "36px",
+              {
+                "lineHeight": "44px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ],
+            "body-sm": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-sm": [
+              "20px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "label-sm": [
+              "11px",
+              {
+                "lineHeight": "14px",
+                "letterSpacing": "0.03em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-md": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "400"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<div class="max-w-[390px] mx-auto min-h-screen flex flex-col bg-background relative">
+<!-- Compact Mobile Header -->
+<header class="sticky top-0 z-30 bg-surface-container-lowest/95 backdrop-blur-sm px-4 py-3 flex items-center justify-between shadow-[0_1px_4px_rgba(25,28,28,0.06)]">
+<div class="flex items-center gap-2.5 min-w-0">
+<button aria-label="Open navigation menu" class="p-1.5 -ml-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors" id="menu-toggle" type="button">
+<span class="material-symbols-outlined text-[22px] block">menu</span>
+</button>
+<div class="min-w-0">
+<span class="font-title-md text-title-md text-primary font-bold tracking-tight block truncate">Bolpur Shanti Clinical Portal</span>
+</div>
+</div>
+<div class="shrink-0 ml-2">
+<img class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="Portrait of a calm Indian clinical coordinator in her thirties wearing a neat teal medical tunic in a softly lit modern rehabilitation centre office, warm off-white background, clean minimalist corporate healthcare aesthetic, natural soft lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBB_JqkBbCkeL59xsmSTCHNEhJ_xwM23TwS-svRjr0UuJbbEm5MkiqL6Kqh3fRNEQtjV9MizmWeBBISPSDIz6zXsvZ3LUD8JK2IJHzX7g06wuE_nR-EoaFPaj9tarU58ofl7F1Ge_ZU9e6Bdien1KfOQs7md3KEcz7n0OJ1s8gtgGEsEY0CBp36X5S8nR3_-lDTNi--zf_P_z0VfrmT2KfQXyQIf8LBNeI98cqOh4Cz"/>
+</div>
+</header>
+<!-- Slide-over Mobile Drawer (Hidden by default) -->
+<div class="fixed inset-0 z-50 hidden" id="mobile-drawer">
+<div class="absolute inset-0 bg-on-surface/30 backdrop-blur-[1px]" id="drawer-backdrop"></div>
+<nav class="relative w-64 max-w-[80%] h-full bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between p-4">
+<div>
+<div class="flex items-center justify-between pb-4 mb-4 border-b border-outline-variant">
+<div>
+<p class="font-title-md text-title-md text-primary font-bold">Bolpur Shanti</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Clinical Portal</p>
+</div>
+<button aria-label="Close menu" class="p-1 rounded-lg text-on-surface-variant hover:bg-surface-container-low" id="drawer-close" type="button">
+<span class="material-symbols-outlined text-[20px] block">close</span>
+</button>
+</div>
+<ul class="space-y-1">
+<li><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low" href="#"><span class="material-symbols-outlined text-[20px]">dashboard</span>Dashboard</a></li>
+<li><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low" href="#"><span class="material-symbols-outlined text-[20px]">person_add</span>Admissions</a></li>
+<li><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low" href="#"><span class="material-symbols-outlined text-[20px]">group</span>Residents</a></li>
+<li><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-primary font-semibold bg-secondary-container/50 border-l-2 border-primary" href="#"><span class="material-symbols-outlined text-[20px]">payments</span>Finance</a></li>
+<li><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low" href="#"><span class="material-symbols-outlined text-[20px]">assessment</span>Reports</a></li>
+</ul>
+</div>
+<div class="pt-4 border-t border-outline-variant">
+<p class="font-body-sm text-body-sm text-on-surface-variant">Est. 2018 • De-addiction &amp; Rehab</p>
+</div>
+</nav>
+</div>
+<!-- Main Content -->
+<main class="flex-1 px-4 pt-4 pb-28 space-y-4">
+<!-- Breadcrumbs & Title -->
+<div>
+<nav aria-label="Breadcrumb" class="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant mb-1.5">
+<span>Admin Portal</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+<span>Finance</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+<span class="text-primary">New Transaction</span>
+</nav>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">
+          Patient Finance &amp; Transaction Entry
+        </h1>
+</div>
+<!-- Compact Billing & Audit Notice Banner -->
+<div class="bg-secondary-container/60 border border-outline-variant rounded-xl p-3 flex items-start gap-2.5">
+<span class="material-symbols-outlined text-primary text-[20px] shrink-0 mt-0.5">verified_user</span>
+<div>
+<p class="font-label-md text-label-md text-on-secondary-fixed">Billing &amp; Audit Notice</p>
+<p class="font-body-sm text-body-sm text-on-secondary-fixed-variant mt-0.5">
+            All financial entries are timestamped and logged for statutory audit. Verify UTR/reference numbers before recording.
+          </p>
+</div>
+</div>
+<form class="space-y-4" id="finance-form" novalidate="">
+<!-- 01. Patient & Admission Link -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-3.5">
+<div class="flex items-center justify-between border-b border-outline-variant/60 pb-2.5">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">01. Patient &amp; Admission Link</h2>
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant">Required</span>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="patient-select">Select Resident / Patient</label>
+<select class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="patient-select">
+<option value="BSF-2025-0418">Arjun Chatterjee (BSF-2025-0418)</option>
+<option value="BSF-2025-0419">Subhajit Roy (BSF-2025-0419)</option>
+<option value="BSF-2025-0422">Anirban Mukherjee (BSF-2025-0422)</option>
+</select>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="admission-id">Admission ID</label>
+<input class="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md text-on-surface-variant tabular-nums focus:outline-none" id="admission-id" readonly="" type="text" value="ADM-2025-089"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="program-ward">Program / Ward</label>
+<input class="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md text-on-surface-variant focus:outline-none" id="program-ward" readonly="" type="text" value="90-Day Rehab • Ward B"/>
+</div>
+</div>
+</section>
+<!-- 02. Fee & Billing Breakdown -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-3.5">
+<div class="flex items-center justify-between border-b border-outline-variant/60 pb-2.5">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">02. Fee &amp; Billing Breakdown</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">INR (₹)</span>
+</div>
+<div class="space-y-3">
+<div class="flex items-center justify-between gap-3">
+<label class="font-body-md text-body-md text-on-surface-variant" for="base-fee">Base Fee (Monthly Care)</label>
+<div class="relative w-36">
+<span class="absolute left-3 top-1/2 -translate-y-1/2 font-body-md text-body-md text-on-surface-variant">₹</span>
+<input class="fee-input w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-7 pr-3 py-1.5 text-right font-body-md text-body-md text-on-surface tabular-nums focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="base-fee" min="0" step="100" type="number" value="42000"/>
+</div>
+</div>
+<div class="flex items-center justify-between gap-3">
+<label class="font-body-md text-body-md text-on-surface-variant" for="detox-fee">Detox &amp; Pharmacy</label>
+<div class="relative w-36">
+<span class="absolute left-3 top-1/2 -translate-y-1/2 font-body-md text-body-md text-on-surface-variant">₹</span>
+<input class="fee-input w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-7 pr-3 py-1.5 text-right font-body-md text-body-md text-on-surface tabular-nums focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="detox-fee" min="0" step="100" type="number" value="9500"/>
+</div>
+</div>
+<div class="flex items-center justify-between gap-3">
+<label class="font-body-md text-body-md text-on-surface-variant" for="diagnostics-fee">Diagnostics &amp; Lab</label>
+<div class="relative w-36">
+<span class="absolute left-3 top-1/2 -translate-y-1/2 font-body-md text-body-md text-on-surface-variant">₹</span>
+<input class="fee-input w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-7 pr-3 py-1.5 text-right font-body-md text-body-md text-on-surface tabular-nums focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="diagnostics-fee" min="0" step="100" type="number" value="4200"/>
+</div>
+</div>
+</div>
+<div class="pt-3 border-t border-outline-variant flex items-center justify-between">
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">Total Payable</span>
+<span class="font-headline-sm text-headline-sm text-primary tabular-nums" id="total-payable-display">₹55,700</span>
+</div>
+</section>
+<!-- 03. Payment & Transaction Details -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-3.5">
+<div class="flex items-center justify-between border-b border-outline-variant/60 pb-2.5">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">03. Payment &amp; Transaction Details</h2>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="tx-date">Date</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-2.5 py-2 font-body-md text-body-md text-on-surface tabular-nums focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="tx-date" type="date" value="2025-05-14"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="payment-method">Payment Method</label>
+<select class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-2.5 py-2 font-body-md text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="payment-method">
+<option value="UPI / QR">UPI / QR</option>
+<option value="NEFT / IMPS">NEFT / IMPS</option>
+<option value="Cash">Cash</option>
+<option value="Card">Debit / Credit Card</option>
+</select>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="utr-ref">UTR / Reference Number</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md text-on-surface tabular-nums focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="utr-ref" placeholder="Enter transaction reference" type="text" value="UPI/513489201442"/>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="amount-paid">Amount Paid</label>
+<div class="relative">
+<span class="absolute left-3 top-1/2 -translate-y-1/2 font-body-md text-body-md text-on-surface-variant">₹</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-7 pr-2.5 py-2 font-body-md text-body-md text-on-surface tabular-nums focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="amount-paid" min="0" step="100" type="number" value="30000"/>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1">Balance Due</label>
+<div class="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md text-tertiary font-semibold tabular-nums" id="balance-due-display">
+                ₹25,700
+              </div>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="tx-status">Status</label>
+<select class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none" id="tx-status">
+<option value="PARTIAL">Partial Payment (Follow-up Required)</option>
+<option value="RESOLVED">Settled / Paid in Full</option>
+<option value="PENDING">Pending Verification</option>
+</select>
+</div>
+</section>
+<!-- Receipt & Supporting Documents -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-3">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Receipt &amp; Supporting Documents</h2>
+<label class="flex flex-col items-center justify-center border border-dashed border-outline rounded-xl bg-surface-container-low/60 px-4 py-5 text-center cursor-pointer hover:bg-surface-container-low transition-colors" for="receipt-upload">
+<span class="material-symbols-outlined text-primary text-[28px] mb-1.5">upload_file</span>
+<span class="font-label-lg text-label-lg text-primary">Tap to upload receipt or bank slip</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-0.5" id="file-name-display">PDF, JPG, or PNG up to 5 MB</span>
+<input accept=".pdf,.jpg,.jpeg,.png" class="hidden" id="receipt-upload" type="file"/>
+</label>
+</section>
+<!-- Transaction Summary -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-2.5">
+<div class="flex items-center justify-between border-b border-outline-variant/60 pb-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Transaction Summary</h2>
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant" id="summary-badge">PARTIAL</span>
+</div>
+<div class="space-y-1.5 font-body-md text-body-md">
+<div class="flex justify-between">
+<span class="text-on-surface-variant">Total Payable</span>
+<span class="text-on-surface tabular-nums" id="summary-total">₹55,700</span>
+</div>
+<div class="flex justify-between">
+<span class="text-on-surface-variant">Amount Paid Now</span>
+<span class="text-primary font-semibold tabular-nums" id="summary-paid">₹30,000</span>
+</div>
+<div class="flex justify-between pt-1.5 border-t border-outline-variant/60">
+<span class="font-label-lg text-label-lg text-on-surface">Remaining Balance</span>
+<span class="font-label-lg text-label-lg text-tertiary font-semibold tabular-nums" id="summary-balance">₹25,700</span>
+</div>
+</div>
+</section>
+</form>
+</main>
+<!-- Sticky Bottom Action Bar -->
+<div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-30 bg-surface-container-lowest border-t border-outline-variant px-4 py-3 flex items-center gap-3 shadow-[0_-2px_8px_rgba(25,28,28,0.06)]">
+<button class="flex-1 bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg py-2.5 px-3 rounded-lg hover:bg-surface-container-low transition-colors" id="save-draft-btn" type="button">
+        Save Draft
+      </button>
+<button class="flex-[1.4] bg-primary-container text-on-primary font-label-lg text-label-lg py-2.5 px-3 rounded-lg hover:bg-primary transition-colors flex items-center justify-center gap-1.5" form="finance-form" id="record-tx-btn" type="submit">
+<span class="material-symbols-outlined text-[18px]">check_circle</span>
+<span>Record Transaction</span>
+</button>
+</div>
+<!-- Toast Notification -->
+<div class="fixed bottom-20 left-1/2 -translate-x-1/2 max-w-[350px] w-[90%] bg-inverse-surface text-inverse-on-surface px-4 py-2.5 rounded-xl shadow-lg font-body-sm text-body-sm flex items-center gap-2 opacity-0 pointer-events-none transition-opacity duration-200 z-50" id="toast">
+<span class="material-symbols-outlined text-inverse-primary text-[18px]">info</span>
+<span id="toast-message">Action completed.</span>
+</div>
+</div>
+<script>
+    (function () {
+      const menuToggle = document.getElementById('menu-toggle');
+      const mobileDrawer = document.getElementById('mobile-drawer');
+      const drawerClose = document.getElementById('drawer-close');
+      const drawerBackdrop = document.getElementById('drawer-backdrop');
+
+      function openDrawer() {
+        mobileDrawer.classList.remove('hidden');
+      }
+      function closeDrawer() {
+        mobileDrawer.classList.add('hidden');
+      }
+
+      menuToggle.addEventListener('click', openDrawer);
+      drawerClose.addEventListener('click', closeDrawer);
+      drawerBackdrop.addEventListener('click', closeDrawer);
+
+      const baseFee = document.getElementById('base-fee');
+      const detoxFee = document.getElementById('detox-fee');
+      const diagnosticsFee = document.getElementById('diagnostics-fee');
+      const amountPaid = document.getElementById('amount-paid');
+      const txStatus = document.getElementById('tx-status');
+
+      const totalPayableDisplay = document.getElementById('total-payable-display');
+      const balanceDueDisplay = document.getElementById('balance-due-display');
+      const summaryTotal = document.getElementById('summary-total');
+      const summaryPaid = document.getElementById('summary-paid');
+      const summaryBalance = document.getElementById('summary-balance');
+      const summaryBadge = document.getElementById('summary-badge');
+
+      function formatINR(num) {
+        return '₹' + Math.max(0, num).toLocaleString('en-IN');
+      }
+
+      function recalculate() {
+        const total = (Number(baseFee.value) || 0) + (Number(detoxFee.value) || 0) + (Number(diagnosticsFee.value) || 0);
+        const paid = Number(amountPaid.value) || 0;
+        const balance = Math.max(0, total - paid);
+
+        totalPayableDisplay.textContent = formatINR(total);
+        balanceDueDisplay.textContent = formatINR(balance);
+        summaryTotal.textContent = formatINR(total);
+        summaryPaid.textContent = formatINR(paid);
+        summaryBalance.textContent = formatINR(balance);
+
+        if (balance === 0 && total > 0) {
+          summaryBadge.textContent = 'SETTLED';
+          summaryBadge.className = 'font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant';
+          txStatus.value = 'RESOLVED';
+        } else {
+          summaryBadge.textContent = 'PARTIAL';
+          summaryBadge.className = 'font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant';
+        }
+      }
+
+      [baseFee, detoxFee, diagnosticsFee, amountPaid].forEach(el => {
+        el.addEventListener('input', recalculate);
+      });
+
+      const receiptUpload = document.getElementById('receipt-upload');
+      const fileNameDisplay = document.getElementById('file-name-display');
+      receiptUpload.addEventListener('change', function () {
+        if (this.files && this.files.length > 0) {
+          fileNameDisplay.textContent = 'Selected: ' + this.files[0].name;
+          fileNameDisplay.classList.add('text-primary', 'font-medium');
+        }
+      });
+
+      const toast = document.getElementById('toast');
+      const toastMessage = document.getElementById('toast-message');
+      let toastTimer;
+
+      function showToast(msg) {
+        toastMessage.textContent = msg;
+        toast.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add('opacity-0');
+        }, 2800);
+      }
+
+      document.getElementById('save-draft-btn').addEventListener('click', function () {
+        showToast('Transaction draft saved locally.');
+      });
+
+      document.getElementById('finance-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        showToast('Transaction recorded & audit log updated.');
+      });
+    })();
+  </script>
+</body></html>

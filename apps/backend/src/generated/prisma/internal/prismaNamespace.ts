@@ -418,7 +418,9 @@ export const ModelName = {
   Announcement: 'Announcement',
   BlogArticle: 'BlogArticle',
   FaqCategory: 'FaqCategory',
-  Faq: 'Faq'
+  Faq: 'Faq',
+  PatientAdmission: 'PatientAdmission',
+  PatientFinancialTransaction: 'PatientFinancialTransaction'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -434,7 +436,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq"
+    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinancialTransaction"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2066,6 +2068,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    PatientAdmission: {
+      payload: Prisma.$PatientAdmissionPayload<ExtArgs>
+      fields: Prisma.PatientAdmissionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PatientAdmissionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PatientAdmissionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>
+        }
+        findFirst: {
+          args: Prisma.PatientAdmissionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PatientAdmissionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>
+        }
+        findMany: {
+          args: Prisma.PatientAdmissionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>[]
+        }
+        create: {
+          args: Prisma.PatientAdmissionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>
+        }
+        createMany: {
+          args: Prisma.PatientAdmissionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PatientAdmissionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>[]
+        }
+        delete: {
+          args: Prisma.PatientAdmissionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>
+        }
+        update: {
+          args: Prisma.PatientAdmissionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>
+        }
+        deleteMany: {
+          args: Prisma.PatientAdmissionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PatientAdmissionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PatientAdmissionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>[]
+        }
+        upsert: {
+          args: Prisma.PatientAdmissionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientAdmissionPayload>
+        }
+        aggregate: {
+          args: Prisma.PatientAdmissionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePatientAdmission>
+        }
+        groupBy: {
+          args: Prisma.PatientAdmissionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientAdmissionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PatientAdmissionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientAdmissionCountAggregateOutputType> | number
+        }
+      }
+    }
+    PatientFinancialTransaction: {
+      payload: Prisma.$PatientFinancialTransactionPayload<ExtArgs>
+      fields: Prisma.PatientFinancialTransactionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PatientFinancialTransactionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PatientFinancialTransactionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>
+        }
+        findFirst: {
+          args: Prisma.PatientFinancialTransactionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PatientFinancialTransactionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>
+        }
+        findMany: {
+          args: Prisma.PatientFinancialTransactionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>[]
+        }
+        create: {
+          args: Prisma.PatientFinancialTransactionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>
+        }
+        createMany: {
+          args: Prisma.PatientFinancialTransactionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PatientFinancialTransactionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>[]
+        }
+        delete: {
+          args: Prisma.PatientFinancialTransactionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>
+        }
+        update: {
+          args: Prisma.PatientFinancialTransactionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>
+        }
+        deleteMany: {
+          args: Prisma.PatientFinancialTransactionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PatientFinancialTransactionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PatientFinancialTransactionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>[]
+        }
+        upsert: {
+          args: Prisma.PatientFinancialTransactionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinancialTransactionPayload>
+        }
+        aggregate: {
+          args: Prisma.PatientFinancialTransactionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePatientFinancialTransaction>
+        }
+        groupBy: {
+          args: Prisma.PatientFinancialTransactionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientFinancialTransactionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PatientFinancialTransactionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientFinancialTransactionCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2460,6 +2610,102 @@ export const FaqScalarFieldEnum = {
 export type FaqScalarFieldEnum = (typeof FaqScalarFieldEnum)[keyof typeof FaqScalarFieldEnum]
 
 
+export const PatientAdmissionScalarFieldEnum = {
+  patientName: 'patientName',
+  patientId: 'patientId',
+  fatherName: 'fatherName',
+  age: 'age',
+  gender: 'gender',
+  dateOfBirth: 'dateOfBirth',
+  mobileNumber: 'mobileNumber',
+  fullAddress: 'fullAddress',
+  occupation: 'occupation',
+  maritalStatus: 'maritalStatus',
+  emergencyContactNumber: 'emergencyContactNumber',
+  admissionDate: 'admissionDate',
+  admissionTime: 'admissionTime',
+  referredBy: 'referredBy',
+  admissionType: 'admissionType',
+  mainAddiction: 'mainAddiction',
+  durationOfAddiction: 'durationOfAddiction',
+  previousRehabHistory: 'previousRehabHistory',
+  reasonForAdmission: 'reasonForAdmission',
+  assignedCounsellor: 'assignedCounsellor',
+  assignedRoomBedNo: 'assignedRoomBedNo',
+  alcoholConsumptionHistory: 'alcoholConsumptionHistory',
+  drugConsumptionHistory: 'drugConsumptionHistory',
+  substanceType: 'substanceType',
+  dailyConsumptionQuantity: 'dailyConsumptionQuantity',
+  consumptionFrequency: 'consumptionFrequency',
+  ageAtFirstUse: 'ageAtFirstUse',
+  lastConsumptionDate: 'lastConsumptionDate',
+  withdrawalSymptoms: 'withdrawalSymptoms',
+  previousRelapseHistory: 'previousRelapseHistory',
+  familyAddictionHistory: 'familyAddictionHistory',
+  previousMedicalIllness: 'previousMedicalIllness',
+  currentMedicalProblems: 'currentMedicalProblems',
+  previousSurgery: 'previousSurgery',
+  currentMedications: 'currentMedications',
+  allergies: 'allergies',
+  psychiatricHistory: 'psychiatricHistory',
+  sleepPattern: 'sleepPattern',
+  appetite: 'appetite',
+  mentalHealthAssessment: 'mentalHealthAssessment',
+  doctorObservations: 'doctorObservations',
+  emergencyMedicalNotes: 'emergencyMedicalNotes',
+  initialAssessmentDate: 'initialAssessmentDate',
+  individualCounsellingSessions: 'individualCounsellingSessions',
+  familyCounsellingSessions: 'familyCounsellingSessions',
+  psychiatristConsultation: 'psychiatristConsultation',
+  generalPhysicianConsultation: 'generalPhysicianConsultation',
+  dailyProgressReport: 'dailyProgressReport',
+  behaviouralObservations: 'behaviouralObservations',
+  treatmentPlan: 'treatmentPlan',
+  medicationRecords: 'medicationRecords',
+  recoveryProgress: 'recoveryProgress',
+  dischargeDate: 'dischargeDate',
+  totalTreatmentDays: 'totalTreatmentDays',
+  dischargeStatus: 'dischargeStatus',
+  reasonForDischarge: 'reasonForDischarge',
+  counsellorFinalRemarks: 'counsellorFinalRemarks',
+  doctorFinalRemarks: 'doctorFinalRemarks',
+  followUpAppointmentDate: 'followUpAppointmentDate',
+  aftercarePlan: 'aftercarePlan',
+  familyHandoverDetails: 'familyHandoverDetails',
+  createdById: 'createdById',
+  updatedById: 'updatedById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientAdmissionScalarFieldEnum = (typeof PatientAdmissionScalarFieldEnum)[keyof typeof PatientAdmissionScalarFieldEnum]
+
+
+export const PatientFinancialTransactionScalarFieldEnum = {
+  id: 'id',
+  patientName: 'patientName',
+  transactionType: 'transactionType',
+  category: 'category',
+  currency: 'currency',
+  transactionAmountInr: 'transactionAmountInr',
+  transactionDate: 'transactionDate',
+  transactionReason: 'transactionReason',
+  paymentMethod: 'paymentMethod',
+  referenceNo: 'referenceNo',
+  status: 'status',
+  isSettled: 'isSettled',
+  settledAt: 'settledAt',
+  cancelledOrRefundedAt: 'cancelledOrRefundedAt',
+  statusNote: 'statusNote',
+  createdById: 'createdById',
+  updatedById: 'updatedById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientFinancialTransactionScalarFieldEnum = (typeof PatientFinancialTransactionScalarFieldEnum)[keyof typeof PatientFinancialTransactionScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -2676,6 +2922,76 @@ export type ListEnumAnnouncementTypeFieldRefInput<$PrismaModel> = FieldRefInputT
 
 
 /**
+ * Reference to a field of type 'FinanceTransactionType'
+ */
+export type EnumFinanceTransactionTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinanceTransactionType'>
+    
+
+
+/**
+ * Reference to a field of type 'FinanceTransactionType[]'
+ */
+export type ListEnumFinanceTransactionTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinanceTransactionType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'FinanceCategory'
+ */
+export type EnumFinanceCategoryFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinanceCategory'>
+    
+
+
+/**
+ * Reference to a field of type 'FinanceCategory[]'
+ */
+export type ListEnumFinanceCategoryFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinanceCategory[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Decimal'
+ */
+export type DecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal'>
+    
+
+
+/**
+ * Reference to a field of type 'Decimal[]'
+ */
+export type ListDecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal[]'>
+    
+
+
+/**
+ * Reference to a field of type 'FinancePaymentMethod'
+ */
+export type EnumFinancePaymentMethodFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinancePaymentMethod'>
+    
+
+
+/**
+ * Reference to a field of type 'FinancePaymentMethod[]'
+ */
+export type ListEnumFinancePaymentMethodFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinancePaymentMethod[]'>
+    
+
+
+/**
+ * Reference to a field of type 'FinanceTransactionStatus'
+ */
+export type EnumFinanceTransactionStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinanceTransactionStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'FinanceTransactionStatus[]'
+ */
+export type ListEnumFinanceTransactionStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FinanceTransactionStatus[]'>
+    
+
+
+/**
  * Reference to a field of type 'Float'
  */
 export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
@@ -2861,6 +3177,8 @@ export type GlobalOmitConfig = {
   blogArticle?: Prisma.BlogArticleOmit
   faqCategory?: Prisma.FaqCategoryOmit
   faq?: Prisma.FaqOmit
+  patientAdmission?: Prisma.PatientAdmissionOmit
+  patientFinancialTransaction?: Prisma.PatientFinancialTransactionOmit
 }
 
 /* Types for Logging */

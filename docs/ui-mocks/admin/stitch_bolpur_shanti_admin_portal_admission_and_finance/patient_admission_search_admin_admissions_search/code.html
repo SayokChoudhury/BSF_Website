@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Patient Admission Search &amp; Records | Bolpur Shanti Foundation Clinical Portal</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed": "#00201e",
+            "surface-container-highest": "#e1e3e2",
+            "background": "#f8faf9",
+            "surface": "#f8faf9",
+            "on-secondary": "#ffffff",
+            "inverse-surface": "#2e3131",
+            "secondary-fixed-dim": "#b6cbc8",
+            "secondary-fixed": "#d2e7e4",
+            "primary-fixed": "#b0eee8",
+            "on-secondary-container": "#556866",
+            "secondary": "#4f6260",
+            "inverse-on-surface": "#eff1f0",
+            "surface-variant": "#e1e3e2",
+            "surface-container-low": "#f2f4f3",
+            "error": "#ba1a1a",
+            "on-secondary-fixed-variant": "#384a48",
+            "surface-dim": "#d8dada",
+            "outline": "#6f7978",
+            "tertiary-fixed-dim": "#feb69b",
+            "on-surface-variant": "#3f4947",
+            "tertiary": "#61321e",
+            "error-container": "#ffdad6",
+            "on-primary": "#ffffff",
+            "on-error-container": "#93000a",
+            "inverse-primary": "#94d2cc",
+            "tertiary-container": "#7d4833",
+            "on-tertiary": "#ffffff",
+            "on-primary-container": "#99d7d1",
+            "secondary-container": "#d2e7e4",
+            "on-tertiary-fixed": "#351002",
+            "on-tertiary-fixed-variant": "#6b3925",
+            "on-surface": "#191c1c",
+            "outline-variant": "#bfc8c7",
+            "primary-container": "#1e5f5b",
+            "surface-tint": "#296864",
+            "surface-container": "#eceeed",
+            "on-error": "#ffffff",
+            "primary-fixed-dim": "#94d2cc",
+            "on-background": "#191c1c",
+            "on-tertiary-container": "#ffbca3",
+            "surface-bright": "#f8faf9",
+            "surface-container-high": "#e6e9e8",
+            "tertiary-fixed": "#ffdbce",
+            "primary": "#004743",
+            "on-primary-fixed-variant": "#05504c",
+            "surface-container-lowest": "#ffffff",
+            "on-secondary-fixed": "#0c1f1d"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "gutter": "1rem",
+            "margin": "1.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"],
+            "body-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "title-md": ["Plus Jakarta Sans"],
+            "headline-lg-mobile": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased min-h-screen flex">
+<!-- SideNavBar (Docked Left) -->
+<aside class="bg-surface-container-lowest dark:bg-inverse-surface docked left-0 h-screen sticky top-0 w-64 shrink-0 border-r border-outline-variant dark:border-outline flex flex-col justify-between px-4 py-6 hidden lg:flex">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center shrink-0 overflow-hidden">
+<img alt="Bolpur Shanti Foundation emblem" class="w-full h-full object-cover" data-alt="Minimalist clinical emblem for Bolpur Shanti Foundation featuring a calm sage-teal lotus leaf and protective arch on a crisp white background, flat vector corporate healthcare aesthetic with clean lines and high-trust institutional warmth." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC0SyJjrGxUbTpgFkBKVCAzjP0DRbWj7l_5qK0YTtqJ4891b6GBA141c-Sqr5XjGGQYvSLS1_kYHSahIVNNMqodJfKyN6qGbu2sNBdDBMsEXolCplQgYYf24rUMDlFsfJesb-U1vZCAfTnVcsz_G0DstLtJcpCRo9Wegr8ycigIhgEPiRDJdvtZRECHj6ZrrwAEuWv8ljdF_UCgIXIUa2hbLBC11DWLXwzUi73S2iah"/>
+</div>
+<div class="flex flex-col">
+<span class="text-title-md font-title-md text-primary dark:text-inverse-primary leading-tight">Bolpur Shanti</span>
+<span class="text-body-sm font-body-sm text-on-surface-variant">Clinical Portal</span>
+</div>
+</div>
+<!-- Primary Navigation Tabs -->
+<nav aria-label="Sidebar Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#dashboard">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-md font-label-md text-primary dark:text-inverse-primary font-semibold border-l-2 border-primary dark:border-inverse-primary pl-3 bg-surface-container-low/60 transition-colors duration-150" href="#admissions">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">person_add</span>
+<span>Admissions</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#residents">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span>Residents</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#programs">
+<span class="material-symbols-outlined text-[20px]">medical_services</span>
+<span>Programs</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#reports">
+<span class="material-symbols-outlined text-[20px]">assessment</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<!-- Footer Tabs -->
+<div class="flex flex-col gap-1 pt-4 border-t border-outline-variant/50">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#settings">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#help">
+<span class="material-symbols-outlined text-[20px]">help</span>
+<span>Help</span>
+</a>
+</div>
+</aside>
+<!-- Main Workspace Column -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- TopNavBar -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface sticky top-0 z-20 shadow-[0_1px_2px_rgba(25,28,28,0.05)]">
+<div class="flex justify-between items-center w-full px-6 py-3">
+<!-- Left: Brand & Top Links -->
+<div class="flex items-center gap-8">
+<span class="text-title-md font-title-md text-primary dark:text-inverse-primary font-bold tracking-tight">Bolpur Shanti Foundation</span>
+<nav aria-label="Top Navigation" class="hidden md:flex items-center gap-6">
+<a class="text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface px-2 py-1 rounded transition-colors duration-150" href="#dashboard">Dashboard</a>
+<a aria-current="page" class="text-label-md font-label-md text-primary dark:text-inverse-primary font-semibold border-b-2 border-primary dark:border-inverse-primary pb-1 transition-colors duration-150" href="#admissions">Admissions</a>
+<a class="text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface px-2 py-1 rounded transition-colors duration-150" href="#residents">Residents</a>
+<a class="text-label-md font-label-md text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface px-2 py-1 rounded transition-colors duration-150" href="#programs">Programs</a>
+</nav>
+</div>
+<!-- Right: Trailing Actions & Coordinator Avatar -->
+<div class="flex items-center gap-3">
+<button class="px-3.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface text-label-lg font-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+            Cancel
+          </button>
+<button class="px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary text-label-lg font-label-lg hover:bg-primary transition-colors duration-150" type="button">
+            Save Draft
+          </button>
+<div class="h-6 w-px bg-outline-variant/60 mx-1"></div>
+<div class="w-8 h-8 rounded-full overflow-hidden border border-outline-variant bg-surface-container-low shrink-0">
+<img alt="Clinical coordinator avatar" class="w-full h-full object-cover" data-alt="Professional headshot portrait of an Indian clinical coordinator in a calm, well-lit medical office wearing a crisp white coat over sage-toned attire, warm trustworthy expression, soft natural daylight, clean minimalist healthcare aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAPLueaAZuoLsCXEwj544VIZdiYdoPjncwkTJCa748V-2h8nUjfVawL3xp4BDo0r9hiaYpzUrKldzxNh-pw7hyq9a-70rXw7XwyIs8U1QGkNNJHHA7v3DinJMJ_74uBsm6K1YuLNyiqEvL4U0PZHddK_Mja75-WAYQBLJMfJPJ0AFXov3enTtWhMkSnllnMyTE2ucwv6a_6hKgga5huaqhWWF9qjQntSsH6MuWEGGb9"/>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-6 max-w-[1440px] w-full mx-auto flex flex-col gap-6">
+<!-- 1. Breadcrumb -->
+<nav aria-label="Breadcrumb" class="flex items-center gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<a class="hover:text-primary transition-colors" href="#admin">Admin Portal</a>
+<span class="material-symbols-outlined text-[16px] text-outline">chevron_right</span>
+<a class="hover:text-primary transition-colors" href="#admissions">Admissions</a>
+<span class="material-symbols-outlined text-[16px] text-outline">chevron_right</span>
+<span class="text-on-surface font-medium">Search Patient Records</span>
+</nav>
+<!-- 2. Page Header -->
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+<div class="flex flex-col gap-1">
+<h1 class="font-headline-md text-headline-md text-on-surface">Patient Admission Search &amp; Records</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">Query the clinical intake database by patient name, admission ID, or guardian contact.</p>
+</div>
+<div class="shrink-0">
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>+ New Admission</span>
+</button>
+</div>
+</div>
+<!-- 3. Database Query Card -->
+<section aria-label="Database Query" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<form class="flex flex-col gap-4" id="searchForm">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+<!-- Prominent Search Input -->
+<div class="lg:col-span-5 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant" for="patientNameInput">Patient Name</label>
+<div class="relative">
+<span class="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full pl-10 pr-3 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15 transition-colors" id="patientNameInput" placeholder="Enter patient name, admission ID, or guardian phone..." type="text" value="Subhajit Chatterjee"/>
+</div>
+</div>
+<!-- Filter: Program / Care Track -->
+<div class="lg:col-span-3 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant" for="programFilter">Program / Care Track</label>
+<select class="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="programFilter">
+<option value="all">All Programs</option>
+<option value="90-Day Residential Rehabilitation">90-Day Residential Rehabilitation</option>
+<option value="Medical Detoxification">Medical Detoxification</option>
+<option value="Outpatient Counseling">Outpatient Counseling</option>
+</select>
+</div>
+<!-- Filter: Admission Status -->
+<div class="lg:col-span-2 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant" for="statusFilter">Admission Status</label>
+<select class="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="statusFilter">
+<option value="all">All Statuses</option>
+<option value="Active Resident">Active Resident</option>
+<option value="Medical Detox">Medical Detox</option>
+<option value="Discharged">Discharged</option>
+</select>
+</div>
+<!-- Filter: Date Range -->
+<div class="lg:col-span-2 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant" for="dateRangeFilter">Date Range</label>
+<select class="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="dateRangeFilter">
+<option value="all">All Time</option>
+<option value="30d">Last 30 Days</option>
+<option value="90d">Last 90 Days</option>
+<option value="2026">Year 2026</option>
+</select>
+</div>
+</div>
+<div class="flex items-center justify-between pt-2 border-t border-outline-variant/50">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Tip: Use Admission ID prefix <span class="tabular-nums font-medium text-on-surface">BSF-ADM-</span> for exact intake lookup.</span>
+<div class="flex items-center gap-4">
+<button class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors" id="resetBtn" type="button">
+                Reset
+              </button>
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" type="submit">
+<span class="material-symbols-outlined text-[18px]">manage_search</span>
+<span>Search Database</span>
+</button>
+</div>
+</div>
+</form>
+</section>
+<!-- 4. Search Results Area -->
+<section aria-label="Search Results" class="flex flex-col gap-4">
+<!-- Results Header -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">fact_check</span>
+<h2 class="font-title-md text-title-md text-on-surface" id="resultsCountHeading">Showing 3 matching records for 'Subhajit Chatterjee'</h2>
+</div>
+<button class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150 self-start sm:self-auto" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">download</span>
+<span>Export CSV</span>
+</button>
+</div>
+<!-- Clean Clinical Data Table -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-background border-b border-outline-variant">
+<th class="px-4 py-3 font-label-md text-label-md text-on-surface-variant whitespace-nowrap">Admission ID</th>
+<th class="px-4 py-3 font-label-md text-label-md text-on-surface-variant whitespace-nowrap">Patient Name &amp; Demographics</th>
+<th class="px-4 py-3 font-label-md text-label-md text-on-surface-variant whitespace-nowrap">Guardian &amp; Contact</th>
+<th class="px-4 py-3 font-label-md text-label-md text-on-surface-variant whitespace-nowrap">Program &amp; Ward</th>
+<th class="px-4 py-3 font-label-md text-label-md text-on-surface-variant whitespace-nowrap">Admission Date</th>
+<th class="px-4 py-3 font-label-md text-label-md text-on-surface-variant whitespace-nowrap">Status</th>
+<th class="px-4 py-3 font-label-md text-label-md text-on-surface-variant text-right whitespace-nowrap">Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60" id="resultsTableBody">
+<!-- Row 1: Active Resident (Selected by default) -->
+<tr class="bg-surface-container-low/70 hover:bg-background transition-colors cursor-pointer" data-record-id="BSF-ADM-2026-0142">
+<td class="px-4 py-3.5 font-body-md text-body-md font-medium text-primary tabular-nums whitespace-nowrap">BSF-ADM-2026-0142</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div class="font-medium text-on-surface">Subhajit Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">34 yrs, Male</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div>Tapas Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">+91 98300 00000</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div>90-Day Residential Rehabilitation</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">General Ward</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface tabular-nums whitespace-nowrap">12 Mar 2026</td>
+<td class="px-4 py-3.5 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm">
+                      Active Resident
+                    </span>
+</td>
+<td class="px-4 py-3.5 text-right whitespace-nowrap">
+<button class="view-record-btn inline-flex items-center gap-1 font-label-md text-label-md text-primary hover:text-primary-container transition-colors" data-record-id="BSF-ADM-2026-0142" type="button">
+<span>View Record</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</td>
+</tr>
+<!-- Row 2: Medical Detox -->
+<tr class="hover:bg-background transition-colors cursor-pointer" data-record-id="BSF-ADM-2026-0098">
+<td class="px-4 py-3.5 font-body-md text-body-md font-medium text-primary tabular-nums whitespace-nowrap">BSF-ADM-2026-0098</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div class="font-medium text-on-surface">Subhajit Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">41 yrs, Male</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div>Ananya Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">+91 98312 44190</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div>Medical Detoxification</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Detox Observation Unit</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface tabular-nums whitespace-nowrap">04 Feb 2026</td>
+<td class="px-4 py-3.5 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">
+                      Medical Detox
+                    </span>
+</td>
+<td class="px-4 py-3.5 text-right whitespace-nowrap">
+<button class="view-record-btn inline-flex items-center gap-1 font-label-md text-label-md text-primary hover:text-primary-container transition-colors" data-record-id="BSF-ADM-2026-0098" type="button">
+<span>View Record</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</td>
+</tr>
+<!-- Row 3: Discharged -->
+<tr class="hover:bg-background transition-colors cursor-pointer" data-record-id="BSF-ADM-2025-0411">
+<td class="px-4 py-3.5 font-body-md text-body-md font-medium text-primary tabular-nums whitespace-nowrap">BSF-ADM-2025-0411</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div class="font-medium text-on-surface">Subhajit Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">29 yrs, Male</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div>Bimal Chatterjee</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">+91 94330 11822</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface">
+<div>Outpatient Counseling</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Day Care Wing</div>
+</td>
+<td class="px-4 py-3.5 font-body-md text-body-md text-on-surface tabular-nums whitespace-nowrap">19 Nov 2025</td>
+<td class="px-4 py-3.5 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
+                      Discharged
+                    </span>
+</td>
+<td class="px-4 py-3.5 text-right whitespace-nowrap">
+<button class="view-record-btn inline-flex items-center gap-1 font-label-md text-label-md text-primary hover:text-primary-container transition-colors" data-record-id="BSF-ADM-2025-0411" type="button">
+<span>View Record</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<!-- Selected Patient Quick Preview Card -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col gap-5" id="quickPreviewCard">
+<!-- Preview Header -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-outline-variant/60">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-secondary-fixed flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">clinical_notes</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-sm text-headline-sm text-on-surface" id="previewTitle">Subhajit Chatterjee</h3>
+<span class="font-label-md text-label-md text-primary bg-surface-container-low px-2.5 py-0.5 rounded tabular-nums border border-outline-variant/60" id="previewIdBadge">BSF-ADM-2026-0142</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant" id="previewSubtitle">90-Day Residential Rehabilitation • General Ward • Admitted 12 Mar 2026</p>
+</div>
+</div>
+<div class="flex items-center gap-3">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+<span>Consent Verified</span>
+</span>
+<button class="px-3.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors" type="button">
+                Open Full Dossier
+              </button>
+</div>
+</div>
+<!-- 3-Column Clinical Details Grid -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+<!-- Personal Details -->
+<div class="flex flex-col gap-2.5">
+<h4 class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Personal Details</h4>
+<dl class="flex flex-col gap-1.5 font-body-md text-body-md">
+<div class="flex justify-between gap-2">
+<dt class="text-on-surface-variant">Age / Gender:</dt>
+<dd class="text-on-surface font-medium" id="previewDemographics">34 yrs, Male</dd>
+</div>
+<div class="flex justify-between gap-2">
+<dt class="text-on-surface-variant">Blood Group:</dt>
+<dd class="text-on-surface font-medium" id="previewBloodGroup">O+ Positive</dd>
+</div>
+<div class="flex justify-between gap-2">
+<dt class="text-on-surface-variant">District:</dt>
+<dd class="text-on-surface font-medium" id="previewDistrict">Birbhum, West Bengal</dd>
+</div>
+</dl>
+</div>
+<!-- Guardian Contact -->
+<div class="flex flex-col gap-2.5">
+<h4 class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Guardian Contact</h4>
+<dl class="flex flex-col gap-1.5 font-body-md text-body-md">
+<div class="flex justify-between gap-2">
+<dt class="text-on-surface-variant">Primary Guardian:</dt>
+<dd class="text-on-surface font-medium" id="previewGuardian">Tapas Chatterjee (Father)</dd>
+</div>
+<div class="flex justify-between gap-2">
+<dt class="text-on-surface-variant">Phone:</dt>
+<dd class="text-on-surface font-medium tabular-nums" id="previewPhone">+91 98300 00000</dd>
+</div>
+<div class="flex justify-between gap-2">
+<dt class="text-on-surface-variant">Assigned Coordinator:</dt>
+<dd class="text-primary font-medium" id="previewCoordinator">Dr. Anirban Sen</dd>
+</div>
+</dl>
+</div>
+<!-- Clinical & Substance History Summary -->
+<div class="flex flex-col gap-2.5">
+<h4 class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Clinical &amp; Substance History</h4>
+<p class="font-body-md text-body-md text-on-surface leading-relaxed bg-background p-3 rounded-lg border border-outline-variant/60" id="previewHistory">
+                History of alcohol dependence (6 years). Completed initial 7-day medical stabilization; currently stable on cognitive-behavioral therapy and group counseling.
+              </p>
+</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+<script>
+    const recordsData = {
+      "BSF-ADM-2026-0142": {
+        name: "Subhajit Chatterjee",
+        id: "BSF-ADM-2026-0142",
+        subtitle: "90-Day Residential Rehabilitation • General Ward • Admitted 12 Mar 2026",
+        demographics: "34 yrs, Male",
+        bloodGroup: "O+ Positive",
+        district: "Birbhum, West Bengal",
+        guardian: "Tapas Chatterjee (Father)",
+        phone: "+91 98300 00000",
+        coordinator: "Dr. Anirban Sen",
+        history: "History of alcohol dependence (6 years). Completed initial 7-day medical stabilization; currently stable on cognitive-behavioral therapy and group counseling."
+      },
+      "BSF-ADM-2026-0098": {
+        name: "Subhajit Chatterjee",
+        id: "BSF-ADM-2026-0098",
+        subtitle: "Medical Detoxification • Detox Observation Unit • Admitted 04 Feb 2026",
+        demographics: "41 yrs, Male",
+        bloodGroup: "B+ Positive",
+        district: "Kolkata, West Bengal",
+        guardian: "Ananya Chatterjee (Spouse)",
+        phone: "+91 98312 44190",
+        coordinator: "Dr. Anirban Sen",
+        history: "Admitted for supervised opioid withdrawal management. Vitals monitored every 4 hours; responding well to tapering protocol."
+      },
+      "BSF-ADM-2025-0411": {
+        name: "Subhajit Chatterjee",
+        id: "BSF-ADM-2025-0411",
+        subtitle: "Outpatient Counseling • Day Care Wing • Admitted 19 Nov 2025",
+        demographics: "29 yrs, Male",
+        bloodGroup: "A+ Positive",
+        district: "Bardhaman, West Bengal",
+        guardian: "Bimal Chatterjee (Uncle)",
+        phone: "+91 94330 11822",
+        coordinator: "Dr. Anirban Sen",
+        history: "Completed 12-week outpatient relapse prevention program. Discharged with bi-weekly follow-up schedule and family support plan."
+      }
+    };
+
+    const rows = document.querySelectorAll('#resultsTableBody tr');
+    rows.forEach(row => {
+      row.addEventListener('click', () => {
+        const recordId = row.getAttribute('data-record-id');
+        const data = recordsData[recordId];
+        if (!data) return;
+
+        rows.forEach(r => r.classList.remove('bg-surface-container-low/70'));
+        row.classList.add('bg-surface-container-low/70');
+
+        document.getElementById('previewTitle').textContent = data.name;
+        document.getElementById('previewIdBadge').textContent = data.id;
+        document.getElementById('previewSubtitle').textContent = data.subtitle;
+        document.getElementById('previewDemographics').textContent = data.demographics;
+        document.getElementById('previewBloodGroup').textContent = data.bloodGroup;
+        document.getElementById('previewDistrict').textContent = data.district;
+        document.getElementById('previewGuardian').textContent = data.guardian;
+        document.getElementById('previewPhone').textContent = data.phone;
+        document.getElementById('previewCoordinator').textContent = data.coordinator;
+        document.getElementById('previewHistory').textContent = data.history;
+      });
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      document.getElementById('patientNameInput').value = '';
+      document.getElementById('programFilter').value = 'all';
+      document.getElementById('statusFilter').value = 'all';
+      document.getElementById('dateRangeFilter').value = 'all';
+      document.getElementById('resultsCountHeading').textContent = 'Showing all 3 admission records';
+    });
+
+    document.getElementById('searchForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const query = document.getElementById('patientNameInput').value.trim();
+      const heading = document.getElementById('resultsCountHeading');
+      heading.textContent = query
+        ? `Showing 3 matching records for '${query}'`
+        : 'Showing all 3 admission records';
+    });
+  </script>
+</body></html>

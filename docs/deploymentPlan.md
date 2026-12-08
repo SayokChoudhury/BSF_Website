@@ -625,9 +625,9 @@ free -h
 *(If a commit only changed `apps/frontend`, only stop/rebuild/start `bsf-frontend`: `pm2 stop bsf-frontend`, run the frontend build steps, then `pm2 start bsf-frontend`. Same for `bsf-backend`!)*
 
 ### 6.2 How to Roll Out Independent Extension Track (Step 42B) Later Without Downtime
-Because **Step 42B** (Admission Details, CSV/5-Page Document Export, and Patient Finance Management) is strictly scoped to `apps/backend` + `/admin` using **additive** database tables:
-- **Public Website (`apps/frontend`) stays untouched** — zero changes or rebuilds required on Vercel or VPS frontend.
-- **Existing Database Data stays safe** — `npx prisma migrate deploy` adds only new tables, and any new `STAFF` role / permission codes are added via an **idempotent upsert script** (never overwriting live CMS or user records).
+Because **Step 42B** (`patient_admissions` Admission Details Portal + `patient_financial_transactions` INR Finance Ledger for `SUPER_ADMIN` & `ADMIN` with `PATIENT_NAME` PK/FK, dashboard query/edit, Simple Text `.txt` / Word `.docx` export, and Excel-compatible CSV financial history export) is strictly scoped to `apps/backend` + `/admin` using **additive** database tables:
+- **Public Website (`apps/frontend`) stays untouched** — zero changes or rebuilds required on VPS frontend (`bsf-frontend`).
+- **Existing Database Data stays safe** — `npx prisma migrate deploy` adds only `patient_admissions` and `patient_financial_transactions`, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are assigned idempotently to `SUPER_ADMIN` and `ADMIN` (never overwriting live CMS or user records).
 - **Backend-Only Update:** Deploy only `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on GoDaddy VPS) after running full backend regression tests.
 
 ### 6.3 Common Issues & Plain-English Fixes

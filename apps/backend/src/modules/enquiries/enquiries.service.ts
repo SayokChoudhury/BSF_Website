@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { escapeCsvCell } from '../../common/utils/csv-export.util.js';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { MailerService } from '../../infrastructure/mailer/mailer.service.js';
@@ -27,7 +28,6 @@ import type {
 
 export const DEFAULT_ENQUIRY_RETENTION_DAYS = 365;
 const MAX_REFERENCE_RETRIES = 5;
-const FORMULA_TRIGGER_REGEX = /^[=+\-@\t\r]/;
 
 const STAFF_REF_SELECT = {
   id: true,
@@ -83,25 +83,7 @@ export function computeRetentionExpiry(
   return new Date(submittedAt.getTime() + retentionDays * 24 * 60 * 60 * 1000);
 }
 
-/**
- * Escapes CSV cells per RFC 4180 and neutralizes spreadsheet formula injection
- * prefixes (=, +, -, @, tab, CR) by prepending a single quote.
- */
-export function escapeCsvCell(
-  value: string | number | boolean | Date | null | undefined,
-): string {
-  const raw =
-    value === null || value === undefined
-      ? ''
-      : value instanceof Date
-        ? value.toISOString()
-        : String(value);
-  const neutralized = FORMULA_TRIGGER_REGEX.test(raw) ? `'${raw}` : raw;
-  const escapedQuotes = neutralized.replaceAll('"', '""');
-  return /[",\n\r]/.test(escapedQuotes) || neutralized !== raw
-    ? `"${escapedQuotes}"`
-    : escapedQuotes;
-}
+export { escapeCsvCell };
 
 function isUniqueConstraintViolation(error: unknown): boolean {
   return (

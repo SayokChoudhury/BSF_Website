@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Patient Admission &amp; Clinical Intake — Bolpur Shanti Foundation</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "primary-container": "#1e5f5b",
+            "on-surface": "#191c1c",
+            "primary-fixed-dim": "#94d2cc",
+            "surface": "#f8faf9",
+            "secondary-fixed": "#d2e7e4",
+            "on-error-container": "#93000a",
+            "on-secondary-fixed": "#0c1f1d",
+            "surface-dim": "#d8dada",
+            "inverse-surface": "#2e3131",
+            "tertiary-fixed-dim": "#feb69b",
+            "surface-container-lowest": "#ffffff",
+            "inverse-primary": "#94d2cc",
+            "outline": "#6f7978",
+            "on-primary-fixed-variant": "#05504c",
+            "on-surface-variant": "#3f4947",
+            "secondary-fixed-dim": "#b6cbc8",
+            "on-primary-fixed": "#00201e",
+            "tertiary": "#61321e",
+            "outline-variant": "#bfc8c7",
+            "background": "#f8faf9",
+            "surface-tint": "#296864",
+            "error": "#ba1a1a",
+            "secondary-container": "#d2e7e4",
+            "surface-container": "#eceeed",
+            "surface-variant": "#e1e3e2",
+            "surface-container-highest": "#e1e3e2",
+            "surface-bright": "#f8faf9",
+            "tertiary-fixed": "#ffdbce",
+            "on-secondary": "#ffffff",
+            "on-primary": "#ffffff",
+            "on-background": "#191c1c",
+            "on-error": "#ffffff",
+            "on-secondary-container": "#556866",
+            "primary": "#004743",
+            "on-secondary-fixed-variant": "#384a48",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#6b3925",
+            "error-container": "#ffdad6",
+            "secondary": "#4f6260",
+            "surface-container-low": "#f2f4f3",
+            "on-tertiary-container": "#ffbca3",
+            "inverse-on-surface": "#eff1f0",
+            "on-primary-container": "#99d7d1",
+            "on-tertiary-fixed": "#351002",
+            "primary-fixed": "#b0eee8",
+            "surface-container-high": "#e6e9e8",
+            "tertiary-container": "#7d4833"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "space-md": "1rem",
+            "margin": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "gutter": "1rem"
+          },
+          "fontFamily": {
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-lg-mobile": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "body-md": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "label-lg": ["Inter"],
+            "label-sm": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "600" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased min-h-screen flex flex-col items-center">
+<!-- Mobile Viewport Shell (355px max-width centered for mobile browser preview, fluid on actual mobile) -->
+<div class="w-full max-w-[355px] min-h-screen bg-surface flex flex-col relative shadow-sm">
+<!-- 1. Compact Mobile Top Navigation Bar -->
+<header class="sticky top-0 z-30 bg-surface-container-lowest/95 backdrop-blur-sm px-4 py-3 flex items-center justify-between shadow-sm">
+<div class="flex items-center gap-3">
+<button aria-label="Open navigation menu" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-low transition-colors" id="menuToggleBtn" type="button">
+<span class="material-symbols-outlined text-[22px]">menu</span>
+</button>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-primary font-bold tracking-tight leading-tight">Bolpur Shanti</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant leading-tight">Clinical Portal</span>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-full overflow-hidden border border-outline-variant bg-secondary-container flex items-center justify-center">
+<img class="w-full h-full object-cover" data-alt="A calm, professional portrait of an Indian clinical coordinator in a clean white medical coat, soft natural daylight, warm off-white and deep sage teal clinical background, minimalist corporate healthcare aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCRRYltHmnbSRHzyz6QF3JAZhgQ_qzt8h5Z_xXJC4WbSHE6-wj0YYHEicOpPF7veLiZB-Syq4U4Ev4jZonu9G2kyq4aikWpoMrdaAZkQs0qNFNtzuVOOaBAQbtbs2VWLjrxi2zBla_X4IImUFV1bQnFkUyb5Sfzb57SzZ_X6eLsdBpzW3DISs9zx4HdnVJOs2T4A1ynL4jqweLw1kltTJzedxbBKW5eBtiYrCCVkhen"/>
+</div>
+</div>
+</header>
+<!-- Slide-over Mobile Navigation Drawer (Hidden by default) -->
+<div class="fixed inset-0 z-40 bg-on-surface/40 hidden transition-opacity" id="mobileDrawerOverlay"></div>
+<aside class="fixed top-0 left-0 z-50 h-full w-64 bg-surface-container-lowest border-r border-outline-variant transform -translate-x-full transition-transform duration-200 flex flex-col justify-between px-4 py-6" id="mobileDrawer">
+<div>
+<div class="flex items-center justify-between mb-6 px-2">
+<div>
+<p class="font-title-md text-title-md text-primary font-bold">Bolpur Shanti</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Clinical Portal</p>
+</div>
+<button aria-label="Close navigation menu" class="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low" id="drawerCloseBtn" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<nav class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-md text-label-md text-primary font-semibold border-l-2 border-primary bg-surface-container-low" href="#">
+<span class="material-symbols-outlined text-[20px]">person_add</span>
+<span>Admissions</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span>Residents</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">medical_services</span>
+<span>Programs</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">assessment</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+<div class="space-y-1 pt-4 border-t border-outline-variant">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low" href="#">
+<span class="material-symbols-outlined text-[20px]">help</span>
+<span>Help</span>
+</a>
+</div>
+</aside>
+<!-- Main Scrollable Content -->
+<main class="flex-1 px-4 pt-4 pb-28 space-y-4">
+<!-- 2. Breadcrumb, Page Title & Subtitle -->
+<section class="space-y-1.5">
+<nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1 font-body-sm text-body-sm text-on-surface-variant">
+<span>Admin Portal</span>
+<span>/</span>
+<span>Admissions</span>
+<span>/</span>
+<span class="text-primary font-medium">New Patient Admission</span>
+</nav>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface tracking-tight">
+          Patient Admission &amp; Clinical Intake
+        </h1>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Confidential resident registration, medical history, and informed consent documentation.
+        </p>
+</section>
+<!-- 3. Compact Clinical Privacy Notice Banner -->
+<section class="bg-secondary-container/60 border border-outline-variant rounded-xl p-3 flex items-start gap-2.5">
+<span class="material-symbols-outlined text-primary text-[20px] shrink-0 mt-0.5">verified_user</span>
+<div class="space-y-0.5">
+<p class="font-label-md text-label-md text-on-secondary-fixed">Clinical Privacy Notice</p>
+<p class="font-body-sm text-body-sm text-on-secondary-fixed-variant leading-relaxed">
+            HIPAA-aligned confidentiality. All patient records are encrypted and restricted to authorized clinical staff.
+          </p>
+</div>
+</section>
+<!-- Form Container -->
+<form class="space-y-4" id="admissionForm" novalidate="">
+<!-- 4.01 Patient Personal Details -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-4">
+<div class="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">01. Patient Personal Details</h2>
+<span class="px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm shrink-0">Required</span>
+</div>
+<div class="space-y-3.5">
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="fullName">Full Name <span class="text-error">*</span></label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="fullName" name="fullName" placeholder="e.g. Subhamoy Chatterjee" required="" type="text"/>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="dob">Date of Birth <span class="text-error">*</span></label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface tabular-nums focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="dob" name="dob" required="" type="date"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="age">Age</label>
+<input class="w-full px-3 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface-variant tabular-nums focus:outline-none" id="age" name="age" placeholder="Auto" readonly="" type="number"/>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="gender">Gender <span class="text-error">*</span></label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="gender" name="gender" required="">
+<option value="">Select gender</option>
+<option value="male">Male</option>
+<option value="female">Female</option>
+<option value="other">Other</option>
+</select>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="aadhaar">Government ID / Aadhaar <span class="text-on-surface-variant font-normal">(Optional)</span></label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface tabular-nums placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="aadhaar" name="aadhaar" placeholder="XXXX-XXXX-XXXX" type="text"/>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="maritalStatus">Marital Status</label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="maritalStatus" name="maritalStatus">
+<option value="">Select</option>
+<option value="single">Single</option>
+<option value="married">Married</option>
+<option value="divorced">Divorced</option>
+<option value="widowed">Widowed</option>
+</select>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="occupation">Occupation</label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="occupation" name="occupation" placeholder="e.g. Teacher" type="text"/>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="address">Residential Address <span class="text-error">*</span></label>
+<textarea class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="address" name="address" placeholder="House/Flat No., Street, Locality, District, PIN" required="" rows="2"></textarea>
+</div>
+</div>
+</section>
+<!-- 4.02 Guardian & Emergency Contact -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-4">
+<div class="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">02. Guardian &amp; Emergency Contact</h2>
+<span class="px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm shrink-0">Required</span>
+</div>
+<div class="space-y-3.5">
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="guardianName">Guardian Full Name <span class="text-error">*</span></label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="guardianName" name="guardianName" placeholder="e.g. Ananya Chatterjee" required="" type="text"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="relationship">Relationship to Patient <span class="text-error">*</span></label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="relationship" name="relationship" required="">
+<option value="">Select relationship</option>
+<option value="parent">Parent</option>
+<option value="spouse">Spouse</option>
+<option value="sibling">Sibling</option>
+<option value="child">Adult Child</option>
+<option value="legal_guardian">Legal Guardian</option>
+</select>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="primaryPhone">Primary Phone <span class="text-error">*</span></label>
+<div class="flex">
+<span class="inline-flex items-center px-3 bg-surface-container-low border border-r-0 border-outline-variant rounded-l-lg font-body-md text-body-md text-on-surface-variant tabular-nums">+91</span>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-r-lg font-body-md text-body-md text-on-surface tabular-nums placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="primaryPhone" name="primaryPhone" placeholder="98300 00000" required="" type="tel"/>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="altPhone">Alternate Phone</label>
+<div class="flex">
+<span class="inline-flex items-center px-3 bg-surface-container-low border border-r-0 border-outline-variant rounded-l-lg font-body-md text-body-md text-on-surface-variant tabular-nums">+91</span>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-r-lg font-body-md text-body-md text-on-surface tabular-nums placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="altPhone" name="altPhone" placeholder="98300 00001" type="tel"/>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="guardianEmail">Email Address</label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="guardianEmail" name="guardianEmail" placeholder="guardian@example.com" type="email"/>
+</div>
+<div>
+<span class="block font-label-md text-label-md text-on-surface mb-2">Preferred Contact Method</span>
+<div class="grid grid-cols-3 gap-2">
+<label class="cursor-pointer">
+<input checked="" class="sr-only peer" name="contactMethod" type="radio" value="phone"/>
+<div class="px-2 py-2 text-center rounded-lg border border-outline-variant bg-surface-container-lowest font-label-md text-label-md text-on-surface-variant peer-checked:bg-primary-container peer-checked:text-on-primary peer-checked:border-primary-container transition-colors">
+                    Phone Call
+                  </div>
+</label>
+<label class="cursor-pointer">
+<input class="sr-only peer" name="contactMethod" type="radio" value="whatsapp"/>
+<div class="px-2 py-2 text-center rounded-lg border border-outline-variant bg-surface-container-lowest font-label-md text-label-md text-on-surface-variant peer-checked:bg-primary-container peer-checked:text-on-primary peer-checked:border-primary-container transition-colors">
+                    WhatsApp
+                  </div>
+</label>
+<label class="cursor-pointer">
+<input class="sr-only peer" name="contactMethod" type="radio" value="email"/>
+<div class="px-2 py-2 text-center rounded-lg border border-outline-variant bg-surface-container-lowest font-label-md text-label-md text-on-surface-variant peer-checked:bg-primary-container peer-checked:text-on-primary peer-checked:border-primary-container transition-colors">
+                    Email
+                  </div>
+</label>
+</div>
+</div>
+</div>
+</section>
+<!-- 4.03 Clinical & Substance History -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-4">
+<div class="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">03. Clinical &amp; Substance History</h2>
+<span class="px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm shrink-0">Clinical</span>
+</div>
+<div class="space-y-3.5">
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="primarySubstance">Primary Dependency / Substance <span class="text-error">*</span></label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="primarySubstance" name="primarySubstance" required="">
+<option value="">Select primary substance</option>
+<option value="alcohol">Alcohol</option>
+<option value="opioids">Opioids / Heroin / Brown Sugar</option>
+<option value="cannabis">Cannabis</option>
+<option value="prescription">Prescription Sedatives / Benzodiazepines</option>
+<option value="polysubstance">Polysubstance Dependency</option>
+</select>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="duration">Duration of Dependency</label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="duration" name="duration" placeholder="e.g. 4 years" type="text"/>
+</div>
+<div>
+<span class="block font-label-md text-label-md text-on-surface mb-2">Previous Rehab / Detox History</span>
+<div class="space-y-2">
+<label class="flex items-center gap-2.5 p-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest cursor-pointer">
+<input checked="" class="w-4 h-4 text-primary-container border-outline-variant focus:ring-primary-container" name="prevRehab" type="radio" value="no"/>
+<span class="font-body-md text-body-md text-on-surface">No prior admissions</span>
+</label>
+<label class="flex items-center gap-2.5 p-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest cursor-pointer">
+<input class="w-4 h-4 text-primary-container border-outline-variant focus:ring-primary-container" name="prevRehab" type="radio" value="yes"/>
+<span class="font-body-md text-body-md text-on-surface">Yes, previous treatment</span>
+</label>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="medicalConditions">Known Medical Conditions &amp; Allergies</label>
+<textarea class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="medicalConditions" name="medicalConditions" placeholder="Diabetes, hypertension, drug allergies, etc." rows="2"></textarea>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="medications">Current Medications</label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="medications" name="medications" placeholder="List active prescriptions or None" type="text"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="referralSource">Referral Source</label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="referralSource" name="referralSource">
+<option value="">Select referral source</option>
+<option value="family">Family / Self-Referral</option>
+<option value="physician">Referring Physician / Psychiatrist</option>
+<option value="hospital">Hospital / Clinic</option>
+<option value="ngo">Community / NGO Partner</option>
+</select>
+</div>
+</div>
+</section>
+<!-- 4.04 Program & Ward Allocation -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-4">
+<div class="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">04. Program &amp; Ward Allocation</h2>
+<span class="px-2.5 py-1 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm shrink-0">Placement</span>
+</div>
+<div class="space-y-3.5">
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="program">Program Selection <span class="text-error">*</span></label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="program" name="program" required="">
+<option selected="" value="90_day">90-Day Residential Rehabilitation &amp; Medical Detox</option>
+<option value="30_day">30-Day Intensive Medical Detoxification</option>
+<option value="180_day">180-Day Extended Recovery &amp; Reintegration</option>
+</select>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="admissionDate">Preferred Admission Date <span class="text-error">*</span></label>
+<input class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface tabular-nums focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="admissionDate" name="admissionDate" required="" type="date"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="wardType">Ward / Room Type <span class="text-error">*</span></label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="wardType" name="wardType" required="">
+<option selected="" value="general">General Ward</option>
+<option value="semi_private">Semi-Private Twin Sharing</option>
+<option value="private">Private Observation Suite</option>
+</select>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-1" for="coordinator">Assigned Clinical Coordinator</label>
+<select class="w-full px-3 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15" id="coordinator" name="coordinator">
+<option selected="" value="anirban_sen">Dr. Anirban Sen</option>
+<option value="meera_das">Dr. Meera Das</option>
+<option value="ritwik_bose">Ritwik Bose (Senior Counselor)</option>
+</select>
+</div>
+</div>
+</section>
+<!-- 5. Informed Consent & Documentation -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-4">
+<div class="pb-2 border-b border-outline-variant">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Informed Consent &amp; Documentation</h2>
+</div>
+<div class="space-y-3">
+<label class="flex items-start gap-2.5 cursor-pointer">
+<input class="mt-0.5 w-4 h-4 rounded text-primary-container border-outline-variant focus:ring-primary-container" required="" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface leading-relaxed">
+                I confirm that the patient and/or legal guardian has been briefed on the 90-day rehabilitation protocol and facility rules.
+              </span>
+</label>
+<label class="flex items-start gap-2.5 cursor-pointer">
+<input class="mt-0.5 w-4 h-4 rounded text-primary-container border-outline-variant focus:ring-primary-container" required="" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface leading-relaxed">
+                Informed medical consent for detoxification, psychiatric evaluation, and emergency intervention has been signed.
+              </span>
+</label>
+<label class="flex items-start gap-2.5 cursor-pointer">
+<input class="mt-0.5 w-4 h-4 rounded text-primary-container border-outline-variant focus:ring-primary-container" required="" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface leading-relaxed">
+                All personal and clinical information provided is accurate to the best of the intake coordinator's knowledge.
+              </span>
+</label>
+</div>
+<!-- Upload Dropzone -->
+<div class="pt-1">
+<label class="block border border-dashed border-outline rounded-xl p-4 bg-surface-container-low/60 text-center cursor-pointer hover:bg-surface-container-low transition-colors" for="fileUpload">
+<span class="material-symbols-outlined text-primary text-[28px] mb-1">upload_file</span>
+<p class="font-label-md text-label-md text-on-surface">Upload Scanned ID &amp; Consent Forms</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5" id="fileStatusText">PDF, JPG or PNG (Max 10MB)</p>
+<input accept=".pdf,.jpg,.jpeg,.png" class="sr-only" id="fileUpload" multiple="" type="file"/>
+</label>
+</div>
+</section>
+<!-- 6. Admission Summary Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 space-y-3">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Admission Summary</h2>
+<ul class="space-y-2.5">
+<li class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+<span class="font-label-md text-label-md text-on-surface">01. Personal Details</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">Active</span>
+</li>
+<li class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-outline-variant"></span>
+<span class="font-body-md text-body-md text-on-surface-variant">02. Guardian &amp; Contact</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Pending</span>
+</li>
+<li class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-outline-variant"></span>
+<span class="font-body-md text-body-md text-on-surface-variant">03. Clinical History</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Pending</span>
+</li>
+<li class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-outline-variant"></span>
+<span class="font-body-md text-body-md text-on-surface-variant">04. Program &amp; Ward</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Pending</span>
+</li>
+</ul>
+</section>
+</form>
+</main>
+<!-- 7. Sticky Bottom Action Bar -->
+<footer class="fixed bottom-0 w-full max-w-[355px] z-30 bg-surface-container-lowest/95 backdrop-blur-sm px-4 py-3 shadow-[0_-4px_16px_rgba(26,36,35,0.08)] flex items-center gap-2.5">
+<button class="px-3.5 py-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors shrink-0" id="saveDraftBtn" type="button">
+        Save Draft
+      </button>
+<button class="flex-1 px-3.5 py-2.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors text-center" form="admissionForm" type="submit">
+        Complete &amp; Register Patient
+      </button>
+</footer>
+</div>
+<script>
+    // Mobile Drawer Toggle
+    const menuToggleBtn = document.getElementById('menuToggleBtn');
+    const drawerCloseBtn = document.getElementById('drawerCloseBtn');
+    const mobileDrawer = document.getElementById('mobileDrawer');
+    const mobileDrawerOverlay = document.getElementById('mobileDrawerOverlay');
+
+    function openDrawer() {
+      mobileDrawer.classList.remove('-translate-x-full');
+      mobileDrawerOverlay.classList.remove('hidden');
+    }
+
+    function closeDrawer() {
+      mobileDrawer.classList.add('-translate-x-full');
+      mobileDrawerOverlay.classList.add('hidden');
+    }
+
+    menuToggleBtn.addEventListener('click', openDrawer);
+    drawerCloseBtn.addEventListener('click', closeDrawer);
+    mobileDrawerOverlay.addEventListener('click', closeDrawer);
+
+    // Auto-calculate Age from Date of Birth
+    const dobInput = document.getElementById('dob');
+    const ageInput = document.getElementById('age');
+    dobInput.addEventListener('change', () => {
+      if (!dobInput.value) {
+        ageInput.value = '';
+        return;
+      }
+      const birthDate = new Date(dobInput.value);
+      const today = new Date();
+      let age = today.getFullYear() - birthDate.getFullYear();
+      const m = today.getMonth() - birthDate.getMonth();
+      if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+      }
+      ageInput.value = age >= 0 ? age : '';
+    });
+
+    // File Upload Status
+    const fileUpload = document.getElementById('fileUpload');
+    const fileStatusText = document.getElementById('fileStatusText');
+    fileUpload.addEventListener('change', () => {
+      if (fileUpload.files.length > 0) {
+        fileStatusText.textContent = `${fileUpload.files.length} file(s) selected for upload`;
+      } else {
+        fileStatusText.textContent = 'PDF, JPG or PNG (Max 10MB)';
+      }
+    });
+
+    // Save Draft Feedback
+    const saveDraftBtn = document.getElementById('saveDraftBtn');
+    saveDraftBtn.addEventListener('click', () => {
+      const originalText = saveDraftBtn.textContent;
+      saveDraftBtn.textContent = 'Saved';
+      setTimeout(() => {
+        saveDraftBtn.textContent = originalText;
+      }, 1500);
+    });
+  </script>
+</body></html>

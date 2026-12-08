@@ -49,6 +49,17 @@ import type {
   UsersFilterParams,
   WebsiteSettingKey,
 } from '@/types/governance';
+import type {
+  AdmissionSuggestionView,
+  FinancePaymentMethod,
+  FinanceTransactionStatus,
+  FinanceTransactionType,
+  FinanceTransactionView,
+  PatientAdmissionDetailView,
+  PatientAdmissionListItemView,
+  PatientFinanceDashboardResponse,
+  PatientFinanceSummaryView,
+} from '@/types/step42b';
 
 export const CSRF_COOKIE_NAME = 'bsf_csrf';
 
@@ -320,11 +331,11 @@ export async function createEnquiryFollowUp(
   return res.data;
 }
 
-export async function exportEnquiriesCsv(
-  filters: Omit<EnquiryFilterParams, 'page' | 'limit'>,
+async function downloadAuthenticatedFile(
+  url: string,
+  fallbackFilename: string,
 ): Promise<void> {
-  const qs = buildEnquiryQueryString(filters);
-  const response = await fetch(`/api/v1/admin/enquiries/export${qs}`, {
+  const response = await fetch(url, {
     method: 'GET',
     credentials: 'include',
   });
@@ -335,7 +346,7 @@ export async function exportEnquiriesCsv(
 
   const disposition = response.headers.get('content-disposition') ?? '';
   const match = disposition.match(/filename="?([^"]+)"?/i);
-  const filename = match?.[1] ?? 'enquiries-export.csv';
+  const filename = match?.[1] ?? fallbackFilename;
 
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
@@ -346,6 +357,16 @@ export async function exportEnquiriesCsv(
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(objectUrl);
+}
+
+export async function exportEnquiriesCsv(
+  filters: Omit<EnquiryFilterParams, 'page' | 'limit'>,
+): Promise<void> {
+  const qs = buildEnquiryQueryString(filters);
+  await downloadAuthenticatedFile(
+    `/api/v1/admin/enquiries/export${qs}`,
+    'enquiries-export.csv',
+  );
 }
 
 export async function fetchMediaAssets(filters: MediaFilterParams) {
@@ -1276,5 +1297,187 @@ export async function fetchAuditLogs(filters: AuditLogFilterParams) {
   const qs = params.toString();
   return apiFetch<AuditLogEntryView[]>(
     `/api/v1/admin/audit-logs${qs ? `?${qs}` : ''}`,
+  );
+}
+
+// ============================================================================
+// STEP 42B: ADMISSION DETAILS & PATIENT FINANCE
+// ============================================================================
+
+export async function fetchAdmissionSuggestions(
+  q: string,
+  limit = 15,
+): Promise<AdmissionSuggestionView[]> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  params.set('limit', String(limit));
+  const res = await apiFetch<AdmissionSuggestionView[]>(
+    `/api/v1/admin/admissions/suggestions?${params.toString()}`,
+  );
+  return res.data;
+}
+
+export async function fetchAdminAdmissions(filters: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  dischargeStatus?: string;
+  admissionType?: string;
+  fromDate?: string;
+  toDate?: string;
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.dischargeStatus?.trim()) {
+    params.set('dischargeStatus', filters.dischargeStatus.trim());
+  }
+  if (filters.admissionType?.trim()) {
+    params.set('admissionType', filters.admissionType.trim());
+  }
+  if (filters.fromDate?.trim()) params.set('fromDate', filters.fromDate.trim());
+  if (filters.toDate?.trim()) params.set('toDate', filters.toDate.trim());
+  const qs = params.toString();
+  return apiFetch<{
+    items: PatientAdmissionListItemView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/admissions${qs ? `?${qs}` : ''}`);
+}
+
+export async function createAdminAdmission(
+  payload: Record<string, unknown>,
+): Promise<PatientAdmissionDetailView> {
+  const res = await apiFetch<PatientAdmissionDetailView>(
+    '/api/v1/admin/admissions',
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function fetchAdminAdmissionByName(
+  patientName: string,
+): Promise<PatientAdmissionDetailView> {
+  const res = await apiFetch<PatientAdmissionDetailView>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}`,
+  );
+  return res.data;
+}
+
+export async function updateAdminAdmission(
+  patientName: string,
+  payload: Record<string, unknown>,
+): Promise<PatientAdmissionDetailView> {
+  const res = await apiFetch<PatientAdmissionDetailView>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function exportAdmissionDocument(
+  patientName: string,
+  format: 'txt' | 'docx' | 'csv',
+): Promise<void> {
+  const slug =
+    patientName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'patient';
+  await downloadAuthenticatedFile(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/export?format=${format}`,
+    `bsf-admission-${slug}.${format}`,
+  );
+}
+
+export async function fetchAdminFinanceList(filters: {
+  page?: number;
+  limit?: number;
+  patientName?: string;
+  search?: string;
+  status?: FinanceTransactionStatus | '';
+  transactionType?: FinanceTransactionType | '';
+  paymentMethod?: FinancePaymentMethod | '';
+  fromDate?: string;
+  toDate?: string;
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.patientName?.trim()) {
+    params.set('patientName', filters.patientName.trim());
+  }
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.status) params.set('status', filters.status);
+  if (filters.transactionType) {
+    params.set('transactionType', filters.transactionType);
+  }
+  if (filters.paymentMethod) {
+    params.set('paymentMethod', filters.paymentMethod);
+  }
+  if (filters.fromDate?.trim()) params.set('fromDate', filters.fromDate.trim());
+  if (filters.toDate?.trim()) params.set('toDate', filters.toDate.trim());
+  const qs = params.toString();
+  return apiFetch<{
+    items: FinanceTransactionView[];
+    summary: PatientFinanceSummaryView;
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/finance${qs ? `?${qs}` : ''}`);
+}
+
+export async function fetchPatientFinanceDashboard(
+  patientName: string,
+): Promise<PatientFinanceDashboardResponse> {
+  const res = await apiFetch<PatientFinanceDashboardResponse>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance`,
+  );
+  return res.data;
+}
+
+export async function createPatientFinanceTransaction(
+  patientName: string,
+  payload: Record<string, unknown>,
+): Promise<FinanceTransactionView> {
+  const res = await apiFetch<FinanceTransactionView>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance`,
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function updateFinanceTransaction(
+  id: string,
+  payload: Record<string, unknown>,
+): Promise<FinanceTransactionView> {
+  const res = await apiFetch<FinanceTransactionView>(
+    `/api/v1/admin/finance/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function exportPatientFinanceCsv(
+  patientName: string,
+): Promise<void> {
+  const slug =
+    patientName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'patient';
+  await downloadAuthenticatedFile(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance/export`,
+    `bsf-finance-${slug}.csv`,
   );
 }

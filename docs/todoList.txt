@@ -2,8 +2,8 @@
 PROJECT TO-DO LIST (FEATURE EXPANSION, TESTING, QA, CI/CD & DEPLOYMENT)
 Bolpur Shanti Foundation Digital Platform
 ================================================================================
-Version: 1.1
-Last Updated: 2026-12-03
+Version: 1.3
+Last Updated: 2026-12-09
 Source Plans:
   - docs/implementationPlan.md (Stage 6 Extension + Stages 8 & 9: Steps 54-61)
   - docs/architecturePlan.md (Sections 7, 9, 12, 13)
@@ -37,95 +37,129 @@ IMPORTANT IMPLEMENTATION MANDATES (WHEN READY TO IMPLEMENT):
      (Note: Currently seeded roles are SUPER_ADMIN, ADMIN, CONTENT_MANAGER, and
      ENQUIRY_MANAGER — add STAFF and new permissions via an idempotent upsert
      migration/seed script when implementing Step 42B.)
-  3. ASK FOR INPUTS WHEREVER REQUIRED: Do NOT guess fields, templates, legal
-     wording, or financial rules. Always stop and ask the user for exact inputs
-     before finalizing database schemas, document templates, or UI forms.
+  3. ASK FOR INPUTS WHEREVER REQUIRED: Do NOT guess fields or financial rules.
+     Always stop and ask the user for exact inputs before finalizing database
+     schemas or UI forms.
 
 --------------------------------------------------------------------------------
-0.1 ADMISSION DETAILS SECTION (ADMIN PORTAL ONLY)
+0.1 ADMISSION DETAILS SECTION (ADMIN PORTAL ONLY — SUPER_ADMIN & ADMIN)
 --------------------------------------------------------------------------------
-[ ] Design & build "Admission Details" module in backend + Admin UI (/admin):
-    - Data Entry & Storage: Dedicated Admin UI form + protected API to enter
-      and persist patient Admission Details in PostgreSQL storage:
-      * Patient details: Name, Weight, Age, and additional patient fields
-        (exact full field list will be provided during implementation).
-      * Guardian details: Name, Contact number, and additional guardian fields
-        (exact full field list will be provided during implementation).
-    - Search / Query & Clear Web Page Display:
-      * Searchable/queryable patient lookup from database storage (e.g., by
-        patient name, admission ID, guardian name/contact, date, or other
-        filters confirmed during implementation).
-      * Dedicated Admin UI detail view displaying any queried patient's full
-        admission & guardian details clearly on the web page.
-    - Extensible data model & UI so more admission fields can be added easily.
-    - RBAC-gated to SUPER_ADMIN, ADMIN, STAFF, and any SUPER_ADMIN-approved roles.
-    - Audit-logged for all create/view/search/update/export actions.
-    - [REQUIRED BEFORE CODING] Ask user for complete list of Patient fields,
-      Guardian fields, search/filter keys, validation rules, and required vs.
-      optional fields.
+[x] Finalise & document "Admission Details" module requirements, schema & UI
+    specification across problemStatement.txt, context.md, architecturePlan.md,
+    implementationPlan.md, deploymentPlan.md, and edgeCases.md:
+    - Target Database Table: patient_admissions (Primary Key: PATIENT_NAME;
+      unique secondary index on patient_id).
+    - Authorised Roles: SUPER_ADMIN and ADMIN (and any custom role granted
+      admission:* permissions by SUPER_ADMIN).
+    - Structured 6-Section Input Form (61 fields confirmed):
+      1. Patient Personal Information (11): Patient ID, Patient Full Name (PK),
+         Father's Name, Age, Gender, Date of Birth, Mobile Number, Full Address,
+         Occupation, Marital Status, Emergency Contact Number.
+      2. Admission Information (10): Admission Date, Admission Time,
+         Referred By, Admission Type, Main Addiction, Duration of Addiction,
+         Previous Rehabilitation History, Reason for Admission,
+         Assigned Counsellor, Assigned Room / Bed No.
+      3. Addiction History (10): Alcohol consumption history, Drug consumption
+         history, Type of substance used, Daily consumption quantity (if known),
+         Frequency of consumption, Age at first use, Last consumption date,
+         Withdrawal symptoms, Previous relapse history, Family history of addiction.
+      4. Medical and Psychological History (11): Previous medical illness,
+         Current medical problems, Previous surgery, Current medications,
+         Allergies, Psychiatric history, Sleep pattern, Appetite,
+         Mental health assessment, Doctor's observations, Emergency medical notes.
+      5. Treatment and Counselling Records (10): Initial assessment date,
+         Individual counselling sessions, Family counselling sessions,
+         Psychiatrist consultation, General physician consultation,
+         Daily progress report, Behavioural observations, Treatment plan,
+         Medication records, Recovery progress.
+      6. Discharge Information (9): Discharge Date, Total Treatment Days,
+         Discharge Status, Reason for Discharge, Counsellor's Final Remarks,
+         Doctor's Final Remarks, Follow-up Appointment Date, Aftercare Plan,
+         Family Handover Details.
+    - Search & Autocomplete: Query stored patient records on the Admin dashboard via a **Patient Name (`PATIENT_NAME`) search input with prefilled/auto-complete suggestions from DB entries** (displaying `PATIENT_NAME` & `Patient ID`).
+    - [COMPLETED DOC CHECKLIST] All Patient Personal, Admission, Addiction,
+      Medical/Psychological, Treatment/Counselling, Discharge fields, PK,
+      autocomplete search, and RBAC access documented.
+[x] Build & verify "Admission Details" Prisma migration, NestJS `/api/v1/admin/admissions`
+    module (including `/suggestions` autocomplete endpoint), and Admin UI
+    `/admin/admissions` 6-section form + query dashboard.
 
 --------------------------------------------------------------------------------
-0.2 ADMISSION CSV EXPORT & 5-PAGE DOCUMENT GENERATION (ADMIN PORTAL ONLY)
+0.2 ADMISSION DOCUMENT & CSV EXPORT (ADMIN PORTAL ONLY — SUPER_ADMIN & ADMIN)
 --------------------------------------------------------------------------------
-[ ] Design & build CSV export + 5-page document generation from Admission Details:
-    - Export all patient & guardian admission details from Section 0.1 via CSV
-      export functionality (with spreadsheet formula-injection protection) and
-      produce/populate a 5-page document based on the user-provided template.
-    - The 5-page document will include forms such as declaration forms,
-      agreement forms, legal forms, etc. (exact structure, page layout, and
-      wording will be provided during implementation).
-    - RBAC-gated to SUPER_ADMIN, ADMIN, STAFF, and any SUPER_ADMIN-approved roles.
-    - [REQUIRED BEFORE CODING] Ask user to share the exact 5-page document
-      template, legal/declaration/agreement form details, and exact CSV/document
-      export workflow requirements.
+[x] Finalise & document Admission Details Export requirements:
+    - Once queried and displayed on the Admin UI Admission Details dashboard,
+      support exporting all inputted patient details into a Simple Text (.txt)
+      or Word (.docx) document (plus optional formula-safe CSV export).
+    - (5-page document generation remains omitted from project scope.)
+    - RBAC-gated to SUPER_ADMIN and ADMIN (admission:export), with audit logs.
+    - [COMPLETED DOC CHECKLIST] Export formats (.txt / .docx / CSV) and
+      dashboard workflow confirmed and documented.
+[x] Build & verify `.txt` / `.docx` (and CSV) patient admission export endpoints +
+    Admin UI export actions alongside Section 0.1 implementation.
 
 --------------------------------------------------------------------------------
-0.3 PATIENT ACCOUNT / FINANCE MANAGEMENT SECTION (ADMIN PORTAL ONLY)
+0.3 PATIENT ACCOUNT / FINANCE MANAGEMENT SECTION (ADMIN PORTAL ONLY — SUPER_ADMIN & ADMIN)
 --------------------------------------------------------------------------------
-[ ] Design & build "Patient Account / Finance Management" module in backend +
-    Admin UI (/admin):
-    - Per-patient financial dashboard displaying all financial details of the
-      patient, including:
-      * Payment History
-      * Expenses
-      * Bills (e.g., Medicines, Doctor visits, Treatment charges, etc.)
-    - CRUD / recording workflows, totals/balances, filtering, and audit logging.
-    - RBAC-gated to SUPER_ADMIN, ADMIN, STAFF, and any SUPER_ADMIN-approved roles.
-    - [REQUIRED BEFORE CODING] Ask user for exact billing categories, payment
-      methods/statuses, expense/bill schemas, dashboard metrics, receipt/export
-      needs, and role-level permission boundaries (e.g., view vs. edit/delete).
+[x] Finalise & document "Patient Account / Finance Management" module specs
+    across problemStatement.txt, context.md, architecturePlan.md,
+    implementationPlan.md, deploymentPlan.md, and edgeCases.md:
+    - Currency & Patient Linkage: All transaction amounts in INR (₹) stored in
+      PostgreSQL table `patient_financial_transactions` (`NUMERIC(12, 2)`) and
+      linked via Foreign Key to patient account (`PATIENT_NAME` PK in
+      `patient_admissions`, with `Patient ID` visible for reference).
+    - Transaction Fields: `transaction_type` (PAYMENT, BILL, EXPENSE, ADVANCE,
+      ADJUSTMENT), `category` (Treatment Fee, Medicine, Doctor Visit,
+      Room/Board, Diagnostics, Admission Advance, Other), `transaction_date`,
+      `transaction_amount_inr`, `transaction_reason`, `payment_method`,
+      `reference_no`, `status_note`.
+    - Pending / Completed / Cancelled / Refunded Tracking: Option on the Admin
+      dashboard to check/uncheck whether a transaction has been made
+      (`COMPLETED` / `is_settled=true` vs. `PENDING` / `is_settled=false`) or
+      mark it `CANCELLED` / `REFUNDED` with timestamps and audit logs.
+    - Admin Dashboard, Autocomplete Search & Excel CSV Export: Interactive dashboard
+      with **Patient Name (`PATIENT_NAME`) prefilled/auto-complete DB search
+      suggestions** to load any patient account, view INR totals, edit/update
+      transactions, and export the complete financial history of a patient as an
+      Excel-compatible UTF-8 BOM formula-safe CSV file.
+    - [COMPLETED DOC CHECKLIST] All Finance schema, INR, pending/cancel
+      toggles, dashboard search/update, and Excel CSV export specs documented.
+[x] Build & verify `patient_financial_transactions` Prisma migration, NestJS
+    `/api/v1/admin/finance` + `/api/v1/admin/admissions/:patientName/finance`
+    endpoints, Admin UI finance dashboard (autocomplete search, check/uncheck
+    pending, cancel/refund, edit), and Excel CSV history export in upcoming
+    Step 42B implementation.
 
 --------------------------------------------------------------------------------
 0.4 RBAC & ROLE CONFIGURATION FOR NEW ADMIN SECTIONS
 --------------------------------------------------------------------------------
-[ ] Add granular permissions for Admission Details, Document/CSV Export, and
-    Patient Account / Finance Management in Prisma seed & RBAC guards.
-[ ] Ensure STAFF role exists (or is configurable) and SUPER_ADMIN can assign/
-    revoke these permissions to STAFF or any other role from the Admin UI.
-[ ] [REQUIRED BEFORE CODING] Ask user for exact permission granularity per role
-    (SUPER_ADMIN, ADMIN, STAFF, and any custom roles).
+[x] Confirm & document RBAC roles for Step 42B (Admission Details, Export &
+    Patient Finance): SUPER_ADMIN and ADMIN (`admission:read`, `admission:write`,
+    `admission:export`, `finance:read`, `finance:write`, `finance:export`).
+[x] Add granular permissions (`admission:*` and `finance:*`) in Prisma seed &
+    RBAC guards during Step 42B code implementation.
 
 --------------------------------------------------------------------------------
 0.5 DEPENDENCIES & NON-BREAKING SAFEGUARDS (DO NOT SKIP WHEN IMPLEMENTING)
 --------------------------------------------------------------------------------
-[ ] Database (Prisma / PostgreSQL):
+[x] Database (Prisma / PostgreSQL):
     - Add ONLY new additive tables/models + new Prisma migration (never drop or
       alter existing CMS, Enquiry, Auth, Media, Settings, or AuditLog columns).
     - Keep AdminUser relations additive so existing auth/session queries stay intact.
-[ ] RBAC & Roles:
+[x] RBAC & Roles:
     - Seed/add STAFF role and new granular permissions without breaking existing
       SUPER_ADMIN, ADMIN, CONTENT_MANAGER, or ENQUIRY_MANAGER permission checks.
     - Verify SUPER_ADMIN can assign/revoke these permissions for any role.
-[ ] Security, Audit Trail & PII Protection:
+[x] Security, Audit Trail & PII Protection:
     - Protect every new endpoint with AuthGuard + CsrfGuard + RbacPermissionsGuard
       under /api/v1/admin/* ONLY (zero public endpoints, zero apps/frontend routes).
     - Extend PII_REDACT_PATHS (app.module.ts) and sensitive-key redaction
       (audit-logs.service.ts) so patient/guardian PII never leaks into logs.
     - Neutralize spreadsheet formula injection (=, +, -, @) in CSV exports.
-[ ] Admin UI & Build:
+[x] Admin UI & Build:
     - Add permission-gated nav items (navigation.ts) & routes (App.tsx) without
       affecting existing Admin pages; run `npm run build:admin` after changes.
-[ ] Regression Verification (After Step 42B):
+[x] Regression Verification (After Step 42B):
     - Re-run `npm test` (all unit tests), `npm run test:e2e` (integration tests),
       `npm run lint`, and `npm run build` in apps/backend to prove zero regressions.
 [ ] Independent Incremental Rollout (After Live Launch, If Handled Later):

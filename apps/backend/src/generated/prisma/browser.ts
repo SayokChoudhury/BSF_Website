@@ -127,3 +127,13 @@ export type FaqCategory = Prisma.FaqCategoryModel
  * 
  */
 export type Faq = Prisma.FaqModel
+/**
+ * Model PatientAdmission
+ * 
+ */
+export type PatientAdmission = Prisma.PatientAdmissionModel
+/**
+ * Model PatientFinancialTransaction
+ * 
+ */
+export type PatientFinancialTransaction = Prisma.PatientFinancialTransactionModel

@@ -35,6 +35,12 @@ const PERMISSIONS: Array<{ code: string; module: string; description: string }> 
   { code: 'users:manage', module: 'users', description: 'Create, update, and deactivate admin users' },
   { code: 'roles:manage', module: 'users', description: 'View and assign RBAC roles' },
   { code: 'audit:read', module: 'audit', description: 'View immutable administrative audit logs' },
+  { code: 'admission:read', module: 'admissions', description: 'View and search patient admission records' },
+  { code: 'admission:write', module: 'admissions', description: 'Create and update patient admission records' },
+  { code: 'admission:export', module: 'admissions', description: 'Export patient admission records as Text, Word, or CSV' },
+  { code: 'finance:read', module: 'finance', description: 'View patient INR financial dashboards and transactions' },
+  { code: 'finance:write', module: 'finance', description: 'Record, update, check/uncheck pending, or cancel/refund patient transactions' },
+  { code: 'finance:export', module: 'finance', description: 'Export patient financial transaction history as Excel CSV' },
 ];
 
 const ROLES: Array<{ name: string; description: string; permissions: string[] }> = [
@@ -45,7 +51,7 @@ const ROLES: Array<{ name: string; description: string; permissions: string[] }>
   },
   {
     name: 'ADMIN',
-    description: 'Website content, enquiry, media, staff, FAQ, and global settings management.',
+    description: 'Website content, enquiry, media, staff, FAQ, global settings, admission details, and patient finance management.',
     permissions: [
       'dashboard:read',
       'enquiry:read',
@@ -59,6 +65,12 @@ const ROLES: Array<{ name: string; description: string; permissions: string[] }>
       'media:upload',
       'media:delete',
       'settings:manage',
+      'admission:read',
+      'admission:write',
+      'admission:export',
+      'finance:read',
+      'finance:write',
+      'finance:export',
     ],
   },
   {

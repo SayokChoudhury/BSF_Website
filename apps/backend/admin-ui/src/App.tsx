@@ -3,6 +3,7 @@ import { RequirePermission } from '@/components/auth/RequirePermission';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AuthProvider } from '@/context/auth-context';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { AdmissionsPage } from '@/pages/admissions/AdmissionsPage';
 import { AnnouncementsAdminPage } from '@/pages/announcements/AnnouncementsAdminPage';
 import { AuditLogsPage } from '@/pages/audit-logs/AuditLogsPage';
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
@@ -12,6 +13,7 @@ import { BlogAdminPage } from '@/pages/blog/BlogAdminPage';
 import { EnquiriesListPage } from '@/pages/enquiries/EnquiriesListPage';
 import { EnquiryDetailPage } from '@/pages/enquiries/EnquiryDetailPage';
 import { FaqsAdminPage } from '@/pages/faqs/FaqsAdminPage';
+import { PatientFinancePage } from '@/pages/finance/PatientFinancePage';
 import { GalleryAdminPage } from '@/pages/gallery/GalleryAdminPage';
 import { MediaLibraryPage } from '@/pages/media/MediaLibraryPage';
 import { PagesEditorPage } from '@/pages/pages/PagesEditorPage';
@@ -53,6 +55,70 @@ export function App() {
               element={
                 <RequirePermission anyOf={['enquiry:read']}>
                   <EnquiryDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/admissions"
+              element={
+                <RequirePermission anyOf={['admission:read']}>
+                  <AdmissionsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/admissions/search"
+              element={
+                <RequirePermission anyOf={['admission:read']}>
+                  <AdmissionsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/admissions/new"
+              element={
+                <RequirePermission anyOf={['admission:write']}>
+                  <AdmissionsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/admissions/:patientName"
+              element={
+                <RequirePermission anyOf={['admission:read']}>
+                  <AdmissionsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/admissions/:patientName/finance"
+              element={
+                <RequirePermission anyOf={['finance:read']}>
+                  <PatientFinancePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance"
+              element={
+                <RequirePermission anyOf={['finance:read']}>
+                  <PatientFinancePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/search"
+              element={
+                <RequirePermission anyOf={['finance:read']}>
+                  <PatientFinancePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/new"
+              element={
+                <RequirePermission anyOf={['finance:write']}>
+                  <PatientFinancePage />
                 </RequirePermission>
               }
             />

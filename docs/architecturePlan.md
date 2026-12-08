@@ -247,6 +247,34 @@ erDiagram
 21. **`audit_logs`** *(Append-only table; no `UPDATE`/`DELETE` endpoints)*
     - `id` UUID PK, `actor_id` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`) NULL, `actor_email` VARCHAR(255) NULL, `action` VARCHAR(100) NOT NULL, `resource_type` VARCHAR(60) NOT NULL, `resource_id` UUID NULL, `metadata_json` JSONB NULL, `ip_address` INET NULL, `user_agent` TEXT NULL, `created_at` TIMESTAMPTZ NOT NULL DEFAULT NOW().
     - *Indexes:* `(created_at DESC)`, `(actor_id, created_at DESC)`, `(resource_type, resource_id)`.
+22. **`patient_admissions`** *(Step 42B Admin-Only Additive Extension Table — zero public API exposure)*
+    - **Primary Key:** `patient_name` (`PATIENT_NAME`, VARCHAR(160) PK) — matches exhaustive single-key lookup requirement; `patient_id` (`VARCHAR(60) UNIQUE NOT NULL`) also indexed for secondary lookup and collision disambiguation.
+    - **Patient Personal Information:** `patient_id`, `patient_name` (PK), `father_name`, `age`, `gender`, `date_of_birth`, `mobile_number`, `full_address`, `occupation`, `marital_status`, `emergency_contact_number`.
+    - **Admission Information:** `admission_date`, `admission_time`, `referred_by`, `admission_type`, `main_addiction`, `duration_of_addiction`, `previous_rehab_history`, `reason_for_admission`, `assigned_counsellor`, `assigned_room_bed_no`.
+    - **Addiction History:** `alcohol_consumption_history`, `drug_consumption_history`, `substance_type`, `daily_consumption_quantity`, `consumption_frequency`, `age_at_first_use`, `last_consumption_date`, `withdrawal_symptoms`, `previous_relapse_history`, `family_addiction_history`.
+    - **Medical and Psychological History:** `previous_medical_illness`, `current_medical_problems`, `previous_surgery`, `current_medications`, `allergies`, `psychiatric_history`, `sleep_pattern`, `appetite`, `mental_health_assessment`, `doctor_observations`, `emergency_medical_notes`.
+    - **Treatment and Counselling Records:** `initial_assessment_date`, `individual_counselling_sessions`, `family_counselling_sessions`, `psychiatrist_consultation`, `general_physician_consultation`, `daily_progress_report`, `behavioural_observations`, `treatment_plan`, `medication_records`, `recovery_progress`.
+    - **Discharge Information:** `discharge_date`, `total_treatment_days`, `discharge_status`, `reason_for_discharge`, `counsellor_final_remarks`, `doctor_final_remarks`, `follow_up_appointment_date`, `aftercare_plan`, `family_handover_details`.
+    - **Audit Metadata:** `created_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at` TIMESTAMPTZ, `updated_at` TIMESTAMPTZ.
+    - *Indexes:* `UNIQUE (patient_id)`, `(admission_date DESC)`, `(discharge_status)`.
+23. **`patient_financial_transactions`** *(Step 42B Admin-Only Additive Extension Table — INR Patient Finance Ledger)*
+    - `id` UUID PK
+    - `patient_name` VARCHAR(160) NOT NULL FK -> `patient_admissions.patient_name` (`ON UPDATE CASCADE ON DELETE RESTRICT`) — links every transaction to the Patient Account (`PATIENT_NAME` PK).
+    - `transaction_type` VARCHAR(30) NOT NULL (`PAYMENT`, `BILL`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`)
+    - `category` VARCHAR(40) NOT NULL (`TREATMENT_FEE`, `MEDICINE`, `DOCTOR_VISIT`, `ROOM_BOARD`, `DIAGNOSTICS`, `ADMISSION_ADVANCE`, `OTHER`)
+    - `currency` VARCHAR(3) NOT NULL DEFAULT `'INR'` (`CHECK (currency = 'INR')`)
+    - `transaction_amount_inr` NUMERIC(12, 2) NOT NULL (`CHECK (transaction_amount_inr > 0)`)
+    - `transaction_date` TIMESTAMPTZ NOT NULL
+    - `transaction_reason` VARCHAR(500) NOT NULL
+    - `payment_method` VARCHAR(30) NULL (`CASH`, `UPI`, `BANK_TRANSFER`, `CARD`, `CHEQUE`, `N_A`)
+    - `reference_no` VARCHAR(100) NULL
+    - `status` VARCHAR(20) NOT NULL DEFAULT `'PENDING'` (`PENDING`, `COMPLETED`, `CANCELLED`, `REFUNDED`)
+    - `is_settled` BOOLEAN NOT NULL DEFAULT FALSE *(checked = `COMPLETED`/made vs. unchecked = `PENDING`; `CANCELLED`/`REFUNDED` transitions recorded explicitly with timestamps)*
+    - `settled_at` TIMESTAMPTZ NULL
+    - `cancelled_or_refunded_at` TIMESTAMPTZ NULL
+    - `status_note` VARCHAR(300) NULL
+    - `created_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at` TIMESTAMPTZ, `updated_at` TIMESTAMPTZ.
+    - *Indexes:* `(patient_name, transaction_date DESC)`, `(status, transaction_date DESC)`, `(transaction_type)`.
 
 ### 4.4 RBAC Role-to-Permission Matrix
 
@@ -256,6 +284,12 @@ erDiagram
 | `enquiry:read` | Yes | Yes | No | Yes |
 | `enquiry:update` | Yes | Yes | No | Yes |
 | `enquiry:export` | Yes | Yes | No | Configurable (default No) |
+| `admission:read` *(Step 42B)* | Yes | Yes | No | No |
+| `admission:write` *(Step 42B)* | Yes | Yes | No | No |
+| `admission:export` *(Step 42B)* | Yes | Yes | No | No |
+| `finance:read` *(Step 42B)* | Yes | Yes | No | No |
+| `finance:write` *(Step 42B)* | Yes | Yes | No | No |
+| `finance:export` *(Step 42B)* | Yes | Yes | No | No |
 | `content:read_draft` | Yes | Yes | Yes | No |
 | `content:write` | Yes | Yes | Yes | No |
 | `content:publish` | Yes | Yes | Yes | No |
@@ -340,6 +374,14 @@ erDiagram
 | **Admin Ops** | `GET /api/v1/admin/dashboard` | `dashboard:read` | Real DB counts scoped to user's role permissions | No |
 | | `CRUD /api/v1/admin/users` & `/roles` | `users:manage` / `roles:manage` | Create/deactivate admins, assign roles | Yes |
 | | `GET /api/v1/admin/audit-logs` | `audit:read` | Filterable, paginated immutable audit log viewer | No |
+| **Admissions (Step 42B)** | `GET/POST /api/v1/admin/admissions` | `admission:read` / `admission:write` | Query stored `patient_admissions` records (`PATIENT_NAME` / `patient_id` search) or create 6-section record (`SUPER_ADMIN` & `ADMIN` only) | Yes |
+| | `GET /api/v1/admin/admissions/suggestions` | `admission:read` or `finance:read` | Debounced prefilled/auto-complete Patient Name suggestions (`patientName`, `patientId`) from DB entries for both Admission & Finance dashboards | No |
+| | `GET/PATCH /api/v1/admin/admissions/:patientName` | `admission:read` / `admission:write` | View complete admission dashboard record or update sections | Yes |
+| | `GET /api/v1/admin/admissions/:patientName/export` | `admission:export` | Export all admission details as Simple Text (`.txt`), Word (`.docx`), or CSV (formula-safe) | Yes (Audit) |
+| **Patient Finance (Step 42B)** | `GET/POST /api/v1/admin/finance` | `finance:read` / `finance:write` | List/filter cross-patient INR ledger summaries or record new transaction linked to `patient_admissions.patient_name` | Yes |
+| | `GET/POST /api/v1/admin/admissions/:patientName/finance` | `finance:read` / `finance:write` | Per-patient INR financial dashboard (summary totals + transactions) & entry creation | Yes |
+| | `PATCH /api/v1/admin/finance/:id` | `finance:write` | Update transaction fields, toggle pending/completed check state (`is_settled`), or mark `CANCELLED` / `REFUNDED` | Yes |
+| | `GET /api/v1/admin/admissions/:patientName/finance/export` | `finance:export` | Export complete patient financial history in Excel-compatible, formula-safe CSV (`.csv`) format | Yes (Audit) |
 
 ### 5.3 Sample Request & Response Payloads
 
@@ -407,6 +449,8 @@ The Admin Panel UI is completely isolated from the public site, responsive for d
 - `/admin/media` — Drag-and-drop image upload, `alt_text` enforcement, consent tagging, library browser
 - `/admin/settings` — Global site identity, Bolpur contacts, WhatsApp, SEO defaults, announcement banner
 - `/admin/users` & `/admin/audit-logs` — Super Admin user/role management and immutable audit trail viewer
+- `/admin/admissions` & `/admin/admissions/:patientName` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Admission Details 6-section intake form, **Patient Name prefilled/auto-complete DB search**, queryable patient dashboard, and Simple Text (`.txt`) / Word (`.docx`) / CSV export
+- `/admin/finance` & `/admin/admissions/:patientName/finance` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Patient Account / Finance dashboard (all amounts in **INR `₹`** linked via `PATIENT_NAME`), **Patient Name prefilled/auto-complete DB search**, transaction entry/update, pending vs. completed check/uncheck & cancel/refund controls, and Excel-compatible CSV export
 
 ### 6.3 Design System, Performance & Accessibility (WCAG 2.2 AA)
 

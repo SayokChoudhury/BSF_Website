@@ -1,0 +1,161 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiCookieAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
+import { AuthGuard } from '../../common/guards/auth.guard.js';
+import { CsrfGuard } from '../../common/guards/csrf.guard.js';
+import { RbacPermissionsGuard } from '../../common/guards/rbac.guard.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { extractRequestClientInfo } from '../../common/utils/request-client.util.js';
+import { patientNameParamSchema } from '../admissions/dto/admissions.dto.js';
+import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
+import {
+  type CreateFinanceTransactionInput,
+  createFinanceTransactionSchema,
+  financeIdParamSchema,
+  type ListFinanceQuery,
+  listFinanceQuerySchema,
+  type UpdateFinanceTransactionInput,
+  updateFinanceTransactionSchema,
+} from './dto/finance.dto.js';
+import { FinanceService } from './finance.service.js';
+
+@ApiTags('Admin Patient Finance (Step 42B)')
+@ApiCookieAuth('bsf_session')
+@Controller('api/v1/admin')
+@UseGuards(AuthGuard, CsrfGuard, RbacPermissionsGuard)
+export class FinanceController {
+  constructor(private readonly financeService: FinanceService) {}
+
+  @Get('finance')
+  @RequirePermissions('finance:read')
+  @ApiOperation({
+    summary:
+      'List and filter patient INR financial transactions with summary totals',
+  })
+  async listTransactions(
+    @Query(new ZodValidationPipe(listFinanceQuerySchema)) query: ListFinanceQuery,
+  ) {
+    return this.financeService.listTransactions(query);
+  }
+
+  @Post('finance')
+  @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions('finance:write')
+  @ApiOperation({
+    summary:
+      'Record a new INR financial transaction linked to a patient account (PATIENT_NAME)',
+  })
+  async createTransaction(
+    @Body(new ZodValidationPipe(createFinanceTransactionSchema))
+    body: CreateFinanceTransactionInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.financeService.createTransaction(
+      body,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Patch('finance/:id')
+  @RequirePermissions('finance:write')
+  @ApiOperation({
+    summary:
+      'Update a financial transaction, toggle pending/completed check state, or mark cancelled/refunded',
+  })
+  async updateTransaction(
+    @Param('id', new ZodValidationPipe(financeIdParamSchema)) id: string,
+    @Body(new ZodValidationPipe(updateFinanceTransactionSchema))
+    body: UpdateFinanceTransactionInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.financeService.updateTransaction(
+      id,
+      body,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Get('admissions/:patientName/finance/export')
+  @RequirePermissions('finance:export')
+  @ApiProduces('text/csv')
+  @ApiOperation({
+    summary:
+      'Export complete INR financial history of a patient as Excel-compatible formula-safe CSV',
+  })
+  async exportPatientFinance(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ): Promise<StreamableFile> {
+    const { filename, csvBuffer } =
+      await this.financeService.exportPatientFinanceCsv(
+        patientName,
+        actor,
+        extractRequestClientInfo(request),
+      );
+
+    return new StreamableFile(csvBuffer, {
+      type: 'text/csv; charset=utf-8',
+      disposition: `attachment; filename="${filename}"`,
+    });
+  }
+
+  @Get('admissions/:patientName/finance')
+  @RequirePermissions('finance:read')
+  @ApiOperation({
+    summary:
+      'Get per-patient INR financial dashboard summary and full transaction history',
+  })
+  async getPatientFinance(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+  ) {
+    return this.financeService.getPatientFinanceDashboard(patientName);
+  }
+
+  @Post('admissions/:patientName/finance')
+  @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions('finance:write')
+  @ApiOperation({
+    summary:
+      'Create a new INR transaction directly under a patient account dashboard',
+  })
+  async createPatientFinanceTransaction(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @Body(
+      new ZodValidationPipe(
+        createFinanceTransactionSchema.omit({ patientName: true }),
+      ),
+    )
+    body: Omit<CreateFinanceTransactionInput, 'patientName'>,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.financeService.createTransaction(
+      { ...body, patientName },
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+}
