@@ -235,7 +235,7 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
       .set('User-Agent', 'supertest-pages-e2e')
       .send({ email: emEmail, password: testPassword })
       .expect(200);
-    const emCookies = emLogin.headers['set-cookie'] as string[];
+    const emCookies = emLogin.headers['set-cookie'] as unknown as string[];
     const emCsrf = extractCsrfValue(emCookies);
 
     await request(app.getHttpServer())
@@ -258,7 +258,7 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
       .set('User-Agent', 'supertest-pages-e2e')
       .send({ email: cmEmail, password: testPassword })
       .expect(200);
-    const cmCookies = cmLogin.headers['set-cookie'] as string[];
+    const cmCookies = cmLogin.headers['set-cookie'] as unknown as string[];
     const cmCsrf = extractCsrfValue(cmCookies);
 
     const draftHeading = 'Draft Updated History Section (E2E)';
@@ -349,7 +349,7 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
       .set('User-Agent', 'supertest-pages-e2e')
       .send({ email: cmEmail, password: testPassword })
       .expect(200);
-    const cmCookies = cmLogin.headers['set-cookie'] as string[];
+    const cmCookies = cmLogin.headers['set-cookie'] as unknown as string[];
     const cmCsrf = extractCsrfValue(cmCookies);
 
     // 1. Update Vision & Mission on /about -> /home mission_vision updates automatically

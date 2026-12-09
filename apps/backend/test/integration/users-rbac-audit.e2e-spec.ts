@@ -94,7 +94,7 @@ describe('Admin Users, Roles & Audit Logs Integration (e2e)', () => {
       .set('User-Agent', 'supertest-step24-e2e')
       .send({ email: adminEmail, password: testPassword })
       .expect(200);
-    const cookies = loginRes.headers['set-cookie'] as string[];
+    const cookies = loginRes.headers['set-cookie'] as unknown as string[];
 
     await request(app.getHttpServer())
       .get('/api/v1/admin/users')
@@ -119,7 +119,7 @@ describe('Admin Users, Roles & Audit Logs Integration (e2e)', () => {
       .send({ email: superAdminEmail, password: testPassword })
       .expect(200);
 
-    const superCookies = superLogin.headers['set-cookie'] as string[];
+    const superCookies = superLogin.headers['set-cookie'] as unknown as string[];
     const superCsrf = extractCsrfValue(superCookies);
     const superId = superLogin.body.data.user.id as string;
 
@@ -193,7 +193,7 @@ describe('Admin Users, Roles & Audit Logs Integration (e2e)', () => {
       .set('User-Agent', 'supertest-step24-e2e')
       .send({ email: createdEmail, password: createdUserPassword })
       .expect(200);
-    const createdUserCookies = createdLogin.headers['set-cookie'] as string[];
+    const createdUserCookies = createdLogin.headers['set-cookie'] as unknown as string[];
 
     // 5. Prevent self-deactivation on PATCH and DELETE
     await request(app.getHttpServer())

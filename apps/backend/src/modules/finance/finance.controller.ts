@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -94,12 +96,34 @@ export class FinanceController {
     );
   }
 
+  @Delete('finance/:id')
+  @RequirePermissions('finance:write')
+  @ApiOperation({
+    summary: 'Delete a mistaken financial transaction entry by ID',
+  })
+  async deleteTransaction(
+    @Param('id', new ZodValidationPipe(financeIdParamSchema)) id: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.financeService.deleteTransaction(
+      id,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
   @Get('admissions/:patientName/finance/export')
   @RequirePermissions('finance:export')
-  @ApiProduces('text/csv')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  @Header('Pragma', 'no-cache')
+  @Header('Expires', '0')
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
   @ApiOperation({
     summary:
-      'Export complete INR financial history of a patient as Excel-compatible formula-safe CSV',
+      'Export complete INR financial history of a patient as a formatted Excel (.xlsx) workbook',
   })
   async exportPatientFinance(
     @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
@@ -107,15 +131,15 @@ export class FinanceController {
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
   ): Promise<StreamableFile> {
-    const { filename, csvBuffer } =
-      await this.financeService.exportPatientFinanceCsv(
+    const { filename, workbookBuffer } =
+      await this.financeService.exportPatientFinanceWorkbook(
         patientName,
         actor,
         extractRequestClientInfo(request),
       );
 
-    return new StreamableFile(csvBuffer, {
-      type: 'text/csv; charset=utf-8',
+    return new StreamableFile(workbookBuffer, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       disposition: `attachment; filename="${filename}"`,
     });
   }

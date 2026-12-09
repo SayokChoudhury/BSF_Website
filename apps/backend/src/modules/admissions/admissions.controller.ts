@@ -93,11 +93,10 @@ export class AdmissionsController {
   @ApiProduces(
     'text/plain',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'text/csv',
   )
   @ApiOperation({
     summary:
-      'Export complete patient admission details as Simple Text (.txt), Word (.docx), or CSV',
+      'Export complete patient admission details as Simple Text (.txt) or Word (.docx)',
   })
   async exportAdmission(
     @Param('patientName', new ZodValidationPipe(patientNameParamSchema))

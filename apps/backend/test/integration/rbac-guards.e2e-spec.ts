@@ -141,7 +141,7 @@ describe('AuthGuard, CsrfGuard & RbacPermissionsGuard Integration (e2e)', () => 
       .set('User-Agent', 'supertest-rbac-e2e')
       .send({ email: enquiryManagerEmail, password: testPassword })
       .expect(200);
-    const cookies = loginRes.headers['set-cookie'] as string[];
+    const cookies = loginRes.headers['set-cookie'] as unknown as string[];
 
     const forbiddenRes = await request(app.getHttpServer())
       .get('/api/v1/admin/test-rbac/users')
@@ -163,7 +163,7 @@ describe('AuthGuard, CsrfGuard & RbacPermissionsGuard Integration (e2e)', () => 
       .send({ email: superAdminEmail, password: testPassword })
       .expect(200);
 
-    const cookies = loginRes.headers['set-cookie'] as string[];
+    const cookies = loginRes.headers['set-cookie'] as unknown as string[];
     const csrfToken = extractCsrfValue(cookies);
 
     // Missing Origin and CSRF token -> 403 FORBIDDEN

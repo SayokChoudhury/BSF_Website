@@ -103,7 +103,7 @@ export function UsersPage() {
   const [createEmail, setCreateEmail] = React.useState('');
   const [createFullName, setCreateFullName] = React.useState('');
   const [createPassword, setCreatePassword] = React.useState('');
-  const [createRoleNames, setCreateRoleNames] = React.useState<string[]>([]);
+  const [createRoleName, setCreateRoleName] = React.useState('');
   const [createIsActive, setCreateIsActive] = React.useState(true);
   const [createError, setCreateError] = React.useState<string | null>(null);
   const [creating, setCreating] = React.useState(false);
@@ -117,12 +117,10 @@ export function UsersPage() {
   const [editError, setEditError] = React.useState<string | null>(null);
   const [savingEdit, setSavingEdit] = React.useState(false);
 
-  // Assign Roles Modal
+  // Assign Role Modal
   const [rolesTargetUser, setRolesTargetUser] =
     React.useState<AdminUserSummaryView | null>(null);
-  const [selectedRoleNames, setSelectedRoleNames] = React.useState<string[]>(
-    [],
-  );
+  const [selectedRoleName, setSelectedRoleName] = React.useState('');
   const [rolesError, setRolesError] = React.useState<string | null>(null);
   const [savingRoles, setSavingRoles] = React.useState(false);
 
@@ -175,7 +173,7 @@ export function UsersPage() {
     setCreateEmail('');
     setCreateFullName('');
     setCreatePassword('');
-    setCreateRoleNames(roles[0] ? [roles[0].name] : ['CONTENT_MANAGER']);
+    setCreateRoleName(roles[0]?.name ?? 'CONTENT_MANAGER');
     setCreateIsActive(true);
     setCreateError(null);
     setCreateOpen(true);
@@ -191,26 +189,14 @@ export function UsersPage() {
 
   function openRolesModal(target: AdminUserSummaryView) {
     setRolesTargetUser(target);
-    setSelectedRoleNames(target.roles);
+    setSelectedRoleName(target.roles[0] ?? roles[0]?.name ?? '');
     setRolesError(null);
-  }
-
-  function toggleRoleInList(
-    roleName: string,
-    current: string[],
-    setter: React.Dispatch<React.SetStateAction<string[]>>,
-  ) {
-    if (current.includes(roleName)) {
-      setter(current.filter((r) => r !== roleName));
-    } else {
-      setter([...current, roleName]);
-    }
   }
 
   async function handleCreateSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (createRoleNames.length === 0) {
-      setCreateError('Select at least one role for the new user.');
+    if (!createRoleName) {
+      setCreateError('Select a role for the new user.');
       return;
     }
     setCreating(true);
@@ -221,7 +207,7 @@ export function UsersPage() {
         email: createEmail.trim(),
         fullName: createFullName.trim(),
         password: createPassword,
-        roleNames: createRoleNames,
+        roleNames: [createRoleName],
         isActive: createIsActive,
       });
       setCreateOpen(false);
@@ -263,8 +249,8 @@ export function UsersPage() {
   async function handleRolesSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!rolesTargetUser) return;
-    if (selectedRoleNames.length === 0) {
-      setRolesError('At least one role must remain assigned.');
+    if (!selectedRoleName) {
+      setRolesError('Select one role to assign.');
       return;
     }
     setSavingRoles(true);
@@ -274,7 +260,7 @@ export function UsersPage() {
     try {
       const updated = await updateAdminUserRoles(
         rolesTargetUser.id,
-        selectedRoleNames,
+        [selectedRoleName],
       );
       setRolesTargetUser(null);
       setNotice(`Updated RBAC roles for ${updated.email}.`);
@@ -812,24 +798,24 @@ export function UsersPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Assign Roles *</Label>
-              <div className="space-y-2 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
+              <Label>Assign Role *</Label>
+              <div
+                role="radiogroup"
+                aria-label="Assign role"
+                className="space-y-2 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3"
+              >
                 {roles.map((role) => (
                   <label
                     key={role.id}
-                    className="flex items-start gap-2.5 text-sm"
+                    className="flex cursor-pointer items-start gap-2.5 text-sm"
                   >
                     <input
-                      type="checkbox"
-                      checked={createRoleNames.includes(role.name)}
-                      onChange={() =>
-                        toggleRoleInList(
-                          role.name,
-                          createRoleNames,
-                          setCreateRoleNames,
-                        )
-                      }
-                      className="mt-0.5 h-4 w-4 rounded border-[#D8E3E1] text-[#1E5F5B]"
+                      type="radio"
+                      name="create-user-role"
+                      value={role.name}
+                      checked={createRoleName === role.name}
+                      onChange={() => setCreateRoleName(role.name)}
+                      className="mt-0.5 h-4 w-4 cursor-pointer accent-[#1E5F5B]"
                     />
                     <span>
                       <span className="font-mono text-xs font-semibold text-[#1A2423]">
@@ -947,10 +933,10 @@ export function UsersPage() {
         </ModalDialog>
       ) : null}
 
-      {/* Assign Roles Modal */}
+      {/* Assign Role Modal */}
       {rolesTargetUser ? (
         <ModalDialog
-          title={`Assign Roles — ${rolesTargetUser.fullName}`}
+          title={`Assign Role — ${rolesTargetUser.fullName}`}
           onClose={() => !savingRoles && setRolesTargetUser(null)}
         >
           <form
@@ -965,35 +951,38 @@ export function UsersPage() {
               Account: <span className="font-medium">{rolesTargetUser.email}</span>
             </p>
 
-            <div className="space-y-2 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
+            <div
+              role="radiogroup"
+              aria-label="Assign user role"
+              className="space-y-2 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3"
+            >
               {roles.map((role) => {
-                const isSelfSuperAdmin =
+                const isSelfProtectedSuperAdmin =
                   rolesTargetUser.id === currentUser?.id &&
-                  role.name === 'SUPER_ADMIN' &&
                   rolesTargetUser.roles.includes('SUPER_ADMIN');
                 return (
                   <label
                     key={role.id}
-                    className="flex items-start gap-2.5 text-sm"
+                    className={cn(
+                      'flex items-start gap-2.5 text-sm',
+                      isSelfProtectedSuperAdmin ? 'cursor-not-allowed' : 'cursor-pointer',
+                    )}
                   >
                     <input
-                      type="checkbox"
-                      checked={selectedRoleNames.includes(role.name)}
-                      disabled={isSelfSuperAdmin}
-                      onChange={() =>
-                        toggleRoleInList(
-                          role.name,
-                          selectedRoleNames,
-                          setSelectedRoleNames,
-                        )
-                      }
-                      className="mt-0.5 h-4 w-4 rounded border-[#D8E3E1] text-[#1E5F5B]"
+                      type="radio"
+                      name="assign-user-role"
+                      value={role.name}
+                      checked={selectedRoleName === role.name}
+                      disabled={isSelfProtectedSuperAdmin}
+                      onChange={() => setSelectedRoleName(role.name)}
+                      className="mt-0.5 h-4 w-4 accent-[#1E5F5B]"
                     />
                     <span>
                       <span className="font-mono text-xs font-semibold text-[#1A2423]">
                         {role.name}
                       </span>
-                      {isSelfSuperAdmin ? (
+                      {isSelfProtectedSuperAdmin &&
+                      role.name === 'SUPER_ADMIN' ? (
                         <span className="ml-1.5 text-xs text-[#4A5D5B]">
                           (cannot remove from yourself)
                         </span>
@@ -1019,7 +1008,7 @@ export function UsersPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={savingRoles}>
-                {savingRoles ? 'Saving...' : 'Update Roles'}
+                {savingRoles ? 'Saving...' : 'Update Role'}
               </Button>
             </div>
           </form>

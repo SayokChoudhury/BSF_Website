@@ -11,7 +11,6 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import {
-  buildAdmissionCsvDocument,
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
 } from './admission-export.util.js';
@@ -60,14 +59,19 @@ function extractPatientSequence(patientId: string): number {
   return Number.isFinite(num) && num > 0 ? num : 0;
 }
 
-function sanitizeFilenameSlug(raw: string): string {
-  return (
-    raw
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'patient'
-  );
+function sanitizeFilenamePart(
+  raw: string,
+  fallback: string,
+  maxLen = 80,
+): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[\\/:*?"<>|;\r\n]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen);
+  return cleaned || fallback;
 }
 
 function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
@@ -576,23 +580,21 @@ export class AdmissionsService {
     clientInfo: RequestClientInfo,
   ): Promise<{ filename: string; contentType: string; buffer: Buffer }> {
     const record = mapDetail(await this.findByPatientNameOrThrow(patientName));
-    const slug = sanitizeFilenameSlug(record.patientName);
+    const safeName = sanitizeFilenamePart(record.patientName, 'Patient');
+    const safeId = sanitizeFilenamePart(record.patientId, 'ID', 60);
+    const baseFilename = `${safeName}_${safeId}`;
 
     let filename: string;
     let contentType: string;
     let buffer: Buffer;
 
     if (query.format === 'docx') {
-      filename = `bsf-admission-${slug}.docx`;
+      filename = `${baseFilename}.docx`;
       contentType =
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
       buffer = buildAdmissionDocxDocument(record);
-    } else if (query.format === 'csv') {
-      filename = `bsf-admission-${slug}.csv`;
-      contentType = 'text/csv; charset=utf-8';
-      buffer = buildAdmissionCsvDocument(record);
     } else {
-      filename = `bsf-admission-${slug}.txt`;
+      filename = `${baseFilename}.txt`;
       contentType = 'text/plain; charset=utf-8';
       buffer = buildAdmissionTextDocument(record);
     }

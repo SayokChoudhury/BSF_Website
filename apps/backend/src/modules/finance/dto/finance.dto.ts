@@ -32,13 +32,19 @@ const dateOrIsoSchema = z
     { message: 'Enter a valid transaction date (YYYY-MM-DD or ISO timestamp).' },
   );
 
+export const LEDGER_TRANSACTION_TYPES = [
+  FinanceTransactionType.BILL,
+  FinanceTransactionType.PAYMENT,
+  FinanceTransactionType.ADJUSTMENT,
+] as const;
+
 export const createFinanceTransactionSchema = z.object({
   patientName: z
     .string()
     .trim()
     .min(2, 'Patient Full Name is required.')
     .max(160),
-  transactionType: z.nativeEnum(FinanceTransactionType),
+  transactionType: z.enum(LEDGER_TRANSACTION_TYPES),
   category: z.nativeEnum(FinanceCategory).default(FinanceCategory.TREATMENT_FEE),
   currency: z.literal('INR').default('INR'),
   transactionAmountInr: z.coerce
@@ -149,6 +155,8 @@ export interface PatientFinanceSummaryView {
   completedPaidInr: number;
   completedAdjustmentsInr: number;
   completedExpensesInr: number;
+  pendingPaymentsInr: number;
+  advanceInr: number;
   balanceDueInr: number;
   pendingCount: number;
   pendingTotalInr: number;

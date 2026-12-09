@@ -27,6 +27,26 @@ const SECTION_ORDER: readonly AdminNavItem['section'][] = [
   'governance',
 ];
 
+function isNavItemActive(item: AdminNavItem, pathname: string): boolean {
+  const isPatientFinanceSubroute = /^\/admissions\/[^/]+\/finance(?:\/|$)/.test(
+    pathname,
+  );
+  if (item.id === 'finance') {
+    return (
+      pathname === '/finance' ||
+      pathname.startsWith('/finance/') ||
+      isPatientFinanceSubroute
+    );
+  }
+  if (item.id === 'admissions') {
+    return (
+      (pathname === '/admissions' || pathname.startsWith('/admissions/')) &&
+      !isPatientFinanceSubroute
+    );
+  }
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
+
 export function AdminLayout() {
   const { user, isLoading, isAuthenticated, logout, hasAnyPermission } =
     useAuth();
@@ -69,11 +89,7 @@ export function AdminLayout() {
 
   const activeNavItem = React.useMemo(
     () =>
-      visibleItems.find(
-        (item) =>
-          location.pathname === item.to ||
-          location.pathname.startsWith(`${item.to}/`),
-      ),
+      visibleItems.find((item) => isNavItemActive(item, location.pathname)),
     [visibleItems, location.pathname],
   );
 
@@ -132,14 +148,16 @@ export function AdminLayout() {
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const Icon = item.icon;
+                const itemActive = isNavItemActive(item, location.pathname);
                 return (
                   <li key={item.id}>
                     <NavLink
                       to={item.to}
-                      className={({ isActive }) =>
+                      aria-current={itemActive ? 'page' : undefined}
+                      className={() =>
                         cn(
                           'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B]',
-                          isActive
+                          itemActive
                             ? 'bg-[#1E5F5B] text-white'
                             : 'text-[#4A5D5B] hover:bg-[#EEF4F3] hover:text-[#1A2423]',
                         )

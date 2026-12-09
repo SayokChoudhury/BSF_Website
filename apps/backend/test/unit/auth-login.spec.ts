@@ -180,7 +180,8 @@ describe('AuthService', () => {
       },
     };
     const auditLogs = { record: vi.fn() };
-    const service = new AuthService(prisma as never, auditLogs as never);
+    const mailer = { sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined) };
+    const service = new AuthService(prisma as never, auditLogs as never, mailer as never);
 
     await expect(service.resolveSession('unknown-token')).rejects.toBeInstanceOf(
       UnauthorizedException,

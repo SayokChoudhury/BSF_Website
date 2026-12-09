@@ -8,7 +8,6 @@ import {
 } from 'react-router-dom';
 import {
   Ban,
-  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Edit3,
@@ -19,7 +18,7 @@ import {
   Save,
   Search,
   ShieldCheck,
-  Square,
+  Trash2,
   X,
 } from 'lucide-react';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
@@ -33,7 +32,8 @@ import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
   createPatientFinanceTransaction,
-  exportPatientFinanceCsv,
+  deleteFinanceTransaction,
+  exportPatientFinanceExcel,
   fetchAdminAdmissionByName,
   fetchAdminFinanceList,
   fetchPatientFinanceDashboard,
@@ -52,7 +52,17 @@ import type {
 } from '@/types/step42b';
 
 const SELECT_CLASSES =
-  'h-9 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
+  'h-10 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
+
+// Detect full browser reload once per page load so ledger/search results start cleared on F5/reload
+let pendingBrowserReloadClear =
+  typeof window !== 'undefined' &&
+  (window.performance
+    ?.getEntriesByType?.('navigation')
+    ?.some(
+      (entry) => (entry as PerformanceNavigationTiming).type === 'reload',
+    ) ??
+    false);
 
 const TEXTAREA_CLASSES =
   'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
@@ -60,8 +70,6 @@ const TEXTAREA_CLASSES =
 const TRANSACTION_TYPES: readonly { value: FinanceTransactionType; label: string }[] = [
   { value: 'BILL', label: 'Bill / Charge' },
   { value: 'PAYMENT', label: 'Payment Received' },
-  { value: 'ADVANCE', label: 'Admission Advance' },
-  { value: 'EXPENSE', label: 'Internal Expense' },
   { value: 'ADJUSTMENT', label: 'Adjustment / Discount' },
 ];
 
@@ -153,9 +161,16 @@ export function PatientFinancePage() {
   const canExport = hasPermission('finance:export');
   const canViewAdmissions = hasPermission('admission:read');
 
+  const initialReloadRef = React.useRef<boolean | null>(null);
+  if (initialReloadRef.current === null) {
+    initialReloadRef.current = pendingBrowserReloadClear;
+    pendingBrowserReloadClear = false;
+  }
+  const startedFromReload = initialReloadRef.current;
+
   // Search / filter state
   const [autocompleteValue, setAutocompleteValue] = React.useState(
-    activePatientName ?? '',
+    !startedFromReload && activePatientName ? activePatientName : '',
   );
   const [appliedSearch, setAppliedSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<
@@ -170,14 +185,22 @@ export function PatientFinancePage() {
   const [fromDate, setFromDate] = React.useState('');
   const [toDate, setToDate] = React.useState('');
 
+  const [hasSearched, setHasSearched] = React.useState(
+    () => !startedFromReload && Boolean(activePatientName),
+  );
+  const [patientLedgerSearchActive, setPatientLedgerSearchActive] =
+    React.useState(() => !startedFromReload && Boolean(activePatientName));
   const [dashboard, setDashboard] =
     React.useState<PatientFinanceDashboardResponse | null>(null);
   const [globalList, setGlobalList] = React.useState<FinanceTransactionView[]>([]);
   const [globalSummary, setGlobalSummary] =
     React.useState<PatientFinanceSummaryView | null>(null);
-  const [selectedTx, setSelectedTx] =
-    React.useState<FinanceTransactionView | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const [selectedTxId, setSelectedTxId] = React.useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(
+    null,
+  );
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(false);
 
   // Create / Edit 2-column form state
   const [editingTxId, setEditingTxId] = React.useState<string | null>(null);
@@ -188,29 +211,79 @@ export function PatientFinancePage() {
     React.useState<PatientAdmissionDetailView | null>(null);
   const [linkedPatientSummary, setLinkedPatientSummary] =
     React.useState<PatientFinanceSummaryView | null>(null);
+  const [linkedPatientTransactions, setLinkedPatientTransactions] =
+    React.useState<FinanceTransactionView[]>([]);
 
   const [saving, setSaving] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const preserveNoticeOnNextRouteRef = React.useRef(false);
 
   const isFormView = isCreateRoute || editingTxId !== null;
 
+  const clearFinanceResults = React.useCallback(() => {
+    setHasSearched(false);
+    setPatientLedgerSearchActive(false);
+    setAppliedSearch('');
+    setDashboard(null);
+    setGlobalList([]);
+    setGlobalSummary(null);
+    setSelectedTxId(null);
+    setConfirmDeleteId(null);
+    setLoading(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  React.useEffect(() => {
+    if (preserveNoticeOnNextRouteRef.current) {
+      preserveNoticeOnNextRouteRef.current = false;
+      return;
+    }
+    setNotice(null);
+    setError(null);
+  }, [location.pathname]);
+
+  const prevRoutePatientRef = React.useRef<string | null>(activePatientName);
+  React.useEffect(() => {
+    if (isCreateRoute) return;
+    if (prevRoutePatientRef.current !== activePatientName) {
+      prevRoutePatientRef.current = activePatientName;
+      if (activePatientName) {
+        setAutocompleteValue(activePatientName);
+        setAppliedSearch('');
+        setPatientLedgerSearchActive(true);
+        setHasSearched(true);
+      } else {
+        setAutocompleteValue('');
+        clearFinanceResults();
+      }
+    }
+  }, [isCreateRoute, activePatientName, clearFinanceResults]);
+
   const loadData = React.useCallback(async () => {
+    if (!hasSearched) {
+      setDashboard(null);
+      setGlobalList([]);
+      setGlobalSummary(null);
+      setSelectedTxId(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      if (activePatientName) {
+      if (activePatientName && patientLedgerSearchActive) {
         const res = await fetchPatientFinanceDashboard(activePatientName);
         setDashboard(res);
         setAutocompleteValue(res.patient.patientName);
-        setSelectedTx((prev) =>
-          prev
-            ? res.transactions.find((t) => t.id === prev.id) ??
-              res.transactions[0] ??
-              null
-            : res.transactions[0] ?? null,
-        );
+        const validIds = new Set(res.transactions.map((t) => t.id));
+        setSelectedTxId((prev) => (prev && validIds.has(prev) ? prev : null));
       } else {
         setDashboard(null);
         const res = await fetchAdminFinanceList({
@@ -225,13 +298,8 @@ export function PatientFinancePage() {
         });
         setGlobalList(res.data.items);
         setGlobalSummary(res.data.summary);
-        setSelectedTx((prev) =>
-          prev
-            ? res.data.items.find((t) => t.id === prev.id) ??
-              res.data.items[0] ??
-              null
-            : res.data.items[0] ?? null,
-        );
+        const validIds = new Set(res.data.items.map((t) => t.id));
+        setSelectedTxId((prev) => (prev && validIds.has(prev) ? prev : null));
       }
     } catch (err) {
       setError(
@@ -243,7 +311,9 @@ export function PatientFinancePage() {
       setLoading(false);
     }
   }, [
+    hasSearched,
     activePatientName,
+    patientLedgerSearchActive,
     appliedSearch,
     statusFilter,
     typeFilter,
@@ -253,21 +323,23 @@ export function PatientFinancePage() {
   ]);
 
   React.useEffect(() => {
-    if (!isCreateRoute) {
+    if (!isCreateRoute && hasSearched) {
       void loadData();
     }
-  }, [isCreateRoute, loadData]);
+  }, [isCreateRoute, hasSearched, loadData]);
 
   const loadLinkedPatientContext = React.useCallback(async (patientName: string) => {
     const trimmed = patientName.trim();
     if (!trimmed) {
       setLinkedPatientInfo(null);
       setLinkedPatientSummary(null);
+      setLinkedPatientTransactions([]);
       return;
     }
     try {
       const fin = await fetchPatientFinanceDashboard(trimmed);
       setLinkedPatientSummary(fin.summary);
+      setLinkedPatientTransactions(fin.transactions);
       if (canViewAdmissions) {
         try {
           const adm = await fetchAdminAdmissionByName(trimmed);
@@ -279,12 +351,14 @@ export function PatientFinancePage() {
     } catch {
       setLinkedPatientInfo(null);
       setLinkedPatientSummary(null);
+      setLinkedPatientTransactions([]);
     }
   }, [canViewAdmissions]);
 
   React.useEffect(() => {
     if (isCreateRoute) {
       setEditingTxId(null);
+      setConfirmDeleteId(null);
       const initialName = queryPatient || '';
       setDraft(emptyDraft(initialName));
       setError(null);
@@ -294,23 +368,48 @@ export function PatientFinancePage() {
       } else {
         setLinkedPatientInfo(null);
         setLinkedPatientSummary(null);
+        setLinkedPatientTransactions([]);
       }
     }
   }, [isCreateRoute, queryPatient, loadLinkedPatientContext]);
 
+  function handleSearchQueryChange(nextVal: string) {
+    setNotice(null);
+    setError(null);
+    setAutocompleteValue(nextVal);
+    if (nextVal.trim() === '') {
+      clearFinanceResults();
+    }
+  }
+
   function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setAppliedSearch(autocompleteValue.trim());
+    setNotice(null);
+    setError(null);
+    const trimmed = autocompleteValue.trim();
+    if (activePatientName && trimmed === activePatientName) {
+      setPatientLedgerSearchActive(true);
+      setHasSearched(true);
+    } else {
+      setPatientLedgerSearchActive(false);
+      setAppliedSearch(trimmed);
+      setHasSearched(true);
+    }
   }
 
   function handleResetFilters() {
+    setNotice(null);
+    setError(null);
     setAutocompleteValue('');
-    setAppliedSearch('');
     setStatusFilter('');
     setTypeFilter('');
     setMethodFilter('');
     setFromDate('');
     setToDate('');
+    clearFinanceResults();
+    if (activePatientName) {
+      navigate('/finance', { replace: true });
+    }
   }
 
   function openEditForm(tx: FinanceTransactionView) {
@@ -375,6 +474,7 @@ export function PatientFinancePage() {
         await loadData();
       } else {
         await createPatientFinanceTransaction(targetPatient, payload);
+        preserveNoticeOnNextRouteRef.current = true;
         setNotice(`Recorded INR transaction for "${targetPatient}".`);
         navigate(`/admissions/${encodeURIComponent(targetPatient)}/finance`);
       }
@@ -386,30 +486,6 @@ export function PatientFinancePage() {
       );
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleToggleSettled(tx: FinanceTransactionView) {
-    if (!canWrite) return;
-    setError(null);
-    try {
-      const nextSettled = !tx.isSettled;
-      await updateFinanceTransaction(tx.id, {
-        isSettled: nextSettled,
-        status: nextSettled ? 'COMPLETED' : 'PENDING',
-      });
-      setNotice(
-        nextSettled
-          ? `Checked "${tx.transactionReason}" as Completed / Settled.`
-          : `Unchecked "${tx.transactionReason}" as Pending.`,
-      );
-      await loadData();
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Failed to toggle transaction status.',
-      );
     }
   }
 
@@ -435,26 +511,76 @@ export function PatientFinancePage() {
     }
   }
 
-  async function handleExportExcelCsv(patientName: string) {
-    if (!canExport) return;
-    setExporting(true);
+  async function handleDeleteTransaction(tx: {
+    id: string;
+    patientName: string;
+    transactionReason: string;
+  }) {
+    if (!canWrite) return;
+    setDeletingId(tx.id);
     setError(null);
+    setNotice(null);
     try {
-      await exportPatientFinanceCsv(patientName);
-      setNotice(`Exported Excel CSV financial history for "${patientName}".`);
+      await deleteFinanceTransaction(tx.id);
+      setConfirmDeleteId(null);
+      setSelectedTxId((prev) => (prev === tx.id ? null : prev));
+      if (editingTxId === tx.id) {
+        setEditingTxId(null);
+      }
+      setNotice(`Deleted transaction "${tx.transactionReason}".`);
+      if (isFormView) {
+        const refreshName = draft.patientName.trim() || tx.patientName;
+        if (refreshName) {
+          await loadLinkedPatientContext(refreshName);
+        }
+      }
+      if (!isCreateRoute && hasSearched) {
+        await loadData();
+      }
     } catch (err) {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : 'Failed to export patient finance CSV.',
+          : 'Failed to delete transaction.',
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  function toggleSelectTx(id: string) {
+    setNotice(null);
+    setSelectedTxId((prev) => (prev === id ? null : id));
+  }
+
+  async function handleExportExcel(patientName: string) {
+    if (!canExport) return;
+    setExporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await exportPatientFinanceExcel(patientName);
+      setNotice(
+        `Exported Excel (.xlsx) financial history for "${patientName}".`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to export patient finance Excel workbook.',
       );
     } finally {
       setExporting(false);
     }
   }
 
-  const activeSummary = dashboard ? dashboard.summary : globalSummary;
+  const activeSummary = hasSearched
+    ? dashboard
+      ? dashboard.summary
+      : globalSummary
+    : null;
   const displayedTransactions = React.useMemo(() => {
+    if (!hasSearched) return [];
     if (!dashboard) return globalList;
     return dashboard.transactions.filter((tx) => {
       if (statusFilter && tx.status !== statusFilter) return false;
@@ -466,6 +592,7 @@ export function PatientFinancePage() {
       return true;
     });
   }, [
+    hasSearched,
     dashboard,
     globalList,
     statusFilter,
@@ -475,24 +602,40 @@ export function PatientFinancePage() {
     toDate,
   ]);
 
+  const selectedTx = React.useMemo(
+    () =>
+      selectedTxId
+        ? displayedTransactions.find((tx) => tx.id === selectedTxId) ?? null
+        : null,
+    [displayedTransactions, selectedTxId],
+  );
+
   const numericDraftAmount = Number(draft.transactionAmountInr) || 0;
   const projectedBalance = React.useMemo(() => {
     if (!linkedPatientSummary) return null;
-    const base = linkedPatientSummary.balanceDueInr;
-    if (draft.status !== 'COMPLETED' || numericDraftAmount <= 0 || editingTxId) {
-      return base;
+    const baseNet =
+      linkedPatientSummary.balanceDueInr - linkedPatientSummary.advanceInr;
+    if (numericDraftAmount <= 0 || editingTxId) {
+      return Math.max(0, baseNet);
     }
-    if (draft.transactionType === 'BILL') {
-      return base + numericDraftAmount;
+    if (
+      draft.status === 'REFUNDED' ||
+      (draft.status === 'PENDING' &&
+        (draft.transactionType === 'BILL' || draft.transactionType === 'PAYMENT'))
+    ) {
+      return Math.max(0, baseNet + numericDraftAmount);
+    }
+    if (draft.status !== 'COMPLETED') {
+      return Math.max(0, baseNet);
     }
     if (
       draft.transactionType === 'PAYMENT' ||
       draft.transactionType === 'ADVANCE' ||
       draft.transactionType === 'ADJUSTMENT'
     ) {
-      return base - numericDraftAmount;
+      return Math.max(0, baseNet - numericDraftAmount);
     }
-    return base;
+    return Math.max(0, baseNet);
   }, [
     linkedPatientSummary,
     draft.status,
@@ -540,14 +683,15 @@ export function PatientFinancePage() {
           <p className="mt-1 text-sm text-[#4A5D5B]">
             {isFormView
               ? 'Record INR (₹) bills, payments, advances, or expenses linked to PATIENT_NAME with pending/completed controls.'
-              : 'Search patient accounts via autocomplete, toggle pending vs. completed transactions, and export Excel-ready CSV histories.'}
+              : 'Search patient accounts via autocomplete, toggle pending vs. completed transactions, and export formatted Excel (.xlsx) histories.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isFormView ? (
-            <>
+            <React.Fragment key="fin-form-actions">
               <Button
+                key="fin-btn-cancel"
                 type="button"
                 variant="outline"
                 onClick={() => {
@@ -565,8 +709,55 @@ export function PatientFinancePage() {
                 <X className="h-4 w-4" />
                 <span>Cancel</span>
               </Button>
+              {canWrite && editingTxId ? (
+                confirmDeleteId === editingTxId ? (
+                  <React.Fragment key="fin-form-confirm-del">
+                    <Button
+                      key="fin-btn-confirm-del"
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={deletingId === editingTxId}
+                      onClick={() =>
+                        void handleDeleteTransaction({
+                          id: editingTxId,
+                          patientName: draft.patientName,
+                          transactionReason: draft.transactionReason || 'entry',
+                        })
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>
+                        {deletingId === editingTxId
+                          ? 'Deleting...'
+                          : 'Confirm Delete'}
+                      </span>
+                    </Button>
+                    <Button
+                      key="fin-btn-cancel-del"
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setConfirmDeleteId(null)}
+                    >
+                      Cancel Delete
+                    </Button>
+                  </React.Fragment>
+                ) : (
+                  <Button
+                    key="fin-btn-del"
+                    type="button"
+                    variant="destructive"
+                    onClick={() => setConfirmDeleteId(editingTxId)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <span>Delete Entry</span>
+                  </Button>
+                )
+              ) : null}
               {canWrite ? (
                 <Button
+                  key="fin-btn-save"
                   type="submit"
                   form="finance-entry-form"
                   disabled={saving}
@@ -581,11 +772,12 @@ export function PatientFinancePage() {
                   </span>
                 </Button>
               ) : null}
-            </>
+            </React.Fragment>
           ) : (
-            <>
+            <React.Fragment key="fin-list-actions">
               {dashboard ? (
                 <Button
+                  key="fin-btn-back"
                   type="button"
                   variant="outline"
                   onClick={() => navigate('/finance')}
@@ -595,28 +787,36 @@ export function PatientFinancePage() {
                 </Button>
               ) : null}
               {dashboard && canViewAdmissions ? (
-                <Link
-                  to={`/admissions/${encodeURIComponent(dashboard.patient.patientName)}`}
-                  className="inline-flex h-9 items-center rounded-md border border-[#D8E3E1] bg-white px-3 text-xs font-medium text-[#1A2423] hover:bg-[#F8FAF9]"
+                <Button
+                  key="fin-link-dossier"
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    navigate(
+                      `/admissions/${encodeURIComponent(dashboard.patient.patientName)}`,
+                    )
+                  }
                 >
-                  Admission Dossier
-                </Link>
+                  <span>Admission Dossier</span>
+                </Button>
               ) : null}
               {dashboard && canExport ? (
                 <Button
+                  key="fin-btn-export"
                   type="button"
                   variant="outline"
                   disabled={exporting}
                   onClick={() =>
-                    void handleExportExcelCsv(dashboard.patient.patientName)
+                    void handleExportExcel(dashboard.patient.patientName)
                   }
                 >
                   <FileSpreadsheet className="h-4 w-4" />
-                  <span>{exporting ? 'Exporting...' : 'Export Excel CSV'}</span>
+                  <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
                 </Button>
               ) : null}
               {canWrite ? (
                 <Button
+                  key="fin-btn-new"
                   type="button"
                   onClick={() =>
                     navigate(
@@ -627,10 +827,10 @@ export function PatientFinancePage() {
                   }
                 >
                   <Plus className="h-4 w-4" />
-                  <span>+ New Transaction</span>
+                  <span>New Transaction</span>
                 </Button>
               ) : null}
-            </>
+            </React.Fragment>
           )}
         </div>
       </div>
@@ -751,6 +951,14 @@ export function PatientFinancePage() {
                           {opt.label}
                         </option>
                       ))}
+                      {draft.editingId &&
+                      !TRANSACTION_TYPES.some(
+                        (opt) => opt.value === draft.transactionType,
+                      ) ? (
+                        <option value={draft.transactionType}>
+                          {draft.transactionType}
+                        </option>
+                      ) : null}
                     </select>
                   </div>
 
@@ -1030,7 +1238,7 @@ export function PatientFinancePage() {
                     </div>
                   ) : null}
 
-                  <div className="pt-2">
+                  <div className="space-y-2 pt-2">
                     <Button
                       type="submit"
                       className="w-full"
@@ -1045,11 +1253,155 @@ export function PatientFinancePage() {
                             : 'Complete & Record Transaction'}
                       </span>
                     </Button>
+                    {canWrite && editingTxId ? (
+                      confirmDeleteId === editingTxId ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={deletingId === editingTxId}
+                            onClick={() =>
+                              void handleDeleteTransaction({
+                                id: editingTxId,
+                                patientName: draft.patientName,
+                                transactionReason:
+                                  draft.transactionReason || 'entry',
+                              })
+                            }
+                          >
+                            {deletingId === editingTxId
+                              ? 'Deleting...'
+                              : 'Confirm Delete'}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => setConfirmDeleteId(editingTxId)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete Transaction</span>
+                        </Button>
+                      )
+                    ) : null}
                   </div>
                 </CardContent>
               </Card>
             </div>
           </aside>
+
+          {/* Linked Patient Existing Entries (manage / delete mistaken entries directly from Transaction Entry) */}
+          {draft.patientName.trim() && linkedPatientTransactions.length > 0 ? (
+            <Card className="lg:col-span-12">
+              <CardHeader className="flex flex-row items-center justify-between border-b border-[#F1F5F4] pb-3.5">
+                <CardTitle className="text-base">
+                  Recorded Entries for {draft.patientName.trim()} (
+                  {linkedPatientTransactions.length})
+                </CardTitle>
+                <span className="text-xs text-[#4A5D5B]">
+                  Edit or delete mistaken entries directly
+                </span>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                        <th className="px-4 py-2.5">Date</th>
+                        <th className="px-4 py-2.5">Type</th>
+                        <th className="px-4 py-2.5">Reason</th>
+                        <th className="px-4 py-2.5 text-right">Amount (INR)</th>
+                        <th className="px-4 py-2.5">Status</th>
+                        <th className="px-4 py-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F4]">
+                      {linkedPatientTransactions.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-[#F8FAF9]">
+                          <td className="px-4 py-2.5 text-[#4A5D5B] tabular-nums">
+                            {tx.transactionDate.slice(0, 10)}
+                          </td>
+                          <td className="px-4 py-2.5 font-medium text-[#1A2423]">
+                            {tx.transactionType}
+                          </td>
+                          <td className="px-4 py-2.5 text-[#1A2423]">
+                            {tx.transactionReason}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono font-semibold text-[#1A2423] tabular-nums">
+                            {formatInr(tx.transactionAmountInr)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <StatusBadge status={tx.status} />
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => openEditForm(tx)}
+                                title="Edit entry"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </Button>
+                              {confirmDeleteId === tx.id ? (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="destructive"
+                                    disabled={deletingId === tx.id}
+                                    onClick={() =>
+                                      void handleDeleteTransaction(tx)
+                                    }
+                                  >
+                                    {deletingId === tx.id
+                                      ? 'Deleting...'
+                                      : 'Confirm'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Delete transaction ${tx.transactionReason}`}
+                                  title="Delete transaction"
+                                  onClick={() => setConfirmDeleteId(tx.id)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5 text-[#991B1B]" />
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
         </form>
       ) : (
         /* =============================================================== */
@@ -1060,35 +1412,88 @@ export function PatientFinancePage() {
           <Card>
             <CardContent className="pt-5">
               <form onSubmit={handleSearchSubmit} className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
-                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
-                    <Label htmlFor="finance-dashboard-autocomplete">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
+                    <Label
+                      htmlFor="finance-dashboard-autocomplete"
+                      className="leading-tight"
+                    >
                       Patient Name (Prefilled DB Suggestions)
                     </Label>
                     <PatientNameAutocomplete
                       id="finance-dashboard-autocomplete"
                       value={autocompleteValue}
-                      onChange={setAutocompleteValue}
-                      onSelect={(item) =>
+                      onChange={handleSearchQueryChange}
+                      onSelect={(item) => {
+                        setNotice(null);
+                        setError(null);
+                        setAppliedSearch('');
+                        setPatientLedgerSearchActive(true);
+                        setHasSearched(true);
                         navigate(
                           `/admissions/${encodeURIComponent(item.patientName)}/finance`,
-                        )
-                      }
+                        );
+                      }}
                       placeholder="Search Patient Full Name or Patient ID..."
                     />
                   </div>
 
-                  <div className="space-y-1.5 lg:col-span-2">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
+                    <Label htmlFor="fin-filter-from">From / To Date</Label>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Input
+                        id="fin-filter-from"
+                        type="date"
+                        aria-label="From date"
+                        className="min-w-[160px]"
+                        value={fromDate}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNotice(null);
+                          setFromDate(val);
+                          if (val || autocompleteValue.trim() || statusFilter || typeFilter || methodFilter || toDate) {
+                            setHasSearched(true);
+                          } else {
+                            clearFinanceResults();
+                          }
+                        }}
+                      />
+                      <Input
+                        id="fin-filter-to"
+                        type="date"
+                        aria-label="To date"
+                        className="min-w-[160px]"
+                        value={toDate}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNotice(null);
+                          setToDate(val);
+                          if (val || autocompleteValue.trim() || statusFilter || typeFilter || methodFilter || fromDate) {
+                            setHasSearched(true);
+                          } else {
+                            clearFinanceResults();
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 lg:col-span-4">
                     <Label htmlFor="fin-filter-status">Payment Status</Label>
                     <select
                       id="fin-filter-status"
                       className={SELECT_CLASSES}
                       value={statusFilter}
-                      onChange={(e) =>
-                        setStatusFilter(
-                          e.target.value as FinanceTransactionStatus | '',
-                        )
-                      }
+                      onChange={(e) => {
+                        const val = e.target.value as FinanceTransactionStatus | '';
+                        setNotice(null);
+                        setStatusFilter(val);
+                        if (val || autocompleteValue.trim() || typeFilter || methodFilter || fromDate || toDate) {
+                          setHasSearched(true);
+                        } else {
+                          clearFinanceResults();
+                        }
+                      }}
                     >
                       <option value="">All Statuses</option>
                       <option value="PENDING">Pending</option>
@@ -1098,17 +1503,22 @@ export function PatientFinancePage() {
                     </select>
                   </div>
 
-                  <div className="space-y-1.5 lg:col-span-2">
+                  <div className="space-y-1.5 lg:col-span-4">
                     <Label htmlFor="fin-filter-type">Transaction Type</Label>
                     <select
                       id="fin-filter-type"
                       className={SELECT_CLASSES}
                       value={typeFilter}
-                      onChange={(e) =>
-                        setTypeFilter(
-                          e.target.value as FinanceTransactionType | '',
-                        )
-                      }
+                      onChange={(e) => {
+                        const val = e.target.value as FinanceTransactionType | '';
+                        setNotice(null);
+                        setTypeFilter(val);
+                        if (val || autocompleteValue.trim() || statusFilter || methodFilter || fromDate || toDate) {
+                          setHasSearched(true);
+                        } else {
+                          clearFinanceResults();
+                        }
+                      }}
                     >
                       <option value="">All Types</option>
                       {TRANSACTION_TYPES.map((opt) => (
@@ -1116,20 +1526,33 @@ export function PatientFinancePage() {
                           {opt.label}
                         </option>
                       ))}
+                      {draft.editingId &&
+                      !TRANSACTION_TYPES.some(
+                        (opt) => opt.value === draft.transactionType,
+                      ) ? (
+                        <option value={draft.transactionType}>
+                          {draft.transactionType}
+                        </option>
+                      ) : null}
                     </select>
                   </div>
 
-                  <div className="space-y-1.5 lg:col-span-2">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
                     <Label htmlFor="fin-filter-method">Method</Label>
                     <select
                       id="fin-filter-method"
                       className={SELECT_CLASSES}
                       value={methodFilter}
-                      onChange={(e) =>
-                        setMethodFilter(
-                          e.target.value as FinancePaymentMethod | '',
-                        )
-                      }
+                      onChange={(e) => {
+                        const val = e.target.value as FinancePaymentMethod | '';
+                        setNotice(null);
+                        setMethodFilter(val);
+                        if (val || autocompleteValue.trim() || statusFilter || typeFilter || fromDate || toDate) {
+                          setHasSearched(true);
+                        } else {
+                          clearFinanceResults();
+                        }
+                      }}
                     >
                       <option value="">All Methods</option>
                       {PAYMENT_METHODS.map((pm) => (
@@ -1138,26 +1561,6 @@ export function PatientFinancePage() {
                         </option>
                       ))}
                     </select>
-                  </div>
-
-                  <div className="space-y-1.5 lg:col-span-2">
-                    <Label htmlFor="fin-filter-from">From / To Date</Label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <Input
-                        id="fin-filter-from"
-                        type="date"
-                        aria-label="From date"
-                        value={fromDate}
-                        onChange={(e) => setFromDate(e.target.value)}
-                      />
-                      <Input
-                        id="fin-filter-to"
-                        type="date"
-                        aria-label="To date"
-                        value={toDate}
-                        onChange={(e) => setToDate(e.target.value)}
-                      />
-                    </div>
                   </div>
                 </div>
 
@@ -1213,26 +1616,23 @@ export function PatientFinancePage() {
             </Card>
           ) : null}
 
-          {/* INR Summary Cards */}
+          {/* Simplified INR Summary Tiles */}
           {activeSummary ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Card>
                 <CardContent className="p-4">
                   <p className="text-xs font-semibold uppercase text-[#4A5D5B]">
-                    Completed Bills
-                  </p>
-                  <p className="mt-1 text-lg font-bold text-[#1A2423] tabular-nums">
-                    {formatInr(activeSummary.completedBilledInr)}
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-xs font-semibold uppercase text-[#4A5D5B]">
-                    Payments &amp; Advances
+                    Advance
                   </p>
                   <p className="mt-1 text-lg font-bold text-[#065F46] tabular-nums">
-                    {formatInr(activeSummary.completedPaidInr)}
+                    {formatInr(activeSummary.advanceInr)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#4A5D5B] tabular-nums">
+                    {activeSummary.advanceInr > 0
+                      ? activeSummary.refundedTotalInr > 0
+                        ? `Credit after refunds (Paid: ${formatInr(activeSummary.completedPaidInr)})`
+                        : `Credit above pending dues (Paid: ${formatInr(activeSummary.completedPaidInr)})`
+                      : `Payments received: ${formatInr(activeSummary.completedPaidInr)}`}
                   </p>
                 </CardContent>
               </Card>
@@ -1244,38 +1644,26 @@ export function PatientFinancePage() {
                   <p className="mt-1 text-lg font-bold text-[#1E5F5B] tabular-nums">
                     {formatInr(activeSummary.balanceDueInr)}
                   </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-xs font-semibold uppercase text-[#4A5D5B]">
-                    Internal Expenses
-                  </p>
-                  <p className="mt-1 text-lg font-bold text-[#1A2423] tabular-nums">
-                    {formatInr(activeSummary.completedExpensesInr)}
-                  </p>
-                </CardContent>
-              </Card>
-              <Card className="border-[#FDE68A]">
-                <CardContent className="p-4">
-                  <p className="text-xs font-semibold uppercase text-[#92400E]">
-                    Pending ({activeSummary.pendingCount})
-                  </p>
-                  <p className="mt-1 text-lg font-bold text-[#92400E] tabular-nums">
-                    {formatInr(activeSummary.pendingTotalInr)}
+                  <p className="mt-1 text-[11px] text-[#4A5D5B] tabular-nums">
+                    {activeSummary.refundedTotalInr > 0
+                      ? 'Pending dues + refunds less completed payments'
+                      : activeSummary.pendingTotalInr > 0
+                        ? `Pending dues (${formatInr(activeSummary.pendingTotalInr)}) less completed payments`
+                        : 'Pending dues less completed payments'}
                   </p>
                 </CardContent>
               </Card>
               <Card>
                 <CardContent className="p-4">
                   <p className="text-xs font-semibold uppercase text-[#991B1B]">
-                    Cancelled / Refunded
+                    Refunded
                   </p>
                   <p className="mt-1 text-lg font-bold text-[#991B1B] tabular-nums">
-                    {formatInr(
-                      activeSummary.cancelledTotalInr +
-                        activeSummary.refundedTotalInr,
-                    )}
+                    {formatInr(activeSummary.refundedTotalInr)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#4A5D5B] tabular-nums">
+                    {activeSummary.refundedCount} refunded{' '}
+                    {activeSummary.refundedCount === 1 ? 'entry' : 'entries'}
                   </p>
                 </CardContent>
               </Card>
@@ -1296,7 +1684,7 @@ export function PatientFinancePage() {
                   variant="outline"
                   disabled={exporting}
                   onClick={() =>
-                    void handleExportExcelCsv(
+                    void handleExportExcel(
                       dashboard?.patient.patientName ??
                         selectedTx?.patientName ??
                         '',
@@ -1304,7 +1692,7 @@ export function PatientFinancePage() {
                   }
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" />
-                  <span>{exporting ? 'Exporting...' : 'Export Excel CSV'}</span>
+                  <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
                 </Button>
               ) : null}
             </CardHeader>
@@ -1315,8 +1703,18 @@ export function PatientFinancePage() {
                 </div>
               ) : displayedTransactions.length === 0 ? (
                 <div className="p-8 text-center text-sm text-[#4A5D5B]">
-                  No financial transactions found. Click{' '}
-                  <strong>+ New Transaction</strong> to record an INR entry.
+                  {hasSearched ? (
+                    <>
+                      No financial transactions found. Click{' '}
+                      <strong>New Transaction</strong> to record an INR entry.
+                    </>
+                  ) : (
+                    <>
+                      Enter a Patient Name, choose filters, or click{' '}
+                      <strong>Search Database</strong> to display financial
+                      transactions.
+                    </>
+                  )}
                 </div>
               ) : (
                 <>
@@ -1325,7 +1723,7 @@ export function PatientFinancePage() {
                     <table className="w-full text-left text-sm">
                       <thead>
                         <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] text-xs font-semibold uppercase tracking-wider text-[#4A5D5B]">
-                          <th className="px-4 py-3">Made</th>
+                          <th className="px-3 py-3 text-center">Select</th>
                           <th className="px-4 py-3">Receipt / Ref</th>
                           {!dashboard ? (
                             <th className="px-4 py-3">Patient Name &amp; ID</th>
@@ -1340,52 +1738,36 @@ export function PatientFinancePage() {
                       </thead>
                       <tbody className="divide-y divide-[#F1F5F4]">
                         {displayedTransactions.map((tx) => {
-                          const isCancelledOrRefunded =
-                            tx.status === 'CANCELLED' ||
-                            tx.status === 'REFUNDED';
-                          const isRowSelected = selectedTx?.id === tx.id;
+                          const isRowSelected = selectedTxId === tx.id;
                           return (
                             <tr
                               key={tx.id}
-                              onClick={() => setSelectedTx(tx)}
+                              onClick={() => toggleSelectTx(tx.id)}
                               className={cn(
                                 'cursor-pointer transition-colors',
                                 isRowSelected
-                                  ? 'bg-[#EEF4F3]/60'
+                                  ? 'bg-[#EEF4F3]/75'
                                   : 'hover:bg-[#F8FAF9]',
                               )}
                             >
                               <td
-                                className="px-4 py-3"
+                                className="px-3 py-3 text-center"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                {canWrite && !isCancelledOrRefunded ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleToggleSettled(tx)}
-                                    aria-label={
-                                      tx.isSettled
-                                        ? 'Mark transaction as pending'
-                                        : 'Mark transaction as completed'
+                                <input
+                                  type="radio"
+                                  name="selected-ledger-tx"
+                                  checked={isRowSelected}
+                                  onChange={() => setSelectedTxId(tx.id)}
+                                  onClick={() => {
+                                    if (isRowSelected) {
+                                      setSelectedTxId(null);
                                     }
-                                    title={
-                                      tx.isSettled
-                                        ? 'Checked (Completed) — click to mark Pending'
-                                        : 'Unchecked (Pending) — click to mark Completed'
-                                    }
-                                    className="inline-flex cursor-pointer items-center text-[#1E5F5B]"
-                                  >
-                                    {tx.isSettled ? (
-                                      <CheckSquare className="h-4 w-4" />
-                                    ) : (
-                                      <Square className="h-4 w-4 text-[#7A8C89]" />
-                                    )}
-                                  </button>
-                                ) : (
-                                  <span className="text-xs text-[#7A8C89]">
-                                    —
-                                  </span>
-                                )}
+                                  }}
+                                  aria-label={`Select transaction ${tx.transactionReason}`}
+                                  title="Select to inspect transaction details below"
+                                  className="h-4 w-4 cursor-pointer accent-[#1E5F5B]"
+                                />
                               </td>
                               <td className="px-4 py-3 font-mono text-xs text-[#1E5F5B] tabular-nums">
                                 {tx.referenceNo || tx.id.slice(0, 8).toUpperCase()}
@@ -1471,237 +1853,375 @@ export function PatientFinancePage() {
                                         <Ban className="h-3.5 w-3.5 text-[#991B1B]" />
                                       </Button>
                                     ) : null}
-                                    {tx.status !== 'REFUNDED' ? (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() =>
-                                          void handleStatusTransition(
-                                            tx,
-                                            'REFUNDED',
-                                          )
-                                        }
-                                        title="Mark Refunded"
-                                      >
-                                        <RotateCcw className="h-3.5 w-3.5 text-[#4A5D5B]" />
-                                      </Button>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                                      {tx.status !== 'REFUNDED' ? (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          onClick={() =>
+                                            void handleStatusTransition(
+                                              tx,
+                                              'REFUNDED',
+                                            )
+                                          }
+                                          title="Mark Refunded"
+                                        >
+                                          <RotateCcw className="h-3.5 w-3.5 text-[#4A5D5B]" />
+                                        </Button>
+                                      ) : null}
+                                      {confirmDeleteId === tx.id ? (
+                                        <>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="destructive"
+                                            disabled={deletingId === tx.id}
+                                            onClick={() =>
+                                              void handleDeleteTransaction(tx)
+                                            }
+                                          >
+                                            {deletingId === tx.id
+                                              ? 'Deleting...'
+                                              : 'Confirm'}
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() =>
+                                              setConfirmDeleteId(null)
+                                            }
+                                          >
+                                            Cancel
+                                          </Button>
+                                        </>
+                                      ) : (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          aria-label={`Delete transaction ${tx.transactionReason}`}
+                                          title="Delete transaction"
+                                          onClick={() =>
+                                            setConfirmDeleteId(tx.id)
+                                          }
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5 text-[#991B1B]" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  ) : null}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
 
-                  {/* Mobile Card Stack (< 768px) */}
-                  <div className="divide-y divide-[#F1F5F4] md:hidden">
-                    {displayedTransactions.map((tx) => {
-                      const isCancelledOrRefunded =
-                        tx.status === 'CANCELLED' || tx.status === 'REFUNDED';
-                      return (
-                        <div
-                          key={tx.id}
-                          onClick={() => setSelectedTx(tx)}
-                          className={cn(
-                            'space-y-2 p-4',
-                            selectedTx?.id === tx.id
-                              ? 'bg-[#EEF4F3]/60'
-                              : 'bg-white',
-                          )}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-semibold text-[#1A2423]">
-                                {tx.patientName}
-                              </p>
-                              <p className="text-xs text-[#4A5D5B]">
-                                {tx.transactionType} ·{' '}
-                                {tx.category.replace(/_/g, ' ')}
-                              </p>
+                    {/* Mobile Card Stack (< 768px) */}
+                    <div className="divide-y divide-[#F1F5F4] md:hidden">
+                      {displayedTransactions.map((tx) => {
+                        const isRowSelected = selectedTxId === tx.id;
+                        return (
+                          <div
+                            key={tx.id}
+                            onClick={() => toggleSelectTx(tx.id)}
+                            className={cn(
+                              'space-y-2 p-4',
+                              isRowSelected
+                                ? 'bg-[#EEF4F3]/75'
+                                : 'bg-white',
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2.5">
+                                <input
+                                  type="radio"
+                                  name="selected-ledger-tx-mobile"
+                                  checked={isRowSelected}
+                                  onChange={() => setSelectedTxId(tx.id)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isRowSelected) {
+                                      setSelectedTxId(null);
+                                    }
+                                  }}
+                                  aria-label={`Select transaction ${tx.transactionReason}`}
+                                  className="mt-0.5 h-4 w-4 cursor-pointer accent-[#1E5F5B]"
+                                />
+                                <div>
+                                  <p className="font-semibold text-[#1A2423]">
+                                    {tx.patientName}
+                                  </p>
+                                  <p className="text-xs text-[#4A5D5B]">
+                                    {tx.transactionType} ·{' '}
+                                    {tx.category.replace(/_/g, ' ')}
+                                  </p>
+                                </div>
+                              </div>
+                              <StatusBadge status={tx.status} />
                             </div>
-                            <StatusBadge status={tx.status} />
-                          </div>
-                          <p className="text-xs text-[#1A2423]">
-                            {tx.transactionReason}
-                          </p>
-                          <div className="flex items-center justify-between text-xs tabular-nums">
-                            <span className="font-mono text-sm font-bold text-[#1E5F5B]">
-                              {formatInr(tx.transactionAmountInr)}
-                            </span>
-                            <span className="text-[#4A5D5B]">
-                              {tx.transactionDate.slice(0, 10)}
-                            </span>
-                          </div>
-                          {canWrite ? (
-                            <div
-                              className="flex flex-wrap items-center gap-2 pt-1"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {!isCancelledOrRefunded ? (
+                            <p className="text-xs text-[#1A2423]">
+                              {tx.transactionReason}
+                            </p>
+                            <div className="flex items-center justify-between text-xs tabular-nums">
+                              <span className="font-mono text-sm font-bold text-[#1E5F5B]">
+                                {formatInr(tx.transactionAmountInr)}
+                              </span>
+                              <span className="text-[#4A5D5B]">
+                                {tx.transactionDate.slice(0, 10)}
+                              </span>
+                            </div>
+                            {canWrite ? (
+                              <div
+                                className="flex flex-wrap items-center gap-2 pt-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <Button
                                   type="button"
                                   size="sm"
-                                  variant="outline"
-                                  onClick={() => void handleToggleSettled(tx)}
+                                  variant="ghost"
+                                  onClick={() => openEditForm(tx)}
                                 >
-                                  {tx.isSettled
-                                    ? 'Mark Pending'
-                                    : 'Mark Completed'}
+                                  Edit
                                 </Button>
-                              ) : null}
+                                {confirmDeleteId === tx.id ? (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="destructive"
+                                      disabled={deletingId === tx.id}
+                                      onClick={() =>
+                                        void handleDeleteTransaction(tx)
+                                      }
+                                    >
+                                      {deletingId === tx.id
+                                        ? 'Deleting...'
+                                        : 'Confirm'}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => setConfirmDeleteId(null)}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => setConfirmDeleteId(tx.id)}
+                                  >
+                                    Delete
+                                  </Button>
+                                )}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Dynamically Rendered Selected Transaction Inspector Section */}
+            {selectedTx ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                    Selected Transaction Details
+                  </h2>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setSelectedTxId(null)}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>Clear Selection</span>
+                  </Button>
+                </div>
+
+                {[selectedTx].map((tx) => (
+                  <Card key={tx.id}>
+                    <CardContent className="space-y-4 p-5">
+                      <div className="flex flex-col gap-3 border-b border-[#F1F5F4] pb-4 lg:flex-row lg:items-center lg:justify-between">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-bold text-[#1A2423]">
+                              {tx.patientName}
+                            </h3>
+                            <Badge variant="brand" className="font-mono tabular-nums">
+                              {tx.referenceNo || tx.id.slice(0, 8).toUpperCase()}
+                            </Badge>
+                            <StatusBadge status={tx.status} />
+                          </div>
+                          <p className="mt-1 text-xs text-[#4A5D5B] tabular-nums">
+                            {tx.patientId ? `Patient ID: ${tx.patientId} · ` : ''}
+                            Transaction Date: {tx.transactionDate.slice(0, 10)}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!dashboard ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                navigate(
+                                  `/admissions/${encodeURIComponent(tx.patientName)}/finance`,
+                                )
+                              }
+                            >
+                              Open Patient Ledger
+                            </Button>
+                          ) : null}
+                          {canExport ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={exporting}
+                              onClick={() =>
+                                void handleExportExcel(tx.patientName)
+                              }
+                            >
+                              <FileSpreadsheet className="h-3.5 w-3.5" />
+                              <span>Export Excel</span>
+                            </Button>
+                          ) : null}
+                          {canWrite ? (
+                            <>
                               <Button
                                 type="button"
                                 size="sm"
-                                variant="ghost"
                                 onClick={() => openEditForm(tx)}
                               >
-                                Edit
+                                <Edit3 className="h-3.5 w-3.5" />
+                                <span>Edit Entry</span>
                               </Button>
-                            </div>
+                              {confirmDeleteId === tx.id ? (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="destructive"
+                                    disabled={deletingId === tx.id}
+                                    onClick={() =>
+                                      void handleDeleteTransaction(tx)
+                                    }
+                                  >
+                                    {deletingId === tx.id
+                                      ? 'Deleting...'
+                                      : 'Confirm Delete'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() => setConfirmDeleteId(tx.id)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <span>Delete</span>
+                                </Button>
+                              )}
+                            </>
                           ) : null}
                         </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+                      </div>
 
-          {/* Selected Transaction & Billing Breakdown Inspector Card */}
-          {selectedTx ? (
-            <Card>
-              <CardContent className="space-y-4 p-5">
-                <div className="flex flex-col gap-3 border-b border-[#F1F5F4] pb-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg font-bold text-[#1A2423]">
-                        {selectedTx.patientName}
-                      </h3>
-                      <Badge variant="brand" className="font-mono tabular-nums">
-                        {selectedTx.referenceNo ||
-                          selectedTx.id.slice(0, 8).toUpperCase()}
-                      </Badge>
-                      <StatusBadge status={selectedTx.status} />
-                    </div>
-                    <p className="mt-1 text-xs text-[#4A5D5B] tabular-nums">
-                      {selectedTx.patientId
-                        ? `Patient ID: ${selectedTx.patientId} · `
-                        : ''}
-                      Transaction Date: {selectedTx.transactionDate.slice(0, 10)}
-                    </p>
-                  </div>
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
+                          <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                            Billing Breakdown
+                          </p>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-[#4A5D5B]">
+                              Entry Amount (INR):
+                            </span>
+                            <span className="font-bold text-[#1A2423] tabular-nums">
+                              {formatInr(tx.transactionAmountInr)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-[#4A5D5B]">
+                              Transaction Type:
+                            </span>
+                            <span className="font-medium text-[#1A2423]">
+                              {tx.transactionType}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-[#4A5D5B]">Category:</span>
+                            <span className="font-medium text-[#1A2423]">
+                              {tx.category.replace(/_/g, ' ')}
+                            </span>
+                          </div>
+                        </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!dashboard ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          navigate(
-                            `/admissions/${encodeURIComponent(selectedTx.patientName)}/finance`,
-                          )
-                        }
-                      >
-                        Open Patient Ledger
-                      </Button>
-                    ) : null}
-                    {canExport ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={exporting}
-                        onClick={() =>
-                          void handleExportExcelCsv(selectedTx.patientName)
-                        }
-                      >
-                        <FileSpreadsheet className="h-3.5 w-3.5" />
-                        <span>Export Excel CSV</span>
-                      </Button>
-                    ) : null}
-                    {canWrite ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => openEditForm(selectedTx)}
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        <span>Edit Entry</span>
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
+                        <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
+                          <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                            Payment &amp; UTR Details
+                          </p>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-[#4A5D5B]">Method:</span>
+                            <span className="font-medium text-[#1A2423]">
+                              {tx.paymentMethod?.replace(/_/g, ' ') || '—'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-[#4A5D5B]">
+                              Reference / UTR:
+                            </span>
+                            <span className="font-mono font-medium text-[#1A2423] tabular-nums">
+                              {tx.referenceNo || '—'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-[#4A5D5B]">
+                              Settlement Flag:
+                            </span>
+                            <span className="font-medium text-[#1A2423]">
+                              {tx.isSettled ? 'Checked (Made)' : 'Unchecked'}
+                            </span>
+                          </div>
+                        </div>
 
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
-                    <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
-                      Billing Breakdown
-                    </p>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Entry Amount (INR):</span>
-                      <span className="font-bold text-[#1A2423] tabular-nums">
-                        {formatInr(selectedTx.transactionAmountInr)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Transaction Type:</span>
-                      <span className="font-medium text-[#1A2423]">
-                        {selectedTx.transactionType}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Category:</span>
-                      <span className="font-medium text-[#1A2423]">
-                        {selectedTx.category.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
-                    <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
-                      Payment &amp; UTR Details
-                    </p>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Method:</span>
-                      <span className="font-medium text-[#1A2423]">
-                        {selectedTx.paymentMethod?.replace(/_/g, ' ') || '—'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Reference / UTR:</span>
-                      <span className="font-mono font-medium text-[#1A2423] tabular-nums">
-                        {selectedTx.referenceNo || '—'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Settlement Flag:</span>
-                      <span className="font-medium text-[#1A2423]">
-                        {selectedTx.isSettled ? 'Checked (Made)' : 'Unchecked'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
-                    <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
-                      Reason &amp; Remarks
-                    </p>
-                    <p className="font-medium text-[#1A2423]">
-                      {selectedTx.transactionReason}
-                    </p>
-                    <p className="leading-relaxed text-[#4A5D5B]">
-                      {selectedTx.statusNote || 'No additional status remarks.'}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ) : null}
+                        <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-4 space-y-2 text-xs">
+                          <p className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                            Reason &amp; Remarks
+                          </p>
+                          <p className="font-medium text-[#1A2423]">
+                            {tx.transactionReason}
+                          </p>
+                          <p className="leading-relaxed text-[#4A5D5B]">
+                            {tx.statusNote || 'No additional status remarks.'}
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : null}
         </div>
       )}
     </div>

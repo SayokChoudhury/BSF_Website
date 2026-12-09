@@ -12,7 +12,6 @@ import {
   Circle,
   Download,
   Edit3,
-  FileSpreadsheet,
   FileText,
   IndianRupee,
   RotateCcw,
@@ -55,7 +54,7 @@ const TEXTAREA_CLASSES =
   'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15 disabled:cursor-not-allowed disabled:bg-[#F1F5F4]';
 
 const SELECT_CLASSES =
-  'h-9 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
+  'h-10 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
 
 function statusPillVariant(status: string | null) {
   const normalized = (status ?? '').trim().toLowerCase();
@@ -103,7 +102,8 @@ export function AdmissionsPage() {
     totalPages: 0,
   });
   const [page, setPage] = React.useState(1);
-  const [loadingList, setLoadingList] = React.useState(true);
+  const [hasSearched, setHasSearched] = React.useState(false);
+  const [loadingList, setLoadingList] = React.useState(false);
   const [previewListItem, setPreviewListItem] =
     React.useState<PatientAdmissionListItemView | null>(null);
 
@@ -119,10 +119,11 @@ export function AdmissionsPage() {
   );
   const [saving, setSaving] = React.useState(false);
   const [exportingFormat, setExportingFormat] = React.useState<
-    'txt' | 'docx' | 'csv' | null
+    'txt' | 'docx' | null
   >(null);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const preserveNoticeOnNextRouteRef = React.useRef(false);
 
   const isFormView = isCreateRoute || editingFromDossier;
 
@@ -178,9 +179,35 @@ export function AdmissionsPage() {
     }
   }, []);
 
+  const clearSearchResults = React.useCallback(() => {
+    setHasSearched(false);
+    setAppliedSearch('');
+    setItems([]);
+    setPreviewListItem(null);
+    setMeta({ page: 1, limit: 20, total: 0, totalPages: 0 });
+    setLoadingList(false);
+  }, []);
+
   React.useEffect(() => {
-    void loadList();
-  }, [loadList]);
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  React.useEffect(() => {
+    if (preserveNoticeOnNextRouteRef.current) {
+      preserveNoticeOnNextRouteRef.current = false;
+      return;
+    }
+    setNotice(null);
+    setError(null);
+  }, [location.pathname]);
+
+  React.useEffect(() => {
+    if (!isFormView && !selectedRouteName && hasSearched) {
+      void loadList();
+    }
+  }, [isFormView, selectedRouteName, hasSearched, loadList]);
 
   React.useEffect(() => {
     if (isCreateRoute) {
@@ -195,23 +222,47 @@ export function AdmissionsPage() {
     } else {
       setSelectedRecord(null);
       setEditingFromDossier(false);
+      setAutocompleteValue('');
+      setAdmissionTypeFilter('');
+      setStatusFilter('');
+      setFromDate('');
+      setToDate('');
+      clearSearchResults();
     }
-  }, [isCreateRoute, selectedRouteName, loadDetail]);
+  }, [isCreateRoute, selectedRouteName, loadDetail, clearSearchResults]);
+
+  function handleSearchQueryChange(nextVal: string) {
+    setNotice(null);
+    setError(null);
+    setAutocompleteValue(nextVal);
+    if (nextVal.trim() === '') {
+      setAppliedSearch('');
+      setPage(1);
+      if (!admissionTypeFilter && !statusFilter && !fromDate && !toDate) {
+        clearSearchResults();
+      }
+    }
+  }
 
   function handleSearchDatabase(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setNotice(null);
+    setError(null);
     setPage(1);
     setAppliedSearch(autocompleteValue.trim());
+    setHasSearched(true);
   }
 
   function handleResetFilters() {
+    setNotice(null);
+    setError(null);
     setAutocompleteValue('');
-    setAppliedSearch('');
     setAdmissionTypeFilter('');
     setStatusFilter('');
     setFromDate('');
     setToDate('');
     setPage(1);
+    clearSearchResults();
   }
 
   function openEditForm() {
@@ -220,6 +271,7 @@ export function AdmissionsPage() {
     setNotice(null);
     setFormValues(admissionDetailToFormValues(selectedRecord));
     setEditingFromDossier(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function handleSaveForm(event: React.FormEvent<HTMLFormElement>) {
@@ -243,10 +295,10 @@ export function AdmissionsPage() {
         const created = await createAdminAdmission(
           formValuesToApiPayload(formValues, 'create'),
         );
+        preserveNoticeOnNextRouteRef.current = true;
         setNotice(
           `Saved admission record for "${created.patientName}" (Patient ID: ${created.patientId}).`,
         );
-        void loadList();
         navigate(`/admissions/${encodeURIComponent(created.patientName)}`);
       } else if (editingFromDossier && selectedRecord) {
         const updated = await updateAdminAdmission(
@@ -256,8 +308,8 @@ export function AdmissionsPage() {
         setSelectedRecord(updated);
         setEditingFromDossier(false);
         setNotice(`Updated admission details for "${updated.patientName}".`);
-        void loadList();
         if (updated.patientName !== selectedRecord.patientName) {
+          preserveNoticeOnNextRouteRef.current = true;
           navigate(`/admissions/${encodeURIComponent(updated.patientName)}`, {
             replace: true,
           });
@@ -276,13 +328,15 @@ export function AdmissionsPage() {
 
   async function handleExport(
     patientName: string,
-    format: 'txt' | 'docx' | 'csv',
+    format: 'txt' | 'docx',
+    patientId?: string,
   ) {
     if (!canExport) return;
     setExportingFormat(format);
     setError(null);
+    setNotice(null);
     try {
-      await exportAdmissionDocument(patientName, format);
+      await exportAdmissionDocument(patientName, format, patientId);
       setNotice(`Exported "${patientName}" admission record as .${format}.`);
     } catch (err) {
       setError(
@@ -350,15 +404,16 @@ export function AdmissionsPage() {
             {isFormView
               ? 'Confidential resident registration across 6 intake sections (keyed by PATIENT_NAME) restricted to SUPER_ADMIN & ADMIN.'
               : selectedRecord
-                ? 'Complete 6-section intake profile with Simple Text (.txt), Word (.docx), and CSV document export.'
+                ? 'Complete 6-section intake profile with Simple Text (.txt) and Word (.docx) document export.'
                 : 'Query the clinical intake database by Patient Name (prefilled DB suggestions), admission type, status, or date range.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isFormView ? (
-            <>
+            <React.Fragment key="adm-form-actions">
               <Button
+                key="adm-btn-cancel"
                 type="button"
                 variant="outline"
                 onClick={() => {
@@ -374,6 +429,7 @@ export function AdmissionsPage() {
               </Button>
               {canWrite ? (
                 <Button
+                  key="adm-btn-save"
                   type="submit"
                   form="admission-intake-form"
                   disabled={saving}
@@ -388,10 +444,11 @@ export function AdmissionsPage() {
                   </span>
                 </Button>
               ) : null}
-            </>
+            </React.Fragment>
           ) : selectedRecord ? (
-            <>
+            <React.Fragment key="adm-dossier-actions">
               <Button
+                key="adm-btn-all"
                 type="button"
                 variant="outline"
                 onClick={() => navigate('/admissions')}
@@ -400,17 +457,23 @@ export function AdmissionsPage() {
                 <span>All Records</span>
               </Button>
               {canWrite ? (
-                <Button type="button" onClick={openEditForm}>
+                <Button key="adm-btn-edit" type="button" onClick={openEditForm}>
                   <Edit3 className="h-4 w-4" />
                   <span>Edit Dossier</span>
                 </Button>
               ) : null}
-            </>
+            </React.Fragment>
           ) : canWrite ? (
-            <Button type="button" onClick={() => navigate('/admissions/new')}>
-              <UserPlus className="h-4 w-4" />
-              <span>+ New Admission</span>
-            </Button>
+            <React.Fragment key="adm-list-actions">
+              <Button
+                key="adm-btn-new"
+                type="button"
+                onClick={() => navigate('/admissions/new')}
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>+ New Admission</span>
+              </Button>
+            </React.Fragment>
           ) : null}
         </div>
       </div>
@@ -477,6 +540,31 @@ export function AdmissionsPage() {
                             }
                             className={TEXTAREA_CLASSES}
                           />
+                        ) : field.inputType === 'select' ? (
+                          <select
+                            id={`adm-${field.key}`}
+                            value={val}
+                            required={field.requiredOnCreate}
+                            className={SELECT_CLASSES}
+                            onChange={(e) =>
+                              setFormValues((prev) => ({
+                                ...prev,
+                                [field.key]: e.target.value,
+                              }))
+                            }
+                          >
+                            <option value="">
+                              {field.emptyOptionLabel ?? `Select ${field.label}`}
+                            </option>
+                            {(field.options ?? []).map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                            {val && !(field.options ?? []).includes(val) ? (
+                              <option value={val}>{val}</option>
+                            ) : null}
+                          </select>
                         ) : (
                           <Input
                             id={`adm-${field.key}`}
@@ -645,7 +733,11 @@ export function AdmissionsPage() {
                       size="sm"
                       disabled={exportingFormat !== null}
                       onClick={() =>
-                        void handleExport(selectedRecord.patientName, 'txt')
+                        void handleExport(
+                          selectedRecord.patientName,
+                          'txt',
+                          selectedRecord.patientId,
+                        )
                       }
                     >
                       <FileText className="h-3.5 w-3.5" />
@@ -660,7 +752,11 @@ export function AdmissionsPage() {
                       size="sm"
                       disabled={exportingFormat !== null}
                       onClick={() =>
-                        void handleExport(selectedRecord.patientName, 'docx')
+                        void handleExport(
+                          selectedRecord.patientName,
+                          'docx',
+                          selectedRecord.patientId,
+                        )
                       }
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -668,22 +764,6 @@ export function AdmissionsPage() {
                         {exportingFormat === 'docx'
                           ? 'Exporting...'
                           : 'Export Word (.docx)'}
-                      </span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={exportingFormat !== null}
-                      onClick={() =>
-                        void handleExport(selectedRecord.patientName, 'csv')
-                      }
-                    >
-                      <FileSpreadsheet className="h-3.5 w-3.5" />
-                      <span>
-                        {exportingFormat === 'csv'
-                          ? 'Exporting...'
-                          : 'Export CSV'}
                       </span>
                     </Button>
                   </>
@@ -744,33 +824,47 @@ export function AdmissionsPage() {
           <Card>
             <CardContent className="pt-5">
               <form onSubmit={handleSearchDatabase} className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
-                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
-                    <Label htmlFor="admission-dashboard-autocomplete">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-5">
+                    <Label
+                      htmlFor="admission-dashboard-autocomplete"
+                      className="leading-tight"
+                    >
                       Patient Name (Prefilled DB Suggestions)
                     </Label>
                     <PatientNameAutocomplete
                       id="admission-dashboard-autocomplete"
                       value={autocompleteValue}
-                      onChange={setAutocompleteValue}
-                      onSelect={(item) =>
+                      onChange={handleSearchQueryChange}
+                      onSelect={(item) => {
+                        setNotice(null);
                         navigate(
                           `/admissions/${encodeURIComponent(item.patientName)}`,
-                        )
-                      }
+                        );
+                      }}
                       placeholder="Type Patient Full Name or Patient ID..."
                     />
                   </div>
 
-                  <div className="space-y-1.5 lg:col-span-3">
-                    <Label htmlFor="adm-filter-type">Admission Type</Label>
+                  <div className="space-y-1.5 lg:col-span-2">
+                    <Label htmlFor="adm-filter-type" className="leading-tight">
+                      Admission Type
+                    </Label>
                     <select
                       id="adm-filter-type"
                       className={SELECT_CLASSES}
                       value={admissionTypeFilter}
                       onChange={(e) => {
-                        setAdmissionTypeFilter(e.target.value);
+                        const val = e.target.value;
+                        setNotice(null);
+                        setError(null);
+                        setAdmissionTypeFilter(val);
                         setPage(1);
+                        if (val || autocompleteValue.trim() || statusFilter || fromDate || toDate) {
+                          setHasSearched(true);
+                        } else {
+                          clearSearchResults();
+                        }
                       }}
                     >
                       <option value="">All Admission Types</option>
@@ -782,27 +876,38 @@ export function AdmissionsPage() {
                   </div>
 
                   <div className="space-y-1.5 lg:col-span-2">
-                    <Label htmlFor="adm-filter-status">Discharge Status</Label>
+                    <Label htmlFor="adm-filter-status" className="leading-tight">
+                      Admission Status
+                    </Label>
                     <select
                       id="adm-filter-status"
                       className={SELECT_CLASSES}
                       value={statusFilter}
                       onChange={(e) => {
-                        setStatusFilter(e.target.value);
+                        const val = e.target.value;
+                        setNotice(null);
+                        setError(null);
+                        setStatusFilter(val);
                         setPage(1);
+                        if (val || autocompleteValue.trim() || admissionTypeFilter || fromDate || toDate) {
+                          setHasSearched(true);
+                        } else {
+                          clearSearchResults();
+                        }
                       }}
                     >
                       <option value="">All Statuses</option>
-                      <option value="Active">Active</option>
                       <option value="Admitted">Admitted</option>
-                      <option value="Completed">Completed</option>
+                      <option value="Active">Active</option>
+                      <option value="Follow-Up">Follow-Up</option>
                       <option value="Discharged">Discharged</option>
-                      <option value="AMA">AMA</option>
                     </select>
                   </div>
 
-                  <div className="space-y-1.5 lg:col-span-3">
-                    <Label htmlFor="adm-filter-from">Admission Date Range</Label>
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                    <Label htmlFor="adm-filter-from" className="leading-tight">
+                      Admission Date Range
+                    </Label>
                     <div className="grid grid-cols-2 gap-2">
                       <Input
                         id="adm-filter-from"
@@ -810,8 +915,16 @@ export function AdmissionsPage() {
                         aria-label="Admission from date"
                         value={fromDate}
                         onChange={(e) => {
-                          setFromDate(e.target.value);
+                          const val = e.target.value;
+                          setNotice(null);
+                          setError(null);
+                          setFromDate(val);
                           setPage(1);
+                          if (val || autocompleteValue.trim() || admissionTypeFilter || statusFilter || toDate) {
+                            setHasSearched(true);
+                          } else {
+                            clearSearchResults();
+                          }
                         }}
                       />
                       <Input
@@ -820,8 +933,16 @@ export function AdmissionsPage() {
                         aria-label="Admission to date"
                         value={toDate}
                         onChange={(e) => {
-                          setToDate(e.target.value);
+                          const val = e.target.value;
+                          setNotice(null);
+                          setError(null);
+                          setToDate(val);
                           setPage(1);
+                          if (val || autocompleteValue.trim() || admissionTypeFilter || statusFilter || fromDate) {
+                            setHasSearched(true);
+                          } else {
+                            clearSearchResults();
+                          }
                         }}
                       />
                     </div>
@@ -868,7 +989,11 @@ export function AdmissionsPage() {
                     variant="outline"
                     disabled={exportingFormat !== null}
                     onClick={() =>
-                      void handleExport(previewListItem.patientName, 'txt')
+                      void handleExport(
+                        previewListItem.patientName,
+                        'txt',
+                        previewListItem.patientId,
+                      )
                     }
                   >
                     <FileText className="h-3.5 w-3.5" />
@@ -880,7 +1005,11 @@ export function AdmissionsPage() {
                     variant="outline"
                     disabled={exportingFormat !== null}
                     onClick={() =>
-                      void handleExport(previewListItem.patientName, 'docx')
+                      void handleExport(
+                        previewListItem.patientName,
+                        'docx',
+                        previewListItem.patientId,
+                      )
                     }
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -896,8 +1025,18 @@ export function AdmissionsPage() {
                 </div>
               ) : items.length === 0 ? (
                 <div className="p-8 text-center text-sm text-[#4A5D5B]">
-                  No admission records match your query. Click{' '}
-                  <strong>+ New Admission</strong> to add a patient record.
+                  {hasSearched ? (
+                    <>
+                      No admission records match your query. Click{' '}
+                      <strong>+ New Admission</strong> to add a patient record.
+                    </>
+                  ) : (
+                    <>
+                      Enter a Patient Name, choose filters, or click{' '}
+                      <strong>Search Database</strong> to display matching
+                      patient records.
+                    </>
+                  )}
                 </div>
               ) : (
                 <>
@@ -922,7 +1061,10 @@ export function AdmissionsPage() {
                           return (
                             <tr
                               key={item.patientName}
-                              onClick={() => setPreviewListItem(item)}
+                              onClick={() => {
+                                setNotice(null);
+                                setPreviewListItem(item);
+                              }}
                               className={cn(
                                 'cursor-pointer transition-colors',
                                 isSelected
@@ -1125,24 +1267,29 @@ export function AdmissionsPage() {
                           size="sm"
                           variant="outline"
                           disabled={exportingFormat !== null}
-                          onClick={() =>
-                            void handleExport(previewListItem.patientName, 'txt')
-                          }
-                        >
-                          <FileText className="h-3.5 w-3.5" />
-                          <span>Export .txt</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={exportingFormat !== null}
-                          onClick={() =>
-                            void handleExport(
-                              previewListItem.patientName,
-                              'docx',
-                            )
-                          }
+                        onClick={() =>
+                          void handleExport(
+                            previewListItem.patientName,
+                            'txt',
+                            previewListItem.patientId,
+                          )
+                        }
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>Export .txt</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={exportingFormat !== null}
+                        onClick={() =>
+                          void handleExport(
+                            previewListItem.patientName,
+                            'docx',
+                            previewListItem.patientId,
+                          )
+                        }
                         >
                           <Download className="h-3.5 w-3.5" />
                           <span>Export .docx</span>

@@ -75,6 +75,7 @@ async function bootstrap() {
       'X-CSRF-Token',
       'X-Request-Id',
     ],
+    exposedHeaders: ['Content-Disposition'],
   });
 
   app.use(cookieParser());

@@ -140,7 +140,7 @@ describe('Admin Enquiries & CSV Export Integration (e2e)', () => {
       .set('User-Agent', 'supertest-admin-enq-e2e')
       .send({ email: contentMgrEmail, password: testPassword })
       .expect(200);
-    const cmCookies = cmLogin.headers['set-cookie'] as string[];
+    const cmCookies = cmLogin.headers['set-cookie'] as unknown as string[];
     const cmCsrf = extractCsrfValue(cmCookies);
 
     await request(app.getHttpServer())
@@ -163,7 +163,7 @@ describe('Admin Enquiries & CSV Export Integration (e2e)', () => {
       .set('User-Agent', 'supertest-admin-enq-e2e')
       .send({ email: enquiryMgrEmail, password: testPassword })
       .expect(200);
-    const emCookies = emLogin.headers['set-cookie'] as string[];
+    const emCookies = emLogin.headers['set-cookie'] as unknown as string[];
     const emCsrf = extractCsrfValue(emCookies);
     const emId = emLogin.body.data.user.id as string;
 
@@ -228,7 +228,7 @@ describe('Admin Enquiries & CSV Export Integration (e2e)', () => {
       .set('User-Agent', 'supertest-admin-enq-e2e')
       .send({ email: adminEmail, password: testPassword })
       .expect(200);
-    const adminCookies = adminLogin.headers['set-cookie'] as string[];
+    const adminCookies = adminLogin.headers['set-cookie'] as unknown as string[];
 
     const exportRes = await request(app.getHttpServer())
       .get(`/api/v1/admin/enquiries/export?search=${referenceCode}`)

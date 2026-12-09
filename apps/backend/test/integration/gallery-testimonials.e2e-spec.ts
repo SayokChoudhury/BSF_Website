@@ -119,7 +119,7 @@ describe('Gallery & Testimonials Consent-Gated Integration (e2e)', () => {
       .set('User-Agent', 'supertest-gt-e2e')
       .send({ email: emEmail, password: testPassword })
       .expect(200);
-    const emCookies = emLogin.headers['set-cookie'] as string[];
+    const emCookies = emLogin.headers['set-cookie'] as unknown as string[];
 
     await request(app.getHttpServer())
       .get('/api/v1/admin/gallery')
@@ -136,7 +136,7 @@ describe('Gallery & Testimonials Consent-Gated Integration (e2e)', () => {
       .set('User-Agent', 'supertest-gt-e2e')
       .send({ email: cmEmail, password: testPassword })
       .expect(200);
-    const cmCookies = cmLogin.headers['set-cookie'] as string[];
+    const cmCookies = cmLogin.headers['set-cookie'] as unknown as string[];
     const cmCsrf = extractCsrfValue(cmCookies);
 
     const galleryRes = await request(app.getHttpServer())
@@ -259,7 +259,7 @@ describe('Gallery & Testimonials Consent-Gated Integration (e2e)', () => {
       .set('User-Agent', 'supertest-gt-e2e')
       .send({ email: adminEmail, password: testPassword })
       .expect(200);
-    const adminCookies = adminLogin.headers['set-cookie'] as string[];
+    const adminCookies = adminLogin.headers['set-cookie'] as unknown as string[];
     const adminCsrf = extractCsrfValue(adminCookies);
 
     await request(app.getHttpServer())

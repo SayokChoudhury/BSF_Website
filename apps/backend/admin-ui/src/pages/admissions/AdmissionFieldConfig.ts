@@ -8,7 +8,9 @@ export type AdmissionEditableKey = Exclude<
 export interface AdmissionFieldDef {
   key: AdmissionEditableKey;
   label: string;
-  inputType: 'text' | 'number' | 'date' | 'textarea';
+  inputType: 'text' | 'number' | 'date' | 'textarea' | 'select';
+  options?: readonly string[];
+  emptyOptionLabel?: string;
   requiredOnCreate?: boolean;
   placeholder?: string;
   helperText?: string;
@@ -48,7 +50,13 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
       },
       { key: 'fatherName', label: "Father's Name", inputType: 'text' },
       { key: 'age', label: 'Age', inputType: 'number' },
-      { key: 'gender', label: 'Gender', inputType: 'text', placeholder: 'Male / Female / Other' },
+      {
+        key: 'gender',
+        label: 'Gender',
+        inputType: 'select',
+        emptyOptionLabel: 'Select gender',
+        options: ['Male', 'Female', 'Others'],
+      },
       { key: 'dateOfBirth', label: 'Date of Birth', inputType: 'date' },
       { key: 'mobileNumber', label: 'Mobile Number', inputType: 'text', placeholder: '+91 ...' },
       {
@@ -58,7 +66,19 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
         placeholder: '+91 ...',
       },
       { key: 'occupation', label: 'Occupation', inputType: 'text' },
-      { key: 'maritalStatus', label: 'Marital Status', inputType: 'text' },
+      {
+        key: 'maritalStatus',
+        label: 'Marital Status',
+        inputType: 'select',
+        emptyOptionLabel: 'Select marital status',
+        options: [
+          'Unmarried',
+          'Married',
+          'Divorced',
+          'Widowed / Widower',
+          'Separated',
+        ],
+      },
       {
         key: 'fullAddress',
         label: 'Full Address',
@@ -82,7 +102,13 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
       },
       { key: 'admissionTime', label: 'Admission Time', inputType: 'text', placeholder: 'e.g. 10:30 AM' },
       { key: 'referredBy', label: 'Referred By', inputType: 'text' },
-      { key: 'admissionType', label: 'Admission Type', inputType: 'text', placeholder: 'Voluntary / Family-Assisted' },
+      {
+        key: 'admissionType',
+        label: 'Admission Type',
+        inputType: 'select',
+        emptyOptionLabel: 'Select admission type',
+        options: ['Voluntary', 'Family-Assisted', 'Medical Detox', 'Outpatient'],
+      },
       { key: 'mainAddiction', label: 'Main Addiction', inputType: 'text' },
       { key: 'durationOfAddiction', label: 'Duration of Addiction', inputType: 'text' },
       { key: 'assignedCounsellor', label: 'Assigned Counsellor', inputType: 'text' },
@@ -168,7 +194,13 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
     fields: [
       { key: 'dischargeDate', label: 'Discharge Date', inputType: 'date' },
       { key: 'totalTreatmentDays', label: 'Total Treatment Days', inputType: 'number' },
-      { key: 'dischargeStatus', label: 'Discharge Status', inputType: 'text', placeholder: 'Active / Completed / Discharged / AMA' },
+      {
+        key: 'dischargeStatus',
+        label: 'Discharge Status',
+        inputType: 'select',
+        emptyOptionLabel: 'Select admission status',
+        options: ['Admitted', 'Active', 'Follow-Up', 'Discharged'],
+      },
       { key: 'followUpAppointmentDate', label: 'Follow-up Appointment Date', inputType: 'date' },
       { key: 'reasonForDischarge', label: 'Reason for Discharge', inputType: 'textarea', fullWidth: true },
       { key: 'counsellorFinalRemarks', label: "Counsellor's Final Remarks", inputType: 'textarea', fullWidth: true },

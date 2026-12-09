@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { PatientFinancialTransaction } from '../../generated/prisma/client.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { escapeCsvCell, UTF8_BOM } from '../../common/utils/csv-export.util.js';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
@@ -18,6 +17,7 @@ import {
   computeFinanceSummary,
   resolveFinanceStatusState,
 } from './finance-summary.util.js';
+import { buildFinanceWorkbookXlsx } from './finance-xlsx-export.util.js';
 
 function parseTransactionDate(raw: string): Date {
   return new Date(raw.length === 10 ? `${raw}T00:00:00.000Z` : raw);
@@ -300,94 +300,66 @@ export class FinanceService {
     return mapTransaction(updated);
   }
 
-  async exportPatientFinanceCsv(
+  async deleteTransaction(
+    id: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<{ deleted: true; id: string }> {
+    const existing = await this.prisma.patientFinancialTransaction.findUnique({
+      where: { id },
+      include: { patient: { select: { patientId: true } } },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Financial transaction "${id}" was not found.`);
+    }
+
+    await this.prisma.patientFinancialTransaction.delete({ where: { id } });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_TRANSACTION_DELETED',
+      resourceType: 'PATIENT_FINANCE_TRANSACTION',
+      resourceId: id,
+      metadata: {
+        patientId: existing.patient.patientId,
+        transactionType: existing.transactionType,
+        amountInr: existing.transactionAmountInr.toString(),
+        status: existing.status,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return { deleted: true, id };
+  }
+
+  async exportPatientFinanceWorkbook(
     patientName: string,
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
-  ): Promise<{ filename: string; csvBuffer: Buffer }> {
+  ): Promise<{ filename: string; workbookBuffer: Buffer }> {
     const dashboard = await this.getPatientFinanceDashboard(patientName);
 
-    const headers = [
-      'Transaction ID',
-      'Patient ID',
-      'Patient Name',
-      'Transaction Date',
-      'Transaction Type',
-      'Category',
-      'Reason / Description',
-      'Amount (INR)',
-      'Currency',
-      'Payment Method',
-      'Reference / Receipt No.',
-      'Status',
-      'Settled / Made',
-      'Settled At',
-      'Cancelled / Refunded At',
-      'Status Note',
-      'Recorded At',
-    ].map(escapeCsvCell);
+    const currentDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date());
 
-    const dataRows = dashboard.transactions.map((tx) =>
-      [
-        tx.id,
-        dashboard.patient.patientId,
-        dashboard.patient.patientName,
-        tx.transactionDate.slice(0, 10),
-        tx.transactionType,
-        tx.category,
-        tx.transactionReason,
-        tx.transactionAmountInr.toFixed(2),
-        tx.currency,
-        tx.paymentMethod ?? '',
-        tx.referenceNo ?? '',
-        tx.status,
-        tx.isSettled ? 'Yes' : 'No',
-        tx.settledAt ?? '',
-        tx.cancelledOrRefundedAt ?? '',
-        tx.statusNote ?? '',
-        tx.createdAt,
-      ]
-        .map(escapeCsvCell)
-        .join(','),
-    );
+    const workbookBuffer = buildFinanceWorkbookXlsx({
+      patient: dashboard.patient,
+      summary: dashboard.summary,
+      transactions: dashboard.transactions,
+      statementDate: currentDate,
+    });
 
-    const { summary } = dashboard;
-    const summaryRows = [
-      '',
-      ['Summary Metric', 'Amount / Count', 'Currency'].map(escapeCsvCell).join(','),
-      ['Completed Billed Charges', summary.completedBilledInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-      ['Completed Payments & Advances', summary.completedPaidInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-      ['Completed Adjustments', summary.completedAdjustmentsInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-      ['Net Balance Due', summary.balanceDueInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-      ['Internal Expenses (Completed)', summary.completedExpensesInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-      ['Pending Transactions Total', summary.pendingTotalInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-      ['Cancelled Transactions Total', summary.cancelledTotalInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-      ['Refunded Transactions Total', summary.refundedTotalInr.toFixed(2), 'INR']
-        .map(escapeCsvCell)
-        .join(','),
-    ];
-
-    const csvText = `${[headers.join(','), ...dataRows, ...summaryRows].join('\r\n')}\r\n`;
-    const slug =
+    const safeName =
       dashboard.patient.patientName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 60) || 'patient';
+        .trim()
+        .replace(/[\\/:*?"<>|;\r\n]+/g, '_')
+        .replace(/\s+/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80) || 'Patient';
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -399,14 +371,15 @@ export class FinanceService {
         patientId: dashboard.patient.patientId,
         exportedCount: dashboard.transactions.length,
         currency: 'INR',
+        format: 'xlsx',
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
     });
 
     return {
-      filename: `bsf-finance-${slug}.csv`,
-      csvBuffer: Buffer.from(`${UTF8_BOM}${csvText}`, 'utf8'),
+      filename: `${safeName}_Finance_${currentDate}.xlsx`,
+      workbookBuffer,
     };
   }
 

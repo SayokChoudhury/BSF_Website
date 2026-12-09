@@ -187,7 +187,7 @@ export type AdmissionSuggestionsQuery = z.infer<
 >;
 
 export const admissionExportQuerySchema = z.object({
-  format: z.enum(['txt', 'docx', 'csv']).default('txt'),
+  format: z.enum(['txt', 'docx']).default('txt'),
 });
 
 export type AdmissionExportQuery = z.infer<typeof admissionExportQuerySchema>;

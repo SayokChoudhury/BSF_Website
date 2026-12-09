@@ -84,9 +84,10 @@ export function resolveFinanceStatusState(input: {
 }
 
 /**
- * Computes exact INR ledger metrics using integer paise arithmetic per decision A3:
- * Balance Due = Completed Bills - Completed Payments/Advances - Completed Adjustments.
- * Expenses, Pending entries, and Cancelled/Refunded entries are tracked separately.
+ * Computes exact INR ledger metrics using integer paise arithmetic:
+ * Raw Net Due = Pending Bills + Pending Payments + Refunded Transactions - Completed Payments/Advances - Completed Adjustments.
+ * Balance Due = max(0, Raw Net Due); Advance = max(0, -Raw Net Due).
+ * Completed bills/payments never add to Net Balance Due.
  */
 export function computeFinanceSummary(
   rows: readonly FinanceSummarySourceRow[],
@@ -98,6 +99,8 @@ export function computeFinanceSummary(
 
   let pendingCount = 0;
   let pendingPaise = 0;
+  let pendingBilledPaise = 0;
+  let pendingPaymentsPaise = 0;
 
   let cancelledCount = 0;
   let cancelledPaise = 0;
@@ -124,6 +127,11 @@ export function computeFinanceSummary(
     } else if (row.status === FinanceTransactionStatus.PENDING) {
       pendingCount += 1;
       pendingPaise += paise;
+      if (row.transactionType === FinanceTransactionType.BILL) {
+        pendingBilledPaise += paise;
+      } else if (row.transactionType === FinanceTransactionType.PAYMENT) {
+        pendingPaymentsPaise += paise;
+      }
     } else if (row.status === FinanceTransactionStatus.CANCELLED) {
       cancelledCount += 1;
       cancelledPaise += paise;
@@ -133,8 +141,14 @@ export function computeFinanceSummary(
     }
   }
 
-  const balanceDuePaise =
-    completedBilledPaise - completedPaidPaise - completedAdjustmentsPaise;
+  const rawNetDuePaise =
+    pendingBilledPaise +
+    pendingPaymentsPaise +
+    refundedPaise -
+    completedPaidPaise -
+    completedAdjustmentsPaise;
+  const balanceDuePaise = Math.max(0, rawNetDuePaise);
+  const advancePaise = Math.max(0, -rawNetDuePaise);
 
   return {
     currency: 'INR',
@@ -143,6 +157,8 @@ export function computeFinanceSummary(
     completedPaidInr: paiseToInr(completedPaidPaise),
     completedAdjustmentsInr: paiseToInr(completedAdjustmentsPaise),
     completedExpensesInr: paiseToInr(completedExpensesPaise),
+    pendingPaymentsInr: paiseToInr(pendingPaymentsPaise),
+    advanceInr: paiseToInr(advancePaise),
     balanceDueInr: paiseToInr(balanceDuePaise),
     pendingCount,
     pendingTotalInr: paiseToInr(pendingPaise),

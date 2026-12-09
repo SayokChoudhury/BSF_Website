@@ -117,6 +117,7 @@ async function attemptSessionRefresh(): Promise<boolean> {
     try {
       const response = await fetch('/api/v1/auth/refresh', {
         method: 'POST',
+        cache: 'no-store',
         credentials: 'include',
       });
       return response.ok;
@@ -184,6 +185,7 @@ export async function apiFetch<T>(
   const response = await fetch(path, {
     ...options,
     method,
+    cache: 'no-store',
     credentials: 'include',
     headers: buildRequestHeaders(method, options.headers, isFormData),
     body:
@@ -337,6 +339,7 @@ async function downloadAuthenticatedFile(
 ): Promise<void> {
   const response = await fetch(url, {
     method: 'GET',
+    cache: 'no-store',
     credentials: 'include',
   });
 
@@ -1381,18 +1384,28 @@ export async function updateAdminAdmission(
   return res.data;
 }
 
+function sanitizeDownloadPart(raw: string, fallback: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[\\/:*?"<>|;\r\n]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || fallback;
+}
+
 export async function exportAdmissionDocument(
   patientName: string,
-  format: 'txt' | 'docx' | 'csv',
+  format: 'txt' | 'docx',
+  patientId?: string,
 ): Promise<void> {
-  const slug =
-    patientName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'patient';
+  const safeName = sanitizeDownloadPart(patientName, 'Patient');
+  const fallback = patientId
+    ? `${safeName}_${sanitizeDownloadPart(patientId, 'ID')}.${format}`
+    : `${safeName}.${format}`;
   await downloadAuthenticatedFile(
     `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/export?format=${format}`,
-    `bsf-admission-${slug}.${format}`,
+    fallback,
   );
 }
 
@@ -1468,16 +1481,25 @@ export async function updateFinanceTransaction(
   return res.data;
 }
 
-export async function exportPatientFinanceCsv(
+export async function deleteFinanceTransaction(
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch<{ deleted: true; id: string }>(
+    `/api/v1/admin/finance/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+  return res.data;
+}
+
+export async function exportPatientFinanceExcel(
   patientName: string,
 ): Promise<void> {
-  const slug =
-    patientName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'patient';
+  const safeName = sanitizeDownloadPart(patientName, 'Patient');
+  const currentDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+  }).format(new Date());
   await downloadAuthenticatedFile(
-    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance/export`,
-    `bsf-finance-${slug}.csv`,
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance/export?format=xlsx`,
+    `${safeName}_Finance_${currentDate}.xlsx`,
   );
 }

@@ -104,7 +104,7 @@ describe('Media Upload & Object Storage Integration (e2e)', () => {
       .set('User-Agent', 'supertest-media-e2e')
       .send({ email: contentMgrEmail, password: testPassword })
       .expect(200);
-    const cmCookies = cmLogin.headers['set-cookie'] as string[];
+    const cmCookies = cmLogin.headers['set-cookie'] as unknown as string[];
     const cmCsrf = extractCsrfValue(cmCookies);
 
     // 1. Upload disguised .txt as .jpg -> rejected 422 UNSUPPORTED_MEDIA_TYPE
@@ -197,7 +197,7 @@ describe('Media Upload & Object Storage Integration (e2e)', () => {
       .set('User-Agent', 'supertest-media-e2e')
       .send({ email: adminEmail, password: testPassword })
       .expect(200);
-    const adminCookies = adminLogin.headers['set-cookie'] as string[];
+    const adminCookies = adminLogin.headers['set-cookie'] as unknown as string[];
     const adminCsrf = extractCsrfValue(adminCookies);
 
     await prisma.service.create({

@@ -100,7 +100,7 @@ describe('Comprehensive Admin RBAC Endpoint Matrix (e2e)', () => {
         .send({ email, password: testPassword })
         .expect(200);
 
-      const cookies = loginRes.headers['set-cookie'] as string[];
+      const cookies = loginRes.headers['set-cookie'] as unknown as string[];
       sessions[roleName] = {
         cookies,
         csrfToken: extractCsrfValue(cookies),

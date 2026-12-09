@@ -119,7 +119,7 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
     expect(loginRes.body.data.user.roles).toContain('SUPER_ADMIN');
     expect(loginRes.body.data.user.permissions).toHaveLength(21);
 
-    const initialCookies = loginRes.headers['set-cookie'] as string[];
+    const initialCookies = loginRes.headers['set-cookie'] as unknown as string[];
     expect(initialCookies.some((c) => c.startsWith('bsf_session='))).toBe(true);
 
     const refreshRes = await request(app.getHttpServer())
@@ -128,7 +128,7 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
       .set('Cookie', initialCookies)
       .expect(200);
 
-    const refreshedCookies = refreshRes.headers['set-cookie'] as string[];
+    const refreshedCookies = refreshRes.headers['set-cookie'] as unknown as string[];
     expect(refreshedCookies).toBeDefined();
 
     await request(app.getHttpServer())
@@ -160,7 +160,7 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
       .set('User-Agent', 'supertest-auth-e2e')
       .send({ email: tempEmail, password: 'InitialTempPass@123' })
       .expect(200);
-    const oldSessionCookies = preResetLogin.headers['set-cookie'] as string[];
+    const oldSessionCookies = preResetLogin.headers['set-cookie'] as unknown as string[];
 
     const forgotRes = await request(app.getHttpServer())
       .post('/api/v1/auth/forgot-password')

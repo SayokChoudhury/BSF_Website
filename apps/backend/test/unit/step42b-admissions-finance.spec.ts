@@ -1,7 +1,6 @@
+import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { UTF8_BOM } from '../../src/common/utils/csv-export.util.js';
 import {
-  buildAdmissionCsvDocument,
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
 } from '../../src/modules/admissions/admission-export.util.js';
@@ -14,6 +13,24 @@ import {
   computeFinanceSummary,
   resolveFinanceStatusState,
 } from '../../src/modules/finance/finance-summary.util.js';
+import { buildFinanceWorkbookXlsx } from '../../src/modules/finance/finance-xlsx-export.util.js';
+
+function readZipXmlEntries(zipBuf: Buffer): Record<string, string> {
+  const result: Record<string, string> = {};
+  let offset = 0;
+  while (offset + 30 <= zipBuf.length) {
+    if (zipBuf.readUInt32LE(offset) !== 0x04034b50) break;
+    const compSize = zipBuf.readUInt32LE(offset + 18);
+    const nameLen = zipBuf.readUInt16LE(offset + 26);
+    const extraLen = zipBuf.readUInt16LE(offset + 28);
+    const name = zipBuf.subarray(offset + 30, offset + 30 + nameLen).toString('utf8');
+    const dataStart = offset + 30 + nameLen + extraLen;
+    const compressed = zipBuf.subarray(dataStart, dataStart + compSize);
+    result[name] = inflateRawSync(compressed).toString('utf8');
+    offset = dataStart + compSize;
+  }
+  return result;
+}
 
 const SAMPLE_ADMISSION: PatientAdmissionDetailView = {
   patientName: 'Aarav Sen',
@@ -95,7 +112,7 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     expect(parsed.patientId).toBeUndefined();
   });
 
-  it('generates Simple Text (.txt), OpenXML Word (.docx), and formula-safe CSV documents', () => {
+  it('generates Simple Text (.txt) and OpenXML Word (.docx) admission documents', () => {
     const txt = buildAdmissionTextDocument(SAMPLE_ADMISSION).toString('utf8');
     expect(txt).toContain('1. PATIENT PERSONAL INFORMATION');
     expect(txt).toContain('6. DISCHARGE INFORMATION');
@@ -106,42 +123,81 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     // Valid ZIP local file header magic bytes: PK\x03\x04
     expect(docx.subarray(0, 4).toString('binary')).toBe('PK\x03\x04');
     expect(docx.toString('utf8')).toContain('word/document.xml');
-
-    const injectedRecord: PatientAdmissionDetailView = {
-      ...SAMPLE_ADMISSION,
-      reasonForAdmission: '=HYPERLINK("http://evil")',
-    };
-    const csv = buildAdmissionCsvDocument(injectedRecord).toString('utf8');
-    expect(csv.startsWith(UTF8_BOM)).toBe(true);
-    expect(csv).toContain('"\'=HYPERLINK(""http://evil"")"');
   });
 });
 
 describe('Step 42B Finance Ledger & Status Logic', () => {
-  it('computes exact INR totals keeping Balance Due = Completed Bills - Completed Payments - Adjustments', () => {
+  it('computes exact INR totals keeping Balance Due = Pending Dues - Completed Payments/Adjustments and ensures completed bills never add to due', () => {
     const summary = computeFinanceSummary([
       { transactionType: 'BILL', transactionAmountInr: '15000.50', status: 'COMPLETED' },
-      { transactionType: 'PAYMENT', transactionAmountInr: '8000.25', status: 'COMPLETED' },
-      { transactionType: 'ADVANCE', transactionAmountInr: '2000.00', status: 'COMPLETED' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '2000.00', status: 'COMPLETED' },
+      { transactionType: 'ADVANCE', transactionAmountInr: '1000.00', status: 'COMPLETED' },
       { transactionType: 'ADJUSTMENT', transactionAmountInr: '500.00', status: 'COMPLETED' },
       { transactionType: 'EXPENSE', transactionAmountInr: '1250.75', status: 'COMPLETED' },
-      { transactionType: 'BILL', transactionAmountInr: '3000.00', status: 'PENDING' },
+      { transactionType: 'BILL', transactionAmountInr: '10000.00', status: 'PENDING' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '1500.00', status: 'PENDING' },
       { transactionType: 'PAYMENT', transactionAmountInr: '1000.00', status: 'CANCELLED' },
       { transactionType: 'PAYMENT', transactionAmountInr: '500.00', status: 'REFUNDED' },
     ]);
 
     expect(summary.currency).toBe('INR');
     expect(summary.completedBilledInr).toBe(15000.5);
-    expect(summary.completedPaidInr).toBe(10000.25);
+    expect(summary.completedPaidInr).toBe(3000);
     expect(summary.completedAdjustmentsInr).toBe(500);
     expect(summary.completedExpensesInr).toBe(1250.75);
-    expect(summary.balanceDueInr).toBe(4500.25);
-    expect(summary.pendingCount).toBe(1);
-    expect(summary.pendingTotalInr).toBe(3000);
+    expect(summary.pendingPaymentsInr).toBe(1500);
+    // 10000 (pending bill) + 1500 (pending payment) + 500 (refunded) - 3000 (completed paid) - 500 (adjustment) = 8500
+    expect(summary.balanceDueInr).toBe(8500);
+    expect(summary.advanceInr).toBe(0);
+    expect(summary.pendingCount).toBe(2);
+    expect(summary.pendingTotalInr).toBe(11500);
     expect(summary.cancelledCount).toBe(1);
     expect(summary.cancelledTotalInr).toBe(1000);
     expect(summary.refundedCount).toBe(1);
     expect(summary.refundedTotalInr).toBe(500);
+
+    // Completed-only BILL must result in 0 balance due and 0 advance
+    const settledBillSummary = computeFinanceSummary([
+      { transactionType: 'BILL', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+    ]);
+    expect(settledBillSummary.balanceDueInr).toBe(0);
+    expect(settledBillSummary.advanceInr).toBe(0);
+
+    // Overpayment: 16000 pending due with 20000 completed payment -> Net Balance Due = 0, Advance = 4000
+    const overpaymentSummary = computeFinanceSummary([
+      { transactionType: 'BILL', transactionAmountInr: '16000.00', status: 'PENDING' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '20000.00', status: 'COMPLETED' },
+    ]);
+    expect(overpaymentSummary.completedPaidInr).toBe(20000);
+    expect(overpaymentSummary.balanceDueInr).toBe(0);
+    expect(overpaymentSummary.advanceInr).toBe(4000);
+
+    // Refunded transaction reduces Advance when advance exists
+    const refundReducesAdvance = computeFinanceSummary([
+      { transactionType: 'BILL', transactionAmountInr: '16000.00', status: 'PENDING' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '20000.00', status: 'COMPLETED' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '1500.00', status: 'REFUNDED' },
+    ]);
+    expect(refundReducesAdvance.advanceInr).toBe(2500);
+    expect(refundReducesAdvance.balanceDueInr).toBe(0);
+    expect(refundReducesAdvance.refundedTotalInr).toBe(1500);
+
+    // Refunded transaction exceeding Advance flips remaining amount into Net Balance Due
+    const refundExceedsAdvance = computeFinanceSummary([
+      { transactionType: 'BILL', transactionAmountInr: '16000.00', status: 'PENDING' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '20000.00', status: 'COMPLETED' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '5000.00', status: 'REFUNDED' },
+    ]);
+    expect(refundExceedsAdvance.advanceInr).toBe(0);
+    expect(refundExceedsAdvance.balanceDueInr).toBe(1000);
+
+    // Refunded transaction when already due increases Net Balance Due further
+    const refundIncreasesDue = computeFinanceSummary([
+      { transactionType: 'BILL', transactionAmountInr: '10000.00', status: 'PENDING' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '2000.00', status: 'REFUNDED' },
+    ]);
+    expect(refundIncreasesDue.advanceInr).toBe(0);
+    expect(refundIncreasesDue.balanceDueInr).toBe(12000);
   });
 
   it('syncs check/uncheck isSettled and cancelled/refunded transitions cleanly', () => {
@@ -164,7 +220,7 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
     expect(cancelled.cancelledOrRefundedAt).toBeInstanceOf(Date);
   });
 
-  it('enforces INR currency and positive amount in finance DTO validation', () => {
+  it('enforces INR currency, permitted ledger transaction types, and positive amount in finance DTO validation', () => {
     expect(() =>
       createFinanceTransactionSchema.parse({
         patientName: 'Aarav Sen',
@@ -172,6 +228,16 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
         transactionAmountInr: -100,
         transactionDate: '2026-12-08',
         transactionReason: 'Invalid negative bill',
+      }),
+    ).toThrow();
+
+    expect(() =>
+      createFinanceTransactionSchema.parse({
+        patientName: 'Aarav Sen',
+        transactionType: 'EXPENSE',
+        transactionAmountInr: 500,
+        transactionDate: '2026-12-08',
+        transactionReason: 'Disallowed internal expense entry',
       }),
     ).toThrow();
 
@@ -185,5 +251,73 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
     });
     expect(valid.currency).toBe('INR');
     expect(valid.transactionAmountInr).toBe(4500);
+  });
+
+  it('builds a valid formatted .xlsx workbook with bold styles, spacing, indentation, and INR values', () => {
+    const buffer = buildFinanceWorkbookXlsx({
+      patient: {
+        patientName: 'Aarav Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: '2026-12-08',
+        dischargeStatus: 'Admitted',
+        assignedRoomBedNo: 'Ward B / Bed 4',
+      },
+      summary: {
+        currency: 'INR',
+        totalTransactions: 2,
+        completedBilledInr: 0,
+        completedPaidInr: 20000,
+        completedAdjustmentsInr: 0,
+        completedExpensesInr: 0,
+        pendingPaymentsInr: 0,
+        advanceInr: 4000,
+        balanceDueInr: 0,
+        pendingCount: 1,
+        pendingTotalInr: 16000,
+        cancelledCount: 0,
+        cancelledTotalInr: 0,
+        refundedCount: 0,
+        refundedTotalInr: 0,
+      },
+      transactions: [
+        {
+          id: 'tx-1',
+          patientName: 'Aarav Sen',
+          patientId: 'BSF-PAT-2026-0001',
+          transactionType: 'BILL',
+          category: 'TREATMENT_FEE',
+          currency: 'INR',
+          transactionAmountInr: 16000,
+          transactionDate: '2026-12-08T00:00:00.000Z',
+          transactionReason: '30-Day Recovery Package',
+          paymentMethod: null,
+          referenceNo: null,
+          status: 'PENDING',
+          isSettled: false,
+          settledAt: null,
+          cancelledOrRefundedAt: null,
+          statusNote: null,
+          createdById: null,
+          updatedById: null,
+          createdAt: '2026-12-08T00:00:00.000Z',
+          updatedAt: '2026-12-08T00:00:00.000Z',
+        },
+      ],
+      statementDate: '2026-12-09',
+    });
+
+    expect(buffer.subarray(0, 4).toString('hex')).toBe('504b0304');
+    const entries = readZipXmlEntries(buffer);
+    expect(entries['xl/workbook.xml']).toContain('Patient Finance Ledger');
+    expect(entries['xl/styles.xml']).toContain('<b/>');
+    expect(entries['xl/styles.xml']).toContain('#,##0.00');
+    expect(entries['xl/styles.xml']).toContain('indent="1"');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('width="4"');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain(
+      'BOLPUR SHANTI FOUNDATION',
+    );
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('Advance (Credit Balance)');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('<v>4000</v>');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('30-Day Recovery Package');
   });
 });

@@ -152,6 +152,8 @@ export interface PatientFinanceSummaryView {
   completedPaidInr: number;
   completedAdjustmentsInr: number;
   completedExpensesInr: number;
+  pendingPaymentsInr: number;
+  advanceInr: number;
   balanceDueInr: number;
   pendingCount: number;
   pendingTotalInr: number;

@@ -89,7 +89,7 @@ describe('Rehabilitation Services API Integration (e2e)', () => {
       .expect(200);
     await request(app.getHttpServer())
       .get('/api/v1/admin/services')
-      .set('Cookie', emLogin.headers['set-cookie'] as string[])
+      .set('Cookie', emLogin.headers['set-cookie'] as unknown as string[])
       .expect(403);
 
     // 2. CONTENT_MANAGER creates clinical draft service with clinicalReviewed: false
@@ -98,7 +98,7 @@ describe('Rehabilitation Services API Integration (e2e)', () => {
       .set('User-Agent', 'supertest-services-e2e')
       .send({ email: cmEmail, password: testPassword })
       .expect(200);
-    const cmCookies = cmLogin.headers['set-cookie'] as string[];
+    const cmCookies = cmLogin.headers['set-cookie'] as unknown as string[];
     const cmCsrf = extractCsrfValue(cmCookies);
 
     const createRes = await request(app.getHttpServer())
@@ -195,7 +195,7 @@ describe('Rehabilitation Services API Integration (e2e)', () => {
       .set('User-Agent', 'supertest-services-e2e')
       .send({ email: adminEmail, password: testPassword })
       .expect(200);
-    const adminCookies = adminLogin.headers['set-cookie'] as string[];
+    const adminCookies = adminLogin.headers['set-cookie'] as unknown as string[];
     const adminCsrf = extractCsrfValue(adminCookies);
 
     await request(app.getHttpServer())

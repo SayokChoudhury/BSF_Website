@@ -89,7 +89,7 @@ describe('Staff Management API Integration (e2e)', () => {
       .expect(200);
     await request(app.getHttpServer())
       .get('/api/v1/admin/staff')
-      .set('Cookie', cmLogin.headers['set-cookie'] as string[])
+      .set('Cookie', cmLogin.headers['set-cookie'] as unknown as string[])
       .expect(403);
 
     // 2. ADMIN creates two staff profiles (first with qualificationsVerified: false)
@@ -98,7 +98,7 @@ describe('Staff Management API Integration (e2e)', () => {
       .set('User-Agent', 'supertest-staff-e2e')
       .send({ email: adminEmail, password: testPassword })
       .expect(200);
-    const adminCookies = adminLogin.headers['set-cookie'] as string[];
+    const adminCookies = adminLogin.headers['set-cookie'] as unknown as string[];
     const adminCsrf = extractCsrfValue(adminCookies);
 
     const staff1Res = await request(app.getHttpServer())
