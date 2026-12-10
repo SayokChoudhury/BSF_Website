@@ -83,4 +83,80 @@ describe('Backend Env Configuration Validation (env.schema.ts)', () => {
     const parsed = loadAndValidateEnv();
     expect(parsed.MAIL_FROM).toBe('Bolpur Shanti Foundation <bsf@gmail.com>');
   });
+
+  it('validates MAIL_PROVIDER=resend without requiring any SMTP variables', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.MAIL_PROVIDER = 'resend';
+    process.env.RESEND_API_KEY = 're_test_123456789';
+    process.env.MAIL_FROM = 'Bolpur Shanti Foundation <onboarding@resend.dev>';
+    process.env.ADMIN_NOTIFICATION_EMAIL = 'owner@gmail.com';
+    process.env.MAIL_REPLY_TO = 'owner@gmail.com';
+    process.env.SMTP_HOST = '';
+    process.env.SMTP_PORT = '';
+    process.env.SMTP_USER = '';
+    process.env.SMTP_PASS = '';
+
+    const { loadAndValidateEnv } = await import('../../src/config/env.schema.js');
+    const parsed = loadAndValidateEnv();
+
+    expect(parsed.MAIL_PROVIDER).toBe('resend');
+    expect(parsed.RESEND_API_KEY).toBe('re_test_123456789');
+    expect(parsed.MAIL_FROM).toBe('Bolpur Shanti Foundation <onboarding@resend.dev>');
+    expect(parsed.MAIL_REPLY_TO).toBe('owner@gmail.com');
+    expect(parsed.SMTP_PORT).toBeUndefined();
+  });
+
+  it('fails fast naming RESEND_API_KEY when MAIL_PROVIDER=resend lacks API key', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.MAIL_PROVIDER = 'resend';
+    process.env.RESEND_API_KEY = '   ';
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+
+    const { loadAndValidateEnv } = await import('../../src/config/env.schema.js');
+    expect(() => loadAndValidateEnv()).toThrow(/RESEND_API_KEY/);
+  });
+
+  it('fails fast naming MAIL_FROM and ADMIN_NOTIFICATION_EMAIL when missing or invalid', async () => {
+    process.env.MAIL_PROVIDER = 'resend';
+    process.env.RESEND_API_KEY = 're_test_123456789';
+    process.env.MAIL_FROM = 'invalid-sender';
+
+    const { loadAndValidateEnv } = await import('../../src/config/env.schema.js');
+    expect(() => loadAndValidateEnv()).toThrow(/MAIL_FROM/);
+
+    vi.resetModules();
+    process.env.MAIL_FROM = 'Bolpur Shanti Foundation <onboarding@resend.dev>';
+    process.env.ADMIN_NOTIFICATION_EMAIL = 'not-an-email';
+    const { loadAndValidateEnv: loadAgain } = await import('../../src/config/env.schema.js');
+    expect(() => loadAgain()).toThrow(/ADMIN_NOTIFICATION_EMAIL/);
+  });
+
+  it('requires explicit MAIL_PROVIDER and full SMTP credentials in production when smtp is selected', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.MAIL_PROVIDER;
+    const { loadAndValidateEnv } = await import('../../src/config/env.schema.js');
+    expect(() => loadAndValidateEnv()).toThrow(/MAIL_PROVIDER/);
+
+    vi.resetModules();
+    process.env.NODE_ENV = 'production';
+    process.env.MAIL_PROVIDER = 'smtp';
+    process.env.SMTP_HOST = 'smtp.example.org';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_USER = '';
+    process.env.SMTP_PASS = '';
+    const { loadAndValidateEnv: loadSmtp } = await import('../../src/config/env.schema.js');
+    expect(() => loadSmtp()).toThrow(/SMTP_USER/);
+  });
+
+  it('validates optional MAIL_REPLY_TO and rejects invalid mailbox values', async () => {
+    process.env.MAIL_REPLY_TO = '   ';
+    const { loadAndValidateEnv } = await import('../../src/config/env.schema.js');
+    expect(loadAndValidateEnv().MAIL_REPLY_TO).toBeUndefined();
+
+    vi.resetModules();
+    process.env.MAIL_REPLY_TO = 'bad-reply-to';
+    const { loadAndValidateEnv: loadInvalid } = await import('../../src/config/env.schema.js');
+    expect(() => loadInvalid()).toThrow(/MAIL_REPLY_TO/);
+  });
 });

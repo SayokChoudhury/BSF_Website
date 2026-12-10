@@ -173,15 +173,6 @@ export function PatientFinancePage() {
     !startedFromReload && activePatientName ? activePatientName : '',
   );
   const [appliedSearch, setAppliedSearch] = React.useState('');
-  const [statusFilter, setStatusFilter] = React.useState<
-    FinanceTransactionStatus | ''
-  >('');
-  const [typeFilter, setTypeFilter] = React.useState<
-    FinanceTransactionType | ''
-  >('');
-  const [methodFilter, setMethodFilter] = React.useState<
-    FinancePaymentMethod | ''
-  >('');
   const [fromDate, setFromDate] = React.useState('');
   const [toDate, setToDate] = React.useState('');
 
@@ -290,9 +281,6 @@ export function PatientFinancePage() {
           page: 1,
           limit: 50,
           search: appliedSearch,
-          status: statusFilter,
-          transactionType: typeFilter,
-          paymentMethod: methodFilter,
           fromDate,
           toDate,
         });
@@ -315,9 +303,6 @@ export function PatientFinancePage() {
     activePatientName,
     patientLedgerSearchActive,
     appliedSearch,
-    statusFilter,
-    typeFilter,
-    methodFilter,
     fromDate,
     toDate,
   ]);
@@ -401,9 +386,6 @@ export function PatientFinancePage() {
     setNotice(null);
     setError(null);
     setAutocompleteValue('');
-    setStatusFilter('');
-    setTypeFilter('');
-    setMethodFilter('');
     setFromDate('');
     setToDate('');
     clearFinanceResults();
@@ -583,24 +565,12 @@ export function PatientFinancePage() {
     if (!hasSearched) return [];
     if (!dashboard) return globalList;
     return dashboard.transactions.filter((tx) => {
-      if (statusFilter && tx.status !== statusFilter) return false;
-      if (typeFilter && tx.transactionType !== typeFilter) return false;
-      if (methodFilter && tx.paymentMethod !== methodFilter) return false;
       const txDay = tx.transactionDate.slice(0, 10);
       if (fromDate && txDay < fromDate) return false;
       if (toDate && txDay > toDate) return false;
       return true;
     });
-  }, [
-    hasSearched,
-    dashboard,
-    globalList,
-    statusFilter,
-    typeFilter,
-    methodFilter,
-    fromDate,
-    toDate,
-  ]);
+  }, [hasSearched, dashboard, globalList, fromDate, toDate]);
 
   const selectedTx = React.useMemo(
     () =>
@@ -1451,7 +1421,7 @@ export function PatientFinancePage() {
                           const val = e.target.value;
                           setNotice(null);
                           setFromDate(val);
-                          if (val || autocompleteValue.trim() || statusFilter || typeFilter || methodFilter || toDate) {
+                          if (val || autocompleteValue.trim() || toDate) {
                             setHasSearched(true);
                           } else {
                             clearFinanceResults();
@@ -1468,7 +1438,7 @@ export function PatientFinancePage() {
                           const val = e.target.value;
                           setNotice(null);
                           setToDate(val);
-                          if (val || autocompleteValue.trim() || statusFilter || typeFilter || methodFilter || fromDate) {
+                          if (val || autocompleteValue.trim() || fromDate) {
                             setHasSearched(true);
                           } else {
                             clearFinanceResults();
@@ -1476,91 +1446,6 @@ export function PatientFinancePage() {
                         }}
                       />
                     </div>
-                  </div>
-
-                  <div className="space-y-1.5 lg:col-span-4">
-                    <Label htmlFor="fin-filter-status">Payment Status</Label>
-                    <select
-                      id="fin-filter-status"
-                      className={SELECT_CLASSES}
-                      value={statusFilter}
-                      onChange={(e) => {
-                        const val = e.target.value as FinanceTransactionStatus | '';
-                        setNotice(null);
-                        setStatusFilter(val);
-                        if (val || autocompleteValue.trim() || typeFilter || methodFilter || fromDate || toDate) {
-                          setHasSearched(true);
-                        } else {
-                          clearFinanceResults();
-                        }
-                      }}
-                    >
-                      <option value="">All Statuses</option>
-                      <option value="PENDING">Pending</option>
-                      <option value="COMPLETED">Completed</option>
-                      <option value="CANCELLED">Cancelled</option>
-                      <option value="REFUNDED">Refunded</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5 lg:col-span-4">
-                    <Label htmlFor="fin-filter-type">Transaction Type</Label>
-                    <select
-                      id="fin-filter-type"
-                      className={SELECT_CLASSES}
-                      value={typeFilter}
-                      onChange={(e) => {
-                        const val = e.target.value as FinanceTransactionType | '';
-                        setNotice(null);
-                        setTypeFilter(val);
-                        if (val || autocompleteValue.trim() || statusFilter || methodFilter || fromDate || toDate) {
-                          setHasSearched(true);
-                        } else {
-                          clearFinanceResults();
-                        }
-                      }}
-                    >
-                      <option value="">All Types</option>
-                      {TRANSACTION_TYPES.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                      {draft.editingId &&
-                      !TRANSACTION_TYPES.some(
-                        (opt) => opt.value === draft.transactionType,
-                      ) ? (
-                        <option value={draft.transactionType}>
-                          {draft.transactionType}
-                        </option>
-                      ) : null}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
-                    <Label htmlFor="fin-filter-method">Method</Label>
-                    <select
-                      id="fin-filter-method"
-                      className={SELECT_CLASSES}
-                      value={methodFilter}
-                      onChange={(e) => {
-                        const val = e.target.value as FinancePaymentMethod | '';
-                        setNotice(null);
-                        setMethodFilter(val);
-                        if (val || autocompleteValue.trim() || statusFilter || typeFilter || fromDate || toDate) {
-                          setHasSearched(true);
-                        } else {
-                          clearFinanceResults();
-                        }
-                      }}
-                    >
-                      <option value="">All Methods</option>
-                      {PAYMENT_METHODS.map((pm) => (
-                        <option key={pm.value} value={pm.value}>
-                          {pm.label}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                 </div>
 

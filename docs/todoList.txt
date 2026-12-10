@@ -362,7 +362,7 @@ and non-expert instructions are now isolated in the living document:
 
 Summary of the 2 Gated Deployment Phases:
   - Phase 1 (Pre-Production): Public Frontend on Vercel + Backend/Admin UI/
-    PostgreSQL on Railway + Pre-Prod S3 Object Storage & SMTP.
+    PostgreSQL on Railway + Pre-Prod S3 Object Storage & Resend HTTPS Email API (`MAIL_PROVIDER=resend`).
     (Requires Phase 1 Checklist & Stakeholder Sign-Off before Phase 2.)
   - Phase 2 (Production): Full Production deployment on GoDaddy Virtual Private
     Server (Ubuntu LTS + Nginx + Let's Encrypt SSL + PM2 + Prod DB/Storage).
@@ -374,7 +374,7 @@ Summary of the 2 Gated Deployment Phases:
     - Stage 8 tests passing, zero DB packages in frontend, reverse-proxy/env
       readiness verified, 64-char hex keys ready (Step 42B is independent &
       handled separately in PART 0 without blocking Phase 1/2 deployment).
-[ ] Step 1.1: Provision Pre-Prod Object Storage (R2/Supabase) & SMTP (Section 4.2).
+[ ] Step 1.1: Provision Pre-Prod Object Storage (R2/Supabase) & Resend HTTPS Email API (`MAIL_PROVIDER=resend`, Section 4.2).
 [ ] Step 1.2: Deploy Backend + Admin UI + PostgreSQL on Railway (Section 4.3):
     - Build: npm ci && npm --prefix admin-ui ci && npx prisma generate && npm run build
     - Start: npx prisma migrate deploy && npm run start:prod

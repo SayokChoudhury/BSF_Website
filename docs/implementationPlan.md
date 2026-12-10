@@ -156,7 +156,7 @@
   2. Inside `apps/backend`, install core packages:
      - Validation & Docs: `npm install zod @nestjs/swagger swagger-ui-express`
      - Security & Logging: `npm install helmet @nestjs/throttler argon2 cookie-parser nestjs-pino pino-http`
-     - Media & Email: `npm install sharp file-type @aws-sdk/client-s3 nodemailer`
+     - Media & Email: `npm install sharp file-type @aws-sdk/client-s3 resend nodemailer`
      - Dev types: `npm install -D @types/cookie-parser @types/nodemailer`
   3. Configure `apps/backend/package.json` to run on port `4000` by default so it never clashes with Frontend port `3000`.
 - **How to Check It Worked:** Run `npm run start:dev` inside `apps/backend` and open `http://localhost:4000`. It responds without crashing.
@@ -321,9 +321,9 @@
 ### Step 20 — Build Email Notification Adapter & Frontend Cache Revalidation Client
 - **Goal:** Create clean helper services so the backend can (a) send password-reset and new-enquiry alert emails, and (b) tell the public website to refresh cached pages immediately when content is published.
 - **Depends On:** Step 05, Step 08.
-- **Files Touched:** `apps/backend/src/infrastructure/mailer/mailer.service.ts`, `apps/backend/src/infrastructure/revalidation/revalidation.service.ts`
+- **Files Touched:** `apps/backend/src/infrastructure/mailer/*` (`mailer.module.ts`, `mailer.service.ts`, `mail-config.service.ts`, `mail-transport.interface.ts`, `resend-mail.provider.ts`, `smtp-mail.provider.ts`), `apps/backend/src/infrastructure/revalidation/revalidation.service.ts`
 - **Instructions:**
-  1. Create `MailerService` using `nodemailer` and `SMTP_*` env vars, with helper methods `sendPasswordResetEmail(to, resetUrl)` and `sendNewEnquiryAlert(referenceCode, category)`. (Never include full enquiry message/phone in email subject lines.)
+  1. Build `MailConfigService`, `MailTransportProvider`, `ResendMailProvider` (using the official `resend` HTTPS SDK, logging Resend email IDs cleanly and throwing explicitly on `{ error }`), and `SmtpMailProvider` (preserving Nodemailer for local Mailpit / optional SMTP), selected by `MAIL_PROVIDER` (`resend` | `smtp`) without silently falling back to SMTP when `resend` is selected. Keep `sendPasswordResetEmail(to, resetUrl)` and `sendNewEnquiryAlert(referenceCode, category, visitorReplyTo?)` PII-free and preserving `MAIL_REPLY_TO` fallback.
   2. Create `RevalidationService.revalidateTags(tags: string[])` sending a `POST` request to `REVALIDATE_WEBHOOK_URL` with `x-revalidate-secret`, catching errors gracefully so a temporarily offline frontend never crashes an admin CMS save.
 - **How to Check It Worked:** Trigger `sendPasswordResetEmail` in a quick test script and see the email appear in Mailpit at `http://localhost:8025`.
 
@@ -804,7 +804,7 @@
 - **Depends On:** Step 57 and Stage 8 verification (independent of Step 42B).
 - **Files Touched:** [deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md)
 - **Milestones (follow full instructions in [deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md)):**
-  - **Step 58 (Pre-Prod Infra):** Provision Pre-Production S3-compatible Object Storage, SMTP, and Railway PostgreSQL 16 (`deploymentPlan.md` §4.2–§4.3).
+  - **Step 58 (Pre-Prod Infra):** Provision Pre-Production S3-compatible Object Storage, **Resend HTTPS Email API** (`MAIL_PROVIDER=resend` + `RESEND_API_KEY` + `onboarding@resend.dev`), and Railway PostgreSQL 16 (`deploymentPlan.md` §4.2–§4.3).
   - **Step 59 (Pre-Prod Backend):** Deploy `apps/backend` (API + Admin UI) to **Railway**, run `prisma migrate deploy` and one-time `prisma db seed`, and rotate Super Admin credentials (`deploymentPlan.md` §4.3).
   - **Step 60 (Pre-Prod Frontend + Sign-Off):** Deploy `apps/frontend` to **Vercel**, cross-link CORS/revalidation URLs, complete the Phase 1 Verification Checklist, and record Stakeholder Sign-Off (`deploymentPlan.md` §4.4–§4.5).
   - **Step 61 (Production VPS Go-Live & Handover):** Provision & harden the **GoDaddy VPS**, configure DNS, PM2, Nginx, Let's Encrypt SSL, Production DB/Storage, replace `[PLACEHOLDER]` copy (`INF-01`–`INF-05`), run backup/rollback drills, and update [context.md](file:///d:/BSF%20Website/docs/context.md) (`deploymentPlan.md` §5).

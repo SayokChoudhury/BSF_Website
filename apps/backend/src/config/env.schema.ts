@@ -3,7 +3,51 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-const envSchema = z.object({
+function isValidMailbox(val: string): boolean {
+  const trimmed = val.trim();
+  if (!trimmed) return false;
+  const angleMatch = trimmed.match(/^[^<>]+<([^<>]+)>$/);
+  const candidate = angleMatch ? angleMatch[1].trim() : trimmed;
+  return z.email().safeParse(candidate).success;
+}
+
+function toTrimmedString(val: unknown): string {
+  if (typeof val === 'string') return val.trim();
+  if (typeof val === 'number' || typeof val === 'boolean') {
+    return String(val).trim();
+  }
+  return '';
+}
+
+const optionalTrimmedString = z.preprocess(
+  (val) => (typeof val === 'string' ? val.trim() : val),
+  z.string().optional().default(''),
+);
+
+const optionalPortSchema = z.preprocess((val) => {
+  if (val === undefined || val === null) return undefined;
+  const raw = toTrimmedString(val);
+  if (raw === '') return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}, z.number().int('SMTP_PORT must be an integer').min(1, 'SMTP_PORT must be between 1 and 65535').max(65535, 'SMTP_PORT must be between 1 and 65535').optional());
+
+const optionalMailboxSchema = z.preprocess(
+  (val) => {
+    if (val === undefined || val === null) return undefined;
+    const raw = toTrimmedString(val);
+    return raw === '' ? undefined : raw;
+  },
+  z
+    .string()
+    .refine(
+      isValidMailbox,
+      'MAIL_REPLY_TO must be a valid email address or "Name <email@domain>"',
+    )
+    .optional(),
+);
+
+const envBaseSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
@@ -42,21 +86,34 @@ const envSchema = z.object({
     message: 'STORAGE_PUBLIC_BASE_URL must be a valid URL',
   }),
 
-  SMTP_HOST: z.string().min(1, 'SMTP_HOST is required'),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535),
-  SMTP_USER: z.string().optional().default(''),
-  SMTP_PASS: z.string().optional().default(''),
+  MAIL_PROVIDER: z.preprocess(
+    (val) => {
+      if (val === undefined || val === null) return undefined;
+      const raw = toTrimmedString(val).toLowerCase();
+      return raw === '' ? undefined : raw;
+    },
+    z
+      .enum(['resend', 'smtp'], {
+        message: 'MAIL_PROVIDER must be either "resend" or "smtp"',
+      })
+      .optional(),
+  ),
+  RESEND_API_KEY: optionalTrimmedString,
+  SMTP_HOST: optionalTrimmedString,
+  SMTP_PORT: optionalPortSchema,
+  SMTP_USER: optionalTrimmedString,
+  SMTP_PASS: optionalTrimmedString,
   MAIL_FROM: z
     .string()
     .trim()
-    .refine((val) => {
-      const angleMatch = val.match(/^[^<>]+<([^<>]+)>$/);
-      const candidate = angleMatch ? angleMatch[1].trim() : val;
-      return z.email().safeParse(candidate).success;
-    }, 'MAIL_FROM must be a valid email address or "Name <email@domain>"'),
+    .refine(
+      isValidMailbox,
+      'MAIL_FROM must be a valid email address or "Name <email@domain>"',
+    ),
   ADMIN_NOTIFICATION_EMAIL: z.email({
     message: 'ADMIN_NOTIFICATION_EMAIL must be a valid email address',
   }),
+  MAIL_REPLY_TO: optionalMailboxSchema,
 
   INITIAL_SUPER_ADMIN_EMAIL: z.email({
     message: 'INITIAL_SUPER_ADMIN_EMAIL must be a valid email address',
@@ -71,6 +128,77 @@ const envSchema = z.object({
   SHARP_MEMORY_CACHE_MB: z.coerce.number().int().min(0).max(256).default(20),
   SHARP_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
 });
+
+const envSchema = envBaseSchema
+  .superRefine((val, ctx) => {
+    if (!val.MAIL_PROVIDER && val.NODE_ENV === 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_PROVIDER'],
+        message:
+          'MAIL_PROVIDER is required in production (set "resend" or "smtp")',
+      });
+      return;
+    }
+
+    const effectiveProvider = val.MAIL_PROVIDER ?? 'smtp';
+
+    if (effectiveProvider === 'resend') {
+      if (!val.RESEND_API_KEY || val.RESEND_API_KEY.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RESEND_API_KEY'],
+          message: 'RESEND_API_KEY is required when MAIL_PROVIDER=resend',
+        });
+      }
+      return;
+    }
+
+    if (!val.SMTP_HOST || val.SMTP_HOST.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_HOST'],
+        message: 'SMTP_HOST is required when MAIL_PROVIDER=smtp',
+      });
+    }
+
+    if (val.SMTP_PORT === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_PORT'],
+        message: 'SMTP_PORT is required when MAIL_PROVIDER=smtp',
+      });
+    }
+
+    const hostLower = (val.SMTP_HOST ?? '').toLowerCase();
+    const isLocalSmtp =
+      hostLower === 'localhost' ||
+      hostLower === '127.0.0.1' ||
+      hostLower === 'mailpit';
+    const requiresSmtpAuth = val.NODE_ENV === 'production' || !isLocalSmtp;
+
+    if (requiresSmtpAuth && (!val.SMTP_USER || val.SMTP_USER.length === 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_USER'],
+        message:
+          'SMTP_USER is required when MAIL_PROVIDER=smtp outside local Mailpit',
+      });
+    }
+
+    if (requiresSmtpAuth && (!val.SMTP_PASS || val.SMTP_PASS.length === 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_PASS'],
+        message:
+          'SMTP_PASS is required when MAIL_PROVIDER=smtp outside local Mailpit',
+      });
+    }
+  })
+  .transform((val) => ({
+    ...val,
+    MAIL_PROVIDER: (val.MAIL_PROVIDER ?? 'smtp') as 'resend' | 'smtp',
+  }));
 
 export type BackendEnv = z.infer<typeof envSchema>;
 

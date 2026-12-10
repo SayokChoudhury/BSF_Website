@@ -55,7 +55,7 @@ flowchart LR
 
     API --> DB["PostgreSQL Database"]
     API --> Storage["S3-Compatible Object Storage"]
-    API --> Mail["SMTP / Email Notification Service"]
+    API --> Mail["Resend HTTPS Email API (or Local Mailpit SMTP)"]
 ```
 
 ### 3.2 Strict Application Boundaries
@@ -87,7 +87,7 @@ flowchart LR
 | **Backend API** | Node.js, TypeScript, NestJS, OpenAPI / Swagger | Modular API services, guards, interceptors, throttler, API docs |
 | **Admin Portal UI** | React, TypeScript, Vite, Tailwind CSS | Isolated management SPA co-hosted under the backend service |
 | **Database & ORM** | PostgreSQL 16, Prisma ORM | Relational data integrity, partial indexes, constraints, versioned migrations |
-| **Media & Email** | Sharp, file-type, AWS S3 SDK, Nodemailer | Image sanitisation/optimisation, object storage adapter, transactional email |
+| **Media & Email** | Sharp, file-type, AWS S3 SDK, Resend SDK, Nodemailer (optional SMTP) | Image sanitisation/optimisation, object storage adapter, HTTPS & SMTP transactional email |
 | **Security & Logging** | Argon2id, Helmet, Pino | Password hashing, DB-backed sessions, CSRF guards, PII-redacting JSON logs |
 | **Testing & QA** | Vitest, Supertest, Playwright, Axe | Unit, API/RBAC integration, end-to-end journeys, WCAG accessibility checks |
 | **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), GoDaddy VPS (Prod), R2/Supabase Storage, Docker Compose | Two-phase rollout (Pre-Production sign-off before Production VPS) plus reproducible local containers |

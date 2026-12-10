@@ -57,6 +57,16 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Transactional Email Configuration
+
+This backend supports dual email providers configured via `MAIL_PROVIDER`:
+
+- **`MAIL_PROVIDER=resend` (Required for Railway Free/Hobby & Recommended for GoDaddy VPS Production):** Uses the official `resend` Node.js SDK over HTTPS (`443`), avoiding blocked outbound SMTP ports (`25`, `465`, `587`). Requires `RESEND_API_KEY`, `MAIL_FROM`, and `ADMIN_NOTIFICATION_EMAIL` (with optional `MAIL_REPLY_TO`).
+  - *Pre-Production Restriction:* Before a custom domain is verified, `Bolpur Shanti Foundation <onboarding@resend.dev>` only delivers to the Resend account owner's email address.
+- **`MAIL_PROVIDER=smtp` (Local Mailpit Development & Optional SMTP Relays):** Uses Nodemailer (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`). Never falls back silently from `resend` to `smtp`.
+
+See [`../../docs/deploymentPlan.md`](../../docs/deploymentPlan.md) for complete Railway pre-production and GoDaddy VPS production setup instructions.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

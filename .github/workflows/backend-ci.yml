@@ -64,6 +64,7 @@ jobs:
       STORAGE_ACCESS_KEY: bsf_s3_admin
       STORAGE_SECRET_KEY: bsf_s3_dev_pass
       STORAGE_PUBLIC_BASE_URL: http://localhost:9000/bsf-media
+      MAIL_PROVIDER: smtp
       SMTP_HOST: localhost
       SMTP_PORT: "1025"
       SMTP_USER: ""

@@ -14,8 +14,8 @@
 | **Phase 1 Status** | `[ ] Not Started` (Pre-Production: Frontend on Vercel, Backend + Admin UI + Postgres on Railway) |
 | **Phase 1 Sign-Off** | `[ ] Pending Verification & Stakeholder Approval` |
 | **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production on GoDaddy Virtual Private Server) |
-| **Document Version** | `1.0` |
-| **Last Updated** | `2026-12-03` |
+| **Document Version** | `1.1` |
+| **Last Updated** | `2026-12-09` |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) |
 
 ---
@@ -28,7 +28,7 @@ This project is split into **two independent applications** inside one folder (`
 2. **Backend API + Admin Portal (`apps/backend`):** The NestJS backend server that validates data, enforces security and login permissions, and also serves the private **Admin Portal** at `/admin` (including the React/Vite UI in `apps/backend/admin-ui`).
 3. **PostgreSQL 16 Database:** The structured digital filing cabinet storing website pages, services, staff profiles, enquiries, admin users, roles, sessions, and audit logs.
 4. **S3-Compatible Object Storage (Cloudflare R2 or Supabase Storage):** A separate cloud media bucket for uploaded photos. Images are **never** stored permanently on the backend server disk because cloud servers reset their local disks on updates.
-5. **Transactional Email (SMTP):** Sends password-reset links and internal staff alerts whenever someone submits an enquiry (using a verified email sender such as Resend, Postmark, Brevo, or Gmail/Google Workspace SMTP).
+5. **Transactional Email (`MAIL_PROVIDER=resend` HTTPS API / Optional SMTP):** Sends admin password-reset links and PII-free internal enquiry alerts over **Resend's HTTPS Email API** (`onboarding@resend.dev` during pre-production testing, switching to `@<YOUR_VERIFIED_DOMAIN>` after domain verification). Local Docker dev uses **Mailpit** (`MAIL_PROVIDER=smtp`).
 
 ### Why Two Deployment Phases?
 
@@ -97,29 +97,37 @@ flowchart LR
 
     Railway --> PG["Railway Managed PostgreSQL 16"]
     Railway --> R2["Cloudflare R2 / Supabase Storage (Pre-Prod Bucket)"]
-    Railway --> SMTP["Transactional SMTP (Resend / Postmark / Brevo)"]
+    Railway --> Resend["Resend HTTPS Email API (Port 443)"]
 ```
 
 > **Why `/admin` Login Works Easily in Phase 1:** Because `apps/backend` serves the Admin Portal (`/admin`) directly from the **same** Railway URL as the API (`/api/v1/*`), login cookies (`bsf_session` and `bsf_csrf` with `SameSite=Lax; Secure`) stay **same-origin**. You do **not** need a custom root domain to test `/admin` in Phase 1!
 
 ---
 
-### 4.2 Step 1.1 — Create Pre-Production Object Storage & SMTP Accounts
+### 4.2 Step 1.1 — Create Pre-Production Object Storage & Resend HTTPS Email Account
 
-1. **Object Storage (Choose Cloudflare R2 *or* Supabase Storage):**
+1. **Object Storage (Supabase Storage *or* Cloudflare R2):**
    - Create a **Pre-Production** bucket named e.g. `bsf-preprod-media` (kept separate from the later production bucket).
    - Enable public read access / public CDN URL for uploaded images (in production mode `NODE_ENV=production`, the backend expects the bucket to exist with public read enabled on your public CDN URL).
    - Note down these 6 values for Railway:
-     - `STORAGE_ENDPOINT` (S3 API endpoint URL, e.g. `https://<account-id>.r2.cloudflarestorage.com`)
+     - `STORAGE_ENDPOINT` (S3 API endpoint URL, e.g. `https://<account-id>.r2.cloudflarestorage.com` or Supabase S3 endpoint)
      - `STORAGE_REGION` (`auto` for Cloudflare R2, or your Supabase bucket region such as `ap-south-1`)
      - `STORAGE_BUCKET` (`bsf-preprod-media`)
      - `STORAGE_ACCESS_KEY` (S3 Access Key ID)
      - `STORAGE_SECRET_KEY` (S3 Secret Access Key)
      - `STORAGE_PUBLIC_BASE_URL` (public base URL where uploaded files are viewed, e.g. `https://pub-xxxx.r2.dev` or `https://<project>.supabase.co/storage/v1/object/public/bsf-preprod-media`)
-2. **Transactional Email (SMTP):**
-   - **Option 1 (No Custom Email Domain Needed — Regular `@gmail.com` Account):** Use Google Gmail SMTP (`smtp.gmail.com`, port `465`) with a **Google App Password** (full step-by-step instructions in [§5.4 item 3](#gmail-smtp-setup-using-a-regular-gmailcom-account)).
-   - **Option 2 (Dedicated Email Provider):** Create an account on **Resend**, **Brevo**, or **Postmark** and copy `SMTP_HOST`, `SMTP_PORT` (`587` or `465`), `SMTP_USER`, `SMTP_PASS`, and sender address `MAIL_FROM`.
-   - Set `ADMIN_NOTIFICATION_EMAIL` to the inbox address that should receive new enquiry notifications.
+2. **Transactional Email via Resend HTTPS API (`MAIL_PROVIDER=resend`):**
+   - **Why SMTP Is Not Used on Railway:** Railway **Free**, **Trial**, and **Hobby** plans block outbound SMTP ports (`25`, `465`, and `587`) per Railway outbound networking limits (`https://docs.railway.com/networking/outbound-networking`). The backend integrates the official **`resend` Node.js SDK**, which communicates exclusively over **HTTPS (port `443`)** instead of SMTP. Do **not** configure `smtp.resend.com` or `SMTP_*` variables on Railway.
+   - **Resend Account & API Key Setup:**
+     1. Register/sign in at `https://resend.com` (free tier covers pre-production testing).
+     2. Go to **API Keys → Create API Key** → choose **Sending access** → copy the generated key (`re_...`).
+     3. **API Key Security:** Keep `RESEND_API_KEY` strictly in Railway / VPS backend environment variables. **Never** commit it to Git or add it to `apps/frontend` / Vercel.
+   - **Pre-Production Testing Sender & Recipient Restriction (No Custom Domain Needed Yet):**
+     - Because no custom domain is purchased yet, use Resend's built-in testing sender:
+       `MAIL_FROM=Bolpur Shanti Foundation <onboarding@resend.dev>`
+     - **Important Restriction:** Resend restricts `onboarding@resend.dev` so it can deliver **only** to the **permitted test recipient (your Resend account owner email address)**. It **cannot** send emails to arbitrary external visitors, random team members, or other Gmail addresses until a custom domain is verified.
+     - Do **not** set a `@gmail.com` address as `MAIL_FROM` (Gmail domains cannot be verified on Resend). You **may** set your Resend account owner `@gmail.com` address as `ADMIN_NOTIFICATION_EMAIL` (and optional `MAIL_REPLY_TO`).
+     - Set `MAIL_PROVIDER=resend` — the backend validates `RESEND_API_KEY`, `MAIL_FROM`, and `ADMIN_NOTIFICATION_EMAIL` at boot and skips mandatory `SMTP_*` checks. It will never silently fall back to SMTP when `MAIL_PROVIDER=resend`.
 
 ---
 
@@ -160,10 +168,20 @@ flowchart LR
 | `STORAGE_ACCESS_KEY` | From Step 1.1 | Storage key ID |
 | `STORAGE_SECRET_KEY` | From Step 1.1 | Storage secret key |
 | `STORAGE_PUBLIC_BASE_URL` | From Step 1.1 | Public CDN URL (no trailing `/`) |
-| `SMTP_HOST` / `SMTP_PORT` | From Step 1.1 | e.g. `smtp.resend.com` / `587` or `465` |
-| `SMTP_USER` / `SMTP_PASS` | From Step 1.1 | SMTP username & API key/password |
-| `MAIL_FROM` | e.g. `no-reply@<verified-sender-domain>` | Verified sender email |
-| `ADMIN_NOTIFICATION_EMAIL` | Team test inbox email | Receives new enquiry alerts |
+| `MAIL_PROVIDER` | `resend` | Required in production; routes all mail over HTTPS API |
+| `RESEND_API_KEY` | `re_your_actual_api_key` | Resend Sending API key (server-side only; never in Git) |
+| `MAIL_FROM` | `Bolpur Shanti Foundation <onboarding@resend.dev>` | Temporary pre-prod testing sender (do **not** use `@gmail.com`) |
+| `ADMIN_NOTIFICATION_EMAIL` | `<your_resend_account_email@gmail.com>` | Must match your Resend account email while using `onboarding@resend.dev` |
+| `MAIL_REPLY_TO` | *(Optional)* `<your_resend_account_email@gmail.com>` | Optional reply-to fallback (visitor `replyTo` takes precedence if set) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | *(Omitted / Not Required)* | Not needed when `MAIL_PROVIDER=resend` (Railway blocks SMTP ports) |
+
+   **Example Railway Email Environment Block (Pre-Production, No Custom Domain Required):**
+   ```env
+   MAIL_PROVIDER=resend
+   RESEND_API_KEY=re_your_actual_api_key
+   MAIL_FROM=Bolpur Shanti Foundation <onboarding@resend.dev>
+   ADMIN_NOTIFICATION_EMAIL=my_resend_account_email@gmail.com
+   ```
 | `INITIAL_SUPER_ADMIN_EMAIL` | e.g. `superadmin@<domain>` | Used for first seed only |
 | `INITIAL_SUPER_ADMIN_PASSWORD` | Temporary strong 12+ char password | Change inside `/admin` immediately after seeding! |
 
@@ -218,9 +236,11 @@ flowchart LR
   - `/process` displays the medical assessment disclaimer.
   - `/donate` hides bank details when `bankDetailsAuthorized` is `false`.
   - `/sitemap.xml` and `/robots.txt` load cleanly with the Vercel domain URLs.
-- [ ] **End-to-End Enquiry Flow:**
-  - Submit a test enquiry on `/enquire` with consent checked → confirmation code (`BSF-2026-...`) displays.
-  - Notification email arrives in `ADMIN_NOTIFICATION_EMAIL` inbox (free of sensitive message/phone leaks if configured PII-free).
+- [ ] **End-to-End Enquiry & Password-Reset Email Testing (Resend Pre-Production):**
+  - **Admission Enquiry Alert:** Submit a test enquiry on `/enquire` with consent checked → confirmation code (`BSF-2026-...`) displays, PostgreSQL saves the row, and the PII-free notification email arrives in `ADMIN_NOTIFICATION_EMAIL` (your Resend account owner inbox).
+  - **Administrator Password Reset:** Seed or create a test admin user whose email matches your **Resend account owner email** (remember `onboarding@resend.dev` rejects arbitrary external addresses before domain verification). Request a reset at `/admin/forgot-password` → verify the email arrives with a working 20-minute link and old sessions are revoked after reset. *(Testing password-reset delivery to arbitrary external emails is deferred until custom domain verification in Production; mocked SDK unit tests cover arbitrary recipients in CI.)*
+  - **Resend API Acceptance & Logs:** Inspect Railway backend logs (`Password reset email accepted by provider=resend id=<resend_email_id>` / `New enquiry alert accepted ... provider=resend id=<resend_email_id>`) and the Resend Dashboard **Emails** log to distinguish API acceptance (`data.id`) from actual inbox delivery/bounce status.
+  - **Resend Error Resilience:** Confirm that if Resend rejects a request (e.g. intentionally testing a temporary bad recipient or simulated error), `POST /api/v1/enquiries` still saves to PostgreSQL and returns `201 Created`, and `/admin/auth/forgot-password` still logs diagnostics safely without leaking `RESEND_API_KEY` or reset tokens.
   - Log in at `https://<railway-domain>/admin/login`, find the test enquiry in `/admin/enquiries`, add a follow-up note, change status, verify persistence, and mark/close the test enquiry cleanly.
 - [ ] **CMS Publish, Preview & Media Upload:**
   - Upload a test image in `/admin/media` with `altText` → verify it converts to WebP, loads from `STORAGE_PUBLIC_BASE_URL`, and appears on the Vercel public site cleanly.
@@ -282,7 +302,7 @@ flowchart LR
 
     BE --> ManagedDB["Option A (Recommended): Managed PostgreSQL 16"]
     BE --> ProdR2["Production Object Storage (bsf-prod-media)"]
-    BE --> ProdSMTP["Production SMTP (SPF + DKIM + DMARC)"]
+    BE --> ProdResend["Resend HTTPS Email API (Verified Domain: SPF + DKIM + DMARC)"]
 ```
 
 ---
@@ -296,7 +316,7 @@ Log into your GoDaddy **Domain Control Center → DNS Management** for `<foundat
 | `A` | `@` | `<VPS_PUBLIC_IP>` | Main public website (`https://<foundation-domain>`) |
 | `A` *(or `CNAME`)* | `www` | `<VPS_PUBLIC_IP>` *(or `@`)* | Redirects `www` cleanly to main site |
 | `A` | `admin` | `<VPS_PUBLIC_IP>` | Backend API & Admin Portal (`https://admin.<foundation-domain>`) |
-| `TXT` / `CNAME` | Per email provider *(skip if using `@gmail.com`)* | SPF, DKIM, DMARC values | Only required if sending from `@<foundation-domain>` (Resend/Brevo/Workspace); skip if using `@gmail.com` |
+| `TXT` / `CNAME` / `MX` | Per Resend domain verification instructions | SPF, DKIM, and DMARC records so Resend can send from `@<foundation-domain>` to external recipients |
 
 *(Wait 5–30 minutes for DNS propagation before running SSL setup in Step 2.5.)*
 
@@ -386,20 +406,25 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
      - **Mandatory for Option B:** Configure an automated nightly `pg_dump` cron job (`0 2 * * * pg_dump ... | gzip > ...`) that copies compressed encrypted backups **off the VPS** (e.g., to a private backup bucket in Cloudflare R2) so a VPS failure never loses data.
 2. **Dedicated Production Object Storage Bucket:**
    - Create a brand-new production bucket (`bsf-prod-media` — **do not** share the Phase 1 `bsf-preprod-media` bucket) with bucket versioning and public-read CDN URL enabled.
-3. **Production Transactional Email (SMTP) & Error Monitoring (Sentry):**
-   - ##### Gmail SMTP Setup (Using a Regular `@gmail.com` Account)
-     This platform only sends **internal admin enquiry alerts** and **admin password-reset emails** (never bulk marketing blasts), so a free `@gmail.com` account (limit: **500 emails/day**) works reliably without buying a dedicated email service:
-     1. **Turn on 2-Step Verification:** Log into your Gmail account → open [Google Account Security](https://myaccount.google.com/security) → enable **2-Step Verification** (Google requires this before App Passwords appear).
-     2. **Create a 16-Character App Password:** In Google Account Security search bar, type **App passwords** → create a new app named `BSF Website Backend` → Google displays a **16-character password** (e.g. `abcd efgh ijkl mnop`). *Do **not** use your regular Gmail login password — Google blocks regular passwords for SMTP.* (`MailerService` strips spaces from copied Google App Passwords automatically, or you can remove spaces yourself.)
-     3. **Set these exact values in `apps/backend/.env` (and Railway Variables in Phase 1):**
-        - `SMTP_HOST=smtp.gmail.com`
-        - `SMTP_PORT=465` *(SSL — or `587` for STARTTLS; test connectivity from your VPS with `nc -vz smtp.gmail.com 465`)*
-        - `SMTP_USER=<your-gmail>@gmail.com`
-        - `SMTP_PASS=<16-char Google App Password>`
-        - `MAIL_FROM=Bolpur Shanti Foundation <<your-gmail>@gmail.com>` *(must use the **same** Gmail address as `SMTP_USER` — Gmail overrides or flags mismatched sender domains)*
-        - `ADMIN_NOTIFICATION_EMAIL=<inbox-email-to-receive-alerts>` *(can be the same `@gmail.com` or another team email)*
-     4. **DNS Note:** Because emails are sent from `@gmail.com`, you do **not** need custom SPF/DKIM/DMARC records on your GoDaddy domain.
-   - **Alternative (Dedicated Provider):** If you switch later to a custom domain email (`@<foundation-domain>` via **Resend**, **Postmark**, or **Brevo**), add their SPF/DKIM/DMARC records in GoDaddy DNS and update `SMTP_*` + `MAIL_FROM` in `.env`.
+3. **Production Transactional Email (Resend HTTPS API with Verified Custom Domain) & Error Monitoring (Sentry):**
+   - The **exact same Resend HTTPS integration (`MAIL_PROVIDER=resend`)** used on Railway runs on GoDaddy VPS with zero code changes and **zero reliance on GoDaddy SMTP relays**.
+   - **Step-by-Step Production Domain Migration in Resend:**
+     1. Purchase and register your institutional domain (represented below as `YOUR_VERIFIED_DOMAIN`).
+     2. In **Resend Dashboard → Domains → Add Domain**, enter your domain (or a dedicated subdomain such as `mail.YOUR_VERIFIED_DOMAIN`).
+     3. Copy the DNS records shown by Resend (**DKIM** `TXT` records, **SPF** `TXT`/`MX` records on the sending subdomain) into **GoDaddy DNS Management**.
+     4. Add a **DMARC** `TXT` record (`_dmarc.YOUR_VERIFIED_DOMAIN`, e.g. `v=DMARC1; p=quarantine; rua=mailto:YOUR_GMAIL_ADDRESS`) in GoDaddy DNS.
+     5. Click **Verify DNS Records** in Resend and wait until DKIM + SPF status show **Verified**.
+     6. Create a dedicated **Production Sending API Key** (`YOUR_PRODUCTION_RESEND_API_KEY`) scoped to your verified domain.
+     7. Replace `onboarding@resend.dev` in `apps/backend/.env` with your verified domain sender:
+        ```env
+        MAIL_PROVIDER=resend
+        RESEND_API_KEY=YOUR_PRODUCTION_RESEND_API_KEY
+        MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>
+        ADMIN_NOTIFICATION_EMAIL=YOUR_GMAIL_ADDRESS
+        MAIL_REPLY_TO=YOUR_GMAIL_ADDRESS
+        ```
+     8. **Test Delivery to External Recipients:** After domain verification, test both an enquiry alert to `ADMIN_NOTIFICATION_EMAIL` and an admin password-reset email to an external staff address (checking Resend **Emails** delivery events).
+   - **Optional Legacy SMTP Provider (`MAIL_PROVIDER=smtp`):** If you ever migrate to a self-managed host that explicitly permits outbound SMTP (`465`/`587`) and requires an SMTP relay, set `MAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, and `ADMIN_NOTIFICATION_EMAIL` (`MailerService` preserves Nodemailer with whitespace-stripped Google App Passwords). Do **not** use `MAIL_PROVIDER=smtp` on Railway Free/Hobby.
    - *(Recommended)* Create two Sentry projects (`bsf-frontend`, `bsf-backend`) with PII scrubbing enabled so phone numbers, emails, and enquiry messages are never logged externally.
 
 ---
@@ -428,7 +453,7 @@ Log in as the `deploy` user on the VPS:
      - `REVALIDATE_WEBHOOK_URL=https://<foundation-domain>/api/revalidate`
      - `REVALIDATE_SECRET=<fresh 64-char hex>`
      - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
-     - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`
+     - `MAIL_PROVIDER=resend`, `RESEND_API_KEY=YOUR_PRODUCTION_RESEND_API_KEY`, `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`, `ADMIN_NOTIFICATION_EMAIL=YOUR_GMAIL_ADDRESS`, `MAIL_REPLY_TO=YOUR_GMAIL_ADDRESS` *(optional)*
      - `INITIAL_SUPER_ADMIN_EMAIL` & temporary `INITIAL_SUPER_ADMIN_PASSWORD` *(min 12 chars)*
      - **Low-Memory VPS settings (uncomment or leave defaults):**
        - `TRUST_PROXY_HOPS=1`
@@ -637,7 +662,12 @@ Because **Step 42B** (`patient_admissions` Admission Details Portal + `patient_f
 | **Public site loads, but enquiry form or browser calls show CORS error** | `FRONTEND_ORIGIN` in backend env does not match the exact browser URL (e.g., `www.` mismatch, `http` vs `https`, or trailing `/`). | Set `FRONTEND_ORIGIN` to exact scheme + domain with **no trailing slash** and redirect `www` → apex (or vice versa). |
 | **Image upload fails with `413 Request Entity Too Large` on VPS** | Nginx defaults to a `1 MB` upload cap, whereas the app supports `5 MB` images. | Confirm `client_max_body_size 10m;` is inside the Nginx `admin.<domain>` server block and reload Nginx. |
 | **Publish works in Admin UI, but Public Website still shows old text** | `REVALIDATE_WEBHOOK_URL` or `REVALIDATE_SECRET` mismatch between Backend and Frontend. | Verify `REVALIDATE_WEBHOOK_URL` points to `https://<frontend-domain>/api/revalidate` and `REVALIDATE_SECRET` matches identically on both apps. |
-| **Backend refuses to start with `[Startup Blocked]`** | A required `.env` variable is missing or shorter than 32 chars (including `INITIAL_SUPER_ADMIN_PASSWORD` min 12 chars). | Run `pm2 logs bsf-backend --lines 50` to read the exact missing variable name printed by Zod startup validation. |
+| **Backend refuses to start with `[Startup Blocked]`** | A required `.env` variable is missing/invalid (`SESSION_SECRET` < 32 chars, `MAIL_PROVIDER` omitted in production, `RESEND_API_KEY` missing for `MAIL_PROVIDER=resend`, or `SMTP_*` missing for `MAIL_PROVIDER=smtp`). | Check Railway / `pm2 logs bsf-backend --lines 50` for the exact Zod validation issue and add the missing variable. |
+| **Resend API returns invalid/revoked API key (`401` / `403`)** | `RESEND_API_KEY` has a typo, extra whitespace, wrong environment, or was revoked in Resend. | Generate a new **Sending access** key in Resend, update `RESEND_API_KEY` in Railway/VPS env, and restart the backend service. |
+| **Email rejected due to restricted testing recipient (`403` / `validation_error`)** | Using `MAIL_FROM=... <onboarding@resend.dev>` to send to an address other than the Resend account owner's email. | In pre-production before custom domain verification, only test sending to your Resend account owner's email address; verify your domain in Resend for external recipients. |
+| **Unverified sender domain / invalid `MAIL_FROM` address** | `MAIL_FROM` uses `@gmail.com` with Resend, uses an unverified domain, or fails `"Name <email@domain>"` validation. | Use `Bolpur Shanti Foundation <onboarding@resend.dev>` in pre-production or `Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>` after DNS verification. |
+| **Resend API error or HTTPS network timeout** | Resend API returned `{ error }` (`4xx`/`5xx`), rate limit hit, or temporary outbound HTTPS failure. | Enquiry rows remain safely saved in PostgreSQL (`201 Created` still succeeds); inspect backend logs (`Resend API returned an error`) + Resend Dashboard **Emails** logs with the logged email `id`. |
+| **SMTP connection timeout on Railway** | `MAIL_PROVIDER=smtp` was set on a Railway Free/Trial/Hobby plan (ports `25`/`465`/`587` are blocked). | Switch to `MAIL_PROVIDER=resend` + `RESEND_API_KEY` so email uses HTTPS (`443`) via the Resend SDK. |
 | **Images appear broken on Public Website** | `STORAGE_PUBLIC_BASE_URL` uses a custom domain not permitted in `next.config.ts`, or bucket lacks public-read policy. | Add `NEXT_PUBLIC_STORAGE_BASE_URL` on Frontend and rebuild, and ensure public `GET` access on the media bucket. |
 | **Build stops suddenly with `Killed` or `exit code 137`** | Server ran out of RAM during `npm run build` on 2 GB VPS. | Confirm `free -h` shows the 3 GB swap file active, run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. |
 | **PM2 app keeps restarting or server feels sluggish after uploads** | Swap missing, `sharp` holding memory, or `NEXT_IMAGE_UNOPTIMIZED` unset on 1 vCPU. | Confirm `ecosystem.config.cjs` (`SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20`, `--max-old-space-size=384`) is active and set `NEXT_IMAGE_UNOPTIMIZED=true` in `apps/frontend/.env.local`. |
@@ -649,3 +679,4 @@ Because **Step 42B** (`patient_admissions` Admission Details Portal + `patient_f
 | Version | Date | Author | Summary of Changes |
 | :--- | :--- | :--- | :--- |
 | `1.0` | `2026-12-03` | Sayok | Created isolated, plain-English two-phase `deploymentPlan.md` (Phase 1: Pre-Production on Vercel + Railway → Sign-Off Gate → Phase 2: Production on GoDaddy VPS) synthesised from all `@docs` specifications and verified codebase build/env requirements. |
+| `1.1` | `2026-12-09` | Sayok | Migrated Railway pre-production & GoDaddy VPS production transactional email instructions from SMTP to **Resend HTTPS Email API** (`MAIL_PROVIDER=resend`, official `resend` SDK), documented `onboarding@resend.dev` testing recipient restrictions, kept `MAIL_PROVIDER=smtp` strictly as an optional fallback for local Mailpit/custom hosts, and added Resend email troubleshooting guides. |

@@ -90,8 +90,6 @@ export function AdmissionsPage() {
     selectedRouteName ?? '',
   );
   const [appliedSearch, setAppliedSearch] = React.useState('');
-  const [admissionTypeFilter, setAdmissionTypeFilter] = React.useState('');
-  const [statusFilter, setStatusFilter] = React.useState('');
   const [fromDate, setFromDate] = React.useState('');
   const [toDate, setToDate] = React.useState('');
   const [items, setItems] = React.useState<PatientAdmissionListItemView[]>([]);
@@ -134,8 +132,6 @@ export function AdmissionsPage() {
         page,
         limit: 20,
         search: appliedSearch,
-        dischargeStatus: statusFilter,
-        admissionType: admissionTypeFilter,
         fromDate,
         toDate,
       });
@@ -157,7 +153,7 @@ export function AdmissionsPage() {
     } finally {
       setLoadingList(false);
     }
-  }, [page, appliedSearch, statusFilter, admissionTypeFilter, fromDate, toDate]);
+  }, [page, appliedSearch, fromDate, toDate]);
 
   const loadDetail = React.useCallback(async (patientName: string) => {
     setLoadingDetail(true);
@@ -223,8 +219,6 @@ export function AdmissionsPage() {
       setSelectedRecord(null);
       setEditingFromDossier(false);
       setAutocompleteValue('');
-      setAdmissionTypeFilter('');
-      setStatusFilter('');
       setFromDate('');
       setToDate('');
       clearSearchResults();
@@ -238,7 +232,7 @@ export function AdmissionsPage() {
     if (nextVal.trim() === '') {
       setAppliedSearch('');
       setPage(1);
-      if (!admissionTypeFilter && !statusFilter && !fromDate && !toDate) {
+      if (!fromDate && !toDate) {
         clearSearchResults();
       }
     }
@@ -257,8 +251,6 @@ export function AdmissionsPage() {
     setNotice(null);
     setError(null);
     setAutocompleteValue('');
-    setAdmissionTypeFilter('');
-    setStatusFilter('');
     setFromDate('');
     setToDate('');
     setPage(1);
@@ -825,7 +817,7 @@ export function AdmissionsPage() {
             <CardContent className="pt-5">
               <form onSubmit={handleSearchDatabase} className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
-                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-5">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
                     <Label
                       htmlFor="admission-dashboard-autocomplete"
                       className="leading-tight"
@@ -846,73 +838,16 @@ export function AdmissionsPage() {
                     />
                   </div>
 
-                  <div className="space-y-1.5 lg:col-span-2">
-                    <Label htmlFor="adm-filter-type" className="leading-tight">
-                      Admission Type
-                    </Label>
-                    <select
-                      id="adm-filter-type"
-                      className={SELECT_CLASSES}
-                      value={admissionTypeFilter}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setNotice(null);
-                        setError(null);
-                        setAdmissionTypeFilter(val);
-                        setPage(1);
-                        if (val || autocompleteValue.trim() || statusFilter || fromDate || toDate) {
-                          setHasSearched(true);
-                        } else {
-                          clearSearchResults();
-                        }
-                      }}
-                    >
-                      <option value="">All Admission Types</option>
-                      <option value="Voluntary">Voluntary</option>
-                      <option value="Family-Assisted">Family-Assisted</option>
-                      <option value="Medical Detox">Medical Detox</option>
-                      <option value="Outpatient">Outpatient</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5 lg:col-span-2">
-                    <Label htmlFor="adm-filter-status" className="leading-tight">
-                      Admission Status
-                    </Label>
-                    <select
-                      id="adm-filter-status"
-                      className={SELECT_CLASSES}
-                      value={statusFilter}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setNotice(null);
-                        setError(null);
-                        setStatusFilter(val);
-                        setPage(1);
-                        if (val || autocompleteValue.trim() || admissionTypeFilter || fromDate || toDate) {
-                          setHasSearched(true);
-                        } else {
-                          clearSearchResults();
-                        }
-                      }}
-                    >
-                      <option value="">All Statuses</option>
-                      <option value="Admitted">Admitted</option>
-                      <option value="Active">Active</option>
-                      <option value="Follow-Up">Follow-Up</option>
-                      <option value="Discharged">Discharged</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
                     <Label htmlFor="adm-filter-from" className="leading-tight">
                       Admission Date Range
                     </Label>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <Input
                         id="adm-filter-from"
                         type="date"
                         aria-label="Admission from date"
+                        className="min-w-[160px]"
                         value={fromDate}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -920,7 +855,7 @@ export function AdmissionsPage() {
                           setError(null);
                           setFromDate(val);
                           setPage(1);
-                          if (val || autocompleteValue.trim() || admissionTypeFilter || statusFilter || toDate) {
+                          if (val || autocompleteValue.trim() || toDate) {
                             setHasSearched(true);
                           } else {
                             clearSearchResults();
@@ -931,6 +866,7 @@ export function AdmissionsPage() {
                         id="adm-filter-to"
                         type="date"
                         aria-label="Admission to date"
+                        className="min-w-[160px]"
                         value={toDate}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -938,7 +874,7 @@ export function AdmissionsPage() {
                           setError(null);
                           setToDate(val);
                           setPage(1);
-                          if (val || autocompleteValue.trim() || admissionTypeFilter || statusFilter || fromDate) {
+                          if (val || autocompleteValue.trim() || fromDate) {
                             setHasSearched(true);
                           } else {
                             clearSearchResults();

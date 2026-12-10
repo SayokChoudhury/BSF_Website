@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
-import nodemailer, { type Transporter } from 'nodemailer';
-import { getBackendEnv } from '../../config/env.schema.js';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { MailConfigService } from './mail-config.service.js';
+import {
+  MAIL_TRANSPORT_PROVIDER,
+  type MailTransportProvider,
+} from './mail-transport.interface.js';
+import { ResendMailProvider } from './resend-mail.provider.js';
+import { SmtpMailProvider } from './smtp-mail.provider.js';
 
 function escapeHtml(value: string): string {
   return value
@@ -11,53 +16,27 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+function createDefaultTransport(config: MailConfigService): MailTransportProvider {
+  if (config.provider === 'resend') {
+    return new ResendMailProvider(config);
+  }
+  return new SmtpMailProvider(config);
+}
+
 @Injectable()
 export class MailerService {
   private readonly logger = new Logger(MailerService.name);
-  private readonly transporter: Transporter;
-  private readonly mailFrom: string;
-  private readonly adminNotificationEmail: string;
-  private readonly appUrl: string;
+  private readonly config: MailConfigService;
+  private readonly transport: MailTransportProvider;
 
-  constructor() {
-    const env = getBackendEnv();
-    this.mailFrom = env.MAIL_FROM;
-    this.adminNotificationEmail = env.ADMIN_NOTIFICATION_EMAIL;
-    this.appUrl = env.APP_URL;
-
-    const smtpHost = env.SMTP_HOST.trim();
-    const smtpUser = env.SMTP_USER.trim();
-    const rawPass = env.SMTP_PASS.trim();
-    // Google App Passwords are displayed in 4-char space-separated groups;
-    // strip spaces automatically for Gmail SMTP so copy-pasted App Passwords work.
-    const smtpPass = smtpHost.toLowerCase().includes('gmail.com')
-      ? rawPass.replace(/\s+/g, '')
-      : rawPass;
-
-    const hasCredentials = smtpUser.length > 0 && smtpPass.length > 0;
-    if (smtpHost.toLowerCase().includes('gmail.com') && !hasCredentials) {
-      this.logger.warn(
-        'Gmail SMTP configured without SMTP_USER/SMTP_PASS; outgoing emails will fail until App Password credentials are set.',
-      );
-    }
-
-    this.transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: env.SMTP_PORT,
-      secure: env.SMTP_PORT === 465,
-      requireTLS: env.SMTP_PORT === 587,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 15_000,
-      ...(hasCredentials
-        ? {
-            auth: {
-              user: smtpUser,
-              pass: smtpPass,
-            },
-          }
-        : {}),
-    });
+  constructor(
+    @Optional() config?: MailConfigService,
+    @Optional()
+    @Inject(MAIL_TRANSPORT_PROVIDER)
+    transport?: MailTransportProvider,
+  ) {
+    this.config = config ?? new MailConfigService();
+    this.transport = transport ?? createDefaultTransport(this.config);
   }
 
   /**
@@ -66,9 +45,10 @@ export class MailerService {
   async sendPasswordResetEmail(to: string, resetUrl: string): Promise<void> {
     const safeUrl = escapeHtml(resetUrl);
 
-    await this.transporter.sendMail({
-      from: this.mailFrom,
+    const result = await this.transport.send({
+      from: this.config.mailFrom,
       to,
+      ...(this.config.mailReplyTo ? { replyTo: this.config.mailReplyTo } : {}),
       subject: 'Password Reset Request — Bolpur Shanti Foundation Admin',
       text: [
         'Bolpur Shanti Foundation — Administrative Portal',
@@ -95,7 +75,11 @@ export class MailerService {
       `,
     });
 
-    this.logger.log('Password reset email dispatched');
+    this.logger.log(
+      `Password reset email accepted by provider=${result.provider}${
+        result.messageId ? ` id=${result.messageId}` : ''
+      }`,
+    );
   }
 
   /**
@@ -105,16 +89,22 @@ export class MailerService {
   async sendNewEnquiryAlert(
     referenceCode: string,
     category: string,
+    visitorReplyTo?: string,
   ): Promise<boolean> {
-    const adminInboxUrl = `${this.appUrl.replace(/\/+$/, '')}/admin/enquiries`;
+    const adminInboxUrl = `${this.config.appUrl.replace(/\/+$/, '')}/admin/enquiries`;
     const safeRef = escapeHtml(referenceCode);
     const safeCategory = escapeHtml(category);
     const safeAdminUrl = escapeHtml(adminInboxUrl);
+    const effectiveReplyTo =
+      visitorReplyTo && visitorReplyTo.trim().length > 0
+        ? visitorReplyTo.trim()
+        : this.config.mailReplyTo;
 
     try {
-      await this.transporter.sendMail({
-        from: this.mailFrom,
-        to: this.adminNotificationEmail,
+      const result = await this.transport.send({
+        from: this.config.mailFrom,
+        to: this.config.adminNotificationEmail,
+        ...(effectiveReplyTo ? { replyTo: effectiveReplyTo } : {}),
         subject: `New ${category} Enquiry Received (${referenceCode})`,
         text: [
           'Bolpur Shanti Foundation — Enquiry Notification',
@@ -140,11 +130,17 @@ export class MailerService {
           </div>
         `,
       });
-      this.logger.log(`New enquiry alert sent for ${referenceCode}`);
+      this.logger.log(
+        `New enquiry alert accepted for ${referenceCode} via provider=${result.provider}${
+          result.messageId ? ` id=${result.messageId}` : ''
+        }`,
+      );
       return true;
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Failed to send enquiry alert for ${referenceCode}: ${msg}`);
+      this.logger.warn(
+        `Failed to send enquiry alert for ${referenceCode} via provider=${this.transport.providerName}: ${msg}`,
+      );
       return false;
     }
   }

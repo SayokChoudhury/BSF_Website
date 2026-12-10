@@ -44,7 +44,7 @@ Final confirmation of items tagged `DEC-*` occurs in Phase 2 prior to Phase 3/4 
 | **ORM & Migrations** | **Prisma ORM** | Declarative `schema.prisma`, versioned SQL migrations (`prisma migrate`), parameterised queries (SQLi prevention), TypeScript types, seed scripts. | Drizzle ORM |
 | **Image & Media Pipeline** | **`sharp` + `file-type` + S3-compatible Storage (Supabase Storage / Cloudflare R2)** | Magic-byte inspection, WebP/responsive resizing, EXIF metadata stripping (removes GPS/device PII), decouples binaries from ephemeral server disks. | Local disk (prohibited) |
 | **Auth & Security** | **Argon2id (`argon2`) + DB-backed Sessions (`HttpOnly` cookies or Refresh Rotation)** | GPU-resistant password hashing; server-side session table enables instant revocation, logout invalidation, and audit tracking. (`DEC-03`) | Stateless JWT only |
-| **Email Transport** | **Nodemailer (SMTP) / Resend Adapter** | Transactional password-reset links and internal new-enquiry notifications behind a swappable `NotificationService` interface. | Direct provider lock-in |
+| **Email Transport** | **Resend HTTPS API (`resend` SDK) + Optional Nodemailer SMTP (`MAIL_PROVIDER`)** | Transactional password-reset links and PII-free internal enquiry notifications behind `MailTransportProvider` (`ResendMailProvider` over HTTPS port `443` for Railway Free/Hobby & GoDaddy VPS; `SmtpMailProvider` for local Mailpit / optional SMTP). | SMTP-only (blocked on Railway Free/Hobby) |
 | **Observability** | **Pino (JSON logs with PII redaction) + Sentry** | Redacts `password`, `token`, `phone`, `email`, `message` fields automatically while capturing latency and errors. | Winston |
 | **Testing Stack** | **Vitest + Supertest + Playwright + `@axe-core/playwright` + Lighthouse CI** | Covers unit tests, API/RBAC integration tests against test PostgreSQL, E2E journeys, and automated WCAG 2.2 AA gates. | Jest + Cypress |
 | **Hosting & Infra** | **Frontend:** Vercel · **Backend:** Render / Railway · **Prod VPS Profile:** GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS (+ 3 GB Swap, Option A Managed DB) · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, managed TLS/SSL, instant release rollbacks, reproducible local development, and low-memory production footprint. (`DEC-04`) | Self-managed 4 GB VPS |
@@ -87,9 +87,9 @@ Final confirmation of items tagged `DEC-*` occurs in Phase 2 prior to Phase 3/4 
                                          |                   |                   |
                                          v                   v                   v
                          +---------------------+   +-------------------+   +-----------+
-                         | MANAGED POSTGRESQL  |   |  OBJECT STORAGE   |   |   SMTP /  |
-                         | - Content & Config  |   |  (S3 / R2 /       |   |  Email    |
-                         | - Enquiries         |   |   Supabase)       |   |  Service  |
+                         | MANAGED POSTGRESQL  |   |  OBJECT STORAGE   |   |  Resend HTTPS |
+                         | - Content & Config  |   |  (S3 / R2 /       |   |  Email API    |
+                         | - Enquiries         |   |   Supabase)       |   | (or SMTP dev) |
                          | - RBAC & Sessions   |   |  - Optimised WebP |   +-----------+
                          | - Audit Logs        |   |  - CDN Delivery   |
                          +---------------------+   +-------------------+
@@ -546,7 +546,7 @@ BSF Website/
 │       │   ├── infrastructure/
 │       │   │   ├── prisma/              # PrismaService
 │       │   │   ├── storage/             # S3/Supabase ObjectStorageAdapter
-│       │   │   ├── mailer/              # SMTP/Resend NotificationAdapter
+│       │   │   ├── mailer/              # ResendMailProvider (HTTPS API) + SmtpMailProvider (Mailpit/SMTP) + MailConfigService + MailerService
 │       │   │   └── revalidation/        # Frontend cache-bust webhook client
 │       │   ├── modules/
 │       │   │   ├── health/
@@ -594,7 +594,7 @@ BSF Website/
 ### 9.2 Environment Templates
 
 - **Frontend (`apps/frontend/.env.example`):** `NEXT_PUBLIC_SITE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_API_URL`, `REVALIDATE_SECRET`, `PREVIEW_SECRET`
-- **Backend (`apps/backend/.env.example`):** `NODE_ENV`, `PORT`, `APP_URL`, `DATABASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET`, `PREVIEW_SECRET`, `REVALIDATE_WEBHOOK_URL`, `REVALIDATE_SECRET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`, `INITIAL_SUPER_ADMIN_EMAIL`, `INITIAL_SUPER_ADMIN_PASSWORD`
+- **Backend (`apps/backend/.env.example`):** `NODE_ENV`, `PORT`, `APP_URL`, `DATABASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET`, `PREVIEW_SECRET`, `REVALIDATE_WEBHOOK_URL`, `REVALIDATE_SECRET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`, `MAIL_PROVIDER` (`resend` | `smtp`), `RESEND_API_KEY` (when `resend`), `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`, `MAIL_REPLY_TO` (optional), `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` (when `smtp`), `INITIAL_SUPER_ADMIN_EMAIL`, `INITIAL_SUPER_ADMIN_PASSWORD`
 
 ### 9.3 CI/CD, Backup & Rollback
 
