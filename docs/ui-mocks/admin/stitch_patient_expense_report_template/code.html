@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Patient Expense Report — Shanti Foundation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap"
+    rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: #ffffff;
+      color: #1e293b;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      width: 794px;
+      min-height: 1123px;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .top-accent-bar {
+      height: 7px;
+      width: 100%;
+      background: linear-gradient(90deg, #0f766e 0%, #0d9488 45%, #2563eb 75%, #d97706 100%);
+    }
+
+    .page-inner {
+      padding: 28px 48px 28px 48px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(135deg, #f0fdfa 0%, #eff6ff 100%);
+      border: 1px solid #99f6e4;
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo-circle {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25);
+    }
+
+    .brand-text h1 {
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f766e;
+      letter-spacing: 0.03em;
+      line-height: 1.2;
+    }
+
+    .brand-text .subtitle {
+      font-size: 11px;
+      color: #1e293b;
+      margin-top: 3px;
+      font-weight: 600;
+    }
+
+    .brand-text .location {
+      font-size: 10px;
+      color: #475569;
+      margin-top: 2px;
+    }
+
+    /* Top Right Centre Image / Logo Section */
+    .centre-media-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #ffffff;
+      border: 1.5px dashed #0d9488;
+      border-radius: 8px;
+      padding: 5px;
+      flex-shrink: 0;
+    }
+
+    .campus-photo {
+      width: 148px;
+      height: 70px;
+      object-fit: cover;
+      display: block;
+      border-radius: 5px;
+    }
+
+    .media-caption {
+      font-size: 8.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #0f766e;
+      margin-top: 4px;
+    }
+
+    /* Report Title */
+    .report-title-block {
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 10px;
+    }
+
+    .report-title-block h2 {
+      font-size: 21px;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+
+    .report-meta {
+      font-size: 11px;
+      color: #475569;
+      margin-top: 4px;
+    }
+
+    .period-pill {
+      background: #fef3c7;
+      color: #b45309;
+      border: 1px solid #fcd34d;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    /* Section Bars */
+    .section-bar {
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 6px 10px;
+      border-radius: 5px 5px 0 0;
+    }
+
+    .bar-teal {
+      background: linear-gradient(90deg, #0f766e, #0d9488);
+    }
+
+    .bar-emerald {
+      background: linear-gradient(90deg, #15803d, #16a34a);
+    }
+
+    .bar-blue {
+      background: linear-gradient(90deg, #1e40af, #2563eb);
+    }
+
+    .bar-amber {
+      background: linear-gradient(90deg, #b45309, #d97706);
+    }
+
+    /* Section Spacing */
+    .section-block {
+      margin-bottom: 14px;
+    }
+
+    /* Info Grid Table */
+    .info-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .info-table td {
+      border: 1px solid #99f6e4;
+      background-color: #f0fdfa;
+      padding: 8px 10px;
+      vertical-align: top;
+      height: 46px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 9.5px;
+      color: #0f766e;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 3px;
+    }
+
+    .field-value {
+      display: block;
+      font-size: 12px;
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    /* Entries Tables (Received & Expense) */
+    .entries-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .entries-table thead th {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: left;
+      padding: 6px 9px;
+    }
+
+    .entries-table thead th.num-col,
+    .entries-table tbody td.num-col {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .entries-table tbody td {
+      padding: 6px 9px;
+      font-size: 10.5px;
+      color: #0f172a;
+      height: 29px;
+      vertical-align: middle;
+    }
+
+    /* Received Table Theme */
+    .received-table thead th {
+      background-color: #dcfce7;
+      color: #14532d;
+      border: 1px solid #86efac;
+    }
+
+    .received-table tbody td {
+      border: 1px solid #bbf7d0;
+    }
+
+    .received-table tbody tr:nth-child(even) {
+      background-color: #f0fdf4;
+    }
+
+    .received-table tbody td.num-col {
+      font-weight: 700;
+      color: #15803d;
+    }
+
+    /* Expense Table Theme */
+    .expense-table thead th {
+      background-color: #dbeafe;
+      color: #1e3a8a;
+      border: 1px solid #93c5fd;
+    }
+
+    .expense-table tbody td {
+      border: 1px solid #bfdbfe;
+    }
+
+    .expense-table tbody tr:nth-child(even) {
+      background-color: #eff6ff;
+    }
+
+    .expense-table tbody td.num-col {
+      font-weight: 700;
+      color: #1e40af;
+    }
+
+    .col-date {
+      width: 15%;
+    }
+
+    .col-head {
+      width: 28%;
+    }
+
+    .col-details {
+      width: 41%;
+    }
+
+    .col-amount {
+      width: 16%;
+    }
+
+    /* Totals & Reconciliation */
+    .totals-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .totals-table td {
+      border: 1px solid #fcd34d;
+      padding: 10px 12px;
+      height: 60px;
+      vertical-align: middle;
+    }
+
+    .total-cell-received {
+      background-color: #f0fdf4;
+    }
+
+    .total-cell-expense {
+      background-color: #eff6ff;
+    }
+
+    .total-cell-balance {
+      background-color: #fef3c7;
+    }
+
+    .total-label {
+      display: block;
+      font-size: 10px;
+      color: #475569;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 4px;
+    }
+
+    .total-value {
+      display: block;
+      font-size: 15px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .val-received {
+      color: #15803d;
+    }
+
+    .val-expense {
+      color: #1e40af;
+    }
+
+    .val-balance {
+      color: #b45309;
+    }
+
+    .balance-hint {
+      display: block;
+      font-size: 9px;
+      color: #92400e;
+      margin-top: 2px;
+    }
+
+    /* Footer / Authorised By */
+    .footer-area {
+      margin-top: 10px;
+    }
+
+    .sign-divider {
+      border: none;
+      border-top: 1.5px solid #cbd5e1;
+      margin-bottom: 16px;
+    }
+
+    .auth-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    .sig-role {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #0f766e;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .org-address {
+      font-size: 11px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .confidential {
+      font-size: 9.5px;
+      color: #64748b;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .page-footer {
+      border-top: 1px solid #cbd5e1;
+      padding-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 9.5px;
+      color: #64748b;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="page">
+    <div class="top-accent-bar"></div>
+
+    <div class="page-inner">
+      <div class="page-body">
+        <!-- Top Header -->
+        <header class="header">
+          <div class="brand-left">
+            <div class="logo-circle">BSF</div>
+            <div class="brand-text">
+              <h1>BOLPUR SHANTI FOUNDATION</h1>
+              <div class="subtitle">De-addiction &amp; Rehabilitation Centre  |  Estd. 2018</div>
+              <div class="location">Bolpur, Birbhum, West Bengal, India</div>
+            </div>
+          </div>
+
+          <div class="centre-media-box">
+            <img class="campus-photo"
+              src="https://lh3.googleusercontent.com/aida/ALJJyrC4VSstNUrLm3AodLiiDVRN4tNF5FtG3uVVUuogXuyl4IZ_YWRMLtIyoA4yP_cPb6aG9dZ6v_Z2rYcDKNZAKQykwd1FaXRcSb2CJj1bMPsQfCg_XxnPgk0_53EqZW392Vg_LNnlyKqmmwM5wjrW1ZstWscLi9kAwGWzG21TgGVBfu1_LcFQJakJHOw35LZjKgoGRHXSMyEXQlLDaMkheBXJERqso73UXc1Vw0zCvdDEoO9lNtyViIEz4ElLku0bikZIIQ"
+              alt="Shanti Foundation Centre Logo / Image">
+            <span class="media-caption">Centre Image / Logo</span>
+          </div>
+        </header>
+
+        <!-- Report Title -->
+        <section class="report-title-block">
+          <div>
+            <h2>Patient Expense Report</h2>
+            <div class="report-meta">
+              Patient-wise expense &amp; receipt summary  |  Form code: SF-REP-04
+            </div>
+          </div>
+          <span class="period-pill">Monthly / Fixed Period</span>
+        </section>
+
+        <!-- Section 1: Patient / Account Information -->
+        <section class="section-block">
+          <div class="section-bar bar-teal">Patient / Account Information</div>
+          <table class="info-table">
+            <tbody>
+              <tr>
+                <td>
+                  <span class="field-label">Report period (From – To)</span>
+                  <span class="field-value">01 Nov 2026 – 30 Nov 2026</span>
+                </td>
+                <td>
+                  <span class="field-label">Patient name</span>
+                  <span class="field-value">Rohan Chatterjee</span>
+                </td>
+                <td>
+                  <span class="field-label">Patient ID</span>
+                  <span class="field-value">SF-2026-0412</span>
+                </td>
+                <td>
+                  <span class="field-label">Opening balance (₹)</span>
+                  <span class="field-value">15,000.00</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Section 2: Received Transaction Entries -->
+        <section class="section-block">
+          <div class="section-bar bar-emerald">Received Transaction Entries</div>
+          <table class="entries-table received-table">
+            <thead>
+              <tr>
+                <th class="col-date">Date</th>
+                <th class="col-head">Payment mode</th>
+                <th class="col-details">Details / receipt no.</th>
+                <th class="col-amount num-col">Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>01/11/2026</td>
+                <td>UPI / Bank Transfer</td>
+                <td>Advance deposit – Ref #UPI-88412</td>
+                <td class="num-col">10,000.00</td>
+              </tr>
+              <tr>
+                <td>15/11/2026</td>
+                <td>Cash</td>
+                <td>Family remittance – Receipt #RC-204</td>
+                <td class="num-col">5,000.00</td>
+              </tr>
+              <tr>
+                <td>25/11/2026</td>
+                <td>NEFT Transfer</td>
+                <td>Mid-month top-up – Ref #NF-44109</td>
+                <td class="num-col">3,000.00</td>
+              </tr>
+              <tr>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td class="num-col"></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Section 3: Expense Report Entries -->
+        <section class="section-block">
+          <div class="section-bar bar-blue">Expense Report Entries</div>
+          <table class="entries-table expense-table">
+            <thead>
+              <tr>
+                <th class="col-date">Date</th>
+                <th class="col-head">Expense head</th>
+                <th class="col-details">Details / bill no.</th>
+                <th class="col-amount num-col">Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>02/11/2026</td>
+                <td>Medication &amp; Pharmacy</td>
+                <td>Prescription refill – Bill #PH-1104</td>
+                <td class="num-col">3,450.00</td>
+              </tr>
+              <tr>
+                <td>05/11/2026</td>
+                <td>Diagnostic Lab Tests</td>
+                <td>LFT &amp; CBC panel – Bill #LB-0892</td>
+                <td class="num-col">1,850.00</td>
+              </tr>
+              <tr>
+                <td>10/11/2026</td>
+                <td>Counselling &amp; Therapy</td>
+                <td>Individual CBT sessions (4x) – #TH-041</td>
+                <td class="num-col">4,000.00</td>
+              </tr>
+              <tr>
+                <td>14/11/2026</td>
+                <td>Dietary &amp; Nutrition</td>
+                <td>Special protein supplement – #DT-219</td>
+                <td class="num-col">1,620.00</td>
+              </tr>
+              <tr>
+                <td>19/11/2026</td>
+                <td>Personal Care &amp; Toiletries</td>
+                <td>Hygiene &amp; daily essentials – #ST-508</td>
+                <td class="num-col">1,430.00</td>
+              </tr>
+              <tr>
+                <td>28/11/2026</td>
+                <td>Doctor Consultation</td>
+                <td>Psychiatric review – Bill #DR-307</td>
+                <td class="num-col">1,500.00</td>
+              </tr>
+              <tr>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td class="num-col"></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Section 4: Totals and Reconciliation -->
+        <section class="section-block">
+          <div class="section-bar bar-amber">Totals and Reconciliation</div>
+          <table class="totals-table">
+            <tbody>
+              <tr>
+                <td class="total-cell-received">
+                  <span class="total-label">Total received (₹)</span>
+                  <span class="total-value val-received">18,000.00</span>
+                </td>
+                <td class="total-cell-expense">
+                  <span class="total-label">Total period expenses (₹)</span>
+                  <span class="total-value val-expense">13,850.00</span>
+                </td>
+                <td class="total-cell-balance">
+                  <span class="total-label">Balance (₹)</span>
+                  <span class="total-value val-balance">19,150.00</span>
+                  <span class="balance-hint">Opening + Received − Expenses</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- Footer / Authorised By -->
+      <div class="footer-area">
+        <hr class="sign-divider">
+
+        <div class="auth-block">
+          <div class="sig-role">Authorised by</div>
+          <div class="org-address">Bolpur Shanti Foundation, Bolpur, Birbhum - 731204, West Bengal</div>
+        </div>
+
+        <p class="confidential">
+          Confidential record – store securely and allow access only to authorised staff.
+        </p>
+      </div>
+    </div>
+  </div>
+
+
+</body>
+
+</html>
