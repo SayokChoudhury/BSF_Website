@@ -117,7 +117,7 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
 
     expect(loginRes.body.success).toBe(true);
     expect(loginRes.body.data.user.roles).toContain('SUPER_ADMIN');
-    expect(loginRes.body.data.user.permissions).toHaveLength(21);
+    expect(loginRes.body.data.user.permissions).toHaveLength(31);
 
     const initialCookies = loginRes.headers['set-cookie'] as unknown as string[];
     expect(initialCookies.some((c) => c.startsWith('bsf_session='))).toBe(true);

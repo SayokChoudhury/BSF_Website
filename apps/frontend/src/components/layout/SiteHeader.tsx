@@ -90,82 +90,82 @@ export function SiteHeader({
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-[#D8E3E1] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-6 xl:px-10">
-        {/* Brand Identity */}
-        <Link
-          href="/"
-          className="flex min-w-0 items-center gap-3 rounded-lg py-1 pr-2 transition-colors hover:opacity-90"
-        >
-          <BrandLogoMark siteIdentity={siteIdentity} />
-
-          <div className="min-w-0">
-            <span className="block truncate font-[family-name:var(--font-plus-jakarta)] text-base font-bold tracking-tight text-[#1A2423] sm:text-lg">
-              {siteIdentity.name}
-            </span>
-            <span className="block truncate text-xs font-medium text-[#4A5D5B]">
-              Estd. {siteIdentity.establishedYear} &middot; {locationLabel}
-            </span>
-          </div>
-        </Link>
-
-        {/* Desktop Navigation */}
-        <nav
-          aria-label="Primary navigation"
-          className="hidden items-center gap-1 lg:flex"
-        >
-          {PRIMARY_NAV_ITEMS.map((item) => {
-            const active = isNavItemActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors xl:px-3",
-                  active
-                    ? "bg-[#EEF4F3] font-semibold text-[#144542]"
-                    : "text-[#4A5D5B] hover:bg-[#EEF4F3]/70 hover:text-[#1A2423]",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Desktop CTA & Mobile Menu Toggle */}
-        <div className="flex shrink-0 items-center gap-2">
-          {primaryPhone ? (
-            <a
-              href={`tel:${primaryPhone.replace(/[^\d+]/g, "")}`}
-              className="hidden items-center gap-1.5 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] px-3 py-2 text-xs font-semibold text-[#144542] transition-colors hover:bg-[#EEF4F3] xl:inline-flex"
-            >
-              <Phone className="h-3.5 w-3.5 text-[#1E5F5B]" aria-hidden="true" />
-              <span>{primaryPhone}</span>
-            </a>
-          ) : null}
-
+        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-6 xl:px-8">
+          {/* Brand Identity */}
           <Link
-            href="/enquire"
-            className="hidden min-h-11 items-center gap-1.5 rounded-lg bg-[#1E5F5B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A7B76] sm:inline-flex"
+            href="/"
+            className="flex min-w-0 items-center gap-2.5 rounded-lg py-1 pr-2 transition-colors hover:opacity-90 sm:gap-3 lg:shrink-0"
           >
-            <span>Enquire Now</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <BrandLogoMark siteIdentity={siteIdentity} />
+
+            <div className="min-w-0">
+              <span className="block font-[family-name:var(--font-plus-jakarta)] text-[15px] font-bold leading-tight tracking-tight text-[#1A2423] max-[380px]:truncate sm:whitespace-nowrap sm:text-base xl:text-lg">
+                {siteIdentity.name}
+              </span>
+              <span className="block truncate text-[11px] font-medium text-[#4A5D5B] sm:text-xs">
+                Estd. {siteIdentity.establishedYear} &middot; {locationLabel}
+              </span>
+            </div>
           </Link>
 
-          <button
-            ref={menuButtonRef}
-            type="button"
-            onClick={() => setOpenForPathname(pathname)}
-            aria-expanded={mobileOpen}
-            aria-controls="mobile-nav-drawer"
-            aria-label="Open navigation menu"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] text-[#1A2423] transition-colors hover:bg-[#EEF4F3] lg:hidden"
+          {/* Desktop Navigation */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-1 lg:flex xl:gap-1.5"
           >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
+            {PRIMARY_NAV_ITEMS.map((item) => {
+              const active = isNavItemActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "whitespace-nowrap rounded-lg px-2.5 py-2 text-[15px] font-medium transition-colors xl:px-3 xl:text-base",
+                    active
+                      ? "bg-[#EEF4F3] font-semibold text-[#144542]"
+                      : "text-[#4A5D5B] hover:bg-[#EEF4F3]/70 hover:text-[#1A2423]",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Desktop CTA & Mobile Menu Toggle */}
+          <div className="flex shrink-0 items-center gap-2">
+            {primaryPhone ? (
+              <a
+                href={`tel:${primaryPhone.replace(/[^\d+]/g, "")}`}
+                className="hidden items-center gap-1.5 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] px-3 py-2 text-xs font-semibold text-[#144542] transition-colors hover:bg-[#EEF4F3] 2xl:inline-flex"
+              >
+                <Phone className="h-3.5 w-3.5 text-[#1E5F5B]" aria-hidden="true" />
+                <span>{primaryPhone}</span>
+              </a>
+            ) : null}
+
+            <Link
+              href="/enquire"
+              className="hidden min-h-11 items-center gap-1.5 rounded-lg bg-[#1E5F5B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A7B76] sm:inline-flex"
+            >
+              <span>Enquire Now</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setOpenForPathname(pathname)}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-nav-drawer"
+              aria-label="Open navigation menu"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] text-[#1A2423] transition-colors hover:bg-[#EEF4F3] lg:hidden"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
-      </div>
       </header>
 
       {/* Rendered outside <header> because header backdrop-blur-sm creates a fixed containing block */}

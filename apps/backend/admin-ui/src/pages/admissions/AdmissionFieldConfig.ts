@@ -2,13 +2,23 @@ import type { PatientAdmissionDetailView } from '@/types/step42b';
 
 export type AdmissionEditableKey = Exclude<
   keyof PatientAdmissionDetailView,
-  'createdById' | 'updatedById' | 'createdAt' | 'updatedAt'
+  | 'createdById'
+  | 'updatedById'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'patientPhotoUrl'
+  | 'guardianEmailVerified'
+  | 'guardianEmailVerifiedAt'
+  | 'guardianEmailVerificationNote'
+  | 'statementEmailExcluded'
+  | 'statementEmailExclusionReason'
+  | 'lastSettledCutoffAt'
 >;
 
 export interface AdmissionFieldDef {
   key: AdmissionEditableKey;
   label: string;
-  inputType: 'text' | 'number' | 'date' | 'textarea' | 'select';
+  inputType: 'text' | 'number' | 'date' | 'email' | 'textarea' | 'select';
   options?: readonly string[];
   emptyOptionLabel?: string;
   requiredOnCreate?: boolean;
@@ -65,6 +75,12 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
         inputType: 'text',
         placeholder: '+91 ...',
       },
+      {
+        key: 'guardianEmail',
+        label: 'Guardian Email Address',
+        inputType: 'email',
+        placeholder: 'guardian@example.com',
+      },
       { key: 'occupation', label: 'Occupation', inputType: 'text' },
       {
         key: 'maritalStatus',
@@ -108,6 +124,14 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
         inputType: 'select',
         emptyOptionLabel: 'Select admission type',
         options: ['Voluntary', 'Family-Assisted', 'Medical Detox', 'Outpatient'],
+      },
+      {
+        key: 'admissionStatus',
+        label: 'Admission Status',
+        inputType: 'select',
+        requiredOnCreate: true,
+        emptyOptionLabel: 'Select admission status',
+        options: ['Admitted', 'Active', 'Follow-Up', 'Discharged'],
       },
       { key: 'mainAddiction', label: 'Main Addiction', inputType: 'text' },
       { key: 'durationOfAddiction', label: 'Duration of Addiction', inputType: 'text' },
@@ -194,13 +218,6 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
     fields: [
       { key: 'dischargeDate', label: 'Discharge Date', inputType: 'date' },
       { key: 'totalTreatmentDays', label: 'Total Treatment Days', inputType: 'number' },
-      {
-        key: 'dischargeStatus',
-        label: 'Discharge Status',
-        inputType: 'select',
-        emptyOptionLabel: 'Select admission status',
-        options: ['Admitted', 'Active', 'Follow-Up', 'Discharged'],
-      },
       { key: 'followUpAppointmentDate', label: 'Follow-up Appointment Date', inputType: 'date' },
       { key: 'reasonForDischarge', label: 'Reason for Discharge', inputType: 'textarea', fullWidth: true },
       { key: 'counsellorFinalRemarks', label: "Counsellor's Final Remarks", inputType: 'textarea', fullWidth: true },

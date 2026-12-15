@@ -7,6 +7,7 @@ import {
   HomeServicesAndApproach,
 } from "@/components/sections";
 import {
+  deferPrerenderOnOffline,
   getCachedAnnouncements,
   getCachedGallery,
   getCachedPage,
@@ -64,6 +65,13 @@ async function HomeContent() {
   const services = servicesResult.ok ? servicesResult.data : [];
   const servicesUnavailable =
     !servicesResult.ok && servicesResult.isOffline;
+  const anyOffline =
+    (!homePageResult.ok && homePageResult.isOffline) ||
+    servicesUnavailable ||
+    (!testimonialsResult.ok && testimonialsResult.isOffline) ||
+    (!announcementsResult.ok && announcementsResult.isOffline) ||
+    (!galleryResult.ok && galleryResult.isOffline);
+  await deferPrerenderOnOffline(anyOffline);
   const testimonials = testimonialsResult.ok ? testimonialsResult.data : [];
   const announcements = announcementsResult.ok ? announcementsResult.data : [];
   const galleryItems = galleryResult.ok ? galleryResult.data : [];

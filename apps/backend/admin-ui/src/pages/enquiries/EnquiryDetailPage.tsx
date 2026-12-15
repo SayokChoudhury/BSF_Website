@@ -110,7 +110,7 @@ export function EnquiryDetailPage() {
     };
   }, [id]);
 
-  async function handleSaveMeta(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSaveMeta(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!enquiry || !canUpdate) return;
     setSavingMeta(true);
@@ -137,7 +137,7 @@ export function EnquiryDetailPage() {
     }
   }
 
-  async function handleAddFollowUp(event: React.FormEvent<HTMLFormElement>) {
+  async function handleAddFollowUp(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!enquiry || !canUpdate) return;
     const trimmed = note.trim();

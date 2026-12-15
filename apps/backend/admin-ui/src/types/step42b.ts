@@ -2,7 +2,7 @@ export interface AdmissionSuggestionView {
   patientName: string;
   patientId: string;
   admissionDate: string;
-  dischargeStatus: string | null;
+  admissionStatus: string;
 }
 
 export interface PatientAdmissionListItemView {
@@ -14,12 +14,17 @@ export interface PatientAdmissionListItemView {
   admissionDate: string;
   mobileNumber: string | null;
   emergencyContactNumber: string | null;
+  guardianName: string | null;
+  guardianEmail: string | null;
+  guardianEmailVerified: boolean;
+  statementEmailExcluded: boolean;
+  patientPhotoUrl: string | null;
   admissionType: string | null;
+  admissionStatus: string;
   mainAddiction: string | null;
   assignedCounsellor: string | null;
   assignedRoomBedNo: string | null;
   reasonForAdmission: string | null;
-  dischargeStatus: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -36,10 +41,20 @@ export interface PatientAdmissionDetailView {
   occupation: string | null;
   maritalStatus: string | null;
   emergencyContactNumber: string | null;
+  guardianName: string | null;
+  guardianEmail: string | null;
+  guardianEmailVerified: boolean;
+  guardianEmailVerifiedAt: string | null;
+  guardianEmailVerificationNote: string | null;
+  statementEmailExcluded: boolean;
+  statementEmailExclusionReason: string | null;
+  lastSettledCutoffAt: string | null;
+  patientPhotoUrl: string | null;
   admissionDate: string;
   admissionTime: string | null;
   referredBy: string | null;
   admissionType: string | null;
+  admissionStatus: string;
   mainAddiction: string | null;
   durationOfAddiction: string | null;
   previousRehabHistory: string | null;
@@ -79,7 +94,6 @@ export interface PatientAdmissionDetailView {
   recoveryProgress: string | null;
   dischargeDate: string | null;
   totalTreatmentDays: number | null;
-  dischargeStatus: string | null;
   reasonForDischarge: string | null;
   counsellorFinalRemarks: string | null;
   doctorFinalRemarks: string | null;
@@ -95,6 +109,7 @@ export interface PatientAdmissionDetailView {
 export type FinanceTransactionType =
   | 'PAYMENT'
   | 'BILL'
+  | 'REFUND'
   | 'EXPENSE'
   | 'ADVANCE'
   | 'ADJUSTMENT';
@@ -168,9 +183,222 @@ export interface PatientFinanceDashboardResponse {
     patientName: string;
     patientId: string;
     admissionDate: string;
-    dischargeStatus: string | null;
+    admissionStatus: string;
     assignedRoomBedNo: string | null;
   };
   summary: PatientFinanceSummaryView;
   transactions: FinanceTransactionView[];
+}
+
+export type StatementPeriodPreset =
+  | 'previous_month'
+  | 'current_month'
+  | 'custom'
+  | 'overall'
+  | 'discharge_final';
+
+export type StatementArtifactStatus =
+  | 'PENDING'
+  | 'GENERATING'
+  | 'UPLOADING'
+  | 'READY'
+  | 'FAILED';
+
+export type StatementBatchStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'PARTIAL_FAILURE'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export type EmailCampaignStatus =
+  | 'DRAFT'
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'PARTIAL_FAILURE'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export type EmailDeliveryStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'ACCEPTED'
+  | 'SENT'
+  | 'DELIVERED'
+  | 'BOUNCED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export interface GithubDispatchFeedback {
+  configured: boolean;
+  dispatched: boolean;
+  workflowFile: string;
+  targetEnvironment: string;
+  message: string;
+}
+
+export interface PatientStatementVersionSummary {
+  id: string;
+  versionNumber: number;
+  artifactStatus: StatementArtifactStatus;
+  regenerationReason: string | null;
+  triggerSource: 'CRON' | 'MANUAL' | 'DISCHARGE';
+  totalChargesInr: string;
+  totalPaymentsInr: string;
+  closingBalanceInr: string;
+  outstandingAmountInr: string;
+  generatedAt: string | null;
+  createdAt: string;
+}
+
+export interface PatientStatementListItemView {
+  id: string;
+  statementNumber: string;
+  patientName: string;
+  patientId: string;
+  admissionStatus: string;
+  periodType: 'MONTHLY' | 'CUSTOM' | 'OVERALL' | 'DISCHARGE_FINAL';
+  billingYearMonth: string | null;
+  periodStart: string;
+  periodEnd: string;
+  isFinalSettlement: boolean;
+  currentVersion: number;
+  latestReadyVersionId: string | null;
+  hasReadyPdf: boolean;
+  createdAt: string;
+  versions: PatientStatementVersionSummary[];
+}
+
+export interface InvoiceBatchSummaryView {
+  id: string;
+  batchType: string;
+  billingYearMonth: string | null;
+  periodStart: string;
+  periodEnd: string;
+  triggerSource: 'CRON' | 'MANUAL' | 'DISCHARGE';
+  status: StatementBatchStatus;
+  totalPatients: number;
+  completedCount: number;
+  failedCount: number;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface InvoiceBatchDetailView extends InvoiceBatchSummaryView {
+  jobs: Array<{
+    id: string;
+    jobType: string;
+    statementId: string;
+    statementVersionId: string;
+    statementNumber: string;
+    patientName: string;
+    isFinalSettlement: boolean;
+    versionNumber: number;
+    artifactStatus: StatementArtifactStatus;
+    status: string;
+    attemptCount: number;
+    maxAttempts: number;
+    lastError: string | null;
+    nextRunAt: string;
+    completedAt: string | null;
+  }>;
+}
+
+export interface EmailCampaignSummaryView {
+  id: string;
+  batchId: string | null;
+  billingYearMonth: string | null;
+  triggerSource: 'CRON' | 'MANUAL' | 'DISCHARGE';
+  status: EmailCampaignStatus;
+  totalRecipients: number;
+  verifiedRecipients: number;
+  excludedRecipients: number;
+  pendingCount: number;
+  acceptedCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  bouncedCount: number;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface BatchRecipientPreviewItem {
+  statementId: string;
+  statementNumber: string;
+  patientId: string;
+  patientName: string;
+  guardianEmail: string | null;
+  eligible: boolean;
+  exclusionCode?: string;
+  exclusionReason?: string;
+}
+
+export interface BatchRecipientPreviewResponse {
+  batchId: string;
+  billingYearMonth: string | null;
+  totalRecipients: number;
+  verifiedRecipients: number;
+  excludedRecipients: number;
+  items: BatchRecipientPreviewItem[];
+}
+
+export interface EmailDeliveryLogItemView {
+  id: string;
+  campaignId: string;
+  statementId: string;
+  statementVersionId: string;
+  statementNumber: string;
+  billingYearMonth: string | null;
+  patientName: string;
+  recipientNameSnapshot: string;
+  recipientEmailSnapshot: string;
+  isResend: boolean;
+  resendSequence: number;
+  resendReason: string | null;
+  queueStatus: string;
+  deliveryStatus: EmailDeliveryStatus;
+  provider: string;
+  providerMessageId: string | null;
+  attemptCount: number;
+  triggerSource: 'CRON' | 'MANUAL' | 'DISCHARGE';
+  lastAttemptedAt: string | null;
+  acceptedAt: string | null;
+  deliveredAt: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
+
+export interface StatementDownloadUrlResponse {
+  statementId: string;
+  statementNumber: string;
+  versionNumber: number;
+  filename: string;
+  sha256Checksum: string | null;
+  url: string;
+  expiresInSeconds: number;
+}
+
+export interface AdHocPreviewResponse {
+  statementNumber: string;
+  periodLabel: string;
+  html: string;
+}
+
+export interface StoredStatementPreviewResponse {
+  statementId: string;
+  statementNumber: string;
+  versionNumber: number;
+  artifactStatus: StatementArtifactStatus;
+  html: string;
+}
+
+export interface EmailQuotaStatusView {
+  provider: string;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+  utcDate: string;
+  resetsAtUtcIso: string;
 }

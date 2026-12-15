@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, UserRound, Users } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
-import { getCachedStaff } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedStaff } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -22,6 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 async function TeamContent() {
   const staffResult = await getCachedStaff();
   const isOffline = !staffResult.ok && staffResult.isOffline;
+  await deferPrerenderOnOffline(isOffline);
   const staffMembers = staffResult.ok ? staffResult.data : [];
 
   return (

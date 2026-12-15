@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
-import { getCachedBlogArticles } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedBlogArticles } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -71,6 +71,7 @@ async function BlogListContent({
   ]);
 
   const isOffline = !articlesResult.ok && articlesResult.isOffline;
+  await deferPrerenderOnOffline(isOffline);
   const allTopics = Array.from(
     new Set(
       (allForTopicsResult.ok ? allForTopicsResult.data : [])

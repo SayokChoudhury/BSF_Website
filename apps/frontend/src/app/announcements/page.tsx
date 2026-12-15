@@ -10,7 +10,7 @@ import {
   Pin,
 } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
-import { getCachedAnnouncements } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedAnnouncements } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 import type { AnnouncementType } from "@/types/api";
@@ -84,6 +84,7 @@ async function AnnouncementsContent({
   });
 
   const isOffline = !result.ok && result.isOffline;
+  await deferPrerenderOnOffline(isOffline);
   const announcements = result.ok ? result.data : [];
   const meta = result.ok
     ? result.meta ?? { page: 1, limit: 9, total: announcements.length, totalPages: 1 }

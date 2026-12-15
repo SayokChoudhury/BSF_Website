@@ -183,7 +183,7 @@ export function PatientNameAutocomplete({
                       </div>
                       <p className="mt-0.5 text-xs text-[#4A5D5B]">
                         Admitted {item.admissionDate}
-                        {item.dischargeStatus ? ` · ${item.dischargeStatus}` : ''}
+                        {item.admissionStatus ? ` · ${item.admissionStatus}` : ''}
                       </p>
                     </div>
                     <Badge variant="brand" className="shrink-0 font-mono text-[11px]">

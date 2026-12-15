@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -10,9 +11,19 @@ import {
   Query,
   Req,
   StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiCookieAuth,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import {
@@ -25,6 +36,15 @@ import { RbacPermissionsGuard } from '../../common/guards/rbac.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { extractRequestClientInfo } from '../../common/utils/request-client.util.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
+import {
+  type TriggerDischargeSettlementInput,
+  triggerDischargeSettlementSchema,
+} from '../finance/dto/finance-statements.dto.js';
+import { FinanceStatementsService } from '../finance/finance-statements.service.js';
+import {
+  MAX_MEDIA_UPLOAD_BYTES,
+  type UploadedImageFile,
+} from '../media/media.schemas.js';
 import { AdmissionsService } from './admissions.service.js';
 import {
   type AdmissionExportQuery,
@@ -38,6 +58,10 @@ import {
   patientNameParamSchema,
   type UpdateAdmissionInput,
   updateAdmissionSchema,
+  type UpdateGuardianEmailPreferencesInput,
+  updateGuardianEmailPreferencesSchema,
+  type VerifyGuardianEmailInput,
+  verifyGuardianEmailSchema,
 } from './dto/admissions.dto.js';
 
 @ApiTags('Admin Admissions (Step 42B)')
@@ -45,7 +69,10 @@ import {
 @Controller('api/v1/admin/admissions')
 @UseGuards(AuthGuard, CsrfGuard, RbacPermissionsGuard)
 export class AdmissionsController {
-  constructor(private readonly admissionsService: AdmissionsService) {}
+  constructor(
+    private readonly admissionsService: AdmissionsService,
+    private readonly financeStatementsService: FinanceStatementsService,
+  ) {}
 
   // Declared before `:patientName` so `/suggestions` is matched explicitly.
   @Get('suggestions')
@@ -131,6 +158,126 @@ export class AdmissionsController {
   ) {
     return this.admissionsService.getAdmissionByName(
       patientName,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Post(':patientName/photo')
+  @RequirePermissions('admission:write')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_MEDIA_UPLOAD_BYTES },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary:
+      'Upload and compress a patient photograph directly to S3 outside the Media Library',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  async uploadPatientPhoto(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @UploadedFile() file: UploadedImageFile | undefined,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionsService.uploadPatientPhoto(
+      patientName,
+      file,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Delete(':patientName/photo')
+  @RequirePermissions('admission:write')
+  @ApiOperation({
+    summary: 'Remove a stored patient photograph from S3 and admission record',
+  })
+  async deletePatientPhoto(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionsService.deletePatientPhoto(
+      patientName,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Post(':patientName/guardian-email/verify')
+  @RequirePermissions('admission:guardian:verify')
+  @ApiOperation({
+    summary:
+      'Manually verify or revoke a guardian email address for automated statement delivery',
+  })
+  async verifyGuardianEmail(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @Body(new ZodValidationPipe(verifyGuardianEmailSchema))
+    body: VerifyGuardianEmailInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionsService.verifyGuardianEmail(
+      patientName,
+      body,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Patch(':patientName/guardian-email/preferences')
+  @RequirePermissions('admission:guardian:verify')
+  @ApiOperation({
+    summary:
+      'Exclude or re-include a guardian email address from automated monthly statement delivery',
+  })
+  async updateGuardianEmailPreferences(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @Body(new ZodValidationPipe(updateGuardianEmailPreferencesSchema))
+    body: UpdateGuardianEmailPreferencesInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionsService.updateGuardianEmailPreferences(
+      patientName,
+      body,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Post(':patientName/discharge-settlement')
+  @RequirePermissions('finance:statements:generate')
+  @ApiOperation({
+    summary:
+      'Generate an idempotent final discharge settlement statement and trigger off-VPS PDF worker',
+  })
+  async triggerDischargeSettlement(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @Body(new ZodValidationPipe(triggerDischargeSettlementSchema))
+    body: TriggerDischargeSettlementInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.financeStatementsService.triggerDischargeSettlement(
+      patientName,
+      body,
       actor,
       extractRequestClientInfo(request),
     );

@@ -104,7 +104,7 @@ export function UploadMediaModal({
     category.trim().length > 0 &&
     !uploading;
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedFile || !canSubmit) return;
 

@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Calendar, Megaphone, Pin } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import { RichTextContent } from "@/components/shared/RichTextContent";
-import { getCachedAnnouncementBySlug } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedAnnouncementBySlug } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -64,6 +64,7 @@ async function AnnouncementDetailContent({
     if (!result.isOffline) {
       notFound();
     }
+    await deferPrerenderOnOffline(true);
     return (
       <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-12 sm:px-6 lg:px-10">
         <Link

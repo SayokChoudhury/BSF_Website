@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
@@ -155,8 +156,10 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
         patientName: patientOneName,
         admissionDate: '2026-12-08',
         fatherName: 'Sample Guardian',
+        guardianEmail: 'guardian.e2e@example.com',
         age: 34,
         mobileNumber: '+91 9876500011',
+        admissionStatus: 'Admitted',
         mainAddiction: 'Alcohol',
         treatmentPlan: 'Initial 60-day recovery plan',
       })
@@ -211,10 +214,11 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
       .send({
         assignedRoomBedNo: 'Room-12',
-        dischargeStatus: 'Active',
+        admissionStatus: 'Active',
       })
       .expect(200);
     expect(patchRes.body.data.assignedRoomBedNo).toBe('Room-12');
+    expect(patchRes.body.data.admissionStatus).toBe('Active');
 
     // Export Simple Text (.txt) named <PATIENT_NAME>_<PATIENT_ID>.txt
     const expectedPatientId = createRes.body.data.patientId as string;
@@ -257,6 +261,43 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
       )
       .set('Cookie', sessions.SUPER_ADMIN.cookies)
       .expect(422);
+
+    // Upload and delete patient photograph in RustFS without adding to media_assets
+    const mediaCountBefore = await prisma.mediaAsset.count();
+    const rawPhoto = await sharp({
+      create: {
+        width: 800,
+        height: 800,
+        channels: 3,
+        background: { r: 30, g: 95, b: 91 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const photoRes = await request(app.getHttpServer())
+      .post(
+        `/api/v1/admin/admissions/${encodeURIComponent(patientOneName)}/photo`,
+      )
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .attach('file', rawPhoto, 'patient.png')
+      .expect(201);
+    expect(photoRes.body.data.patientPhotoUrl).toMatch(
+      /\/admissions\/patients\/\d{4}\/.+\.webp$/,
+    );
+    expect(await prisma.mediaAsset.count()).toBe(mediaCountBefore);
+
+    const removePhotoRes = await request(app.getHttpServer())
+      .delete(
+        `/api/v1/admin/admissions/${encodeURIComponent(patientOneName)}/photo`,
+      )
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(200);
+    expect(removePhotoRes.body.data.patientPhotoUrl).toBeNull();
   });
 
   it('manages INR Patient Finance transactions, pending/settled toggles, cancellations, and Excel CSV export', async () => {
@@ -423,18 +464,25 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
     expect(sheetXml).toContain('3. ITEMIZED TRANSACTION LEDGER');
     expect(sheetXml).toContain('30-Day Recovery Package');
     expect(sheetXml).toContain('=UPI Cheque Clearance Pending');
-    expect(sheetXml).toContain('Advance (Credit Balance)');
-    expect(sheetXml).toContain('<v>4000</v>');
+    expect(sheetXml).toContain('Total Payments Received');
+    expect(sheetXml).toContain('Pending Dues');
+    expect(sheetXml).toContain('Refunded');
+    expect(sheetXml).toContain('<v>20000</v>');
     expect(sheetXml).toContain('Net Balance Due');
+    const summarySectionXml = sheetXml.split('3. ITEMIZED TRANSACTION LEDGER')[0];
+    expect(summarySectionXml).not.toContain('Advance (Credit Balance)');
+    expect(summarySectionXml).not.toContain('Completed Bills &amp; Charges');
+    expect(summarySectionXml).not.toContain('Adjustments / Discounts');
+    expect(summarySectionXml).not.toContain('Cancelled');
 
-    // Adding a REFUNDED transaction (1500) reduces Advance (4000 -> 2500)
+    // Adding a Payment Refunded (transactionType: REFUND, 1500) reduces Advance (4000 -> 2500)
     const advanceRefundRes = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodedName}/finance`)
       .set('Cookie', sessions.ADMIN.cookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
       .send({
-        transactionType: 'PAYMENT',
+        transactionType: 'REFUND',
         category: 'ADMISSION_ADVANCE',
         transactionDate: '2026-12-09',
         transactionAmountInr: 1500,

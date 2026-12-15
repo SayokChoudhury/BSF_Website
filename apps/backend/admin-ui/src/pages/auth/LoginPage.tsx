@@ -34,7 +34,7 @@ export function LoginPage() {
     return <Navigate to={redirectTo} replace />;
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
 

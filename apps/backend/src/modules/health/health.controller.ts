@@ -1,4 +1,9 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -16,6 +21,7 @@ export class HealthController {
 
   @Get()
   @SkipThrottle()
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
   @ApiOperation({ summary: 'Check API service and PostgreSQL database readiness' })
   @ApiResponse({ status: 200, description: 'Service and database are healthy' })
   @ApiResponse({ status: 503, description: 'Database connectivity failed' })

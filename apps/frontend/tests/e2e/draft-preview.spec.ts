@@ -71,17 +71,33 @@ test.describe("Signed Draft Preview & Exit Preview", () => {
       await expect(page.getByText(/draft preview mode/i)).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1, name: draftTitle })).toHaveCount(0);
     } finally {
-      // Restore original About page title and publish state
+      // Restore original About page title, SEO metadata, and publish state
       await page.goto(`${BACKEND_ORIGIN}/admin/pages`);
-      await adminFetchJson(page, "/api/v1/admin/pages/about", {
+      const patchRes = await adminFetchJson(page, "/api/v1/admin/pages/about", {
         method: "PATCH",
         body: {
           title: original.title,
           seoTitle: original.seoTitle,
           seoDescription: original.seoDescription,
-          status: original.status,
         },
       });
+      expect(patchRes.status).toBe(200);
+
+      if (original.status === "PUBLISHED") {
+        const publishRes = await adminFetchJson(
+          page,
+          "/api/v1/admin/pages/about/publish",
+          { method: "POST" },
+        );
+        expect(publishRes.status).toBe(200);
+      } else if (original.status === "UNPUBLISHED") {
+        const unpublishRes = await adminFetchJson(
+          page,
+          "/api/v1/admin/pages/about/unpublish",
+          { method: "POST" },
+        );
+        expect(unpublishRes.status).toBe(200);
+      }
     }
   });
 });

@@ -28,14 +28,30 @@ export class ResendMailProvider implements MailTransportProvider {
   }
 
   async send(message: MailMessage): Promise<MailSendResult> {
-    const { data, error } = await this.client.emails.send({
+    const attachments =
+      message.attachments && message.attachments.length > 0
+        ? message.attachments.map((att) => ({
+            filename: att.filename,
+            content: att.content,
+            contentType: att.contentType,
+          }))
+        : undefined;
+
+    const payload = {
       from: message.from,
       to: [message.to],
       subject: message.subject,
       html: message.html,
       text: message.text,
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
-    });
+      ...(attachments ? { attachments } : {}),
+    };
+
+    const { data, error } = message.idempotencyKey
+      ? await this.client.emails.send(payload, {
+          idempotencyKey: message.idempotencyKey,
+        })
+      : await this.client.emails.send(payload);
 
     if (error) {
       const statusPart =

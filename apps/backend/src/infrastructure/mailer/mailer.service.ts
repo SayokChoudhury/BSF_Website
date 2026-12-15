@@ -7,6 +7,68 @@ import {
 import { ResendMailProvider } from './resend-mail.provider.js';
 import { SmtpMailProvider } from './smtp-mail.provider.js';
 
+export const MAX_STATEMENT_EMAIL_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
+export interface GuardianStatementEmailContentInput {
+  recipientName: string;
+  statementNumber: string;
+  periodLabel: string;
+  isFinalSettlement: boolean;
+}
+
+/**
+ * Generates privacy-safe, neutral guardian statement copy (no clinical details, room numbers,
+ * INR balances, or private storage URLs in the email body).
+ */
+export function buildGuardianStatementEmailContent(
+  input: GuardianStatementEmailContentInput,
+): { subject: string; text: string; html: string } {
+  const safeRecipient = escapeHtml(input.recipientName);
+  const safeStmt = escapeHtml(input.statementNumber);
+  const safePeriod = escapeHtml(input.periodLabel);
+  const kindLabel = input.isFinalSettlement
+    ? 'Final Settlement Account Statement'
+    : 'Monthly Account Statement';
+
+  const subject = `${kindLabel} Available — Bolpur Shanti Foundation (Ref: ${input.statementNumber})`;
+  const text = [
+    `Dear ${input.recipientName},`,
+    '',
+    `Please find attached the ${kindLabel.toLowerCase()} from Bolpur Shanti Foundation for ${input.periodLabel}.`,
+    `Statement Reference: ${input.statementNumber}`,
+    '',
+    'For privacy and security, summary balances and itemized ledger lines are included solely inside the attached PDF document.',
+    'If you have any billing queries, please contact our administrative office.',
+    '',
+    'Warm regards,',
+    'Bolpur Shanti Foundation',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.6; color: #1A2423; max-width: 600px;">
+      <h2 style="color: #1E5F5B; margin-bottom: 12px;">Bolpur Shanti Foundation</h2>
+      <p>Dear ${safeRecipient},</p>
+      <p>
+        Please find attached the <strong>${escapeHtml(kindLabel)}</strong> for the billing period
+        <strong>${safePeriod}</strong>.
+      </p>
+      <p style="background: #F4F7F6; border-left: 4px solid #1E5F5B; padding: 10px 14px; border-radius: 4px;">
+        <strong>Statement Reference:</strong> ${safeStmt}
+      </p>
+      <p style="font-size: 13px; color: #4A5D5B;">
+        For confidentiality, account balances and transaction breakdowns are provided strictly inside the attached PDF statement.
+        If you have any billing questions, please reply to this email or reach out to our administrative office.
+      </p>
+      <p style="margin-top: 20px; font-size: 14px;">
+        Warm regards,<br />
+        <strong>Bolpur Shanti Foundation</strong>
+      </p>
+    </div>
+  `;
+
+  return { subject, text, html };
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -143,5 +205,42 @@ export class MailerService {
       );
       return false;
     }
+  }
+
+  async sendGuardianStatementEmail(input: {
+    to: string;
+    recipientName: string;
+    statementNumber: string;
+    periodLabel: string;
+    isFinalSettlement: boolean;
+    pdfFilename: string;
+    pdfBuffer: Buffer;
+    idempotencyKey?: string;
+  }): Promise<{ provider: 'resend' | 'smtp'; messageId?: string }> {
+    if (input.pdfBuffer.byteLength > MAX_STATEMENT_EMAIL_ATTACHMENT_BYTES) {
+      throw new Error(
+        `Statement PDF attachment exceeds 5 MB email safety cap (${String(input.pdfBuffer.byteLength)} bytes).`,
+      );
+    }
+
+    const { subject, text, html } = buildGuardianStatementEmailContent(input);
+    return this.transport.send({
+      from: this.config.mailFrom,
+      to: input.to,
+      ...(this.config.mailReplyTo ? { replyTo: this.config.mailReplyTo } : {}),
+      subject,
+      text,
+      html,
+      attachments: [
+        {
+          filename: input.pdfFilename,
+          content: input.pdfBuffer,
+          contentType: 'application/pdf',
+        },
+      ],
+      ...(input.idempotencyKey
+        ? { idempotencyKey: input.idempotencyKey }
+        : {}),
+    });
   }
 }

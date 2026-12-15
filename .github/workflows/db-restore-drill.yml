@@ -1,0 +1,93 @@
+name: Monthly Database Restore Verification Drill
+
+on:
+  schedule:
+    # Monthly on the 1st at 22:00 UTC (03:30 AM IST next morning)
+    - cron: "0 22 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-restore-drill
+  cancel-in-progress: false
+
+jobs:
+  restore-drill:
+    name: Restore Latest Encrypted Backup into Ephemeral Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: bsf
+          POSTGRES_PASSWORD: bsf_drill_password
+          POSTGRES_DB: bsf_restore_drill
+        options: >-
+          --health-cmd="pg_isready -U bsf -d bsf_restore_drill"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Check required backup secrets
+        id: check-secrets
+        env:
+          HAS_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY != '' }}
+          HAS_S3: ${{ secrets.BACKUP_S3_BUCKET != '' && secrets.BACKUP_S3_ACCESS_KEY != '' && secrets.BACKUP_S3_SECRET_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ] || [ "$HAS_S3" != "true" ]; then
+            echo "::notice::Backup secrets (BACKUP_ENCRYPTION_KEY, BACKUP_S3_*) are not configured yet. Skipping restore drill."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install PostgreSQL 17 client tools (pg_restore)
+        if: steps.check-secrets.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common ca-certificates
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Install backend dependencies and generate Prisma client
+        if: steps.check-secrets.outputs.ready == 'true'
+        run: npm ci --no-audit --no-fund && npx prisma generate
+
+      - name: Verify checksum, decrypt latest backup, restore into ephemeral Postgres and check migrations
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          BACKUP_DATABASE_URL: postgresql://bsf:bsf_drill_password@localhost:5432/bsf_restore_drill
+          DIRECT_URL: postgresql://bsf:bsf_drill_password@localhost:5432/bsf_restore_drill
+          DATABASE_URL: postgresql://bsf:bsf_drill_password@localhost:5432/bsf_restore_drill
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY: ${{ secrets.BACKUP_S3_ACCESS_KEY }}
+          BACKUP_S3_SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_KEY }}
+          BACKUP_KEY_PREFIX: ${{ vars.BACKUP_KEY_PREFIX || 'backups/postgres' }}
+        run: |
+          npm run db:restore -- --latest --confirm-target bsf_restore_drill
+          npx prisma migrate status

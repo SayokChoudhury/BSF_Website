@@ -13,7 +13,12 @@ import { BlogAdminPage } from '@/pages/blog/BlogAdminPage';
 import { EnquiriesListPage } from '@/pages/enquiries/EnquiriesListPage';
 import { EnquiryDetailPage } from '@/pages/enquiries/EnquiryDetailPage';
 import { FaqsAdminPage } from '@/pages/faqs/FaqsAdminPage';
+import { EmailCampaignsPage } from '@/pages/finance/EmailCampaignsPage';
+import { EmailDeliveryLogsPage } from '@/pages/finance/EmailDeliveryLogsPage';
+import { FinanceStatementsPage } from '@/pages/finance/FinanceStatementsPage';
+import { InvoiceBatchesPage } from '@/pages/finance/InvoiceBatchesPage';
 import { PatientFinancePage } from '@/pages/finance/PatientFinancePage';
+import { StatementSettingsPage } from '@/pages/finance/StatementSettingsPage';
 import { GalleryAdminPage } from '@/pages/gallery/GalleryAdminPage';
 import { MediaLibraryPage } from '@/pages/media/MediaLibraryPage';
 import { PagesEditorPage } from '@/pages/pages/PagesEditorPage';
@@ -119,6 +124,46 @@ export function App() {
               element={
                 <RequirePermission anyOf={['finance:write']}>
                   <PatientFinancePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/statements"
+              element={
+                <RequirePermission anyOf={['finance:statements:read']}>
+                  <FinanceStatementsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/batches"
+              element={
+                <RequirePermission anyOf={['finance:statements:read']}>
+                  <InvoiceBatchesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/campaigns"
+              element={
+                <RequirePermission anyOf={['finance:email:read']}>
+                  <EmailCampaignsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/delivery-logs"
+              element={
+                <RequirePermission anyOf={['finance:email:read']}>
+                  <EmailDeliveryLogsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/settings"
+              element={
+                <RequirePermission anyOf={['finance:settings:manage']}>
+                  <StatementSettingsPage />
                 </RequirePermission>
               }
             />

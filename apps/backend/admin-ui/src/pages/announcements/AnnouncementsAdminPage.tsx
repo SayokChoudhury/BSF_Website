@@ -374,7 +374,7 @@ export function AnnouncementsAdminPage() {
     }
   }
 
-  function handleSearchSubmit(event: React.FormEvent) {
+  function handleSearchSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setFilters((prev) => ({ ...prev, search: searchDraft.trim(), page: 1 }));
   }

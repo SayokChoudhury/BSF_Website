@@ -11,11 +11,11 @@
 | **Project Name** | Bolpur Shanti Foundation Digital Platform |
 | **Organisation** | Bolpur Shanti Foundation (Estd. 2018 — Bolpur, Birbhum, West Bengal, India) |
 | **Deployment Strategy** | **2-Phase Rollout:** Phase 1 Pre-Production (Vercel + Railway) → Sign-Off → Phase 2 Production (GoDaddy VPS) |
-| **Phase 1 Status** | `[ ] Not Started` (Pre-Production: Frontend on Vercel, Backend + Admin UI + Postgres on Railway) |
+| **Phase 1 Status** | `[ ] Not Started` (Pre-Production: Frontend on Vercel, Backend + Admin UI on Railway, DB on Free Asia Managed PostgreSQL) |
 | **Phase 1 Sign-Off** | `[ ] Pending Verification & Stakeholder Approval` |
-| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production on GoDaddy Virtual Private Server) |
-| **Document Version** | `1.1` |
-| **Last Updated** | `2026-12-09` |
+| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy VPS for Apps + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups) |
+| **Document Version** | `1.3` |
+| **Last Updated** | `2026-12-15` |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) |
 
 ---
@@ -62,7 +62,7 @@ Before deploying to either Vercel/Railway or GoDaddy VPS, verify every item belo
 - [ ] `npm audit --omit=dev` shows no unresolved high/critical vulnerabilities in `apps/frontend` or `apps/backend`.
 - [ ] `apps/frontend/package.json` contains **zero** database packages (`prisma`, `pg`, etc.).
 - [ ] CI workflows (`.github/workflows/frontend-ci.yml` and `.github/workflows/backend-ci.yml` from Step 57) are active and green on the target release branch (`master`).
-- [ ] **Core Platform Scope Confirmed:** Core public website + Admin CMS/Enquiries are ready to deploy independently. *(Note: **Step 42B** in [todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt) is an independent extension track handled later — it does **not** block Phase 1 or Phase 2 deployment.)*
+- [ ] **Core Platform & Step 42B Scope Confirmed:** Core public website + Admin CMS/Enquiries + Step 42B Admissions & Patient Finance modules ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) are implemented in `apps/backend` and deploy cleanly across Phase 1 and Phase 2.
 
 ### 3.2 Pre-Deploy Application Readiness Notes (Verify in Code Before Deploying)
 1. **Reverse Proxy IP Forwarding (`trust proxy`):** Both Railway (Phase 1) and Nginx on GoDaddy VPS (Phase 2) act as reverse proxies in front of NestJS (`apps/backend/src/main.ts`). `main.ts` enables Express `trust proxy` (`TRUST_PROXY_HOPS=1` by default) so IP rate-limiting and audit log IPs record the visitor's real IP rather than `127.0.0.1`.
@@ -71,9 +71,9 @@ Before deploying to either Vercel/Railway or GoDaddy VPS, verify every item belo
 4. **Custom Storage Domain in Next.js (`next.config.ts`):** `apps/frontend/next.config.ts` already allows `*.r2.dev` and `*.supabase.co` public image URLs. If you connect a custom media CDN domain (e.g., `https://media.bolpurshantifoundation.org`), set `NEXT_PUBLIC_STORAGE_BASE_URL` in the frontend environment so Next.js `<Image>` displays and optimises images from that domain.
 
 ### 3.3 How to Generate Strong Random Secrets
-You need **three** separate 64-character random secrets (`SESSION_SECRET`, `PREVIEW_SECRET`, and `REVALIDATE_SECRET`). **Never reuse Phase 1 secrets in Phase 2.**
+You need separate 64-character random secrets: `SESSION_SECRET`, `PREVIEW_SECRET`, `REVALIDATE_SECRET`, and **`BACKUP_ENCRYPTION_KEY`** (if using Step 63 GitHub Actions encrypted backups). **Never reuse Phase 1 secrets in Phase 2.**
 
-Run this command in Windows PowerShell three times to generate three different keys (and save them safely in a password manager, never in Git):
+Run this command in Windows PowerShell once per key to generate unique random strings (and save them safely in a password manager, never in Git):
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -95,7 +95,7 @@ flowchart LR
     Vercel -->|"Public GET & POST /api/v1/*"| Railway
     Railway -->|"ISR Revalidate & Signed Preview"| Vercel
 
-    Railway --> PG["Railway Managed PostgreSQL 16"]
+    Railway --> PG["Separate Free Asia Managed PostgreSQL (Supabase / Prisma Postgres — Pre-Prod Project)"]
     Railway --> R2["Cloudflare R2 / Supabase Storage (Pre-Prod Bucket)"]
     Railway --> Resend["Resend HTTPS Email API (Port 443)"]
 ```
@@ -110,9 +110,9 @@ flowchart LR
    - Create a **Pre-Production** bucket named e.g. `bsf-preprod-media` (kept separate from the later production bucket).
    - Enable public read access / public CDN URL for uploaded images (in production mode `NODE_ENV=production`, the backend expects the bucket to exist with public read enabled on your public CDN URL).
    - Note down these 6 values for Railway:
-     - `STORAGE_ENDPOINT` (S3 API endpoint URL, e.g. `https://<account-id>.r2.cloudflarestorage.com` or Supabase S3 endpoint)
-     - `STORAGE_REGION` (`auto` for Cloudflare R2, or your Supabase bucket region such as `ap-south-1`)
-     - `STORAGE_BUCKET` (`bsf-preprod-media`)
+     - `STORAGE_ENDPOINT` (S3 API endpoint URL, e.g. `https://<account-id>.r2.cloudflarestorage.com` or Supabase `ap-northeast-1` S3 endpoint)
+     - `STORAGE_REGION` (`ap-northeast-1` for your Tokyo Pre-Prod Supabase project, or `auto` for R2)
+     - `STORAGE_BUCKET` (`bsf-preprod-media` — **plus** create a separate strictly **private** bucket `bsf-preprod-invoices` with **Public bucket = OFF** in the same `ap-northeast-1` Supabase project for Step 64 PDF statements)
      - `STORAGE_ACCESS_KEY` (S3 Access Key ID)
      - `STORAGE_SECRET_KEY` (S3 Secret Access Key)
      - `STORAGE_PUBLIC_BASE_URL` (public base URL where uploaded files are viewed, e.g. `https://pub-xxxx.r2.dev` or `https://<project>.supabase.co/storage/v1/object/public/bsf-preprod-media`)
@@ -131,11 +131,18 @@ flowchart LR
 
 ---
 
-### 4.3 Step 1.2 — Deploy Backend, Admin Portal & PostgreSQL on Railway
+### 4.3 Step 1.2 — Provision Separate Free Pre-Prod PostgreSQL (Asia, No Card) & Deploy Backend on Railway
 
-1. Log in to **Railway** (`https://railway.app`) and click **New Project** → **Deploy from GitHub repo** → choose your `BSF_Website` repository (`master` branch).
-2. Inside the same Railway project, click **+ New** → **Database** → **Add PostgreSQL** (PostgreSQL 16).
-   - Wait for Postgres to start. In the Postgres service settings, verify **Backups** are enabled and check the `DATABASE_URL` variable.
+1. **Create a Free, No-Credit-Card Pre-Production Database in Asia (Separate from Railway & Separate from Production):**
+   - **Recommended Option 1 — Supabase Free Tier (Your Pre-Prod project in `ap-northeast-1` Tokyo, or `ap-south-1`/`ap-southeast-1`, No Credit Card Required):**
+     - Use your Pre-Production project `bsf-preprod` in **`ap-northeast-1`** (Tokyo).
+     - Open **Connect → Connection String → Method: Session Pooler (IPv4, Port `5432`)** *(do **not** use Direct `db.<ref>.supabase.co` because it is IPv6-only on the free tier and fails in IPv4 GitHub Actions/VPS environments; do **not** use Transaction Pooler `:6543` for migrations or `pg_dump`)*.
+     - Copy the Session Pooler URL and append `?sslmode=require&uselibpqcompat=true` (URL-encode any special password characters such as `@`, `#`, `$`, `%`, `/`):
+       `postgresql://postgres.<PREPROD_REF>:<URL_ENCODED_PASS>@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&uselibpqcompat=true`
+   - **Recommended Option 2 — Prisma Postgres Free Tier (Singapore `ap-southeast-1`, No Credit Card Required):**
+     - Create a `bsf-preprod` database in `ap-southeast-1` via Prisma Console / `npx create-db --region ap-southeast-1`.
+     - Set `DATABASE_URL` to the pooled connection string (`pooled.db.prisma.io`) and `DIRECT_URL` to the direct connection string (`db.prisma.io` with `?sslmode=require`) for `prisma migrate deploy` and `pg_dump`.
+2. Log in to **Railway** (`https://railway.app`) and click **New Project** → **Deploy from GitHub repo** → choose your `BSF_Website` repository (`master` branch) — **do not** provision PostgreSQL inside Railway.
 3. Configure the **Backend Service** settings on Railway:
    - **Root Directory:** `apps/backend`
    - **Watch Paths:** `apps/backend/**` (prevents frontend-only commits from rebuilding the backend)
@@ -156,18 +163,22 @@ flowchart LR
 | `NODE_ENV` | `production` | Disables `/api/docs` Swagger & enables secure cookies |
 | `PORT` | `4000` | Or leave Railway's injected `PORT` if `PORT` matches Networking port |
 | `APP_URL` | `https://<your-railway-domain>` | Exact Railway HTTPS URL (no trailing `/`) |
-| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (or Railway Postgres URL) | Add `?sslmode=require` if required by Railway external URL |
+| `DATABASE_URL` | External Free Asia Managed Postgres URL (from Step 1.2) | Supabase IPv4 Session Pooler (`:5432`, `?sslmode=require&uselibpqcompat=true`) or Prisma Postgres pooled URL |
+| `DIRECT_URL` | *(Optional)* Direct / Session URL for Prisma CLI | Required if `DATABASE_URL` uses Prisma Postgres `pooled.db.prisma.io` (`DIRECT_URL` = `db.prisma.io`) or Supabase Transaction Pooler `:6543` |
 | `FRONTEND_ORIGIN` | `https://<your-vercel-domain>` | Placeholder first (`http://localhost:3000`), update immediately after Step 1.3! |
 | `SESSION_SECRET` | `<64-char hex key #1>` | Generated in Section 3.3 |
 | `PREVIEW_SECRET` | `<64-char hex key #2>` | Must match Vercel `PREVIEW_SECRET` exactly |
 | `REVALIDATE_WEBHOOK_URL` | `https://<your-vercel-domain>/api/revalidate` | Update immediately after Step 1.3! |
 | `REVALIDATE_SECRET` | `<64-char hex key #3>` | Must match Vercel `REVALIDATE_SECRET` exactly |
 | `STORAGE_ENDPOINT` | From Step 1.1 | S3 API endpoint URL |
-| `STORAGE_REGION` | From Step 1.1 | e.g. `auto` or `ap-south-1` |
-| `STORAGE_BUCKET` | `bsf-preprod-media` | Pre-Prod bucket name |
+| `STORAGE_REGION` | From Step 1.1 | `ap-northeast-1` (Tokyo Pre-Prod Supabase) or `auto` |
+| `STORAGE_BUCKET` | `bsf-preprod-media` | Pre-Prod media/photo bucket name |
+| `STORAGE_INVOICE_BUCKET` *(Step 64)* | `bsf-preprod-invoices` | Strictly **private** Pre-Prod invoice PDF bucket |
 | `STORAGE_ACCESS_KEY` | From Step 1.1 | Storage key ID |
 | `STORAGE_SECRET_KEY` | From Step 1.1 | Storage secret key |
-| `STORAGE_PUBLIC_BASE_URL` | From Step 1.1 | Public CDN URL (no trailing `/`) |
+| `STORAGE_PUBLIC_BASE_URL` | From Step 1.1 | Public CDN URL for `bsf-preprod-media` (no trailing `/`) |
+| `GITHUB_ACTIONS_DISPATCH_TOKEN` *(Step 64)* | Fine-grained PAT (`Actions: Read & Write` on this repo only) | Lets Railway Admin UI trigger GitHub Actions statement/email workers cleanly without exposing token to browser |
+| `RESEND_DAILY_SEND_LIMIT` *(Step 64)* | `90` | Auto-defers recipients #91+ across UTC midnight within Resend Free's `100/day` limit |
 | `MAIL_PROVIDER` | `resend` | Required in production; routes all mail over HTTPS API |
 | `RESEND_API_KEY` | `re_your_actual_api_key` | Resend Sending API key (server-side only; never in Git) |
 | `MAIL_FROM` | `Bolpur Shanti Foundation <onboarding@resend.dev>` | Temporary pre-prod testing sender (do **not** use `@gmail.com`) |
@@ -262,7 +273,7 @@ flowchart LR
 
 ## 5. PHASE 2: PRODUCTION DEPLOYMENT (GODADDY VIRTUAL PRIVATE SERVER)
 
-> **Entry Gate:** Start Phase 2 **only after Phase 1 Sign-Off is marked `Approved`** and verified foundation content/policies (`INF-01`–`INF-05`) are ready or approved for CMS entry. *(Independent **Step 42B** does not block Phase 2 launch and can be rolled out later via §6.2.)*
+> **Entry Gate:** Start Phase 2 **only after Phase 1 Sign-Off is marked `Approved`** and verified foundation content/policies (`INF-01`–`INF-05`) are ready or approved for CMS entry.
 
 ### 5.1 Dedicated 1 vCPU / 2 GB RAM Low-Memory GoDaddy VPS Deployment Profile
 
@@ -276,8 +287,8 @@ In Phase 1, Vercel and Railway managed Node.js, routing, and SSL automatically. 
   | **Ubuntu OS + Nginx + Certbot** | ~220–300 MB | Single Nginx worker (`worker_processes 1;`) + gzip enabled |
   | **`bsf-backend` (NestJS + `/admin`)** | ~160–240 MB | Direct `node dist/main.js`, `--max-old-space-size=384`, `PG_POOL_MAX=5`, `SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20` |
   | **`bsf-frontend` (Next.js SSR/ISR)** | ~150–250 MB | Direct `next start` binary, `--max-old-space-size=384`, optional `NEXT_IMAGE_UNOPTIMIZED=true` |
-  | **Database (PostgreSQL 16)** | **0 MB on VPS** *(Option A)* / ~150 MB *(Option B)* | **Strongly use Option A (Free Managed Postgres)** on 2 GB RAM; or apply Option B's `128MB` low-memory Postgres config |
-  | **Total Running Footprint** | **~530–790 MB** *(Option A)* / **~700–950 MB** *(Option B)* | Leaves **~1+ GB free RAM** plus **3 GB Swap** for bursts |
+  | **Database (Managed PostgreSQL)** | **0 MB on VPS** | Hosted externally on Free Asia Managed Postgres (Supabase / Prisma Postgres — No Card); zero local Postgres RAM/CPU or backup load on VPS |
+  | **Total Running Footprint** | **~530–790 MB** | Leaves **~1+ GB free RAM** plus **3 GB Swap** for bursts |
 
 - **Critical Rule for 2 GB RAM:** Always build **one app at a time** (never backend and frontend at the same time), stop running PM2 apps briefly during repeat builds (`pm2 stop all`), and set `NODE_OPTIONS="--max-old-space-size=1024"` during `npm run build` (or optionally build off-server in GitHub Actions).
 - **Web Front Door (Nginx + Certbot):** Nginx listens on HTTPS (`443`) and HTTP (`80`), automatically renews free **Let's Encrypt SSL** certificates, and routes traffic cleanly by domain name:
@@ -285,22 +296,23 @@ In Phase 1, Vercel and Railway managed Node.js, routing, and SSL automatically. 
   - `https://admin.<foundation-domain>` → Backend API + Admin Portal (`127.0.0.1:4000`)
 - **24/7 App Manager (PM2):** Runs both Node.js apps directly (without extra `npm` wrapper processes) using the root [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) file and auto-starts them on reboot.
 - **Database & Media Safety:**
-  - **Media** stays in a dedicated **Production Object Storage bucket** (`bsf-prod-media` on Cloudflare R2 or Supabase Storage) so images are CDN-cached and safe even if the VPS disk is rebuilt.
-  - **PostgreSQL 16 (Option A Recommended for 2 GB VPS):** Use a managed provider (**Supabase** or **Neon** free tier in Mumbai `ap-south-1`) to save ~200–300 MB RAM on your VPS and get automated backups. *(Option B local PostgreSQL on `127.0.0.1:5432` is also documented below with low-memory tuning.)*
+  - **Media** stays in a dedicated **Production Object Storage bucket** (`bsf-prod-media` on **Supabase Storage** in Mumbai/Singapore — `$0`, **no credit card required** — or Cloudflare R2 if a card is used later) so images are CDN-cached and safe even if the VPS disk is rebuilt.
+  - **PostgreSQL Database (External Free Asia Service — Mandatory for Low-Spec 2 GB VPS):** Use a dedicated **Production** database project (separate from Phase 1) on **Supabase Free Tier** (Mumbai `ap-south-1` or Singapore `ap-southeast-1`, **no credit card**) or **Prisma Postgres Free Tier** (Singapore `ap-southeast-1`, **no credit card**). Local PostgreSQL is **not** installed on the VPS — saving ~200–300 MB RAM/CPU and offloading automated backups to GitHub Actions (§6.2.6).
 
 ```mermaid
 flowchart LR
     Visitors["Public Visitors (HTTPS)"] -->|"https://foundation-domain"| Nginx["Nginx Reverse Proxy + SSL (Ports 80/443)"]
     Staff["Foundation Admins (HTTPS)"] -->|"https://admin.foundation-domain"| Nginx
 
-    subgraph VPS["GoDaddy Ubuntu 24.04 VPS (UFW Firewall: 22, 80, 443 only)"]
+    subgraph VPS["GoDaddy Ubuntu 24.04 VPS (UFW Firewall: 22, 80, 443 only — App Host Only)"]
         Nginx -->|"127.0.0.1:3000"| FE["PM2: bsf-frontend (Next.js)"]
         Nginx -->|"127.0.0.1:4000"| BE["PM2: bsf-backend (NestJS + /admin)"]
         FE <-->|"API & Revalidate"| BE
-        BE --> LocalDB["Option B: Local PostgreSQL 16 (127.0.0.1:5432)"]
     end
 
-    BE --> ManagedDB["Option A (Recommended): Managed PostgreSQL 16"]
+    BE -->|"IPv4 TLS + PG_POOL_MAX=5"| ManagedDB["Separate Free Asia Managed DB (Supabase / Prisma Postgres — Prod Project)"]
+    GH["GitHub Actions (Step 62 Keepalive + Step 63 Nightly pg_dump)"] -->|"IPv4 Session/Direct TLS"| ManagedDB
+    GH -->|"AES-256-GCM .dump.enc"| B2["Private Backblaze B2 Bucket (10 GB Free, No Card)"]
     BE --> ProdR2["Production Object Storage (bsf-prod-media)"]
     BE --> ProdResend["Resend HTTPS Email API (Verified Domain: SPF + DKIM + DMARC)"]
 ```
@@ -378,32 +390,15 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
 
 ### 5.4 Step 2.3 — Provision Production Database, Storage & Email
 
-1. **PostgreSQL 16 Database (Choose Option A — Strongly Recommended for 2 GB RAM — or Option B):**
-   - **Option A — Managed PostgreSQL (Strongly Recommended for 1 vCPU / 2 GB VPS: Supabase or Neon free tier in Mumbai `ap-south-1`):**
-     - Keeps your VPS database-free (saves ~200–300 MB RAM and disk I/O), and gives you automatic backups.
-     - Create a dedicated **Production** database project (separate from Phase 1!).
-     - Verify automated **backups** are enabled and copy the SSL connection string (`postgresql://...?sslmode=require`).
-   - **Option B — PostgreSQL 16 Locally on GoDaddy VPS (Tuned for 2 GB RAM):**
-     - Install PostgreSQL 16: `sudo apt install -y postgresql postgresql-contrib`
-     - Apply a low-memory tuning config so Postgres uses ~128–160 MB RAM instead of claiming excessive memory:
-       ```bash
-       sudo tee /etc/postgresql/16/main/conf.d/99-low-memory.conf > /dev/null <<'EOF'
-       listen_addresses = 'localhost'
-       max_connections = 25
-       shared_buffers = 128MB
-       effective_cache_size = 384MB
-       work_mem = 4MB
-       maintenance_work_mem = 32MB
-       wal_buffers = 4MB
-       EOF
-       sudo systemctl restart postgresql
-       ```
-     - Create dedicated database & strong user:
-       ```bash
-       sudo -u postgres psql -c "CREATE USER bsf_prod WITH PASSWORD '<STRONG_DB_PASSWORD>';"
-       sudo -u postgres psql -c "CREATE DATABASE bsf_prod_db OWNER bsf_prod;"
-       ```
-     - **Mandatory for Option B:** Configure an automated nightly `pg_dump` cron job (`0 2 * * * pg_dump ... | gzip > ...`) that copies compressed encrypted backups **off the VPS** (e.g., to a private backup bucket in Cloudflare R2) so a VPS failure never loses data.
+1. **Separate Free Production Managed PostgreSQL in Asia (No Credit Card Required — Never Hosted on VPS):**
+   - **Recommended Option A — Supabase Free Tier (Mumbai `ap-south-1` or Singapore `ap-southeast-1`, No Card):**
+     - Create a brand-new **Production** project (`bsf-prod`, completely isolated from Phase 1 `bsf-preprod`).
+     - Use the **IPv4 Session Pooler (`:5432`)** connection string (`postgresql://postgres.<PROD_REF>:<URL_ENCODED_PASS>@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&uselibpqcompat=true`) for both `DATABASE_URL` on the VPS (`PG_POOL_MAX=5`) and `BACKUP_DATABASE_URL` in GitHub Secrets.
+     - Keep Step 62 keepalive polling (`.github/workflows/db-keepalive.yml` every 12h) active so Supabase never pauses after 7 days of inactivity.
+   - **Option B — Prisma Postgres Free Tier (Singapore `ap-southeast-1`, No Card):**
+     - Create a dedicated `bsf-prod` database in `ap-southeast-1`.
+     - Set `DATABASE_URL` to the pooled string (`pooled.db.prisma.io`) and `DIRECT_URL` (plus GitHub `BACKUP_DATABASE_URL`) to the direct string (`db.prisma.io?sslmode=require`).
+   - *(Local PostgreSQL on the GoDaddy VPS is intentionally omitted so all VPS RAM stays dedicated to `bsf-backend` + `bsf-frontend` and backups run off-VPS in GitHub Actions.)*
 2. **Dedicated Production Object Storage Bucket:**
    - Create a brand-new production bucket (`bsf-prod-media` — **do not** share the Phase 1 `bsf-preprod-media` bucket) with bucket versioning and public-read CDN URL enabled.
 3. **Production Transactional Email (Resend HTTPS API with Verified Custom Domain) & Error Monitoring (Sentry):**
@@ -452,7 +447,8 @@ Log in as the `deploy` user on the VPS:
      - `PREVIEW_SECRET=<fresh 64-char hex>`
      - `REVALIDATE_WEBHOOK_URL=https://<foundation-domain>/api/revalidate`
      - `REVALIDATE_SECRET=<fresh 64-char hex>`
-     - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
+     - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_INVOICE_BUCKET=bsf-prod-invoices` *(private Step 64 invoice bucket)*, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
+     - `GITHUB_ACTIONS_DISPATCH_TOKEN=<fine-grained PAT for workflow_dispatch>`, `GITHUB_REPOSITORY_OWNER=SayokChoudhury`, `GITHUB_REPOSITORY_NAME=BSF_Website`, `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90` *(Step 64 off-VPS worker triggers)*
      - `MAIL_PROVIDER=resend`, `RESEND_API_KEY=YOUR_PRODUCTION_RESEND_API_KEY`, `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`, `ADMIN_NOTIFICATION_EMAIL=YOUR_GMAIL_ADDRESS`, `MAIL_REPLY_TO=YOUR_GMAIL_ADDRESS` *(optional)*
      - `INITIAL_SUPER_ADMIN_EMAIL` & temporary `INITIAL_SUPER_ADMIN_PASSWORD` *(min 12 chars)*
      - **Low-Memory VPS settings (uncomment or leave defaults):**
@@ -604,9 +600,9 @@ Log in as the `deploy` user on the VPS:
    - [ ] Trigger a manual PostgreSQL backup snapshot and test restoring it into a temporary database to verify backup integrity.
    - [ ] Confirm off-server backup storage + automated backup schedule works.
    - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload all`; note: keep database migrations forward-compatible / non-destructive).
-5. **Documentation Close-Out & Step 42B Status Note:**
+5. **Documentation & Step 42B Verification:**
    - [ ] Mark all core Phases complete in [context.md](file:///d:/BSF%20Website/docs/context.md) and update the status tables at the top of this file.
-   - [ ] Confirm **Step 42B** ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) remains tracked in the Independent Extension Track (ready to deploy later per §6.2 without touching `apps/frontend`).
+   - [ ] Confirm Step 42B migrations (`patient_admissions` including `admission_status`, `guardian_email`, and S3 `patient_photo_url`/`patient_photo_key` outside `media_assets`, plus `patient_financial_transactions`) are applied via `npx prisma migrate deploy` and `/admin/admissions` + `/admin/finance` work for `SUPER_ADMIN` and `ADMIN`.
 
 #### Phase 2 Production Go-Live Sign-Off Record
 
@@ -649,11 +645,96 @@ free -h
 ```
 *(If a commit only changed `apps/frontend`, only stop/rebuild/start `bsf-frontend`: `pm2 stop bsf-frontend`, run the frontend build steps, then `pm2 start bsf-frontend`. Same for `bsf-backend`!)*
 
-### 6.2 How to Roll Out Independent Extension Track (Step 42B) Later Without Downtime
-Because **Step 42B** (`patient_admissions` Admission Details Portal + `patient_financial_transactions` INR Finance Ledger for `SUPER_ADMIN` & `ADMIN` with `PATIENT_NAME` PK/FK, dashboard query/edit, Simple Text `.txt` / Word `.docx` export, and Excel-compatible CSV financial history export) is strictly scoped to `apps/backend` + `/admin` using **additive** database tables:
-- **Public Website (`apps/frontend`) stays untouched** — zero changes or rebuilds required on VPS frontend (`bsf-frontend`).
-- **Existing Database Data stays safe** — `npx prisma migrate deploy` adds only `patient_admissions` and `patient_financial_transactions`, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are assigned idempotently to `SUPER_ADMIN` and `ADMIN` (never overwriting live CMS or user records).
-- **Backend-Only Update:** Deploy only `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on GoDaddy VPS) after running full backend regression tests.
+### 6.2 Step 42B Modules (`patient_admissions` & `patient_financial_transactions`) — Backend-Only Updates
+**Step 42B** (`patient_admissions` Admission Details Portal + `patient_financial_transactions` INR Finance Ledger for `SUPER_ADMIN` & `ADMIN` with `PATIENT_NAME` PK/FK, dashboard query/edit, Simple Text `.txt` / Word `.docx` export, S3-optimized `patient_photo_url` outside the public Media Library, and `.xlsx` financial history export) is **already implemented** inside `apps/backend` + `/admin` using additive database tables:
+- **Public Website (`apps/frontend`) stays isolated** — changes to `/admin/admissions` or `/admin/finance` do not require rebuilding or touching `apps/frontend` (`bsf-frontend`).
+- **Existing Database Data stays safe** — incremental `npx prisma migrate deploy` updates `patient_admissions` and `patient_financial_transactions` without overwriting live CMS or user records, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are seeded idempotently for `SUPER_ADMIN` and `ADMIN`.
+- **Backend-Only Update:** Subsequent Step 42B enhancements deploy solely via `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on GoDaddy VPS) after running full backend regression tests.
+
+### 6.2.5 Free-Cost Database Keepalive Polling (Preventing Free-Tier Inactivity Pauses)
+Free managed PostgreSQL tiers (such as **Supabase Free Tier**, which pauses after 7 days of inactivity) can suspend when Next.js ISR caching serves traffic without hitting PostgreSQL:
+- **Target Endpoint:** `GET https://<backend-domain>/api/v1/health` (runs lightweight `SELECT 1`, skips rate throttling, and sets `Cache-Control: no-store` so CDNs never short-circuit the DB check).
+- **Option A — GitHub Actions Cron (Free, Zero External Accounts):** `.github/workflows/db-keepalive.yml` runs every 12 hours (`0 2,14 * * *` UTC, ~10 minutes/month within GitHub's 2,000 free private-repo minutes / unlimited on public repos) using repository secret/variable `BACKEND_HEALTH_URL`.
+- **Option B — External Free Uptime Cron (Zero GitHub Minutes):** Configure **cron-job.org** (Free) or **UptimeRobot** (Free) to `GET https://<backend-domain>/api/v1/health` every 6–12 hours with free email downtime alerts.
+- **Interval Guidance:** Use **6–12 hour** intervals for Supabase/pause-on-inactivity databases (keeps them active indefinitely with near-zero load). Avoid 1–5 minute polling against Neon Free Tier if trying to conserve monthly compute hours.
+
+### 6.2.6 Free-Cost, No-Credit-Card Encrypted Database Backup & Restore Plan (Private Backblaze B2)
+Because the database stores enquiries, admin accounts, and Step 42B patient/financial records, backups must be **private, encrypted before upload, and regularly restore-tested**—without requiring a credit card:
+- **Free, No-Card Storage Target (Primary — Backblaze B2):** Create a dedicated **private** Backblaze B2 bucket (`bsf-db-backups`, **no public access**, completely separate from `bsf-preprod-media` / `bsf-prod-media`). Backblaze B2 requires **no credit card** for sign-up and private buckets, gives **10 GB always-free storage**, includes free downloads up to 3× average monthly stored data, and exposes a standard S3-compatible endpoint (`https://s3.<region>.backblazeb2.com`) matching the backend's `@aws-sdk/client-s3` dependency. *(Zero-card alternatives: a separate private **Supabase Storage** S3-compatible bucket [`1 GB` free, no card] or **GitHub Actions Artifacts** [`500 MB` free, no card, 90-day max retention] if you want zero extra vendor accounts.)*
+- **Backup Flow (`npm run db:backup` via GitHub Actions `.github/workflows/db-backup.yml` at `02:00 AM IST`):**
+  1. GitHub Actions (`ubuntu-latest`) installs `postgresql-client-17` (compatible with PostgreSQL 15, 16, and 17 servers) and connects over IPv4 TLS using `BACKUP_DATABASE_URL`:
+     - **Supabase Free Tier:** Must use **IPv4 Session Pooler (`:5432`)** (`aws-0-<region>.pooler.supabase.com:5432`, user `postgres.<ref>`, `?sslmode=require&uselibpqcompat=true`) — direct `db.<ref>.supabase.co` is IPv6-only on free tier (unreachable from GitHub runners), and Transaction Pooler `:6543` breaks `pg_dump`.
+     - **Prisma Postgres Free Tier:** Must use the **Direct** connection string (`db.prisma.io:5432` with `?sslmode=require`).
+     - *(Always URL-encode special characters like `@`, `#`, `$`, `%` in passwords.)*
+  2. Runs `pg_dump --format=custom --no-owner --no-acl` against `BACKUP_DATABASE_URL` (zero CPU/RAM load on the GoDaddy VPS).
+  3. Streams through **AES-256-GCM** encryption (`BACKUP_ENCRYPTION_KEY`, kept only in GitHub Secrets / password manager) and computes SHA-256 checksum without buffering the whole file in RAM.
+  4. Uploads `<prefix>/bsf_db_<timestamp>.dump.enc` + non-PII `.meta.json` to `bsf-db-backups`.
+  5. Prunes expired backups using GFS retention (**14 daily / 4 weekly / 3 monthly**).
+- **Restore & Monthly Free Verification Drill:**
+  - Restore CLI (`npm run db:restore -- --key <objectKey> --confirm-target <dbName>`) verifies SHA-256 + AES-256-GCM auth tag before piping to `pg_restore --clean --if-exists --no-owner --no-acl`.
+  - `.github/workflows/db-restore-drill.yml` (monthly + manual `workflow_dispatch`) restores the latest encrypted backup into an ephemeral `postgres:16-alpine` container inside GitHub Actions (`$0`, no card) and verifies `npx prisma migrate status` succeeds.
+- **Beginner Click-by-Click Setup for Step 63 (When Ready After Code Implementation):**
+  1. Sign up for **Backblaze B2** (free `10 GB`, **no credit card required**). US/EU/CA Backblaze regions are completely fine because backups run once nightly off-VPS in GitHub Actions (never touching live visitor page loads!).
+  2. Click **Buckets → Create a Bucket** → Name: `bsf-db-backups` → **Files in Bucket are:** select **Private** → create. Copy the **Endpoint** host (`s3.<region>.backblazeb2.com`) and `<region>`.
+  3. Go to **Application Keys → Add a New Application Key** → Allow access only to `bsf-db-backups` (**Read and Write**) → copy `keyID` (`BACKUP_S3_ACCESS_KEY`) and `applicationKey` (`BACKUP_S3_SECRET_KEY`).
+  4. In PowerShell, generate a 64-char `BACKUP_ENCRYPTION_KEY`: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` (save it in your password manager — without this key, backups **cannot** be decrypted!).
+  5. Add these GitHub **Actions Secrets** (`Settings → Secrets and variables → Actions`):
+     - `BACKUP_DATABASE_URL`: Supabase **IPv4 Session Pooler (`:5432`)** `?sslmode=require&uselibpqcompat=true` (or Prisma Direct `db.prisma.io:5432`)
+     - `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`), `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET` (`bsf-db-backups`), `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`
+
+---
+
+### 6.2.7 Monthly PDF Statements, Off-VPS GitHub Actions Worker & Automated Guardian Emails (Free, No Credit Card)
+
+> **Full Technical Runbook & Architecture:** See [`docs/financial-automation/deployment-runbook.md`](file:///d:/BSF%20Website/docs/financial-automation/deployment-runbook.md), [`github-actions-setup.md`](file:///d:/BSF%20Website/docs/financial-automation/github-actions-setup.md), and [`troubleshooting.md`](file:///d:/BSF%20Website/docs/financial-automation/troubleshooting.md).
+>
+> **How Your `1 vCPU / 2 GB RAM` GoDaddy VPS Stays Safe (All 7 Decisions Locked):**
+> - Headless Chromium/Playwright **never** runs on the VPS. All `SF-REP-04` HTML-to-PDF rendering runs on **GitHub Actions Public Repo Runners (`unlimited` free min, `~2 CPU / 7–8 GB RAM`, `CONCURRENCY=1`, zero-PII stdout logs, immediate `/tmp` cleanup)**.
+> - Official monthly & discharge PDFs archive in **strictly private Supabase S3 (`bsf-preprod-invoices` in `ap-northeast-1` / `bsf-prod-invoices`)**; Admin downloads use `60–300s` presigned URLs, while ad-hoc Custom/Overall Finance previews stay **unstored** (`HTML Preview + Save as PDF`).
+> - Guardian emails are verified **manually by Authorised Admins only** (`admission:guardian:verify` — zero public confirmation links) and receive the **`< 5 MB` PDF attached directly** via your existing **Resend** account (`RESEND_DAILY_SEND_LIMIT=90` auto-rollover across days).
+
+#### A. Off-VPS Free, No-Credit-Card Service Stack
+
+| Component | Recommended Free Service | Region / Coverage | Credit Card Needed? | Limits & Operational Design |
+| :--- | :--- | :--- | :--- | :--- |
+| **Database & Queue** | **Supabase Free Tier** *(or Prisma Postgres)* | **`ap-northeast-1` (Pre-Prod)** / Mumbai or Singapore (Prod) | **No** | `500 MB` DB + IPv4 Session Pooler (`:5432`) for GitHub Actions `FOR UPDATE SKIP LOCKED` jobs. |
+| **Media vs Invoice Storage** | **Supabase Storage** (Separate buckets!) | **`ap-northeast-1` (Pre-Prod)** / matched Prod region | **No** | `1 GB` total. Keep public `bsf-*-media` **strictly separate** from private `bsf-*-invoices` (no public access; signed URLs for Admin downloads). |
+| **Background PDF Worker & Scheduler** | **GitHub Actions** (`4` workflows, Public Repo) | GitHub Free Runners (`ubuntu-latest`) | **No** | **Unlimited free minutes** on Public repo (~10–20 min/mo used). Runs on the 1st of every month at `10:30 AM IST` & `11:00 AM IST` (`workflow_dispatch` fallback); strict **zero-PII public console logs**. |
+| **Guardian Email Delivery** | **Existing Resend Integration** | Global HTTPS `443` | **No** | `3,000/mo` & `100/day` free. Worker enforces `RESEND_DAILY_SEND_LIMIT=90` with direct `< 5 MB` PDF attachments and auto-defers #91+ across UTC day boundary. |
+
+#### C. Beginner Step-by-Step Setup: Sending Invoices via Your Existing Resend Account to Gmail, Rediffmail & Yahoo (`$0`, No Card)
+
+Since your backend already uses **Resend (`MAIL_PROVIDER=resend`)**, you only need to ensure your custom domain is verified in Resend before emailing guardians on Gmail, Rediffmail, or Yahoo:
+
+1. **Verify Your Domain in Resend + GoDaddy DNS (Required for External Gmail / Rediffmail / Yahoo Delivery):**
+   1. Sign in to [Resend](https://resend.com) (using your existing Resend account — no card asked).
+   2. In the left sidebar, click **Domains** → **Add Domain** → enter your domain (example: `bolpurshantifoundation.org`) and choose the closest region (e.g. Tokyo `ap-northeast-1` or Singapore/default).
+   3. Resend displays 3 DNS records (`TXT` for SPF, `TXT`/`CNAME` for DKIM, and `MX` for bounces).
+   4. Open [GoDaddy My Domains](https://dcc.godaddy.com/) → click your domain → **DNS** → **Add New Record** and copy-paste each record **verbatim** from Resend. *(Beginner tip: if GoDaddy asks for **Host / Name**, enter only the part before your domain, or `@` if Resend shows the bare domain.)*
+   5. Add one DMARC record in GoDaddy DNS so Gmail/Yahoo/Rediffmail do not put invoices in Spam:
+      - **Type:** `TXT` | **Name:** `_dmarc` | **Value:** `v=DMARC1; p=none; rua=mailto:admin@YOUR_VERIFIED_DOMAIN` | **TTL:** `1 Hour`
+   6. Return to Resend → click **Verify DNS Records** (usually verifies in 2–15 minutes). Once green (`Verified`), your existing `ResendMailProvider` integration can send PDF invoice attachments to **any Gmail, Rediffmail, Yahoo, Outlook, or corporate address**.
+   7. Make sure your `RESEND_API_KEY` and `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>` are active in `apps/backend/.env`.
+
+#### D. Private Invoice Bucket, Backend `.env` & GitHub Environments Setup
+
+See [`docs/financial-automation/deployment-runbook.md`](file:///d:/BSF%20Website/docs/financial-automation/deployment-runbook.md) and [`github-actions-setup.md`](file:///d:/BSF%20Website/docs/financial-automation/github-actions-setup.md) for full checklists:
+
+1. **Create Dedicated Private Invoice Buckets in Supabase Storage (`$0`, No Card):**
+   - Pre-Production (`ap-northeast-1`): `bsf-preprod-invoices` (**Public bucket = OFF**)
+   - Production (Prod Supabase project): `bsf-prod-invoices` (**Public bucket = OFF**)
+2. **Backend VPS / Railway `.env` Additions (Never exposed to browser):**
+   - `STORAGE_INVOICE_BUCKET=bsf-preprod-invoices` *(or `bsf-prod-invoices`)*
+   - `GITHUB_ACTIONS_DISPATCH_TOKEN` *(fine-grained PAT scoped strictly to `Actions: Read & Write` on this single repo)*
+   - `GITHUB_REPOSITORY_OWNER=SayokChoudhury`, `GITHUB_REPOSITORY_NAME=BSF_Website`, `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90`
+3. **GitHub Actions Environments (`preprod` & `production`):**
+   - Add `BSF_DATABASE_URL` *(IPv4 Session Pooler `:5432`)*, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION` (`ap-northeast-1` for `preprod`), `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET`, `BSF_SUPABASE_MEDIA_BUCKET`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM`.
+   - Monthly 1st-of-month IST workflows (`financial-statement-scheduler.yml` at `10:30 AM IST` / `0 5 1 * *` & `financial-email-scheduler.yml` at `11:00 AM IST` / `30 5 1 * *`) create the previous calendar month's batch/campaign for verified guardians and support manual `workflow_dispatch` / Admin UI fallback.
+
+#### E. Admin Portal Operations (Finance Section)
+
+1. **Guardian Email Verification (`Admission Details` & `Finance`):** Only guardians verified manually by an authorised Admin (`guardian_email_verified = true`, `admission:guardian:verify`) and not opted out (`statement_email_excluded = false`) receive automated statement emails.
+2. **Monthly Statements, Batches & Campaigns (`/admin/finance/*`):** Preview unstored `SF-REP-04` ad-hoc statements cleanly in-browser, trigger archived monthly/discharge statements, download archived PDFs via `60–300s` presigned S3 URLs, monitor batch progress/retries, send/resend verified guardian emails (direct `< 5 MB` PDF attachment), and inspect `ACCEPTED` / `SENT` / `DELIVERED` / `BOUNCED` delivery logs.
 
 ### 6.3 Common Issues & Plain-English Fixes
 
@@ -671,6 +752,8 @@ Because **Step 42B** (`patient_admissions` Admission Details Portal + `patient_f
 | **Images appear broken on Public Website** | `STORAGE_PUBLIC_BASE_URL` uses a custom domain not permitted in `next.config.ts`, or bucket lacks public-read policy. | Add `NEXT_PUBLIC_STORAGE_BASE_URL` on Frontend and rebuild, and ensure public `GET` access on the media bucket. |
 | **Build stops suddenly with `Killed` or `exit code 137`** | Server ran out of RAM during `npm run build` on 2 GB VPS. | Confirm `free -h` shows the 3 GB swap file active, run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. |
 | **PM2 app keeps restarting or server feels sluggish after uploads** | Swap missing, `sharp` holding memory, or `NEXT_IMAGE_UNOPTIMIZED` unset on 1 vCPU. | Confirm `ecosystem.config.cjs` (`SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20`, `--max-old-space-size=384`) is active and set `NEXT_IMAGE_UNOPTIMIZED=true` in `apps/frontend/.env.local`. |
+| **Guardian did not receive monthly PDF statement** | Guardian email not verified, patient excluded, landed in Spam, or daily `RESEND_DAILY_SEND_LIMIT=90` deferred to next UTC day | Check `/admin/admissions/:patientName` (`guardianEmailVerified` & `statementEmailExcluded`), inspect `/admin/finance/delivery-logs` (`ACCEPTED`/`BOUNCED`/`RETRY`), verify Resend DNS `SPF`/`DKIM`/`DMARC`, or run explicit **Resend Email**. |
+| **Worker job failed with `Network is unreachable` on Supabase** | `BSF_DATABASE_URL` in GitHub Secrets points to IPv6 direct host instead of IPv4 Session Pooler | Switch `BSF_DATABASE_URL` to Supabase **Session Pooler (`:5432`)** (`?sslmode=require&uselibpqcompat=true`); see `docs/financial-automation/troubleshooting.md`. |
 
 ---
 
@@ -680,3 +763,7 @@ Because **Step 42B** (`patient_admissions` Admission Details Portal + `patient_f
 | :--- | :--- | :--- | :--- |
 | `1.0` | `2026-12-03` | Sayok | Created isolated, plain-English two-phase `deploymentPlan.md` (Phase 1: Pre-Production on Vercel + Railway → Sign-Off Gate → Phase 2: Production on GoDaddy VPS) synthesised from all `@docs` specifications and verified codebase build/env requirements. |
 | `1.1` | `2026-12-09` | Sayok | Migrated Railway pre-production & GoDaddy VPS production transactional email instructions from SMTP to **Resend HTTPS Email API** (`MAIL_PROVIDER=resend`, official `resend` SDK), documented `onboarding@resend.dev` testing recipient restrictions, kept `MAIL_PROVIDER=smtp` strictly as an optional fallback for local Mailpit/custom hosts, and added Resend email troubleshooting guides. |
+| `1.2` | `2026-12-15` | Antigravity | Added **§6.2.5 Free-Cost Database Keepalive Polling** (preventing free-tier PostgreSQL inactivity pauses via scheduled `GET /api/v1/health`) and **§6.2.6 Free-Cost, No-Card Encrypted Database Backup & Restore Plan** (private **Backblaze B2** `bsf-db-backups` bucket [`10 GB` free, no credit card required], streaming AES-256-GCM `pg_dump` / `pg_restore`, GFS retention, and monthly CI restore drills). |
+| `1.3` | `2026-12-15` | Antigravity | Standardized **both Phase 1 (Pre-Prod) and Phase 2 (Prod)** to host PostgreSQL on a **separate, free, no-credit-card managed PostgreSQL service in Asia** (Supabase Free Tier Mumbai/Singapore or Prisma Postgres Singapore — never on Railway Postgres or the GoDaddy VPS), removed local VPS Postgres Option B, added `DIRECT_URL` support, and documented GitHub Actions IPv4 Session Pooler (`:5432`) + `postgresql-client-17` requirements for production backups. |
+| `1.4` | `2026-12-15` | Antigravity | Updated **§6.2.7** to align with the **Phase 0 Discovery & 12-Milestone Financial Automation Architecture** (`docs/financial-automation/`): off-VPS Playwright `SF-REP-04` HTML-to-PDF on GitHub Actions (`CONCURRENCY=1`), private Supabase S3 invoice buckets (`bsf-preprod-invoices` / `bsf-prod-invoices`) with short-lived presigned URLs, PostgreSQL `FOR UPDATE SKIP LOCKED` queue, explicit guardian verification, and Resend free-tier daily quota deferral. |
+| `1.5` | `2026-12-15` | Antigravity | Locked all 7 **Step 64** decisions in **§4.2–§4.3 & §6.2.7** (`ap-northeast-1` Pre-Prod Supabase, Admin-only guardian verification, direct `< 5 MB` PDF attachments, Public repo zero-PII logs, hybrid S3 archival/preview, removed stale `CRON_SECRET`), and added novice Backblaze B2 click-by-click setup & exact GitHub Secret names for **Step 63** in **§6.2.6**. |

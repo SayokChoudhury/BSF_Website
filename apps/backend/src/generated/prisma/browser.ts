@@ -137,3 +137,33 @@ export type PatientAdmission = Prisma.PatientAdmissionModel
  * 
  */
 export type PatientFinancialTransaction = Prisma.PatientFinancialTransactionModel
+/**
+ * Model InvoiceBatch
+ * 
+ */
+export type InvoiceBatch = Prisma.InvoiceBatchModel
+/**
+ * Model PatientStatement
+ * 
+ */
+export type PatientStatement = Prisma.PatientStatementModel
+/**
+ * Model PatientStatementVersion
+ * 
+ */
+export type PatientStatementVersion = Prisma.PatientStatementVersionModel
+/**
+ * Model InvoiceJob
+ * 
+ */
+export type InvoiceJob = Prisma.InvoiceJobModel
+/**
+ * Model EmailCampaign
+ * 
+ */
+export type EmailCampaign = Prisma.EmailCampaignModel
+/**
+ * Model EmailDeliveryJob
+ * 
+ */
+export type EmailDeliveryJob = Prisma.EmailDeliveryJobModel

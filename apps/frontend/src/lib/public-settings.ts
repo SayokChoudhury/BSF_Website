@@ -49,9 +49,11 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
   },
   announcement_banner: {
     enabled: false,
-    text: "",
+    text: '',
     ctaLabel: null,
     ctaUrl: null,
+    backgroundImageMediaId: null,
+    backgroundImageUrl: null,
   },
 };
 
@@ -311,21 +313,11 @@ export function resolveContactSummaryTiles(
   };
 }
 
-/**
- * Fetches public foundation settings from the Backend REST API with Next.js
- * cache tags and returns safe defaults if the Backend is temporarily unreachable.
- */
-export async function getPublicSettings(): Promise<PublicSettingsPayload> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("settings");
+let lastKnownGoodSettings: PublicSettingsPayload | null = null;
 
-  const result = await fetchPublicSettingsResult();
-  if (!result.ok) {
-    return FALLBACK_PUBLIC_SETTINGS;
-  }
-
-  const data = result.data;
+function mergeSettingsWithDefaults(
+  data: PublicSettingsPayload,
+): PublicSettingsPayload {
   return {
     site_identity: {
       ...FALLBACK_PUBLIC_SETTINGS.site_identity,
@@ -352,4 +344,45 @@ export async function getPublicSettings(): Promise<PublicSettingsPayload> {
       ...data.announcement_banner,
     },
   };
+}
+
+async function fetchCachedPublicSettings(): Promise<PublicSettingsPayload> {
+  "use cache";
+  cacheLife("cms");
+  cacheTag("settings");
+
+  const result = await fetchPublicSettingsResult();
+  if (!result.ok) {
+    // Offline static builds cannot reach the backend and need deterministic
+    // fallback settings during prerender; at runtime, throw so transient
+    // backend blips never poison the "use cache" entry with missing logos.
+    if (process.env.NEXT_PHASE === "phase-production-build") {
+      return FALLBACK_PUBLIC_SETTINGS;
+    }
+    throw new Error(
+      `Public settings fetch failed (${result.code || result.status})`,
+    );
+  }
+
+  return mergeSettingsWithDefaults(result.data);
+}
+
+/**
+ * Fetches public foundation settings from the Backend REST API with Next.js
+ * cache tags and returns safe defaults if the Backend is temporarily unreachable.
+ */
+export async function getPublicSettings(): Promise<PublicSettingsPayload> {
+  try {
+    const resolved = await fetchCachedPublicSettings();
+    if (
+      resolved.site_identity.logoUrl ||
+      resolved.site_identity.faviconUrl ||
+      resolved.contact_info.phones.length > 0
+    ) {
+      lastKnownGoodSettings = resolved;
+    }
+    return resolved;
+  } catch {
+    return lastKnownGoodSettings ?? FALLBACK_PUBLIC_SETTINGS;
+  }
 }

@@ -1,0 +1,716 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  EmailCampaignStatus,
+  EmailDeliveryStatus,
+  JobQueueStatus,
+  Prisma,
+  TriggerSource,
+} from '../../generated/prisma/client.js';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import {
+  EMAIL_CAMPAIGN_RETENTION_MONTHS,
+  pruneOldCompletedEmailCampaigns,
+  resolveEmailCampaignStatus,
+} from '../../workers/reconciliation.processor.js';
+import { loadWorkerEnv } from '../../workers/worker-env.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
+import type { RequestClientInfo } from '../auth/auth.service.js';
+import type {
+  CreateEmailCampaignInput,
+  ListEmailCampaignsQuery,
+  ListEmailDeliveryLogsQuery,
+  ResendEmailDeliveryInput,
+} from './dto/finance-email.dto.js';
+import { evaluateBatchJobsEligibility } from './email-eligibility.util.js';
+import { GithubActionsDispatchService } from './github-actions-dispatch.service.js';
+
+function isUniqueViolation(
+  error: unknown,
+): error is Prisma.PrismaClientKnownRequestError {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}
+
+const BATCH_JOB_INCLUDE = {
+  statement: {
+    select: {
+      statementNumber: true,
+      isFinalSettlement: true,
+      periodType: true,
+      patient: {
+        select: {
+          patientName: true,
+          patientId: true,
+          admissionStatus: true,
+          guardianName: true,
+          guardianEmail: true,
+          guardianEmailVerified: true,
+          guardianEmailVerifiedAt: true,
+          statementEmailExcluded: true,
+        },
+      },
+    },
+  },
+  statementVersion: {
+    select: {
+      id: true,
+      artifactStatus: true,
+      storageBucket: true,
+      storageKey: true,
+      outstandingAmountInr: true,
+    },
+  },
+} as const;
+
+@Injectable()
+export class FinanceEmailService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService,
+    private readonly dispatch: GithubActionsDispatchService,
+  ) {}
+
+  async listCampaigns(query: ListEmailCampaignsQuery) {
+    await pruneOldCompletedEmailCampaigns(this.prisma);
+    const where: Prisma.EmailCampaignWhereInput = query.billingYearMonth
+      ? { billingYearMonth: query.billingYearMonth }
+      : {};
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await Promise.all([
+      this.prisma.emailCampaign.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.emailCampaign.count({ where }),
+    ]);
+
+    return {
+      items: items.map((c) => ({
+        id: c.id,
+        batchId: c.batchId,
+        billingYearMonth: c.billingYearMonth,
+        triggerSource: c.triggerSource,
+        status: c.status,
+        totalRecipients: c.totalRecipients,
+        verifiedRecipients: c.verifiedRecipients,
+        excludedRecipients: c.excludedRecipients,
+        pendingCount: c.pendingCount,
+        acceptedCount: c.acceptedCount,
+        deliveredCount: c.deliveredCount,
+        failedCount: c.failedCount,
+        bouncedCount: c.bouncedCount,
+        createdAt: c.createdAt.toISOString(),
+        completedAt: c.completedAt?.toISOString() ?? null,
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+        completedRetentionMonths: EMAIL_CAMPAIGN_RETENTION_MONTHS,
+      },
+    };
+  }
+
+  async getDailyEmailQuotaStatus(now = new Date()) {
+    const env = loadWorkerEnv();
+    const dailyLimit = env.resendDailySendLimit;
+    const utcDayStart = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+    const resetsAtUtc = new Date(utcDayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    const usedToday = await this.prisma.emailDeliveryJob.count({
+      where: {
+        acceptedAt: { gte: utcDayStart },
+      },
+    });
+
+    const remainingToday = Math.max(0, dailyLimit - usedToday);
+
+    return {
+      provider: env.mailProvider ?? 'resend',
+      dailyLimit,
+      usedToday,
+      remainingToday,
+      utcDate: utcDayStart.toISOString().slice(0, 10),
+      resetsAtUtcIso: resetsAtUtc.toISOString(),
+    };
+  }
+
+  async previewBatchRecipients(batchId: string) {
+    const batch = await this.prisma.invoiceBatch.findUnique({
+      where: { id: batchId },
+      select: { id: true, billingYearMonth: true },
+    });
+    if (!batch) {
+      throw new NotFoundException(`Invoice batch "${batchId}" was not found.`);
+    }
+
+    const jobs = await this.prisma.invoiceJob.findMany({
+      where: { batchId: batch.id },
+      include: BATCH_JOB_INCLUDE,
+      orderBy: { createdAt: 'asc' },
+    });
+    const summary = evaluateBatchJobsEligibility(jobs);
+
+    return {
+      batchId: batch.id,
+      billingYearMonth: batch.billingYearMonth,
+      totalRecipients: summary.totalRecipients,
+      verifiedRecipients: summary.verifiedRecipients,
+      excludedRecipients: summary.excludedRecipients,
+      items: summary.evaluated.map((entry) =>
+        entry.decision.eligible
+          ? {
+              statementId: entry.statementId,
+              statementNumber: entry.statementNumber,
+              patientId: entry.patientId,
+              patientName: entry.patientName,
+              guardianEmail: entry.decision.recipientEmail,
+              eligible: true as const,
+            }
+          : {
+              statementId: entry.statementId,
+              statementNumber: entry.statementNumber,
+              patientId: entry.patientId,
+              patientName: entry.patientName,
+              guardianEmail: entry.guardianEmail,
+              eligible: false as const,
+              exclusionCode: entry.decision.reasonCode,
+              exclusionReason: entry.decision.reasonLabel,
+            },
+      ),
+    };
+  }
+
+  async createCampaign(
+    input: CreateEmailCampaignInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const batch = await this.prisma.invoiceBatch.findUnique({
+      where: { id: input.batchId },
+      select: { id: true, billingYearMonth: true },
+    });
+    if (!batch) {
+      throw new NotFoundException(
+        `Invoice batch "${input.batchId}" was not found.`,
+      );
+    }
+
+    const activePdfJobs = await this.prisma.invoiceJob.count({
+      where: {
+        batchId: batch.id,
+        status: {
+          in: [
+            JobQueueStatus.PENDING,
+            JobQueueStatus.PROCESSING,
+            JobQueueStatus.RETRY,
+          ],
+        },
+      },
+    });
+    if (activePdfJobs > 0) {
+      throw new BadRequestException(
+        'Statement PDFs in this batch are still queued or generating. Wait until PDF rendering completes so verified guardians are not marked as Excluded (NOT_READY).',
+      );
+    }
+
+    const campaignIdempotencyKey = `EMAIL_BATCH:${batch.id}`;
+    const existing = await this.prisma.emailCampaign.findUnique({
+      where: { idempotencyKey: campaignIdempotencyKey },
+    });
+    if (existing) {
+      return {
+        campaignId: existing.id,
+        created: false,
+        status: existing.status,
+        verifiedRecipients: existing.verifiedRecipients,
+        excludedRecipients: existing.excludedRecipients,
+      };
+    }
+
+    let campaign;
+    try {
+      campaign = await this.prisma.emailCampaign.create({
+        data: {
+          idempotencyKey: campaignIdempotencyKey,
+          batchId: batch.id,
+          billingYearMonth: batch.billingYearMonth,
+          triggerSource: TriggerSource.MANUAL,
+          createdById: actor.id,
+          status: EmailCampaignStatus.PENDING,
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const concurrent = await this.prisma.emailCampaign.findUniqueOrThrow({
+          where: { idempotencyKey: campaignIdempotencyKey },
+        });
+        return {
+          campaignId: concurrent.id,
+          created: false,
+          status: concurrent.status,
+          verifiedRecipients: concurrent.verifiedRecipients,
+          excludedRecipients: concurrent.excludedRecipients,
+        };
+      }
+      throw error;
+    }
+
+    const jobs = await this.prisma.invoiceJob.findMany({
+      where: { batchId: batch.id },
+      include: BATCH_JOB_INCLUDE,
+      orderBy: { createdAt: 'asc' },
+    });
+    const summary = evaluateBatchJobsEligibility(jobs);
+
+    let verifiedCount = 0;
+    for (const entry of summary.evaluated) {
+      if (!entry.decision.eligible) continue;
+      const jobKey = `DELIVERY:${campaign.id}:${entry.statementVersionId}:${entry.decision.recipientEmail}:resend0`;
+      try {
+        await this.prisma.emailDeliveryJob.create({
+          data: {
+            campaignId: campaign.id,
+            statementId: entry.statementId,
+            statementVersionId: entry.statementVersionId,
+            patientName: entry.patientName,
+            recipientNameSnapshot: entry.decision.recipientName,
+            recipientEmailSnapshot: entry.decision.recipientEmail,
+            guardianVerifiedAtSnapshot: entry.decision.verifiedAt,
+            idempotencyKey: jobKey,
+            isResend: false,
+            resendSequence: 0,
+            queueStatus: JobQueueStatus.PENDING,
+            deliveryStatus: EmailDeliveryStatus.PENDING,
+            triggerSource: TriggerSource.MANUAL,
+            initiatedById: actor.id,
+          },
+        });
+        verifiedCount += 1;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
+    }
+
+    const updated = await this.prisma.emailCampaign.update({
+      where: { id: campaign.id },
+      data: {
+        totalRecipients: summary.totalRecipients,
+        verifiedRecipients: verifiedCount,
+        excludedRecipients: summary.excludedRecipients,
+        pendingCount: verifiedCount,
+        status:
+          verifiedCount === 0
+            ? EmailCampaignStatus.COMPLETED
+            : EmailCampaignStatus.PENDING,
+        ...(verifiedCount === 0 ? { completedAt: new Date() } : {}),
+      },
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_EMAIL_CAMPAIGN_CREATED',
+      resourceType: 'EMAIL_CAMPAIGN',
+      resourceId: updated.id,
+      metadata: {
+        batchId: batch.id,
+        totalRecipients: updated.totalRecipients,
+        verifiedRecipients: updated.verifiedRecipients,
+        excludedRecipients: updated.excludedRecipients,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      campaignId: updated.id,
+      created: true,
+      status: updated.status,
+      verifiedRecipients: updated.verifiedRecipients,
+      excludedRecipients: updated.excludedRecipients,
+    };
+  }
+
+  async listDeliveryLogs(query: ListEmailDeliveryLogsQuery) {
+    const where: Prisma.EmailDeliveryJobWhereInput = {
+      ...(query.campaignId ? { campaignId: query.campaignId } : {}),
+      ...(query.deliveryStatus ? { deliveryStatus: query.deliveryStatus } : {}),
+      ...(query.patientName ? { patientName: query.patientName } : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await Promise.all([
+      this.prisma.emailDeliveryJob.findMany({
+        where,
+        include: {
+          statement: {
+            select: { statementNumber: true, billingYearMonth: true },
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { resendSequence: 'desc' }],
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.emailDeliveryJob.count({ where }),
+    ]);
+
+    return {
+      items: items.map((d) => ({
+        id: d.id,
+        campaignId: d.campaignId,
+        statementId: d.statementId,
+        statementVersionId: d.statementVersionId,
+        statementNumber: d.statement.statementNumber,
+        billingYearMonth: d.statement.billingYearMonth,
+        patientName: d.patientName,
+        recipientNameSnapshot: d.recipientNameSnapshot,
+        recipientEmailSnapshot: d.recipientEmailSnapshot,
+        isResend: d.isResend,
+        resendSequence: d.resendSequence,
+        resendReason: d.resendReason,
+        queueStatus: d.queueStatus,
+        deliveryStatus: d.deliveryStatus,
+        provider: d.provider,
+        providerMessageId: d.providerMessageId,
+        attemptCount: d.attemptCount,
+        triggerSource: d.triggerSource,
+        lastAttemptedAt: d.lastAttemptedAt?.toISOString() ?? null,
+        acceptedAt: d.acceptedAt?.toISOString() ?? null,
+        deliveredAt: d.deliveredAt?.toISOString() ?? null,
+        failureReason: d.failureReason,
+        createdAt: d.createdAt.toISOString(),
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async retryFailedCampaignDeliveries(
+    campaignId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const campaign = await this.prisma.emailCampaign.findUnique({
+      where: { id: campaignId },
+    });
+    if (!campaign) {
+      throw new NotFoundException(
+        `Email campaign "${campaignId}" was not found.`,
+      );
+    }
+
+    const now = new Date();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const retried = await tx.emailDeliveryJob.updateMany({
+        where: {
+          campaignId,
+          deliveryStatus: EmailDeliveryStatus.FAILED,
+        },
+        data: {
+          queueStatus: JobQueueStatus.PENDING,
+          deliveryStatus: EmailDeliveryStatus.PENDING,
+          nextRunAt: now,
+          lockedAt: null,
+          lockExpiresAt: null,
+          failureReason: null,
+        },
+      });
+
+      if (retried.count > 0) {
+        await tx.emailCampaign.update({
+          where: { id: campaignId },
+          data: {
+            status: EmailCampaignStatus.PROCESSING,
+            completedAt: null,
+          },
+        });
+      }
+      return retried.count;
+    });
+
+    const dispatch =
+      updated > 0 ? await this.dispatch.dispatchEmailWorker() : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_EMAIL_FAILED_RETRIED',
+      resourceType: 'EMAIL_CAMPAIGN',
+      resourceId: campaignId,
+      metadata: { retriedCount: updated, dispatched: dispatch?.dispatched ?? false },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return { campaignId, retriedCount: updated, dispatch };
+  }
+
+  async sendCampaign(
+    campaignId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const campaign = await this.prisma.emailCampaign.findUnique({
+      where: { id: campaignId },
+    });
+    if (!campaign) {
+      throw new NotFoundException(
+        `Email campaign "${campaignId}" was not found.`,
+      );
+    }
+
+    const pendingCount = await this.prisma.emailDeliveryJob.count({
+      where: {
+        campaignId,
+        queueStatus: { in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY] },
+        deliveryStatus: EmailDeliveryStatus.PENDING,
+      },
+    });
+
+    const dispatch =
+      pendingCount > 0 ? await this.dispatch.dispatchEmailWorker() : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_EMAIL_CAMPAIGN_DISPATCHED',
+      resourceType: 'EMAIL_CAMPAIGN',
+      resourceId: campaignId,
+      metadata: {
+        pendingCount,
+        dispatched: dispatch?.dispatched ?? false,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return { campaignId, pendingCount, dispatch };
+  }
+
+  /**
+   * Authorizes an audited explicit resend by creating a brand-new immutable EmailDeliveryJob
+   * with resend_sequence = max + 1 without modifying or deleting the original delivery row.
+   */
+  async authorizeManualResend(
+    deliveryJobId: string,
+    input: ResendEmailDeliveryInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const original = await this.prisma.emailDeliveryJob.findUnique({
+      where: { id: deliveryJobId },
+      include: {
+        patient: {
+          select: {
+            patientName: true,
+            patientId: true,
+            guardianName: true,
+            guardianEmail: true,
+            guardianEmailVerified: true,
+            guardianEmailVerifiedAt: true,
+            statementEmailExcluded: true,
+          },
+        },
+      },
+    });
+    if (!original) {
+      throw new NotFoundException(
+        `Email delivery record "${deliveryJobId}" was not found.`,
+      );
+    }
+
+    if (
+      original.deliveryStatus === EmailDeliveryStatus.PENDING ||
+      original.deliveryStatus === EmailDeliveryStatus.PROCESSING
+    ) {
+      throw new ConflictException(
+        'Cannot authorize resend while a delivery attempt is already queued or processing.',
+      );
+    }
+
+    if (original.patient.statementEmailExcluded) {
+      throw new BadRequestException(
+        'Cannot resend because this guardian is excluded from statement email delivery.',
+      );
+    }
+    const email = original.patient.guardianEmail?.trim().toLowerCase() ?? '';
+    if (!email || !original.patient.guardianEmailVerified) {
+      throw new BadRequestException(
+        'Cannot resend because guardian email is missing or not verified by an Administrator.',
+      );
+    }
+
+    const latestSeqRow = await this.prisma.emailDeliveryJob.findFirst({
+      where: {
+        statementVersionId: original.statementVersionId,
+        recipientEmailSnapshot: email,
+      },
+      orderBy: { resendSequence: 'desc' },
+      select: { resendSequence: true },
+    });
+    const nextSequence = (latestSeqRow?.resendSequence ?? 0) + 1;
+    const recipientNameSnapshot =
+      original.patient.guardianName?.trim() || original.patient.patientName;
+
+    const newJob = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.emailDeliveryJob.create({
+        data: {
+          campaignId: original.campaignId,
+          statementId: original.statementId,
+          statementVersionId: original.statementVersionId,
+          patientName: original.patientName,
+          recipientNameSnapshot,
+          recipientEmailSnapshot: email,
+          guardianVerifiedAtSnapshot:
+            original.patient.guardianEmailVerifiedAt ?? new Date(),
+          idempotencyKey: `DELIVERY:${original.campaignId}:${original.statementVersionId}:${email}:resend${String(nextSequence)}`,
+          isResend: true,
+          resendSequence: nextSequence,
+          resendReason: input.reason.trim(),
+          resendAuthorizedById: actor.id,
+          queueStatus: JobQueueStatus.PENDING,
+          deliveryStatus: EmailDeliveryStatus.PENDING,
+          triggerSource: TriggerSource.MANUAL,
+          initiatedById: actor.id,
+        },
+      });
+
+      const campaignJobs = await tx.emailDeliveryJob.findMany({
+        where: { campaignId: original.campaignId },
+        select: { deliveryStatus: true },
+      });
+      const pending = campaignJobs.filter(
+        (j) =>
+          j.deliveryStatus === EmailDeliveryStatus.PENDING ||
+          j.deliveryStatus === EmailDeliveryStatus.PROCESSING,
+      ).length;
+
+      await tx.emailCampaign.update({
+        where: { id: original.campaignId },
+        data: {
+          pendingCount: pending,
+          status: resolveEmailCampaignStatus({
+            totalJobs: campaignJobs.length,
+            pending,
+            acceptedOrDelivered: campaignJobs.filter(
+              (j) =>
+                j.deliveryStatus === EmailDeliveryStatus.ACCEPTED ||
+                j.deliveryStatus === EmailDeliveryStatus.SENT ||
+                j.deliveryStatus === EmailDeliveryStatus.DELIVERED,
+            ).length,
+            failedOrBounced: campaignJobs.filter(
+              (j) =>
+                j.deliveryStatus === EmailDeliveryStatus.FAILED ||
+                j.deliveryStatus === EmailDeliveryStatus.BOUNCED,
+            ).length,
+          }),
+          completedAt: null,
+        },
+      });
+
+      return created;
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_EMAIL_RESENT',
+      resourceType: 'EMAIL_DELIVERY_JOB',
+      resourceId: newJob.id,
+      metadata: {
+        originalDeliveryJobId: original.id,
+        campaignId: newJob.campaignId,
+        statementVersionId: newJob.statementVersionId,
+        patientId: original.patient.patientId,
+        resendSequence: nextSequence,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      deliveryJobId: newJob.id,
+      campaignId: newJob.campaignId,
+      resendSequence: newJob.resendSequence,
+      queueStatus: newJob.queueStatus,
+      deliveryStatus: newJob.deliveryStatus,
+    };
+  }
+
+  async deleteQueuedCampaign(
+    campaignId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const campaign = await this.prisma.emailCampaign.findUnique({
+      where: { id: campaignId },
+      include: {
+        deliveries: {
+          select: { id: true, deliveryStatus: true, queueStatus: true },
+        },
+      },
+    });
+    if (!campaign) {
+      throw new NotFoundException(
+        `Email campaign "${campaignId}" was not found.`,
+      );
+    }
+
+    const hasProcessedOrActive = campaign.deliveries.some(
+      (d) =>
+        d.queueStatus === JobQueueStatus.PROCESSING ||
+        d.deliveryStatus === EmailDeliveryStatus.PROCESSING ||
+        d.deliveryStatus === EmailDeliveryStatus.ACCEPTED ||
+        d.deliveryStatus === EmailDeliveryStatus.SENT ||
+        d.deliveryStatus === EmailDeliveryStatus.DELIVERED,
+    );
+    if (campaign.status !== EmailCampaignStatus.PENDING || hasProcessedOrActive) {
+      throw new BadRequestException(
+        'Only queued (PENDING) email campaigns with no active or sent deliveries can be removed from the queue.',
+      );
+    }
+
+    await this.prisma.emailCampaign.delete({
+      where: { id: campaignId },
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_EMAIL_CAMPAIGN_DELETED',
+      resourceType: 'EMAIL_CAMPAIGN',
+      resourceId: campaignId,
+      metadata: {
+        billingYearMonth: campaign.billingYearMonth,
+        removedDeliveriesCount: campaign.deliveries.length,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      deleted: true,
+      campaignId,
+      removedDeliveriesCount: campaign.deliveries.length,
+    };
+  }
+}

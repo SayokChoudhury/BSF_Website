@@ -121,7 +121,7 @@ export function AuditLogsPage() {
     void loadLogs(filters);
   }, [filters, loadLogs]);
 
-  function handleFilterSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleFilterSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (filters.from && filters.to && filters.from > filters.to) {
       setError('`From` date must not be later than `To` date.');

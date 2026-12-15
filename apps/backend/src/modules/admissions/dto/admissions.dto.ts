@@ -57,6 +57,33 @@ const requiredDateOnly = z
     message: 'Admission Date must be formatted as YYYY-MM-DD.',
   });
 
+export const ADMISSION_STATUS_VALUES = [
+  'Admitted',
+  'Active',
+  'Follow-Up',
+  'Discharged',
+] as const;
+
+export type AdmissionStatusValue = (typeof ADMISSION_STATUS_VALUES)[number];
+
+const optionalGuardianEmail = z.preprocess(
+  (val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      return trimmed.length === 0 ? null : trimmed;
+    }
+    return val;
+  },
+  z
+    .string()
+    .max(255, 'Guardian email must be at most 255 characters.')
+    .email('Provide a valid guardian email address.')
+    .nullable()
+    .optional(),
+);
+
 const optionalAdmissionFields = {
   // Patient Personal Information
   fatherName: optionalTrimmedString(160),
@@ -68,6 +95,8 @@ const optionalAdmissionFields = {
   occupation: optionalTrimmedString(120),
   maritalStatus: optionalTrimmedString(40),
   emergencyContactNumber: optionalTrimmedString(40),
+  guardianName: optionalTrimmedString(160),
+  guardianEmail: optionalGuardianEmail,
 
   // Admission Information
   admissionTime: optionalTrimmedString(30),
@@ -120,7 +149,6 @@ const optionalAdmissionFields = {
   // Discharge Information
   dischargeDate: optionalDateOnly(),
   totalTreatmentDays: optionalInt(0, 36500),
-  dischargeStatus: optionalTrimmedString(80),
   reasonForDischarge: optionalTrimmedString(4000),
   counsellorFinalRemarks: optionalTrimmedString(4000),
   doctorFinalRemarks: optionalTrimmedString(4000),
@@ -137,6 +165,7 @@ export const createAdmissionSchema = z.object({
     .max(160, 'Patient Full Name must be at most 160 characters.'),
   patientId: optionalTrimmedString(60),
   admissionDate: requiredDateOnly,
+  admissionStatus: z.enum(ADMISSION_STATUS_VALUES).default('Admitted'),
   ...optionalAdmissionFields,
 });
 
@@ -157,6 +186,7 @@ export const updateAdmissionSchema = z
       .max(60)
       .optional(),
     admissionDate: requiredDateOnly.optional(),
+    admissionStatus: z.enum(ADMISSION_STATUS_VALUES).optional(),
     ...optionalAdmissionFields,
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -169,7 +199,7 @@ export const listAdmissionsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().trim().max(160).optional(),
-  dischargeStatus: z.string().trim().max(80).optional(),
+  admissionStatus: z.string().trim().max(80).optional(),
   admissionType: z.string().trim().max(80).optional(),
   fromDate: optionalDateOnly(),
   toDate: optionalDateOnly(),
@@ -202,7 +232,7 @@ export interface AdmissionSuggestionView {
   patientName: string;
   patientId: string;
   admissionDate: string;
-  dischargeStatus: string | null;
+  admissionStatus: string;
 }
 
 export interface PatientAdmissionListItemView {
@@ -214,12 +244,17 @@ export interface PatientAdmissionListItemView {
   admissionDate: string;
   mobileNumber: string | null;
   emergencyContactNumber: string | null;
+  guardianName: string | null;
+  guardianEmail: string | null;
+  guardianEmailVerified: boolean;
+  statementEmailExcluded: boolean;
+  patientPhotoUrl: string | null;
   admissionType: string | null;
+  admissionStatus: string;
   mainAddiction: string | null;
   assignedCounsellor: string | null;
   assignedRoomBedNo: string | null;
   reasonForAdmission: string | null;
-  dischargeStatus: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -236,10 +271,20 @@ export interface PatientAdmissionDetailView {
   occupation: string | null;
   maritalStatus: string | null;
   emergencyContactNumber: string | null;
+  guardianName: string | null;
+  guardianEmail: string | null;
+  guardianEmailVerified: boolean;
+  guardianEmailVerifiedAt: string | null;
+  guardianEmailVerificationNote: string | null;
+  statementEmailExcluded: boolean;
+  statementEmailExclusionReason: string | null;
+  lastSettledCutoffAt: string | null;
+  patientPhotoUrl: string | null;
   admissionDate: string;
   admissionTime: string | null;
   referredBy: string | null;
   admissionType: string | null;
+  admissionStatus: string;
   mainAddiction: string | null;
   durationOfAddiction: string | null;
   previousRehabHistory: string | null;
@@ -279,7 +324,6 @@ export interface PatientAdmissionDetailView {
   recoveryProgress: string | null;
   dischargeDate: string | null;
   totalTreatmentDays: number | null;
-  dischargeStatus: string | null;
   reasonForDischarge: string | null;
   counsellorFinalRemarks: string | null;
   doctorFinalRemarks: string | null;
@@ -291,3 +335,41 @@ export interface PatientAdmissionDetailView {
   createdAt: string;
   updatedAt: string;
 }
+
+export const verifyGuardianEmailSchema = z.object({
+  verified: z.boolean().default(true),
+  note: z
+    .string()
+    .trim()
+    .min(3, 'Verification note must be at least 3 characters')
+    .max(300, 'Verification note must not exceed 300 characters'),
+});
+
+export type VerifyGuardianEmailInput = z.infer<typeof verifyGuardianEmailSchema>;
+
+export const updateGuardianEmailPreferencesSchema = z
+  .object({
+    statementEmailExcluded: z.boolean(),
+    reason: z
+      .string()
+      .trim()
+      .max(300, 'Exclusion reason must not exceed 300 characters')
+      .optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.statementEmailExcluded &&
+      (!val.reason || val.reason.trim().length < 3)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reason'],
+        message:
+          'Exclusion reason must be at least 3 characters when excluding guardian statement emails.',
+      });
+    }
+  });
+
+export type UpdateGuardianEmailPreferencesInput = z.infer<
+  typeof updateGuardianEmailPreferencesSchema
+>;

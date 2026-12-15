@@ -203,4 +203,125 @@ describe('SettingsService', () => {
     );
     expect(revalidateTags).toHaveBeenCalledWith(['settings']);
   });
+
+  it('resolves upiQrImageUrl when bankDetailsAuthorized is true and validates upiQrMediaId asset existence', async () => {
+    const qrAssetId = '66666666-6666-4666-8666-666666666666';
+    const prisma = {
+      websiteSetting: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            key: 'donation_info',
+            valueJson: {
+              enabled: true,
+              introText: 'Support us',
+              bankDetailsAuthorized: true,
+              bankDetails: {
+                accountName: 'Bolpur Shanti Foundation',
+                accountNumber: '1234567890',
+                ifscCode: 'SBIN0001234',
+                bankName: 'State Bank of India',
+                upiId: 'bsf@sbi',
+                upiQrMediaId: qrAssetId,
+              },
+            },
+          },
+        ]),
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      mediaAsset: {
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce([
+            { id: qrAssetId, publicUrl: 'https://cdn.example/qr.webp' },
+          ])
+          .mockResolvedValueOnce([]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const pub = await service.getPublicSettings();
+    expect(pub.donation_info.bankDetails?.upiQrMediaId).toBe(qrAssetId);
+    expect(pub.donation_info.bankDetails?.upiQrImageUrl).toBe(
+      'https://cdn.example/qr.webp',
+    );
+
+    await expect(
+      service.updateSetting(
+        'donation_info',
+        {
+          enabled: true,
+          introText: 'Support us',
+          bankDetailsAuthorized: true,
+          bankDetails: {
+            accountName: 'Bolpur Shanti Foundation',
+            accountNumber: '1234567890',
+            ifscCode: 'SBIN0001234',
+            bankName: 'State Bank of India',
+            upiQrMediaId: '77777111-7777-4777-8777-777777777777',
+          },
+        },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('resolves announcement_banner backgroundImageUrl and validates backgroundImageMediaId', async () => {
+    const bannerAssetId = '88888888-8888-4888-8888-888888888888';
+    const prisma = {
+      websiteSetting: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            key: 'announcement_banner',
+            valueJson: {
+              enabled: true,
+              text: 'Awareness Workshop Saturday',
+              ctaLabel: 'Details',
+              ctaUrl: '/announcements',
+              backgroundImageMediaId: bannerAssetId,
+            },
+          },
+        ]),
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      mediaAsset: {
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce([
+            { id: bannerAssetId, publicUrl: 'https://cdn.example/banner.webp' },
+          ])
+          .mockResolvedValueOnce([]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const pub = await service.getPublicSettings();
+    expect(pub.announcement_banner.backgroundImageMediaId).toBe(bannerAssetId);
+    expect(pub.announcement_banner.backgroundImageUrl).toBe(
+      'https://cdn.example/banner.webp',
+    );
+
+    await expect(
+      service.updateSetting(
+        'announcement_banner',
+        {
+          enabled: true,
+          text: 'Updated notice',
+          backgroundImageMediaId: '99999111-9999-4999-8999-999999999999',
+        },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
 });

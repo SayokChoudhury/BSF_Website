@@ -44,10 +44,10 @@ Final confirmation of items tagged `DEC-*` occurs in Phase 2 prior to Phase 3/4 
 | **ORM & Migrations** | **Prisma ORM** | Declarative `schema.prisma`, versioned SQL migrations (`prisma migrate`), parameterised queries (SQLi prevention), TypeScript types, seed scripts. | Drizzle ORM |
 | **Image & Media Pipeline** | **`sharp` + `file-type` + S3-compatible Storage (Supabase Storage / Cloudflare R2)** | Magic-byte inspection, WebP/responsive resizing, EXIF metadata stripping (removes GPS/device PII), decouples binaries from ephemeral server disks. | Local disk (prohibited) |
 | **Auth & Security** | **Argon2id (`argon2`) + DB-backed Sessions (`HttpOnly` cookies or Refresh Rotation)** | GPU-resistant password hashing; server-side session table enables instant revocation, logout invalidation, and audit tracking. (`DEC-03`) | Stateless JWT only |
-| **Email Transport** | **Resend HTTPS API (`resend` SDK) + Optional Nodemailer SMTP (`MAIL_PROVIDER`)** | Transactional password-reset links and PII-free internal enquiry notifications behind `MailTransportProvider` (`ResendMailProvider` over HTTPS port `443` for Railway Free/Hobby & GoDaddy VPS; `SmtpMailProvider` for local Mailpit / optional SMTP). | SMTP-only (blocked on Railway Free/Hobby) |
+| **Email Transport** | **Resend HTTPS API (`resend` SDK via existing `ResendMailProvider`) & Optional Nodemailer SMTP (`MAIL_PROVIDER=smtp` dev fallback)** | Transactional password-reset links, enquiry alerts, and monthly PDF guardian statements over HTTPS port `443` (`ResendMailProvider` with custom domain `SPF`/`DKIM`/`DMARC` verified once for external Gmail/Yahoo/Rediffmail delivery; `SmtpMailProvider` kept strictly for local Mailpit / optional SMTP). | SMTP-only (blocked on Railway/VPS) |
 | **Observability** | **Pino (JSON logs with PII redaction) + Sentry** | Redacts `password`, `token`, `phone`, `email`, `message` fields automatically while capturing latency and errors. | Winston |
 | **Testing Stack** | **Vitest + Supertest + Playwright + `@axe-core/playwright` + Lighthouse CI** | Covers unit tests, API/RBAC integration tests against test PostgreSQL, E2E journeys, and automated WCAG 2.2 AA gates. | Jest + Cypress |
-| **Hosting & Infra** | **Frontend:** Vercel · **Backend:** Render / Railway · **Prod VPS Profile:** GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS (+ 3 GB Swap, Option A Managed DB) · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, managed TLS/SSL, instant release rollbacks, reproducible local development, and low-memory production footprint. (`DEC-04`) | Self-managed 4 GB VPS |
+| **Hosting & Infra** | **Frontend:** Vercel · **Backend:** Render / Railway (Phase 1) & GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS (+ 3 GB Swap, Phase 2) · **Database (Phase 1 & 2):** Separate Free No-Card Asia Managed PostgreSQL (Supabase `ap-south-1`/`ap-southeast-1` or Prisma Postgres `ap-southeast-1`) · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, zero DB RAM/backup load on VPS, free no-card managed PostgreSQL in Asia, reproducible local dev, and low-memory production footprint. (`DEC-04`) | Self-managed 4 GB VPS / Local VPS Postgres |
 
 ---
 
@@ -242,25 +242,25 @@ erDiagram
       - `contact_info`: `{ "address": string, "city": "Bolpur", "district": "Birbhum", "state": "West Bengal", "phones": string[], "whatsappNumber": string, "email": string, "officeHours": string, "googleMapsEmbedUrl": string, "googleMapsLink": string }`
       - `social_links`: `{ "facebook": string|null, "instagram": string|null, "youtube": string|null, "linkedin": string|null }`
       - `seo_defaults`: `{ "defaultTitle": string, "titleTemplate": string, "defaultDescription": string, "ogImageMediaId": uuid|null }`
-      - `donation_info`: `{ "enabled": boolean, "introText": string, "bankDetailsAuthorized": boolean, "bankDetails": object|null }`
-      - `announcement_banner`: `{ "enabled": boolean, "text": string, "ctaLabel": string|null, "ctaUrl": string|null }`
+      - `donation_info`: `{ "enabled": boolean, "introText": string, "bankDetailsAuthorized": boolean, "bankDetails": object|null }` *(with optional `upiQrMediaId` inside `bankDetails`)*
+      - `announcement_banner`: `{ "enabled": boolean, "text": string, "ctaLabel": string|null, "ctaUrl": string|null, "backgroundImageMediaId": string|null }`
 21. **`audit_logs`** *(Append-only table; no `UPDATE`/`DELETE` endpoints)*
     - `id` UUID PK, `actor_id` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`) NULL, `actor_email` VARCHAR(255) NULL, `action` VARCHAR(100) NOT NULL, `resource_type` VARCHAR(60) NOT NULL, `resource_id` UUID NULL, `metadata_json` JSONB NULL, `ip_address` INET NULL, `user_agent` TEXT NULL, `created_at` TIMESTAMPTZ NOT NULL DEFAULT NOW().
     - *Indexes:* `(created_at DESC)`, `(actor_id, created_at DESC)`, `(resource_type, resource_id)`.
-22. **`patient_admissions`** *(Step 42B Admin-Only Additive Extension Table — zero public API exposure)*
+22. **`patient_admissions`** *(Step 42B Admin-Only Table — zero public API exposure)*
     - **Primary Key:** `patient_name` (`PATIENT_NAME`, VARCHAR(160) PK) — matches exhaustive single-key lookup requirement; `patient_id` (`VARCHAR(60) UNIQUE NOT NULL`) also indexed for secondary lookup and collision disambiguation.
-    - **Patient Personal Information:** `patient_id`, `patient_name` (PK), `father_name`, `age`, `gender`, `date_of_birth`, `mobile_number`, `full_address`, `occupation`, `marital_status`, `emergency_contact_number`.
-    - **Admission Information:** `admission_date`, `admission_time`, `referred_by`, `admission_type`, `main_addiction`, `duration_of_addiction`, `previous_rehab_history`, `reason_for_admission`, `assigned_counsellor`, `assigned_room_bed_no`.
+    - **Patient Personal Information:** `patient_id`, `patient_name` (PK), `patient_photo_url` (S3 WebP compressed portrait outside `media_assets`), `patient_photo_key` (internal S3 object key), `father_name`, `age`, `gender`, `date_of_birth`, `mobile_number`, `emergency_contact_number`, `guardian_email`, `occupation`, `marital_status`, `full_address`.
+    - **Admission Information:** `admission_date`, `admission_time`, `referred_by`, `admission_type`, `admission_status` (`Admitted` / `Active` / `Follow-Up` / `Discharged`, NOT NULL DEFAULT `'Admitted'`), `main_addiction`, `duration_of_addiction`, `previous_rehab_history`, `reason_for_admission`, `assigned_counsellor`, `assigned_room_bed_no`.
     - **Addiction History:** `alcohol_consumption_history`, `drug_consumption_history`, `substance_type`, `daily_consumption_quantity`, `consumption_frequency`, `age_at_first_use`, `last_consumption_date`, `withdrawal_symptoms`, `previous_relapse_history`, `family_addiction_history`.
     - **Medical and Psychological History:** `previous_medical_illness`, `current_medical_problems`, `previous_surgery`, `current_medications`, `allergies`, `psychiatric_history`, `sleep_pattern`, `appetite`, `mental_health_assessment`, `doctor_observations`, `emergency_medical_notes`.
     - **Treatment and Counselling Records:** `initial_assessment_date`, `individual_counselling_sessions`, `family_counselling_sessions`, `psychiatrist_consultation`, `general_physician_consultation`, `daily_progress_report`, `behavioural_observations`, `treatment_plan`, `medication_records`, `recovery_progress`.
-    - **Discharge Information:** `discharge_date`, `total_treatment_days`, `discharge_status`, `reason_for_discharge`, `counsellor_final_remarks`, `doctor_final_remarks`, `follow_up_appointment_date`, `aftercare_plan`, `family_handover_details`.
+    - **Discharge Information:** `discharge_date`, `total_treatment_days`, `reason_for_discharge`, `counsellor_final_remarks`, `doctor_final_remarks`, `follow_up_appointment_date`, `aftercare_plan`, `family_handover_details`.
     - **Audit Metadata:** `created_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at` TIMESTAMPTZ, `updated_at` TIMESTAMPTZ.
-    - *Indexes:* `UNIQUE (patient_id)`, `(admission_date DESC)`, `(discharge_status)`.
-23. **`patient_financial_transactions`** *(Step 42B Admin-Only Additive Extension Table — INR Patient Finance Ledger)*
+    - *Indexes:* `UNIQUE (patient_id)`, `(admission_date DESC)`, `(admission_status)`.
+23. **`patient_financial_transactions`** *(Step 42B Admin-Only INR Patient Finance Ledger)*
     - `id` UUID PK
     - `patient_name` VARCHAR(160) NOT NULL FK -> `patient_admissions.patient_name` (`ON UPDATE CASCADE ON DELETE RESTRICT`) — links every transaction to the Patient Account (`PATIENT_NAME` PK).
-    - `transaction_type` VARCHAR(30) NOT NULL (`PAYMENT`, `BILL`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`)
+    - `transaction_type` VARCHAR(30) NOT NULL (`BILL`, `PAYMENT`, `REFUND`; legacy types preserved in enum)
     - `category` VARCHAR(40) NOT NULL (`TREATMENT_FEE`, `MEDICINE`, `DOCTOR_VISIT`, `ROOM_BOARD`, `DIAGNOSTICS`, `ADMISSION_ADVANCE`, `OTHER`)
     - `currency` VARCHAR(3) NOT NULL DEFAULT `'INR'` (`CHECK (currency = 'INR')`)
     - `transaction_amount_inr` NUMERIC(12, 2) NOT NULL (`CHECK (transaction_amount_inr > 0)`)
@@ -275,6 +275,9 @@ erDiagram
     - `status_note` VARCHAR(300) NULL
     - `created_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at` TIMESTAMPTZ, `updated_at` TIMESTAMPTZ.
     - *Indexes:* `(patient_name, transaction_date DESC)`, `(status, transaction_date DESC)`, `(transaction_type)`.
+24. **Financial Statements, Durable Queue & Guardian Email Automation** *(Step 64 / Phase 0–13 Spec — see [`docs/financial-automation/database-design.md`](file:///d:/BSF%20Website/docs/financial-automation/database-design.md))*
+    - Additive `patient_admissions` fields: `guardian_name`, `guardian_email_verified`, `guardian_email_verified_at`, `guardian_email_verification_method`, `guardian_email_verified_by`, `guardian_email_token_hash`, `guardian_email_token_expires_at`, `statement_email_excluded`, `statement_email_exclusion_reason`, `last_settled_cutoff_at`.
+    - `invoice_batches` (`idempotency_key UNIQUE`, partial unique index on `billing_year_month` for active monthly batches), `patient_statements` (`statement_number UNIQUE`, `is_final_settlement`), `patient_statement_versions` (immutable INR snapshot + `artifact_status`: `PENDING`/`GENERATING`/`UPLOADING`/`READY`/`FAILED` + private Supabase S3 metadata + `sha256_checksum`), `invoice_jobs` (`FOR UPDATE SKIP LOCKED` queue with lock expiry & exponential backoff), `email_campaigns`, and `email_delivery_jobs` (recipient snapshot, verified timestamp snapshot, `resend_sequence`, `provider_message_id`, partial unique index preventing duplicate initial sends).
 
 ### 4.4 RBAC Role-to-Permission Matrix
 
@@ -290,6 +293,10 @@ erDiagram
 | `finance:read` *(Step 42B)* | Yes | Yes | No | No |
 | `finance:write` *(Step 42B)* | Yes | Yes | No | No |
 | `finance:export` *(Step 42B)* | Yes | Yes | No | No |
+| `finance:statements:read` / `generate` / `download` / `regenerate` *(Step 64)* | Yes | Yes | No | No |
+| `finance:email:read` / `send` / `resend` *(Step 64)* | Yes | Yes | No | No |
+| `finance:jobs:retry` / `finance:settings:manage` *(Step 64)* | Yes | Yes | No | No |
+| `admission:guardian:verify` *(Step 64 Admin Manual Verify)* | Yes | Yes | No | No |
 | `content:read_draft` | Yes | Yes | Yes | No |
 | `content:write` | Yes | Yes | Yes | No |
 | `content:publish` | Yes | Yes | Yes | No |
@@ -335,7 +342,7 @@ erDiagram
 
 | Group | Method & Path | Access / Permission | Description | Audit Logged |
 | :--- | :--- | :--- | :--- | :--- |
-| **Health** | `GET /api/v1/health` | Public | Returns `{ status, db: "up", timestamp }` | No |
+| **Health** | `GET /api/v1/health` | Public (`@SkipThrottle()`) | Executes `SELECT 1` (`Cache-Control: no-store`); returns `{ status, db: "up", timestamp }`; also serves as the zero-write keepalive probe target | No |
 | **Auth** | `POST /api/v1/auth/login` | Public (5 req/min/IP) | Validates credentials, checks lockout, creates `auth_sessions` | Yes |
 | | `POST /api/v1/auth/logout` | Authenticated | Revokes current `auth_sessions` record & clears cookie | Yes |
 | | `POST /api/v1/auth/refresh` | Authenticated (Refresh) | Rotates refresh token / extends session | No |
@@ -381,7 +388,11 @@ erDiagram
 | **Patient Finance (Step 42B)** | `GET/POST /api/v1/admin/finance` | `finance:read` / `finance:write` | List/filter cross-patient INR ledger summaries or record new transaction linked to `patient_admissions.patient_name` | Yes |
 | | `GET/POST /api/v1/admin/admissions/:patientName/finance` | `finance:read` / `finance:write` | Per-patient INR financial dashboard (summary totals + transactions) & entry creation | Yes |
 | | `PATCH /api/v1/admin/finance/:id` | `finance:write` | Update transaction fields, toggle pending/completed check state (`is_settled`), or mark `CANCELLED` / `REFUNDED` | Yes |
-| | `GET /api/v1/admin/admissions/:patientName/finance/export` | `finance:export` | Export complete patient financial history in Excel-compatible, formula-safe CSV (`.csv`) format | Yes (Audit) |
+| | `GET /api/v1/admin/admissions/:patientName/finance/export` | `finance:export` | Export complete patient financial history as formatted Excel (`.xlsx`) workbook | Yes (Audit) |
+| **Financial Statements & Email Automation (Step 64 / Milestones 1–12)** | `GET/POST /api/v1/admin/finance/statements`, `/statements/:id/preview`, `/statements/:id/download-url`, `/statements/:id/regenerate` | `finance:statements:*` | List, preview `SF-REP-04`, mint short-lived private S3 presigned URL (`60–300s`), or queue off-VPS GitHub Actions Playwright generation/regeneration (`docs/financial-automation/architecture.md`) | Yes (Audit) |
+| | `GET/POST /api/v1/admin/finance/batches`, `/batches/monthly`, `/batches/:batchId/retry-failed` | `finance:statements:generate` / `finance:jobs:retry` | Create idempotent monthly/manual batches, trigger GitHub Actions `workflow_dispatch` (server-side PAT only), retry failed jobs | Yes (Audit) |
+| | `POST /api/v1/admin/admissions/:patientName/discharge-settlement`, `POST .../guardian-email/verify`, `PATCH .../guardian-email/preferences` | `finance:statements:generate` / `admission:guardian:verify` | Idempotent discharge final settlement cut-off + Admin manual guardian email verification (no public verification tokens) & delivery exclusion | Yes (Audit) |
+| | `GET/POST /api/v1/admin/finance/campaigns`, `/campaigns/:id/send`, `/deliveries/:id/resend` | `finance:email:*` | Create & dispatch guardian email campaigns (`verified` & non-excluded only), view recipient logs, audited explicit resend | Yes (Audit) |
 
 ### 5.3 Sample Request & Response Payloads
 
@@ -449,8 +460,8 @@ The Admin Panel UI is completely isolated from the public site, responsive for d
 - `/admin/media` — Drag-and-drop image upload, `alt_text` enforcement, consent tagging, library browser
 - `/admin/settings` — Global site identity, Bolpur contacts, WhatsApp, SEO defaults, announcement banner
 - `/admin/users` & `/admin/audit-logs` — Super Admin user/role management and immutable audit trail viewer
-- `/admin/admissions` & `/admin/admissions/:patientName` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Admission Details 6-section intake form, **Patient Name prefilled/auto-complete DB search**, queryable patient dashboard, and Simple Text (`.txt`) / Word (`.docx`) / CSV export
-- `/admin/finance` & `/admin/admissions/:patientName/finance` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Patient Account / Finance dashboard (all amounts in **INR `₹`** linked via `PATIENT_NAME`), **Patient Name prefilled/auto-complete DB search**, transaction entry/update, pending vs. completed check/uncheck & cancel/refund controls, and Excel-compatible CSV export
+- `/admin/admissions` & `/admin/admissions/:patientName` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Admission Details 6-section intake form (including S3 WebP patient photo outside Media Library, `guardian_email`, and mandatory `admission_status`), **Patient Name prefilled/auto-complete DB search**, queryable patient dashboard, and Simple Text (`.txt`) / Word (`.docx`) export
+- `/admin/finance` & `/admin/admissions/:patientName/finance` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Patient Account / Finance dashboard (all amounts in **INR `₹`** linked via `PATIENT_NAME`), **Patient Name prefilled/auto-complete DB search**, `Bill / Charge`, `Payment Received`, & `Payment Refunded` entry/update/delete, and formatted Excel `.xlsx` workbook export
 
 ### 6.3 Design System, Performance & Accessibility (WCAG 2.2 AA)
 
@@ -594,12 +605,24 @@ BSF Website/
 ### 9.2 Environment Templates
 
 - **Frontend (`apps/frontend/.env.example`):** `NEXT_PUBLIC_SITE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_API_URL`, `REVALIDATE_SECRET`, `PREVIEW_SECRET`
-- **Backend (`apps/backend/.env.example`):** `NODE_ENV`, `PORT`, `APP_URL`, `DATABASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET`, `PREVIEW_SECRET`, `REVALIDATE_WEBHOOK_URL`, `REVALIDATE_SECRET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`, `MAIL_PROVIDER` (`resend` | `smtp`), `RESEND_API_KEY` (when `resend`), `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`, `MAIL_REPLY_TO` (optional), `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` (when `smtp`), `INITIAL_SUPER_ADMIN_EMAIL`, `INITIAL_SUPER_ADMIN_PASSWORD`
+- **Backend (`apps/backend/.env.example`):** `NODE_ENV`, `PORT`, `APP_URL`, `DATABASE_URL`, `DIRECT_URL` (optional), `FRONTEND_ORIGIN`, `SESSION_SECRET`, `PREVIEW_SECRET`, `REVALIDATE_WEBHOOK_URL`, `REVALIDATE_SECRET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`, `MAIL_PROVIDER` (`resend` | `smtp`), `RESEND_API_KEY` (when `resend`), `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL`, `MAIL_REPLY_TO` (optional), `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` (when `smtp`), `INITIAL_SUPER_ADMIN_EMAIL`, `INITIAL_SUPER_ADMIN_PASSWORD`, `DB_KEEPALIVE_INTERVAL_MINUTES` (optional)
 
-### 9.3 CI/CD, Backup & Rollback
+### 9.3 CI/CD, Free-Tier DB Keepalive Polling, Backup & Restore
 
 - **Independent Pipelines:** `frontend-ci.yml` (lint, typecheck, unit tests, Next.js build, Playwright) and `backend-ci.yml` (lint, typecheck, Prisma validate, unit + integration tests, build).
-- **Database Backups:** Automated daily PostgreSQL snapshots + PITR; quarterly restore verification into a staging instance.
+- **Free-of-Cost Database Keepalive Polling (Anti-Inactivity Pause):**
+  - Free-tier managed PostgreSQL providers (such as **Supabase Free Tier**, which pauses after 7 days of inactivity, or **Railway/Render** idle sleep) suspend databases when no queries arrive—even when Next.js ISR cache absorbs public reads.
+  - **Primary Poller (Zero Paid Services):** GitHub Actions scheduled workflow (`.github/workflows/db-keepalive.yml`) executing every **12 hours** (`0 2,14 * * *` UTC, ~10s/run = ~10 min/month within GitHub's 2,000 free private-repo minutes / unlimited on public repos), or an external zero-cost cron (`cron-job.org` / UptimeRobot Free) calling `GET https://<backend-domain>/api/v1/health`.
+  - **Low-Cost Compute Discipline:** `HealthController` executes a zero-write `SELECT 1` with `Cache-Control: no-store, no-cache, must-revalidate` (preventing CDN/proxy caching without writing WAL bloat). Polling every 6–12 hours keeps pause-on-inactivity providers (e.g. Supabase 7-day window) awake indefinitely while avoiding continuous 5-minute pings that would exhaust Neon's monthly compute-hour cap.
+  - **Optional In-Process Timer:** Configurable `DB_KEEPALIVE_INTERVAL_MINUTES` (default `0` disabled; e.g. `720` when backend runs 24/7 on GoDaddy VPS PM2) using NestJS lifecycle hooks as an internal fallback.
+- **Free-of-Cost, No-Credit-Card Encrypted Database Backup & Restore Architecture:**
+  - **Isolated Private Object Storage (`$0/month`, No Credit Card Required):** Dedicated **private Backblaze B2 bucket** (`bsf-db-backups`, **10 GB always-free**, no credit card required to sign up and use private buckets, S3-compatible endpoint `https://s3.<region>.backblazeb2.com`, free egress up to 3× average monthly storage; strictly separate from public `bsf-media` / `bsf-prod-media` buckets and credentials). *(Zero-card alternatives: a separate private **Supabase Storage** S3-compatible bucket [`1 GB` free, no card] or **GitHub Actions Artifacts** [`500 MB` free, no card] if avoiding any extra vendor account.)*
+  - **Encryption & Privacy Safeguard (Mandatory for Step 42B & Enquiry PII):** `pg_dump --format=custom --no-owner --no-acl` streams directly through Node `crypto` **AES-256-GCM** encryption (`BACKUP_ENCRYPTION_KEY`, random 12-byte IV, 16-byte auth tag) and SHA-256 checksum calculation using `stream.pipeline` (constant low RAM footprint safe on `1 vCPU / 2 GB` VPS). Raw unencrypted `.sql`/`.dump` files are never uploaded.
+  - **Backup Key Layout & GFS Retention:** Stored under `backups/postgres/daily/YYYY/MM/bsf_db_<timestamp>.dump.enc` + companion non-PII `.meta.json` (SHA-256, size, Prisma migration head, timestamp). Automated retention prunes objects beyond **14 daily**, **4 weekly** (Sundays), and **3 monthly** (1st of month) snapshots so usage stays well inside the 10 GB free tier.
+  - **Automated Schedule & Manual Trigger (GitHub Actions for Both Phase 1 & Phase 2):** Daily GitHub Actions backup workflow (`.github/workflows/db-backup.yml` at `02:00 AM IST` + `workflow_dispatch` before schema migrations) backs up the separate managed Asia PostgreSQL database with **zero CPU/RAM load on the GoDaddy VPS**. Workflow installs `postgresql-client-17` and connects over IPv4 TLS using `BACKUP_DATABASE_URL` (Supabase **IPv4 Session Pooler `:5432`** with `?sslmode=require&uselibpqcompat=true` because Supabase direct host is IPv6-only on free tier and Transaction Pooler `:6543` breaks `pg_dump`, or Prisma Postgres **Direct URL** `db.prisma.io:5432`).
+  - **Safe Restore Service & Free Monthly Verification Drill:**
+    - `db:restore` CLI downloads target `.dump.enc` + `.meta.json`, verifies SHA-256 checksum and AES-256-GCM auth tag **before** touching any DB, requires explicit `--confirm-target=<db_name>` safety guard to prevent accidental production overwrite, streams decrypted output into `pg_restore --clean --if-exists --no-owner --no-acl`, and validates `_prisma_migrations` + core row counts. (Destructive restores remain CLI/SSH-only, never exposed as an HTTP web endpoint.)
+    - Monthly GitHub Actions restore-drill workflow (`.github/workflows/db-restore-drill.yml`, + `workflow_dispatch`) restores the latest encrypted B2 backup into an ephemeral `postgres:16-alpine` service container in CI (`$0`, no card) and verifies `prisma migrate status` and table integrity.
 - **Rollback Strategy:** Zero-downtime deployment with immutable previous artifacts on Vercel and Backend host; expand-and-contract migrations only (no destructive column drops in the same release as code changes).
 
 ---
@@ -649,7 +672,9 @@ Designed cleanly without complicating Release 1:
 1. **`DEC-01` Repository Layout — `Approved`:** Independent directories `apps/frontend` and `apps/backend` inside `d:\BSF Website` (separate `package.json`, `.env`, CI workflows, and deploys, zero shared runtime code).
 2. **`DEC-02` Backend Stack Choice — `Approved`:** **Option A — NestJS REST API + co-hosted React/Vite Admin SPA** (`/admin`).
 3. **`DEC-03` Auth Transport Strategy — `Approved`:** **`HttpOnly` Secure session cookies** backed by `auth_sessions` in PostgreSQL with CSRF protection (designed for custom domain + `admin.` subdomain).
-4. **`DEC-04` Hosting Providers — `Approved`:** **Vercel** (Frontend), **Render/Railway** (Backend), **Supabase/Neon** (Managed PostgreSQL), and **Cloudflare R2 / Supabase Storage** (Object Storage).
+4. **`DEC-04` Hosting Providers — `Approved`:** **Vercel** (Frontend), **Railway** (Phase 1 Backend) / **GoDaddy 2 GB VPS** (Phase 2 App Host), **Separate Free No-Card Managed PostgreSQL in Asia** (Supabase `ap-south-1`/`ap-southeast-1` or Prisma Postgres `ap-southeast-1`, isolated `bsf-preprod` & `bsf-prod` projects — never on Railway Postgres or GoDaddy VPS), and **Supabase Storage / Cloudflare R2** (Media Storage).
+5. **`DEC-06` Free-Cost, No-Card DB Keepalive & Encrypted Backup/Restore — `Approved`:** Zero-cost keepalive polling via scheduled GitHub Actions / `cron-job.org` targeting `GET /api/v1/health` (`SELECT 1`, `Cache-Control: no-store`), plus streaming AES-256-GCM encrypted `pg_dump` backups to a private **Backblaze B2** bucket (`10 GB` free, **no credit card required**, S3-compatible; with private Supabase Storage `1 GB` or GitHub Actions artifacts `500 MB` as zero-card alternatives) with GFS pruning, guarded CLI `pg_restore`, and free CI ephemeral restore drills.
+6. **`DEC-07` Off-VPS Playwright `SF-REP-04` PDF Generation, Private Supabase S3 Storage, PostgreSQL `SKIP LOCKED` Queue & Verified Guardian Email — `Approved (Phase 0 Locked 2026-12-15)`:** Full specification documented in [`docs/financial-automation/`](file:///d:/BSF%20Website/docs/financial-automation/discovery-report.md). Uses Option A Wallet math (`BigInt` paise, 6 transaction types), offloads Playwright/Chromium `SF-REP-04` rendering (`CONCURRENCY=1`, public repo, zero-PII logs) to GitHub Actions, archives issued monthly & discharge PDFs in strictly private Supabase S3 (`bsf-preprod-invoices` in `ap-northeast-1` / `bsf-prod-invoices`) accessed via `60–300s` Admin presigned URLs while keeping ad-hoc Custom/Overall Admin Finance views unstored, requires Admin manual guardian verification + opt-out, attaches PDFs directly via Resend (`<= 90/day` throttle), and runs 1st-of-month IST schedulers (`10:30 AM` & `11:00 AM IST`).
 
 ### 13.2 Verified Institutional Inputs (`INF`)
 

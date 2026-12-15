@@ -26,34 +26,47 @@ export class RevalidationService {
       return true;
     }
 
-    try {
-      const response = await fetch(this.webhookUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-revalidate-secret': this.secret,
-        },
-        body: JSON.stringify({ tags: uniqueTags }),
-        signal: AbortSignal.timeout(4000),
-      });
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const response = await fetch(this.webhookUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-revalidate-secret': this.secret,
+          },
+          body: JSON.stringify({ tags: uniqueTags }),
+          signal: AbortSignal.timeout(8000),
+        });
 
-      if (!response.ok) {
+        if (response.ok) {
+          this.logger.log(
+            `Frontend cache revalidated for tags [${uniqueTags.join(', ')}]`,
+          );
+          return true;
+        }
+
+        if (attempt === 1 && response.status >= 500) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          continue;
+        }
+
         this.logger.warn(
           `Frontend revalidation returned HTTP ${response.status} for tags [${uniqueTags.join(', ')}]`,
         );
         return false;
+      } catch (error) {
+        if (attempt === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          continue;
+        }
+        const msg = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Frontend revalidation skipped (unreachable) for tags [${uniqueTags.join(', ')}]: ${msg}`,
+        );
+        return false;
       }
-
-      this.logger.log(
-        `Frontend cache revalidated for tags [${uniqueTags.join(', ')}]`,
-      );
-      return true;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.logger.warn(
-        `Frontend revalidation skipped (unreachable) for tags [${uniqueTags.join(', ')}]: ${msg}`,
-      );
-      return false;
     }
+
+    return false;
   }
 }

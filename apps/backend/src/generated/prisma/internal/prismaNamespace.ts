@@ -420,7 +420,13 @@ export const ModelName = {
   FaqCategory: 'FaqCategory',
   Faq: 'Faq',
   PatientAdmission: 'PatientAdmission',
-  PatientFinancialTransaction: 'PatientFinancialTransaction'
+  PatientFinancialTransaction: 'PatientFinancialTransaction',
+  InvoiceBatch: 'InvoiceBatch',
+  PatientStatement: 'PatientStatement',
+  PatientStatementVersion: 'PatientStatementVersion',
+  InvoiceJob: 'InvoiceJob',
+  EmailCampaign: 'EmailCampaign',
+  EmailDeliveryJob: 'EmailDeliveryJob'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -436,7 +442,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinancialTransaction"
+    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinancialTransaction" | "invoiceBatch" | "patientStatement" | "patientStatementVersion" | "invoiceJob" | "emailCampaign" | "emailDeliveryJob"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2216,6 +2222,450 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    InvoiceBatch: {
+      payload: Prisma.$InvoiceBatchPayload<ExtArgs>
+      fields: Prisma.InvoiceBatchFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.InvoiceBatchFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.InvoiceBatchFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>
+        }
+        findFirst: {
+          args: Prisma.InvoiceBatchFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.InvoiceBatchFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>
+        }
+        findMany: {
+          args: Prisma.InvoiceBatchFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>[]
+        }
+        create: {
+          args: Prisma.InvoiceBatchCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>
+        }
+        createMany: {
+          args: Prisma.InvoiceBatchCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.InvoiceBatchCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>[]
+        }
+        delete: {
+          args: Prisma.InvoiceBatchDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>
+        }
+        update: {
+          args: Prisma.InvoiceBatchUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>
+        }
+        deleteMany: {
+          args: Prisma.InvoiceBatchDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.InvoiceBatchUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.InvoiceBatchUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>[]
+        }
+        upsert: {
+          args: Prisma.InvoiceBatchUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceBatchPayload>
+        }
+        aggregate: {
+          args: Prisma.InvoiceBatchAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateInvoiceBatch>
+        }
+        groupBy: {
+          args: Prisma.InvoiceBatchGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InvoiceBatchGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.InvoiceBatchCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InvoiceBatchCountAggregateOutputType> | number
+        }
+      }
+    }
+    PatientStatement: {
+      payload: Prisma.$PatientStatementPayload<ExtArgs>
+      fields: Prisma.PatientStatementFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PatientStatementFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PatientStatementFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>
+        }
+        findFirst: {
+          args: Prisma.PatientStatementFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PatientStatementFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>
+        }
+        findMany: {
+          args: Prisma.PatientStatementFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>[]
+        }
+        create: {
+          args: Prisma.PatientStatementCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>
+        }
+        createMany: {
+          args: Prisma.PatientStatementCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PatientStatementCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>[]
+        }
+        delete: {
+          args: Prisma.PatientStatementDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>
+        }
+        update: {
+          args: Prisma.PatientStatementUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>
+        }
+        deleteMany: {
+          args: Prisma.PatientStatementDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PatientStatementUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PatientStatementUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>[]
+        }
+        upsert: {
+          args: Prisma.PatientStatementUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementPayload>
+        }
+        aggregate: {
+          args: Prisma.PatientStatementAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePatientStatement>
+        }
+        groupBy: {
+          args: Prisma.PatientStatementGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientStatementGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PatientStatementCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientStatementCountAggregateOutputType> | number
+        }
+      }
+    }
+    PatientStatementVersion: {
+      payload: Prisma.$PatientStatementVersionPayload<ExtArgs>
+      fields: Prisma.PatientStatementVersionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PatientStatementVersionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PatientStatementVersionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>
+        }
+        findFirst: {
+          args: Prisma.PatientStatementVersionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PatientStatementVersionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>
+        }
+        findMany: {
+          args: Prisma.PatientStatementVersionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>[]
+        }
+        create: {
+          args: Prisma.PatientStatementVersionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>
+        }
+        createMany: {
+          args: Prisma.PatientStatementVersionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PatientStatementVersionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>[]
+        }
+        delete: {
+          args: Prisma.PatientStatementVersionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>
+        }
+        update: {
+          args: Prisma.PatientStatementVersionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>
+        }
+        deleteMany: {
+          args: Prisma.PatientStatementVersionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PatientStatementVersionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PatientStatementVersionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>[]
+        }
+        upsert: {
+          args: Prisma.PatientStatementVersionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientStatementVersionPayload>
+        }
+        aggregate: {
+          args: Prisma.PatientStatementVersionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePatientStatementVersion>
+        }
+        groupBy: {
+          args: Prisma.PatientStatementVersionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientStatementVersionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PatientStatementVersionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientStatementVersionCountAggregateOutputType> | number
+        }
+      }
+    }
+    InvoiceJob: {
+      payload: Prisma.$InvoiceJobPayload<ExtArgs>
+      fields: Prisma.InvoiceJobFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.InvoiceJobFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.InvoiceJobFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>
+        }
+        findFirst: {
+          args: Prisma.InvoiceJobFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.InvoiceJobFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>
+        }
+        findMany: {
+          args: Prisma.InvoiceJobFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>[]
+        }
+        create: {
+          args: Prisma.InvoiceJobCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>
+        }
+        createMany: {
+          args: Prisma.InvoiceJobCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.InvoiceJobCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>[]
+        }
+        delete: {
+          args: Prisma.InvoiceJobDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>
+        }
+        update: {
+          args: Prisma.InvoiceJobUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>
+        }
+        deleteMany: {
+          args: Prisma.InvoiceJobDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.InvoiceJobUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.InvoiceJobUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>[]
+        }
+        upsert: {
+          args: Prisma.InvoiceJobUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InvoiceJobPayload>
+        }
+        aggregate: {
+          args: Prisma.InvoiceJobAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateInvoiceJob>
+        }
+        groupBy: {
+          args: Prisma.InvoiceJobGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InvoiceJobGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.InvoiceJobCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InvoiceJobCountAggregateOutputType> | number
+        }
+      }
+    }
+    EmailCampaign: {
+      payload: Prisma.$EmailCampaignPayload<ExtArgs>
+      fields: Prisma.EmailCampaignFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.EmailCampaignFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.EmailCampaignFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>
+        }
+        findFirst: {
+          args: Prisma.EmailCampaignFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.EmailCampaignFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>
+        }
+        findMany: {
+          args: Prisma.EmailCampaignFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>[]
+        }
+        create: {
+          args: Prisma.EmailCampaignCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>
+        }
+        createMany: {
+          args: Prisma.EmailCampaignCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.EmailCampaignCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>[]
+        }
+        delete: {
+          args: Prisma.EmailCampaignDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>
+        }
+        update: {
+          args: Prisma.EmailCampaignUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>
+        }
+        deleteMany: {
+          args: Prisma.EmailCampaignDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.EmailCampaignUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.EmailCampaignUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>[]
+        }
+        upsert: {
+          args: Prisma.EmailCampaignUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailCampaignPayload>
+        }
+        aggregate: {
+          args: Prisma.EmailCampaignAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateEmailCampaign>
+        }
+        groupBy: {
+          args: Prisma.EmailCampaignGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmailCampaignGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.EmailCampaignCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmailCampaignCountAggregateOutputType> | number
+        }
+      }
+    }
+    EmailDeliveryJob: {
+      payload: Prisma.$EmailDeliveryJobPayload<ExtArgs>
+      fields: Prisma.EmailDeliveryJobFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.EmailDeliveryJobFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.EmailDeliveryJobFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>
+        }
+        findFirst: {
+          args: Prisma.EmailDeliveryJobFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.EmailDeliveryJobFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>
+        }
+        findMany: {
+          args: Prisma.EmailDeliveryJobFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>[]
+        }
+        create: {
+          args: Prisma.EmailDeliveryJobCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>
+        }
+        createMany: {
+          args: Prisma.EmailDeliveryJobCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.EmailDeliveryJobCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>[]
+        }
+        delete: {
+          args: Prisma.EmailDeliveryJobDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>
+        }
+        update: {
+          args: Prisma.EmailDeliveryJobUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>
+        }
+        deleteMany: {
+          args: Prisma.EmailDeliveryJobDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.EmailDeliveryJobUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.EmailDeliveryJobUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>[]
+        }
+        upsert: {
+          args: Prisma.EmailDeliveryJobUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailDeliveryJobPayload>
+        }
+        aggregate: {
+          args: Prisma.EmailDeliveryJobAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateEmailDeliveryJob>
+        }
+        groupBy: {
+          args: Prisma.EmailDeliveryJobGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmailDeliveryJobGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.EmailDeliveryJobCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmailDeliveryJobCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2622,10 +3072,22 @@ export const PatientAdmissionScalarFieldEnum = {
   occupation: 'occupation',
   maritalStatus: 'maritalStatus',
   emergencyContactNumber: 'emergencyContactNumber',
+  guardianName: 'guardianName',
+  guardianEmail: 'guardianEmail',
+  guardianEmailVerified: 'guardianEmailVerified',
+  guardianEmailVerifiedAt: 'guardianEmailVerifiedAt',
+  guardianEmailVerificationNote: 'guardianEmailVerificationNote',
+  guardianEmailVerifiedById: 'guardianEmailVerifiedById',
+  statementEmailExcluded: 'statementEmailExcluded',
+  statementEmailExclusionReason: 'statementEmailExclusionReason',
+  lastSettledCutoffAt: 'lastSettledCutoffAt',
+  patientPhotoUrl: 'patientPhotoUrl',
+  patientPhotoKey: 'patientPhotoKey',
   admissionDate: 'admissionDate',
   admissionTime: 'admissionTime',
   referredBy: 'referredBy',
   admissionType: 'admissionType',
+  admissionStatus: 'admissionStatus',
   mainAddiction: 'mainAddiction',
   durationOfAddiction: 'durationOfAddiction',
   previousRehabHistory: 'previousRehabHistory',
@@ -2665,7 +3127,6 @@ export const PatientAdmissionScalarFieldEnum = {
   recoveryProgress: 'recoveryProgress',
   dischargeDate: 'dischargeDate',
   totalTreatmentDays: 'totalTreatmentDays',
-  dischargeStatus: 'dischargeStatus',
   reasonForDischarge: 'reasonForDischarge',
   counsellorFinalRemarks: 'counsellorFinalRemarks',
   doctorFinalRemarks: 'doctorFinalRemarks',
@@ -2704,6 +3165,168 @@ export const PatientFinancialTransactionScalarFieldEnum = {
 } as const
 
 export type PatientFinancialTransactionScalarFieldEnum = (typeof PatientFinancialTransactionScalarFieldEnum)[keyof typeof PatientFinancialTransactionScalarFieldEnum]
+
+
+export const InvoiceBatchScalarFieldEnum = {
+  id: 'id',
+  idempotencyKey: 'idempotencyKey',
+  batchType: 'batchType',
+  billingYearMonth: 'billingYearMonth',
+  periodStart: 'periodStart',
+  periodEnd: 'periodEnd',
+  triggerSource: 'triggerSource',
+  triggeredById: 'triggeredById',
+  status: 'status',
+  totalPatients: 'totalPatients',
+  completedCount: 'completedCount',
+  failedCount: 'failedCount',
+  githubRunId: 'githubRunId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type InvoiceBatchScalarFieldEnum = (typeof InvoiceBatchScalarFieldEnum)[keyof typeof InvoiceBatchScalarFieldEnum]
+
+
+export const PatientStatementScalarFieldEnum = {
+  id: 'id',
+  statementNumber: 'statementNumber',
+  patientName: 'patientName',
+  periodType: 'periodType',
+  billingYearMonth: 'billingYearMonth',
+  periodStart: 'periodStart',
+  periodEnd: 'periodEnd',
+  idempotencyKey: 'idempotencyKey',
+  isFinalSettlement: 'isFinalSettlement',
+  currentVersion: 'currentVersion',
+  latestReadyVersionId: 'latestReadyVersionId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientStatementScalarFieldEnum = (typeof PatientStatementScalarFieldEnum)[keyof typeof PatientStatementScalarFieldEnum]
+
+
+export const PatientStatementVersionScalarFieldEnum = {
+  id: 'id',
+  statementId: 'statementId',
+  versionNumber: 'versionNumber',
+  artifactStatus: 'artifactStatus',
+  regenerationReason: 'regenerationReason',
+  generatedById: 'generatedById',
+  triggerSource: 'triggerSource',
+  currency: 'currency',
+  openingBalanceInr: 'openingBalanceInr',
+  previousOutstandingInr: 'previousOutstandingInr',
+  paymentsReceivedInr: 'paymentsReceivedInr',
+  billsChargesInr: 'billsChargesInr',
+  expensesInr: 'expensesInr',
+  advancesInr: 'advancesInr',
+  adjustmentsInr: 'adjustmentsInr',
+  refundsInr: 'refundsInr',
+  totalChargesInr: 'totalChargesInr',
+  totalPaymentsInr: 'totalPaymentsInr',
+  closingBalanceInr: 'closingBalanceInr',
+  pendingAmountInr: 'pendingAmountInr',
+  outstandingAmountInr: 'outstandingAmountInr',
+  snapshotPayloadJson: 'snapshotPayloadJson',
+  storageBucket: 'storageBucket',
+  storageKey: 'storageKey',
+  originalFilename: 'originalFilename',
+  mimeType: 'mimeType',
+  fileSizeBytes: 'fileSizeBytes',
+  sha256Checksum: 'sha256Checksum',
+  generatedAt: 'generatedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientStatementVersionScalarFieldEnum = (typeof PatientStatementVersionScalarFieldEnum)[keyof typeof PatientStatementVersionScalarFieldEnum]
+
+
+export const InvoiceJobScalarFieldEnum = {
+  id: 'id',
+  jobType: 'jobType',
+  batchId: 'batchId',
+  statementId: 'statementId',
+  statementVersionId: 'statementVersionId',
+  idempotencyKey: 'idempotencyKey',
+  status: 'status',
+  attemptCount: 'attemptCount',
+  maxAttempts: 'maxAttempts',
+  nextRunAt: 'nextRunAt',
+  lockedAt: 'lockedAt',
+  lockExpiresAt: 'lockExpiresAt',
+  workerId: 'workerId',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type InvoiceJobScalarFieldEnum = (typeof InvoiceJobScalarFieldEnum)[keyof typeof InvoiceJobScalarFieldEnum]
+
+
+export const EmailCampaignScalarFieldEnum = {
+  id: 'id',
+  idempotencyKey: 'idempotencyKey',
+  batchId: 'batchId',
+  billingYearMonth: 'billingYearMonth',
+  triggerSource: 'triggerSource',
+  createdById: 'createdById',
+  status: 'status',
+  totalRecipients: 'totalRecipients',
+  verifiedRecipients: 'verifiedRecipients',
+  excludedRecipients: 'excludedRecipients',
+  pendingCount: 'pendingCount',
+  acceptedCount: 'acceptedCount',
+  deliveredCount: 'deliveredCount',
+  failedCount: 'failedCount',
+  bouncedCount: 'bouncedCount',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type EmailCampaignScalarFieldEnum = (typeof EmailCampaignScalarFieldEnum)[keyof typeof EmailCampaignScalarFieldEnum]
+
+
+export const EmailDeliveryJobScalarFieldEnum = {
+  id: 'id',
+  campaignId: 'campaignId',
+  statementId: 'statementId',
+  statementVersionId: 'statementVersionId',
+  patientName: 'patientName',
+  recipientNameSnapshot: 'recipientNameSnapshot',
+  recipientEmailSnapshot: 'recipientEmailSnapshot',
+  guardianVerifiedAtSnapshot: 'guardianVerifiedAtSnapshot',
+  idempotencyKey: 'idempotencyKey',
+  isResend: 'isResend',
+  resendSequence: 'resendSequence',
+  resendReason: 'resendReason',
+  resendAuthorizedById: 'resendAuthorizedById',
+  queueStatus: 'queueStatus',
+  deliveryStatus: 'deliveryStatus',
+  provider: 'provider',
+  providerMessageId: 'providerMessageId',
+  attemptCount: 'attemptCount',
+  maxAttempts: 'maxAttempts',
+  nextRunAt: 'nextRunAt',
+  lockedAt: 'lockedAt',
+  lockExpiresAt: 'lockExpiresAt',
+  workerId: 'workerId',
+  failureReason: 'failureReason',
+  triggerSource: 'triggerSource',
+  initiatedById: 'initiatedById',
+  lastAttemptedAt: 'lastAttemptedAt',
+  acceptedAt: 'acceptedAt',
+  deliveredAt: 'deliveredAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EmailDeliveryJobScalarFieldEnum = (typeof EmailDeliveryJobScalarFieldEnum)[keyof typeof EmailDeliveryJobScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2992,6 +3615,118 @@ export type ListEnumFinanceTransactionStatusFieldRefInput<$PrismaModel> = FieldR
 
 
 /**
+ * Reference to a field of type 'StatementBatchType'
+ */
+export type EnumStatementBatchTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementBatchType'>
+    
+
+
+/**
+ * Reference to a field of type 'StatementBatchType[]'
+ */
+export type ListEnumStatementBatchTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementBatchType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'TriggerSource'
+ */
+export type EnumTriggerSourceFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TriggerSource'>
+    
+
+
+/**
+ * Reference to a field of type 'TriggerSource[]'
+ */
+export type ListEnumTriggerSourceFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TriggerSource[]'>
+    
+
+
+/**
+ * Reference to a field of type 'StatementBatchStatus'
+ */
+export type EnumStatementBatchStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementBatchStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'StatementBatchStatus[]'
+ */
+export type ListEnumStatementBatchStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementBatchStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'StatementPeriodType'
+ */
+export type EnumStatementPeriodTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementPeriodType'>
+    
+
+
+/**
+ * Reference to a field of type 'StatementPeriodType[]'
+ */
+export type ListEnumStatementPeriodTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementPeriodType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'StatementArtifactStatus'
+ */
+export type EnumStatementArtifactStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementArtifactStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'StatementArtifactStatus[]'
+ */
+export type ListEnumStatementArtifactStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StatementArtifactStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'JobQueueStatus'
+ */
+export type EnumJobQueueStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'JobQueueStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'JobQueueStatus[]'
+ */
+export type ListEnumJobQueueStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'JobQueueStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'EmailCampaignStatus'
+ */
+export type EnumEmailCampaignStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'EmailCampaignStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'EmailCampaignStatus[]'
+ */
+export type ListEnumEmailCampaignStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'EmailCampaignStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'EmailDeliveryStatus'
+ */
+export type EnumEmailDeliveryStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'EmailDeliveryStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'EmailDeliveryStatus[]'
+ */
+export type ListEnumEmailDeliveryStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'EmailDeliveryStatus[]'>
+    
+
+
+/**
  * Reference to a field of type 'Float'
  */
 export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
@@ -3179,6 +3914,12 @@ export type GlobalOmitConfig = {
   faq?: Prisma.FaqOmit
   patientAdmission?: Prisma.PatientAdmissionOmit
   patientFinancialTransaction?: Prisma.PatientFinancialTransactionOmit
+  invoiceBatch?: Prisma.InvoiceBatchOmit
+  patientStatement?: Prisma.PatientStatementOmit
+  patientStatementVersion?: Prisma.PatientStatementVersionOmit
+  invoiceJob?: Prisma.InvoiceJobOmit
+  emailCampaign?: Prisma.EmailCampaignOmit
+  emailDeliveryJob?: Prisma.EmailDeliveryJobOmit
 }
 
 /* Types for Logging */

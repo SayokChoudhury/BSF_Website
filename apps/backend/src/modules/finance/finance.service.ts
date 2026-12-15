@@ -132,7 +132,7 @@ export class FinanceService {
       patientName: string;
       patientId: string;
       admissionDate: string;
-      dischargeStatus: string | null;
+      admissionStatus: string;
       assignedRoomBedNo: string | null;
     };
     summary: PatientFinanceSummaryView;
@@ -150,7 +150,7 @@ export class FinanceService {
         patientName: patient.patientName,
         patientId: patient.patientId,
         admissionDate: patient.admissionDate.toISOString().slice(0, 10),
-        dischargeStatus: patient.dischargeStatus,
+        admissionStatus: patient.admissionStatus,
         assignedRoomBedNo: patient.assignedRoomBedNo,
       },
       summary: computeFinanceSummary(transactions),
@@ -391,7 +391,7 @@ export class FinanceService {
         patientName: true,
         patientId: true,
         admissionDate: true,
-        dischargeStatus: true,
+        admissionStatus: true,
         assignedRoomBedNo: true,
       },
     });

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import { RichTextContent } from "@/components/shared/RichTextContent";
-import { getCachedBlogArticleBySlug } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedBlogArticleBySlug } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -72,6 +72,7 @@ async function BlogArticleContent({
     if (!result.isOffline) {
       notFound();
     }
+    await deferPrerenderOnOffline(true);
     return (
       <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-12 sm:px-6 lg:px-10">
         <Link

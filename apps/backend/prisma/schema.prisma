@@ -62,6 +62,7 @@ enum FinanceTransactionType {
   EXPENSE
   ADVANCE
   ADJUSTMENT
+  REFUND
 }
 
 enum FinanceCategory {
@@ -88,6 +89,72 @@ enum FinanceTransactionStatus {
   COMPLETED
   CANCELLED
   REFUNDED
+}
+
+enum StatementBatchType {
+  MONTHLY_SCHEDULED
+  MONTHLY_MANUAL
+  INDIVIDUAL_MANUAL
+  DISCHARGE_SETTLEMENT
+}
+
+enum StatementBatchStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIAL_FAILURE
+  FAILED
+  CANCELLED
+}
+
+enum JobQueueStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  RETRY
+  FAILED
+}
+
+enum StatementPeriodType {
+  MONTHLY
+  CUSTOM
+  OVERALL
+  DISCHARGE_FINAL
+}
+
+enum StatementArtifactStatus {
+  PENDING
+  GENERATING
+  UPLOADING
+  READY
+  FAILED
+}
+
+enum EmailCampaignStatus {
+  DRAFT
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIAL_FAILURE
+  FAILED
+  CANCELLED
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  PROCESSING
+  ACCEPTED
+  SENT
+  DELIVERED
+  BOUNCED
+  FAILED
+  CANCELLED
+}
+
+enum TriggerSource {
+  CRON
+  MANUAL
+  DISCHARGE
 }
 
 // ============================================================================
@@ -122,8 +189,14 @@ model AdminUser {
   updatedServices     Service[]            @relation("UpdatedServices")
   createdAdmissions   PatientAdmission[]   @relation("CreatedAdmissions")
   updatedAdmissions   PatientAdmission[]   @relation("UpdatedAdmissions")
+  verifiedGuardianAdmissions PatientAdmission[] @relation("VerifiedGuardianAdmissions")
   createdTransactions PatientFinancialTransaction[] @relation("CreatedFinanceTx")
   updatedTransactions PatientFinancialTransaction[] @relation("UpdatedFinanceTx")
+  triggeredInvoiceBatches    InvoiceBatch[]              @relation("TriggeredInvoiceBatches")
+  generatedStatementVersions PatientStatementVersion[]   @relation("GeneratedStatementVersions")
+  createdEmailCampaigns      EmailCampaign[]             @relation("CreatedEmailCampaigns")
+  initiatedEmailDeliveries   EmailDeliveryJob[]          @relation("InitiatedEmailDeliveries")
+  resentEmailDeliveries      EmailDeliveryJob[]          @relation("ResentEmailDeliveries")
 
   @@index([email])
   @@map("admin_users")
@@ -565,12 +638,24 @@ model PatientAdmission {
   occupation                    String?   @db.VarChar(120)
   maritalStatus                 String?   @map("marital_status") @db.VarChar(40)
   emergencyContactNumber        String?   @map("emergency_contact_number") @db.VarChar(40)
+  guardianName                  String?   @map("guardian_name") @db.VarChar(160)
+  guardianEmail                 String?   @map("guardian_email") @db.VarChar(255)
+  guardianEmailVerified         Boolean   @default(false) @map("guardian_email_verified")
+  guardianEmailVerifiedAt       DateTime? @map("guardian_email_verified_at") @db.Timestamptz
+  guardianEmailVerificationNote String?   @map("guardian_email_verification_note") @db.VarChar(300)
+  guardianEmailVerifiedById     String?   @map("guardian_email_verified_by") @db.Uuid
+  statementEmailExcluded        Boolean   @default(false) @map("statement_email_excluded")
+  statementEmailExclusionReason String?   @map("statement_email_exclusion_reason") @db.VarChar(300)
+  lastSettledCutoffAt           DateTime? @map("last_settled_cutoff_at") @db.Timestamptz
+  patientPhotoUrl               String?   @map("patient_photo_url") @db.Text
+  patientPhotoKey               String?   @map("patient_photo_key") @db.Text
 
   // Admission Information
   admissionDate                 DateTime  @map("admission_date") @db.Date
   admissionTime                 String?   @map("admission_time") @db.VarChar(30)
   referredBy                    String?   @map("referred_by") @db.VarChar(160)
   admissionType                 String?   @map("admission_type") @db.VarChar(80)
+  admissionStatus               String    @default("Admitted") @map("admission_status") @db.VarChar(80)
   mainAddiction                 String?   @map("main_addiction") @db.VarChar(160)
   durationOfAddiction           String?   @map("duration_of_addiction") @db.VarChar(120)
   previousRehabHistory          String?   @map("previous_rehab_history") @db.Text
@@ -618,7 +703,6 @@ model PatientAdmission {
   // Discharge Information
   dischargeDate                 DateTime? @map("discharge_date") @db.Date
   totalTreatmentDays            Int?      @map("total_treatment_days")
-  dischargeStatus               String?   @map("discharge_status") @db.VarChar(80)
   reasonForDischarge            String?   @map("reason_for_discharge") @db.Text
   counsellorFinalRemarks        String?   @map("counsellor_final_remarks") @db.Text
   doctorFinalRemarks            String?   @map("doctor_final_remarks") @db.Text
@@ -631,12 +715,16 @@ model PatientAdmission {
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  createdBy    AdminUser?                    @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy    AdminUser?                    @relation("UpdatedAdmissions", fields: [updatedById], references: [id], onDelete: SetNull)
-  transactions PatientFinancialTransaction[]
+  createdBy               AdminUser?                    @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy               AdminUser?                    @relation("UpdatedAdmissions", fields: [updatedById], references: [id], onDelete: SetNull)
+  guardianEmailVerifiedBy AdminUser?                    @relation("VerifiedGuardianAdmissions", fields: [guardianEmailVerifiedById], references: [id], onDelete: SetNull)
+  transactions            PatientFinancialTransaction[]
+  statements              PatientStatement[]
+  emailDeliveries         EmailDeliveryJob[]
 
   @@index([admissionDate(sort: Desc)])
-  @@index([dischargeStatus])
+  @@index([admissionStatus])
+  @@index([guardianEmailVerified, statementEmailExcluded])
   @@map("patient_admissions")
 }
 
@@ -670,4 +758,210 @@ model PatientFinancialTransaction {
   @@index([status, transactionDate(sort: Desc)])
   @@index([transactionType])
   @@map("patient_financial_transactions")
+}
+
+// ============================================================================
+// STEP 64: FINANCIAL STATEMENTS, DURABLE QUEUE & GUARDIAN EMAIL AUTOMATION
+// ============================================================================
+
+model InvoiceBatch {
+  id               String               @id @default(uuid()) @db.Uuid
+  idempotencyKey   String               @unique @map("idempotency_key") @db.VarChar(120)
+  // Partial unique index uq_monthly_invoice_batch_active (billing_year_month WHERE batch_type IN ('MONTHLY_SCHEDULED', 'MONTHLY_MANUAL') AND status <> 'CANCELLED') added in migration SQL
+  batchType        StatementBatchType   @map("batch_type")
+  billingYearMonth String?              @map("billing_year_month") @db.VarChar(7)
+  periodStart      DateTime             @map("period_start") @db.Timestamptz
+  periodEnd        DateTime             @map("period_end") @db.Timestamptz
+  triggerSource    TriggerSource        @map("trigger_source")
+  triggeredById    String?              @map("triggered_by") @db.Uuid
+  status           StatementBatchStatus @default(PENDING)
+  totalPatients    Int                  @default(0) @map("total_patients")
+  completedCount   Int                  @default(0) @map("completed_count")
+  failedCount      Int                  @default(0) @map("failed_count")
+  githubRunId      String?              @map("github_run_id") @db.VarChar(64)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  completedAt      DateTime?            @map("completed_at") @db.Timestamptz
+
+  triggeredBy    AdminUser?      @relation("TriggeredInvoiceBatches", fields: [triggeredById], references: [id], onDelete: SetNull)
+  jobs           InvoiceJob[]
+  emailCampaigns EmailCampaign[]
+
+  @@index([billingYearMonth, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("invoice_batches")
+}
+
+model PatientStatement {
+  id                   String              @id @default(uuid()) @db.Uuid
+  statementNumber      String              @unique @map("statement_number") @db.VarChar(40)
+  patientName          String              @map("patient_name") @db.VarChar(160)
+  periodType           StatementPeriodType @map("period_type")
+  billingYearMonth     String?             @map("billing_year_month") @db.VarChar(7)
+  periodStart          DateTime            @map("period_start") @db.Timestamptz
+  periodEnd            DateTime            @map("period_end") @db.Timestamptz
+  idempotencyKey       String              @unique @map("idempotency_key") @db.VarChar(160)
+  isFinalSettlement    Boolean             @default(false) @map("is_final_settlement")
+  currentVersion       Int                 @default(1) @map("current_version")
+  latestReadyVersionId String?             @map("latest_ready_version_id") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  patient         PatientAdmission          @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  versions        PatientStatementVersion[]
+  invoiceJobs     InvoiceJob[]
+  emailDeliveries EmailDeliveryJob[]
+
+  @@index([patientName, periodStart(sort: Desc)])
+  @@index([billingYearMonth, isFinalSettlement])
+  @@map("patient_statements")
+}
+
+model PatientStatementVersion {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  statementId            String                  @map("statement_id") @db.Uuid
+  // SQL CHECK (version_number >= 1 AND currency = 'INR') added in migration SQL
+  versionNumber          Int                     @default(1) @map("version_number")
+  artifactStatus         StatementArtifactStatus @default(PENDING) @map("artifact_status")
+  regenerationReason     String?                 @map("regeneration_reason") @db.VarChar(300)
+  generatedById          String?                 @map("generated_by") @db.Uuid
+  triggerSource          TriggerSource           @map("trigger_source")
+  currency               String                  @default("INR") @db.VarChar(3)
+  openingBalanceInr      Decimal                 @map("opening_balance_inr") @db.Decimal(12, 2)
+  previousOutstandingInr Decimal                 @map("previous_outstanding_inr") @db.Decimal(12, 2)
+  paymentsReceivedInr    Decimal                 @map("payments_received_inr") @db.Decimal(12, 2)
+  billsChargesInr        Decimal                 @map("bills_charges_inr") @db.Decimal(12, 2)
+  expensesInr            Decimal                 @map("expenses_inr") @db.Decimal(12, 2)
+  advancesInr            Decimal                 @map("advances_inr") @db.Decimal(12, 2)
+  adjustmentsInr         Decimal                 @map("adjustments_inr") @db.Decimal(12, 2)
+  refundsInr             Decimal                 @map("refunds_inr") @db.Decimal(12, 2)
+  totalChargesInr        Decimal                 @map("total_charges_inr") @db.Decimal(12, 2)
+  totalPaymentsInr       Decimal                 @map("total_payments_inr") @db.Decimal(12, 2)
+  closingBalanceInr      Decimal                 @map("closing_balance_inr") @db.Decimal(12, 2)
+  pendingAmountInr       Decimal                 @map("pending_amount_inr") @db.Decimal(12, 2)
+  outstandingAmountInr   Decimal                 @map("outstanding_amount_inr") @db.Decimal(12, 2)
+  snapshotPayloadJson    Json                    @map("snapshot_payload_json")
+  storageBucket          String?                 @map("storage_bucket") @db.VarChar(120)
+  storageKey             String?                 @map("storage_key") @db.Text
+  originalFilename       String?                 @map("original_filename") @db.VarChar(255)
+  mimeType               String                  @default("application/pdf") @map("mime_type") @db.VarChar(80)
+  fileSizeBytes          Int?                    @map("file_size_bytes")
+  sha256Checksum         String?                 @map("sha256_checksum") @db.VarChar(64)
+  generatedAt            DateTime?               @map("generated_at") @db.Timestamptz
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz
+
+  statement       PatientStatement   @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  generatedBy     AdminUser?         @relation("GeneratedStatementVersions", fields: [generatedById], references: [id], onDelete: SetNull)
+  invoiceJobs     InvoiceJob[]
+  emailDeliveries EmailDeliveryJob[]
+
+  @@unique([statementId, versionNumber])
+  @@index([artifactStatus, createdAt(sort: Desc)])
+  @@map("patient_statement_versions")
+}
+
+model InvoiceJob {
+  id                 String         @id @default(uuid()) @db.Uuid
+  jobType            String         @map("job_type") @db.VarChar(40)
+  batchId            String         @map("batch_id") @db.Uuid
+  statementId        String         @map("statement_id") @db.Uuid
+  statementVersionId String         @map("statement_version_id") @db.Uuid
+  idempotencyKey     String         @unique @map("idempotency_key") @db.VarChar(160)
+  status             JobQueueStatus @default(PENDING)
+  // SQL CHECK (attempt_count >= 0 AND max_attempts >= 1) added in migration SQL
+  attemptCount       Int            @default(0) @map("attempt_count")
+  maxAttempts        Int            @default(5) @map("max_attempts")
+  nextRunAt          DateTime       @default(now()) @map("next_run_at") @db.Timestamptz
+  lockedAt           DateTime?      @map("locked_at") @db.Timestamptz
+  lockExpiresAt      DateTime?      @map("lock_expires_at") @db.Timestamptz
+  workerId           String?        @map("worker_id") @db.VarChar(120)
+  lastError          String?        @map("last_error") @db.Text
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  completedAt        DateTime?      @map("completed_at") @db.Timestamptz
+
+  batch            InvoiceBatch            @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  statement        PatientStatement        @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  statementVersion PatientStatementVersion @relation(fields: [statementVersionId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextRunAt, lockExpiresAt])
+  @@index([batchId, status])
+  @@map("invoice_jobs")
+}
+
+model EmailCampaign {
+  id                 String              @id @default(uuid()) @db.Uuid
+  idempotencyKey     String              @unique @map("idempotency_key") @db.VarChar(120)
+  batchId            String?             @map("batch_id") @db.Uuid
+  billingYearMonth   String?             @map("billing_year_month") @db.VarChar(7)
+  triggerSource      TriggerSource       @map("trigger_source")
+  createdById        String?             @map("created_by") @db.Uuid
+  status             EmailCampaignStatus @default(PENDING)
+  totalRecipients    Int                 @default(0) @map("total_recipients")
+  verifiedRecipients Int                 @default(0) @map("verified_recipients")
+  excludedRecipients Int                 @default(0) @map("excluded_recipients")
+  pendingCount       Int                 @default(0) @map("pending_count")
+  acceptedCount      Int                 @default(0) @map("accepted_count")
+  deliveredCount     Int                 @default(0) @map("delivered_count")
+  failedCount        Int                 @default(0) @map("failed_count")
+  bouncedCount       Int                 @default(0) @map("bounced_count")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  completedAt        DateTime?           @map("completed_at") @db.Timestamptz
+
+  batch      InvoiceBatch?      @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  createdBy  AdminUser?         @relation("CreatedEmailCampaigns", fields: [createdById], references: [id], onDelete: SetNull)
+  deliveries EmailDeliveryJob[]
+
+  @@index([billingYearMonth, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("email_campaigns")
+}
+
+model EmailDeliveryJob {
+  id                           String              @id @default(uuid()) @db.Uuid
+  campaignId                   String              @map("campaign_id") @db.Uuid
+  statementId                  String              @map("statement_id") @db.Uuid
+  statementVersionId           String              @map("statement_version_id") @db.Uuid
+  patientName                  String              @map("patient_name") @db.VarChar(160)
+  recipientNameSnapshot        String              @map("recipient_name_snapshot") @db.VarChar(160)
+  recipientEmailSnapshot       String              @map("recipient_email_snapshot") @db.VarChar(255)
+  guardianVerifiedAtSnapshot   DateTime            @map("guardian_verified_at_snapshot") @db.Timestamptz
+  idempotencyKey               String              @unique @map("idempotency_key") @db.VarChar(180)
+  // Partial unique index uq_email_delivery_no_dup_active (statement_version_id, recipient_email_snapshot, resend_sequence WHERE delivery_status <> 'CANCELLED') added in migration SQL
+  isResend                     Boolean             @default(false) @map("is_resend")
+  resendSequence               Int                 @default(0) @map("resend_sequence")
+  resendReason                 String?             @map("resend_reason") @db.VarChar(300)
+  resendAuthorizedById         String?             @map("resend_authorized_by") @db.Uuid
+  queueStatus                  JobQueueStatus      @default(PENDING) @map("queue_status")
+  deliveryStatus               EmailDeliveryStatus @default(PENDING) @map("delivery_status")
+  provider                     String              @default("resend") @db.VarChar(32)
+  providerMessageId            String?             @map("provider_message_id") @db.VarChar(255)
+  attemptCount                 Int                 @default(0) @map("attempt_count")
+  maxAttempts                  Int                 @default(5) @map("max_attempts")
+  nextRunAt                    DateTime            @default(now()) @map("next_run_at") @db.Timestamptz
+  lockedAt                     DateTime?           @map("locked_at") @db.Timestamptz
+  lockExpiresAt                DateTime?           @map("lock_expires_at") @db.Timestamptz
+  workerId                     String?             @map("worker_id") @db.VarChar(120)
+  failureReason                String?             @map("failure_reason") @db.Text
+  triggerSource                TriggerSource       @map("trigger_source")
+  initiatedById                String?             @map("initiated_by") @db.Uuid
+  lastAttemptedAt              DateTime?           @map("last_attempted_at") @db.Timestamptz
+  acceptedAt                   DateTime?           @map("accepted_at") @db.Timestamptz
+  deliveredAt                  DateTime?           @map("delivered_at") @db.Timestamptz
+  createdAt                    DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                    DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  campaign           EmailCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  statement          PatientStatement        @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  statementVersion   PatientStatementVersion @relation(fields: [statementVersionId], references: [id], onDelete: Restrict)
+  patient            PatientAdmission        @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  initiatedBy        AdminUser?              @relation("InitiatedEmailDeliveries", fields: [initiatedById], references: [id], onDelete: SetNull)
+  resendAuthorizedBy AdminUser?              @relation("ResentEmailDeliveries", fields: [resendAuthorizedById], references: [id], onDelete: SetNull)
+
+  @@index([queueStatus, nextRunAt, lockExpiresAt])
+  @@index([campaignId, deliveryStatus])
+  @@index([providerMessageId])
+  @@map("email_delivery_jobs")
 }

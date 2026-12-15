@@ -90,7 +90,7 @@ flowchart LR
 | **Media & Email** | Sharp, file-type, AWS S3 SDK, Resend SDK, Nodemailer (optional SMTP) | Image sanitisation/optimisation, object storage adapter, HTTPS & SMTP transactional email |
 | **Security & Logging** | Argon2id, Helmet, Pino | Password hashing, DB-backed sessions, CSRF guards, PII-redacting JSON logs |
 | **Testing & QA** | Vitest, Supertest, Playwright, Axe | Unit, API/RBAC integration, end-to-end journeys, WCAG accessibility checks |
-| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), GoDaddy VPS (Prod), R2/Supabase Storage, Docker Compose | Two-phase rollout (Pre-Production sign-off before Production VPS) plus reproducible local containers |
+| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), GoDaddy VPS (Prod Apps), Separate Free Asia Managed PostgreSQL (Supabase / Prisma Postgres, No Card), Backblaze B2 (Encrypted Backups), R2/Supabase Storage (Media), Docker Compose | Two-phase rollout (Pre-Production sign-off before Production VPS) with separate off-VPS Asia PostgreSQL & zero-cost GitHub Actions backups |
 
 ---
 

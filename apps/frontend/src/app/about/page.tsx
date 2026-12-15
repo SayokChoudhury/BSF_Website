@@ -13,6 +13,7 @@ import {
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import {
   DEFAULT_VISION_MISSION,
+  deferPrerenderOnOffline,
   getCachedPage,
   getPageWithOptionalDraft,
   getSectionString,
@@ -68,6 +69,7 @@ async function AboutContent() {
     homeResult.ok ? homeResult.data.sections : undefined,
   );
   const isOffline = !aboutResult.ok && aboutResult.isOffline;
+  await deferPrerenderOnOffline(isOffline);
   const useFallbackSections = aboutPage === null;
 
   const heroSection = aboutSections.get("hero");

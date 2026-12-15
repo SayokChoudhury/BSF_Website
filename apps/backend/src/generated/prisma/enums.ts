@@ -84,7 +84,8 @@ export const FinanceTransactionType = {
   BILL: 'BILL',
   EXPENSE: 'EXPENSE',
   ADVANCE: 'ADVANCE',
-  ADJUSTMENT: 'ADJUSTMENT'
+  ADJUSTMENT: 'ADJUSTMENT',
+  REFUND: 'REFUND'
 } as const
 
 export type FinanceTransactionType = (typeof FinanceTransactionType)[keyof typeof FinanceTransactionType]
@@ -123,3 +124,93 @@ export const FinanceTransactionStatus = {
 } as const
 
 export type FinanceTransactionStatus = (typeof FinanceTransactionStatus)[keyof typeof FinanceTransactionStatus]
+
+
+export const StatementBatchType = {
+  MONTHLY_SCHEDULED: 'MONTHLY_SCHEDULED',
+  MONTHLY_MANUAL: 'MONTHLY_MANUAL',
+  INDIVIDUAL_MANUAL: 'INDIVIDUAL_MANUAL',
+  DISCHARGE_SETTLEMENT: 'DISCHARGE_SETTLEMENT'
+} as const
+
+export type StatementBatchType = (typeof StatementBatchType)[keyof typeof StatementBatchType]
+
+
+export const StatementBatchStatus = {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  COMPLETED: 'COMPLETED',
+  PARTIAL_FAILURE: 'PARTIAL_FAILURE',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED'
+} as const
+
+export type StatementBatchStatus = (typeof StatementBatchStatus)[keyof typeof StatementBatchStatus]
+
+
+export const JobQueueStatus = {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  COMPLETED: 'COMPLETED',
+  RETRY: 'RETRY',
+  FAILED: 'FAILED'
+} as const
+
+export type JobQueueStatus = (typeof JobQueueStatus)[keyof typeof JobQueueStatus]
+
+
+export const StatementPeriodType = {
+  MONTHLY: 'MONTHLY',
+  CUSTOM: 'CUSTOM',
+  OVERALL: 'OVERALL',
+  DISCHARGE_FINAL: 'DISCHARGE_FINAL'
+} as const
+
+export type StatementPeriodType = (typeof StatementPeriodType)[keyof typeof StatementPeriodType]
+
+
+export const StatementArtifactStatus = {
+  PENDING: 'PENDING',
+  GENERATING: 'GENERATING',
+  UPLOADING: 'UPLOADING',
+  READY: 'READY',
+  FAILED: 'FAILED'
+} as const
+
+export type StatementArtifactStatus = (typeof StatementArtifactStatus)[keyof typeof StatementArtifactStatus]
+
+
+export const EmailCampaignStatus = {
+  DRAFT: 'DRAFT',
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  COMPLETED: 'COMPLETED',
+  PARTIAL_FAILURE: 'PARTIAL_FAILURE',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED'
+} as const
+
+export type EmailCampaignStatus = (typeof EmailCampaignStatus)[keyof typeof EmailCampaignStatus]
+
+
+export const EmailDeliveryStatus = {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  ACCEPTED: 'ACCEPTED',
+  SENT: 'SENT',
+  DELIVERED: 'DELIVERED',
+  BOUNCED: 'BOUNCED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED'
+} as const
+
+export type EmailDeliveryStatus = (typeof EmailDeliveryStatus)[keyof typeof EmailDeliveryStatus]
+
+
+export const TriggerSource = {
+  CRON: 'CRON',
+  MANUAL: 'MANUAL',
+  DISCHARGE: 'DISCHARGE'
+} as const
+
+export type TriggerSource = (typeof TriggerSource)[keyof typeof TriggerSource]

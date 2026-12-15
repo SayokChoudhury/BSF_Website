@@ -3,21 +3,15 @@ import {
   FinanceTransactionType,
 } from '../../generated/prisma/client.js';
 import type { PatientFinanceSummaryView } from './dto/finance.dto.js';
+import {
+  paiseToInrNumber,
+  parseInrToPaise,
+} from './financial-statement-calculator.util.js';
 
 export interface FinanceSummarySourceRow {
   transactionType: FinanceTransactionType;
   transactionAmountInr: number | string | { toString(): string };
   status: FinanceTransactionStatus;
-}
-
-function toPaise(rawAmount: number | string | { toString(): string }): number {
-  const num = Number(typeof rawAmount === 'number' ? rawAmount : rawAmount.toString());
-  if (!Number.isFinite(num)) return 0;
-  return Math.round(num * 100);
-}
-
-function paiseToInr(paise: number): number {
-  return Number((paise / 100).toFixed(2));
 }
 
 /**
@@ -92,24 +86,24 @@ export function resolveFinanceStatusState(input: {
 export function computeFinanceSummary(
   rows: readonly FinanceSummarySourceRow[],
 ): PatientFinanceSummaryView {
-  let completedBilledPaise = 0;
-  let completedPaidPaise = 0;
-  let completedAdjustmentsPaise = 0;
-  let completedExpensesPaise = 0;
+  let completedBilledPaise = 0n;
+  let completedPaidPaise = 0n;
+  let completedAdjustmentsPaise = 0n;
+  let completedExpensesPaise = 0n;
 
   let pendingCount = 0;
-  let pendingPaise = 0;
-  let pendingBilledPaise = 0;
-  let pendingPaymentsPaise = 0;
+  let pendingPaise = 0n;
+  let pendingBilledPaise = 0n;
+  let pendingPaymentsPaise = 0n;
 
   let cancelledCount = 0;
-  let cancelledPaise = 0;
+  let cancelledPaise = 0n;
 
   let refundedCount = 0;
-  let refundedPaise = 0;
+  let refundedPaise = 0n;
 
   for (const row of rows) {
-    const paise = toPaise(row.transactionAmountInr);
+    const paise = parseInrToPaise(row.transactionAmountInr);
 
     if (row.status === FinanceTransactionStatus.COMPLETED) {
       if (row.transactionType === FinanceTransactionType.BILL) {
@@ -123,6 +117,9 @@ export function computeFinanceSummary(
         completedAdjustmentsPaise += paise;
       } else if (row.transactionType === FinanceTransactionType.EXPENSE) {
         completedExpensesPaise += paise;
+      } else if (row.transactionType === FinanceTransactionType.REFUND) {
+        refundedCount += 1;
+        refundedPaise += paise;
       }
     } else if (row.status === FinanceTransactionStatus.PENDING) {
       pendingCount += 1;
@@ -147,24 +144,24 @@ export function computeFinanceSummary(
     refundedPaise -
     completedPaidPaise -
     completedAdjustmentsPaise;
-  const balanceDuePaise = Math.max(0, rawNetDuePaise);
-  const advancePaise = Math.max(0, -rawNetDuePaise);
+  const balanceDuePaise = rawNetDuePaise > 0n ? rawNetDuePaise : 0n;
+  const advancePaise = rawNetDuePaise < 0n ? -rawNetDuePaise : 0n;
 
   return {
     currency: 'INR',
     totalTransactions: rows.length,
-    completedBilledInr: paiseToInr(completedBilledPaise),
-    completedPaidInr: paiseToInr(completedPaidPaise),
-    completedAdjustmentsInr: paiseToInr(completedAdjustmentsPaise),
-    completedExpensesInr: paiseToInr(completedExpensesPaise),
-    pendingPaymentsInr: paiseToInr(pendingPaymentsPaise),
-    advanceInr: paiseToInr(advancePaise),
-    balanceDueInr: paiseToInr(balanceDuePaise),
+    completedBilledInr: paiseToInrNumber(completedBilledPaise),
+    completedPaidInr: paiseToInrNumber(completedPaidPaise),
+    completedAdjustmentsInr: paiseToInrNumber(completedAdjustmentsPaise),
+    completedExpensesInr: paiseToInrNumber(completedExpensesPaise),
+    pendingPaymentsInr: paiseToInrNumber(pendingPaymentsPaise),
+    advanceInr: paiseToInrNumber(advancePaise),
+    balanceDueInr: paiseToInrNumber(balanceDuePaise),
     pendingCount,
-    pendingTotalInr: paiseToInr(pendingPaise),
+    pendingTotalInr: paiseToInrNumber(pendingPaise),
     cancelledCount,
-    cancelledTotalInr: paiseToInr(cancelledPaise),
+    cancelledTotalInr: paiseToInrNumber(cancelledPaise),
     refundedCount,
-    refundedTotalInr: paiseToInr(refundedPaise),
+    refundedTotalInr: paiseToInrNumber(refundedPaise),
   };
 }

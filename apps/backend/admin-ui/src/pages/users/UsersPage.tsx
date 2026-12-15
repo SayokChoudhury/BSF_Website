@@ -193,7 +193,7 @@ export function UsersPage() {
     setRolesError(null);
   }
 
-  async function handleCreateSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleCreateSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!createRoleName) {
       setCreateError('Select a role for the new user.');
@@ -222,7 +222,7 @@ export function UsersPage() {
     }
   }
 
-  async function handleEditSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleEditSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingUser) return;
     setSavingEdit(true);
@@ -246,7 +246,7 @@ export function UsersPage() {
     }
   }
 
-  async function handleRolesSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleRolesSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!rolesTargetUser) return;
     if (!selectedRoleName) {

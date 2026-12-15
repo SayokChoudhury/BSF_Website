@@ -42,7 +42,7 @@ export function EditMediaModal({
 
   if (!asset) return null;
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!asset) return;
     const trimmedAlt = altText.trim();

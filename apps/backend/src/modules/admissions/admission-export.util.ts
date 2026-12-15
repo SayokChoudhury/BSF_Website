@@ -35,6 +35,7 @@ export function buildAdmissionExportSections(
         { label: 'Occupation', value: fmt(record.occupation) },
         { label: 'Marital Status', value: fmt(record.maritalStatus) },
         { label: 'Emergency Contact Number', value: fmt(record.emergencyContactNumber) },
+        { label: 'Guardian Email Address', value: fmt(record.guardianEmail) },
       ],
     },
     {
@@ -44,6 +45,7 @@ export function buildAdmissionExportSections(
         { label: 'Admission Time', value: fmt(record.admissionTime) },
         { label: 'Referred By', value: fmt(record.referredBy) },
         { label: 'Admission Type', value: fmt(record.admissionType) },
+        { label: 'Admission Status', value: fmt(record.admissionStatus) },
         { label: 'Main Addiction', value: fmt(record.mainAddiction) },
         { label: 'Duration of Addiction', value: fmt(record.durationOfAddiction) },
         { label: 'Previous Rehabilitation History', value: fmt(record.previousRehabHistory) },
@@ -103,7 +105,6 @@ export function buildAdmissionExportSections(
       fields: [
         { label: 'Discharge Date', value: fmt(record.dischargeDate) },
         { label: 'Total Treatment Days', value: fmt(record.totalTreatmentDays) },
-        { label: 'Discharge Status', value: fmt(record.dischargeStatus) },
         { label: 'Reason for Discharge', value: fmt(record.reasonForDischarge) },
         { label: "Counsellor's Final Remarks", value: fmt(record.counsellorFinalRemarks) },
         { label: "Doctor's Final Remarks", value: fmt(record.doctorFinalRemarks) },

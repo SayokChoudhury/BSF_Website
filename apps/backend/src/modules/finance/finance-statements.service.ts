@@ -1,0 +1,1009 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  JobQueueStatus,
+  Prisma,
+  StatementArtifactStatus,
+  StatementBatchStatus,
+  StatementBatchType,
+  TriggerSource,
+} from '../../generated/prisma/client.js';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { ObjectStorageService } from '../../infrastructure/storage/object-storage.service.js';
+import { deserializeStatementSnapshotJson } from '../../workers/statement-snapshot-json.util.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
+import type { RequestClientInfo } from '../auth/auth.service.js';
+import type {
+  AdHocStatementPreviewInput,
+  GenerateStatementInput,
+  ListBatchesQuery,
+  ListStatementsQuery,
+  RegenerateStatementInput,
+  TriggerDischargeSettlementInput,
+  TriggerMonthlyBatchInput,
+} from './dto/finance-statements.dto.js';
+import { calculatePatientStatementSnapshot } from './financial-statement-calculator.util.js';
+import { GithubActionsDispatchService } from './github-actions-dispatch.service.js';
+import {
+  formatIstDateDdMmYyyy,
+  resolveStatementPeriod,
+} from './statement-period.util.js';
+import {
+  buildStatementVersionDecimalFields,
+  createSinglePatientStatementJobInDb,
+  ensureMonthlyBatchInDb,
+  loadSiteFaviconDataUri,
+} from './statement-queue.util.js';
+import { compileStatementHtml } from './statement-template.util.js';
+
+@Injectable()
+export class FinanceStatementsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: ObjectStorageService,
+    private readonly auditLogs: AuditLogsService,
+    private readonly dispatch: GithubActionsDispatchService,
+  ) {}
+
+  async listStatements(query: ListStatementsQuery) {
+    const where: Prisma.PatientStatementWhereInput = {
+      ...(query.patientName ? { patientName: query.patientName } : {}),
+      ...(query.billingYearMonth
+        ? { billingYearMonth: query.billingYearMonth }
+        : {}),
+      ...(query.isFinalSettlement !== undefined
+        ? { isFinalSettlement: query.isFinalSettlement }
+        : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await Promise.all([
+      this.prisma.patientStatement.findMany({
+        where,
+        include: {
+          patient: {
+            select: {
+              patientId: true,
+              admissionStatus: true,
+              guardianEmailVerified: true,
+              statementEmailExcluded: true,
+            },
+          },
+          versions: {
+            orderBy: { versionNumber: 'desc' },
+            select: {
+              id: true,
+              versionNumber: true,
+              artifactStatus: true,
+              regenerationReason: true,
+              triggerSource: true,
+              totalChargesInr: true,
+              totalPaymentsInr: true,
+              closingBalanceInr: true,
+              outstandingAmountInr: true,
+              generatedAt: true,
+              createdAt: true,
+            },
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }],
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.patientStatement.count({ where }),
+    ]);
+
+    return {
+      items: items.map((s) => ({
+        id: s.id,
+        statementNumber: s.statementNumber,
+        patientName: s.patientName,
+        patientId: s.patient.patientId,
+        admissionStatus: s.patient.admissionStatus,
+        periodType: s.periodType,
+        billingYearMonth: s.billingYearMonth,
+        periodStart: s.periodStart.toISOString(),
+        periodEnd: s.periodEnd.toISOString(),
+        isFinalSettlement: s.isFinalSettlement,
+        currentVersion: s.currentVersion,
+        latestReadyVersionId: s.latestReadyVersionId,
+        hasReadyPdf: Boolean(s.latestReadyVersionId),
+        createdAt: s.createdAt.toISOString(),
+        versions: s.versions.map((v) => ({
+          id: v.id,
+          versionNumber: v.versionNumber,
+          artifactStatus: v.artifactStatus,
+          regenerationReason: v.regenerationReason,
+          triggerSource: v.triggerSource,
+          totalChargesInr: v.totalChargesInr.toString(),
+          totalPaymentsInr: v.totalPaymentsInr.toString(),
+          closingBalanceInr: v.closingBalanceInr.toString(),
+          outstandingAmountInr: v.outstandingAmountInr.toString(),
+          generatedAt: v.generatedAt?.toISOString() ?? null,
+          createdAt: v.createdAt.toISOString(),
+        })),
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async listBatches(query: ListBatchesQuery) {
+    const where: Prisma.InvoiceBatchWhereInput = query.status
+      ? { status: query.status }
+      : {};
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await Promise.all([
+      this.prisma.invoiceBatch.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.invoiceBatch.count({ where }),
+    ]);
+
+    return {
+      items: items.map((b) => ({
+        id: b.id,
+        batchType: b.batchType,
+        billingYearMonth: b.billingYearMonth,
+        periodStart: b.periodStart.toISOString(),
+        periodEnd: b.periodEnd.toISOString(),
+        triggerSource: b.triggerSource,
+        status: b.status,
+        totalPatients: b.totalPatients,
+        completedCount: b.completedCount,
+        failedCount: b.failedCount,
+        createdAt: b.createdAt.toISOString(),
+        completedAt: b.completedAt?.toISOString() ?? null,
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async getBatchDetail(batchId: string) {
+    const batch = await this.prisma.invoiceBatch.findUnique({
+      where: { id: batchId },
+      include: {
+        jobs: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            statement: {
+              select: {
+                statementNumber: true,
+                patientName: true,
+                isFinalSettlement: true,
+              },
+            },
+            statementVersion: {
+              select: {
+                versionNumber: true,
+                artifactStatus: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!batch) {
+      throw new NotFoundException(`Invoice batch "${batchId}" was not found.`);
+    }
+
+    return {
+      id: batch.id,
+      batchType: batch.batchType,
+      billingYearMonth: batch.billingYearMonth,
+      periodStart: batch.periodStart.toISOString(),
+      periodEnd: batch.periodEnd.toISOString(),
+      triggerSource: batch.triggerSource,
+      status: batch.status,
+      totalPatients: batch.totalPatients,
+      completedCount: batch.completedCount,
+      failedCount: batch.failedCount,
+      createdAt: batch.createdAt.toISOString(),
+      completedAt: batch.completedAt?.toISOString() ?? null,
+      jobs: batch.jobs.map((j) => ({
+        id: j.id,
+        jobType: j.jobType,
+        statementId: j.statementId,
+        statementVersionId: j.statementVersionId,
+        statementNumber: j.statement.statementNumber,
+        patientName: j.statement.patientName,
+        isFinalSettlement: j.statement.isFinalSettlement,
+        versionNumber: j.statementVersion.versionNumber,
+        artifactStatus: j.statementVersion.artifactStatus,
+        status: j.status,
+        attemptCount: j.attemptCount,
+        maxAttempts: j.maxAttempts,
+        lastError: j.lastError,
+        nextRunAt: j.nextRunAt.toISOString(),
+        completedAt: j.completedAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  async triggerMonthlyBatch(
+    input: TriggerMonthlyBatchInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const referenceDate = input.referenceDate
+      ? new Date(`${input.referenceDate}T06:00:00.000Z`)
+      : new Date();
+
+    const batchResult = await ensureMonthlyBatchInDb(this.prisma, {
+      referenceDate,
+      triggerSource: TriggerSource.MANUAL,
+      triggeredById: actor.id,
+    });
+
+    const pendingInBatch = await this.prisma.invoiceJob.count({
+      where: {
+        batchId: batchResult.batchId,
+        status: { in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY] },
+      },
+    });
+
+    const dispatch =
+      input.dispatchWorker && pendingInBatch > 0
+        ? await this.dispatch.dispatchStatementWorker()
+        : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_MONTHLY_BATCH_TRIGGERED',
+      resourceType: 'INVOICE_BATCH',
+      resourceId: batchResult.batchId,
+      metadata: {
+        billingYearMonth: batchResult.billingYearMonth,
+        created: batchResult.created,
+        totalQueuedJobs: batchResult.totalQueuedJobs,
+        pendingInBatch,
+        dispatched: dispatch?.dispatched ?? false,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      ...batchResult,
+      pendingInBatch,
+      dispatch,
+    };
+  }
+
+  async generateSingleStatement(
+    input: GenerateStatementInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const exists = await this.prisma.patientAdmission.findUnique({
+      where: { patientName: input.patientName },
+      select: {
+        patientName: true,
+        patientId: true,
+        admissionStatus: true,
+        guardianEmail: true,
+        guardianEmailVerified: true,
+      },
+    });
+    if (!exists) {
+      throw new NotFoundException(
+        `Admission record for patient "${input.patientName}" was not found.`,
+      );
+    }
+
+    if (
+      input.preset === 'discharge_final' &&
+      exists.admissionStatus !== 'Discharged'
+    ) {
+      throw new BadRequestException(
+        `Patient "${exists.patientName}" is not marked as Discharged yet (current status: ${exists.admissionStatus}). Final Discharge Cut-Off statements are only available after discharge.`,
+      );
+    }
+
+    if (
+      input.preset !== 'discharge_final' &&
+      (!exists.guardianEmailVerified || !exists.guardianEmail?.trim())
+    ) {
+      throw new BadRequestException(
+        'Cannot queue an archived PDF batch for a patient without a verified guardian email address.',
+      );
+    }
+
+    const queued = await createSinglePatientStatementJobInDb(this.prisma, {
+      patientName: exists.patientName,
+      preset: input.preset,
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      isFinalSettlement: input.preset === 'discharge_final',
+      triggerSource: TriggerSource.MANUAL,
+      triggeredById: actor.id,
+    });
+
+    if (queued.alreadyPending) {
+      return {
+        ...queued,
+        alreadyPending: true,
+        dispatch: null,
+        message:
+          'A pending batch job already exists for this patient and time period. Duplicate batch request was ignored.',
+      };
+    }
+
+    const dispatch = input.dispatchWorker
+      ? await this.dispatch.dispatchStatementWorker({ maxJobs: 20 })
+      : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_STATEMENT_GENERATED',
+      resourceType: 'PATIENT_STATEMENT',
+      resourceId: queued.statementId,
+      metadata: {
+        patientId: exists.patientId,
+        batchId: queued.batchId,
+        statementNumber: queued.statementNumber,
+        preset: input.preset,
+        dispatched: dispatch?.dispatched ?? false,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return { ...queued, dispatch };
+  }
+
+  async regenerateStatement(
+    statementId: string,
+    input: RegenerateStatementInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const statement = await this.prisma.patientStatement.findUnique({
+      where: { id: statementId },
+      include: {
+        patient: {
+          select: {
+            patientName: true,
+            patientId: true,
+            admissionDate: true,
+            admissionStatus: true,
+            assignedRoomBedNo: true,
+            dischargeDate: true,
+          },
+        },
+        versions: {
+          orderBy: { versionNumber: 'desc' },
+          take: 1,
+        },
+        invoiceJobs: {
+          where: {
+            status: {
+              in: [
+                JobQueueStatus.PENDING,
+                JobQueueStatus.PROCESSING,
+                JobQueueStatus.RETRY,
+              ],
+            },
+          },
+          take: 1,
+        },
+      },
+    });
+    if (!statement) {
+      throw new NotFoundException(`Statement "${statementId}" was not found.`);
+    }
+
+    const latestArtifactStatus = statement.versions[0]?.artifactStatus;
+    const isCurrentPending =
+      statement.invoiceJobs.length > 0 ||
+      latestArtifactStatus === StatementArtifactStatus.PENDING ||
+      latestArtifactStatus === StatementArtifactStatus.GENERATING ||
+      latestArtifactStatus === StatementArtifactStatus.UPLOADING;
+
+    const samePeriodPending = isCurrentPending
+      ? null
+      : await this.prisma.invoiceJob.findFirst({
+          where: {
+            statement: {
+              patientName: statement.patient.patientName,
+              periodStart: statement.periodStart,
+              periodEnd: statement.periodEnd,
+            },
+            OR: [
+              {
+                status: {
+                  in: [
+                    JobQueueStatus.PENDING,
+                    JobQueueStatus.PROCESSING,
+                    JobQueueStatus.RETRY,
+                  ],
+                },
+              },
+              {
+                statementVersion: {
+                  artifactStatus: {
+                    in: [
+                      StatementArtifactStatus.PENDING,
+                      StatementArtifactStatus.GENERATING,
+                      StatementArtifactStatus.UPLOADING,
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+          select: { id: true, batchId: true, statementId: true, statementVersionId: true },
+        });
+
+    if (isCurrentPending || samePeriodPending) {
+      return {
+        ignored: true,
+        alreadyPending: true,
+        created: false,
+        statementId: samePeriodPending?.statementId ?? statement.id,
+        batchId: samePeriodPending?.batchId ?? statement.invoiceJobs[0]?.batchId ?? null,
+        message:
+          'A pending statement for this patient and time period is already queued. No duplicate record or invoice was created.',
+      };
+    }
+
+    const nextVersionNumber =
+      (statement.versions[0]?.versionNumber ?? statement.currentVersion) + 1;
+    const transactions = await this.prisma.patientFinancialTransaction.findMany(
+      {
+        where: { patientName: statement.patient.patientName },
+        orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
+      },
+    );
+
+    const periodLabel = `${formatIstDateDdMmYyyy(statement.periodStart)} – ${formatIstDateDdMmYyyy(statement.periodEnd)}`;
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: statement.statementNumber,
+      versionNumber: nextVersionNumber,
+      generatedAt: new Date(),
+      isFinalSettlement: statement.isFinalSettlement,
+      patient: statement.patient,
+      period: {
+        preset: 'custom',
+        billingYearMonth: statement.billingYearMonth,
+        periodStart: statement.periodStart,
+        periodEnd: statement.periodEnd,
+        periodLabel,
+        pillLabel: statement.isFinalSettlement
+          ? 'Final Discharge Settlement'
+          : `Regenerated (${periodLabel})`,
+      },
+      transactions,
+    });
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const batch = await tx.invoiceBatch.create({
+        data: {
+          idempotencyKey: `REGEN:${statement.id}:v${String(nextVersionNumber)}:${randomUUID().slice(0, 8)}`,
+          batchType: StatementBatchType.INDIVIDUAL_MANUAL,
+          billingYearMonth: statement.billingYearMonth,
+          periodStart: statement.periodStart,
+          periodEnd: statement.periodEnd,
+          triggerSource: TriggerSource.MANUAL,
+          triggeredById: actor.id,
+          status: StatementBatchStatus.PENDING,
+          totalPatients: 1,
+        },
+      });
+
+      const version = await tx.patientStatementVersion.create({
+        data: {
+          statementId: statement.id,
+          versionNumber: nextVersionNumber,
+          regenerationReason: input.reason.trim(),
+          triggerSource: TriggerSource.MANUAL,
+          generatedById: actor.id,
+          ...buildStatementVersionDecimalFields(snapshot),
+        },
+      });
+
+      await tx.patientStatement.update({
+        where: { id: statement.id },
+        data: { currentVersion: nextVersionNumber },
+      });
+
+      const job = await tx.invoiceJob.create({
+        data: {
+          jobType: 'REGENERATE_STATEMENT',
+          batchId: batch.id,
+          statementId: statement.id,
+          statementVersionId: version.id,
+          idempotencyKey: `JOB:STATEMENT:${version.id}`,
+        },
+      });
+
+      return {
+        batchId: batch.id,
+        statementId: statement.id,
+        statementVersionId: version.id,
+        versionNumber: version.versionNumber,
+        jobId: job.id,
+      };
+    });
+
+    const dispatch = input.dispatchWorker
+      ? await this.dispatch.dispatchStatementWorker({ maxJobs: 20 })
+      : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_STATEMENT_REGENERATED',
+      resourceType: 'PATIENT_STATEMENT',
+      resourceId: statement.id,
+      metadata: {
+        patientId: statement.patient.patientId,
+        versionNumber: created.versionNumber,
+        batchId: created.batchId,
+        dispatched: dispatch?.dispatched ?? false,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return { ...created, dispatch };
+  }
+
+  async previewStoredStatement(statementId: string) {
+    const statement = await this.prisma.patientStatement.findUnique({
+      where: { id: statementId },
+      include: {
+        patient: { select: { patientPhotoKey: true, patientPhotoUrl: true } },
+        versions: {
+          orderBy: { versionNumber: 'desc' },
+          take: 1,
+        },
+      },
+    });
+    const latestVersion = statement?.versions[0];
+    if (!statement || !latestVersion) {
+      throw new NotFoundException(`Statement "${statementId}" was not found.`);
+    }
+
+    const snapshot = deserializeStatementSnapshotJson(
+      latestVersion.snapshotPayloadJson,
+    );
+    const [patientPhotoDataUri, faviconLogoDataUri] = await Promise.all([
+      this.storage.fetchMediaObjectAsDataUri(statement.patient.patientPhotoKey, {
+        fallbackUrl: statement.patient.patientPhotoUrl,
+      }),
+      loadSiteFaviconDataUri(this.prisma, (key, url) =>
+        this.storage.fetchMediaObjectAsDataUri(key, {
+          allowIcon: true,
+          fallbackUrl: url,
+        }),
+      ),
+    ]);
+    const { html } = compileStatementHtml({
+      snapshot,
+      patientPhotoDataUri,
+      faviconLogoDataUri,
+    });
+
+    return {
+      statementId: statement.id,
+      statementNumber: statement.statementNumber,
+      versionNumber: latestVersion.versionNumber,
+      artifactStatus: latestVersion.artifactStatus,
+      snapshot: latestVersion.snapshotPayloadJson,
+      html,
+    };
+  }
+
+  /**
+   * DEC-07 Unstored Ad-Hoc Admin Print/Preview: computes live SF-REP-04 HTML & JSON cleanly
+   * without persisting S3 files or database statement batches.
+   */
+  async buildAdHocPreview(
+    input: AdHocStatementPreviewInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const patient = await this.prisma.patientAdmission.findUnique({
+      where: { patientName: input.patientName },
+      select: {
+        patientName: true,
+        patientId: true,
+        admissionDate: true,
+        admissionStatus: true,
+        assignedRoomBedNo: true,
+        dischargeDate: true,
+        lastSettledCutoffAt: true,
+        patientPhotoKey: true,
+        patientPhotoUrl: true,
+      },
+    });
+    if (!patient) {
+      throw new NotFoundException(
+        `Admission record for patient "${input.patientName}" was not found.`,
+      );
+    }
+
+    if (
+      input.preset === 'discharge_final' &&
+      patient.admissionStatus !== 'Discharged'
+    ) {
+      throw new BadRequestException(
+        `Patient "${patient.patientName}" is not marked as Discharged yet (current status: ${patient.admissionStatus}). Final Discharge Cut-Off statements are only available after discharge.`,
+      );
+    }
+
+    const period = resolveStatementPeriod({
+      preset: input.preset,
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      admissionDate: patient.admissionDate,
+      dischargeDate: patient.dischargeDate,
+      lastSettledCutoffAt: patient.lastSettledCutoffAt,
+    });
+
+    const transactions = await this.prisma.patientFinancialTransaction.findMany(
+      {
+        where: { patientName: patient.patientName },
+        orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
+      },
+    );
+
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: `PREVIEW-${patient.patientId}`,
+      versionNumber: 1,
+      generatedAt: new Date(),
+      isFinalSettlement: input.preset === 'discharge_final',
+      patient,
+      period,
+      transactions,
+    });
+
+    const [patientPhotoDataUri, faviconLogoDataUri] = await Promise.all([
+      this.storage.fetchMediaObjectAsDataUri(patient.patientPhotoKey, {
+        fallbackUrl: patient.patientPhotoUrl,
+      }),
+      loadSiteFaviconDataUri(this.prisma, (key, url) =>
+        this.storage.fetchMediaObjectAsDataUri(key, {
+          allowIcon: true,
+          fallbackUrl: url,
+        }),
+      ),
+    ]);
+    const { html } = compileStatementHtml({
+      snapshot,
+      patientPhotoDataUri,
+      faviconLogoDataUri,
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_STATEMENT_PREVIEWED',
+      resourceType: 'PATIENT_ADMISSION',
+      resourceId: patient.patientId,
+      metadata: {
+        patientId: patient.patientId,
+        preset: input.preset,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      statementNumber: snapshot.statementNumber,
+      periodLabel: snapshot.period.periodLabel,
+      html,
+    };
+  }
+
+  async mintStatementDownloadUrl(
+    statementId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const statement = await this.prisma.patientStatement.findUnique({
+      where: { id: statementId },
+      include: {
+        patient: { select: { patientId: true } },
+      },
+    });
+    if (!statement) {
+      throw new NotFoundException(`Statement "${statementId}" was not found.`);
+    }
+
+    const ready = statement.latestReadyVersionId
+      ? await this.prisma.patientStatementVersion.findUnique({
+          where: { id: statement.latestReadyVersionId },
+        })
+      : null;
+    if (
+      !ready ||
+      ready.artifactStatus !== StatementArtifactStatus.READY ||
+      !ready.storageBucket ||
+      !ready.storageKey
+    ) {
+      throw new BadRequestException(
+        'PDF artifact for this statement is not ready in private storage yet.',
+      );
+    }
+
+    const filename =
+      ready.originalFilename ??
+      `${statement.statementNumber}-v${String(ready.versionNumber)}.pdf`;
+
+    const signed = await this.storage.createInvoicePresignedDownloadUrl({
+      bucket: ready.storageBucket,
+      key: ready.storageKey,
+      filename,
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_STATEMENT_DOWNLOADED',
+      resourceType: 'PATIENT_STATEMENT',
+      resourceId: statement.id,
+      metadata: {
+        patientId: statement.patient.patientId,
+        statementNumber: statement.statementNumber,
+        versionNumber: ready.versionNumber,
+        expiresInSeconds: signed.expiresInSeconds,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      statementId: statement.id,
+      statementNumber: statement.statementNumber,
+      versionNumber: ready.versionNumber,
+      filename,
+      sha256Checksum: ready.sha256Checksum,
+      url: signed.url,
+      expiresInSeconds: signed.expiresInSeconds,
+    };
+  }
+
+  async retryFailedBatchJobs(
+    batchId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const batch = await this.prisma.invoiceBatch.findUnique({
+      where: { id: batchId },
+    });
+    if (!batch) {
+      throw new NotFoundException(`Invoice batch "${batchId}" was not found.`);
+    }
+
+    const now = new Date();
+    const retriedCount = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.invoiceJob.updateMany({
+        where: { batchId, status: JobQueueStatus.FAILED },
+        data: {
+          status: JobQueueStatus.PENDING,
+          attemptCount: 0,
+          nextRunAt: now,
+          lockedAt: null,
+          lockExpiresAt: null,
+          lastError: null,
+        },
+      });
+
+      if (updated.count > 0) {
+        await tx.invoiceBatch.update({
+          where: { id: batchId },
+          data: {
+            status: StatementBatchStatus.PROCESSING,
+            failedCount: 0,
+            completedAt: null,
+          },
+        });
+      }
+      return updated.count;
+    });
+
+    const dispatch =
+      retriedCount > 0 ? await this.dispatch.dispatchStatementWorker() : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_BATCH_FAILED_RETRIED',
+      resourceType: 'INVOICE_BATCH',
+      resourceId: batchId,
+      metadata: {
+        retriedCount,
+        dispatched: dispatch?.dispatched ?? false,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return { batchId, retriedCount, dispatch };
+  }
+
+  async deletePendingBatch(
+    batchId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const batch = await this.prisma.invoiceBatch.findUnique({
+      where: { id: batchId },
+      include: {
+        jobs: {
+          select: {
+            id: true,
+            status: true,
+            statementId: true,
+            statementVersionId: true,
+          },
+        },
+        emailCampaigns: { select: { id: true } },
+      },
+    });
+    if (!batch) {
+      throw new NotFoundException(`Invoice batch "${batchId}" was not found.`);
+    }
+
+    const hasRunningOrCompletedJobs = batch.jobs.some(
+      (j) =>
+        j.status === JobQueueStatus.PROCESSING ||
+        j.status === JobQueueStatus.COMPLETED,
+    );
+    if (
+      batch.status !== StatementBatchStatus.PENDING ||
+      hasRunningOrCompletedJobs ||
+      batch.emailCampaigns.length > 0
+    ) {
+      throw new BadRequestException(
+        'Only PENDING batches with no active/completed jobs or linked email campaigns can be deleted from the queue.',
+      );
+    }
+
+    const removedJobsCount = await this.prisma.$transaction(async (tx) => {
+      const statementIds = [...new Set(batch.jobs.map((j) => j.statementId))];
+      const versionIds = [
+        ...new Set(batch.jobs.map((j) => j.statementVersionId)),
+      ];
+
+      await tx.invoiceBatch.delete({ where: { id: batchId } });
+
+      if (versionIds.length > 0) {
+        await tx.patientStatementVersion.deleteMany({
+          where: {
+            id: { in: versionIds },
+            artifactStatus: StatementArtifactStatus.PENDING,
+            invoiceJobs: { none: {} },
+            emailDeliveries: { none: {} },
+          },
+        });
+      }
+
+      if (statementIds.length > 0) {
+        await tx.patientStatement.deleteMany({
+          where: {
+            id: { in: statementIds },
+            versions: { none: {} },
+          },
+        });
+      }
+
+      return batch.jobs.length;
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_PENDING_BATCH_DELETED',
+      resourceType: 'INVOICE_BATCH',
+      resourceId: batchId,
+      metadata: {
+        billingYearMonth: batch.billingYearMonth,
+        batchType: batch.batchType,
+        removedJobsCount,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      deleted: true,
+      batchId,
+      removedJobsCount,
+    };
+  }
+
+  async triggerDischargeSettlement(
+    patientName: string,
+    input: TriggerDischargeSettlementInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const patient = await this.prisma.patientAdmission.findUnique({
+      where: { patientName },
+      select: {
+        patientName: true,
+        patientId: true,
+        admissionStatus: true,
+        dischargeDate: true,
+      },
+    });
+    if (!patient) {
+      throw new NotFoundException(
+        `Admission record for patient "${patientName}" was not found.`,
+      );
+    }
+
+    const dischargeIso =
+      input.dischargeDate ??
+      patient.dischargeDate?.toISOString().slice(0, 10) ??
+      new Date().toISOString().slice(0, 10);
+
+    if (patient.admissionStatus !== 'Discharged' || !patient.dischargeDate) {
+      await this.prisma.patientAdmission.update({
+        where: { patientName: patient.patientName },
+        data: {
+          admissionStatus: 'Discharged',
+          dischargeDate: new Date(`${dischargeIso}T00:00:00.000Z`),
+          updatedById: actor.id,
+        },
+      });
+    }
+
+    const queued = await createSinglePatientStatementJobInDb(this.prisma, {
+      patientName: patient.patientName,
+      preset: 'discharge_final',
+      toDate: dischargeIso,
+      isFinalSettlement: true,
+      triggerSource: TriggerSource.DISCHARGE,
+      triggeredById: actor.id,
+    });
+
+    const dispatch =
+      queued.created && input.dispatchWorker
+        ? await this.dispatch.dispatchStatementWorker({ maxJobs: 20 })
+        : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_DISCHARGE_SETTLEMENT_CREATED',
+      resourceType: 'PATIENT_STATEMENT',
+      resourceId: queued.statementId,
+      metadata: {
+        patientId: patient.patientId,
+        statementNumber: queued.statementNumber,
+        batchId: queued.batchId,
+        created: queued.created,
+        dischargeDate: dischargeIso,
+        dispatched: dispatch?.dispatched ?? false,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return { ...queued, dischargeDate: dischargeIso, dispatch };
+  }
+}

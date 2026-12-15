@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Images } from "lucide-react";
 import { GalleryClientView } from "@/components/gallery/GalleryClientView";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
-import { getCachedGallery } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedGallery } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 import { resolveVideoThumbnailsMap } from "@/lib/video-thumbnail";
@@ -30,6 +30,7 @@ async function GalleryContent({
   ]);
 
   const isOffline = !galleryResult.ok && galleryResult.isOffline;
+  await deferPrerenderOnOffline(isOffline);
   const items = galleryResult.ok ? galleryResult.data : [];
   const videoThumbnails = await resolveVideoThumbnailsMap(
     items

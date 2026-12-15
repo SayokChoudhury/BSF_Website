@@ -81,6 +81,7 @@ const bankDetailsSchema = z.object({
   bankName: z.string().trim().min(1).max(160),
   branch: z.string().trim().min(1).max(160).optional(),
   upiId: z.string().trim().min(3).max(120).optional(),
+  upiQrMediaId: z.uuid().nullable().optional(),
 });
 
 export const donationInfoSchema = z
@@ -112,6 +113,7 @@ export const announcementBannerSchema = z.object({
   text: z.string().trim().max(500),
   ctaLabel: z.string().trim().min(1).max(80).nullable(),
   ctaUrl: safeHrefOrPathNullableSchema,
+  backgroundImageMediaId: z.uuid().nullable().optional(),
 });
 
 export type SiteIdentitySetting = z.infer<typeof siteIdentitySchema>;
@@ -154,8 +156,16 @@ export interface PublicSettingsPayload {
   seo_defaults: SeoDefaultsSetting & {
     ogImageUrl: string | null;
   };
-  donation_info: DonationInfoSetting;
-  announcement_banner: AnnouncementBannerSetting;
+  donation_info: DonationInfoSetting & {
+    bankDetails:
+      | (NonNullable<DonationInfoSetting['bankDetails']> & {
+          upiQrImageUrl?: string | null;
+        })
+      | null;
+  };
+  announcement_banner: AnnouncementBannerSetting & {
+    backgroundImageUrl: string | null;
+  };
 }
 
 export class UpdateSettingSwaggerDto {

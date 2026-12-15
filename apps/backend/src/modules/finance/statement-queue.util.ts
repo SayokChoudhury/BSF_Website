@@ -1,0 +1,599 @@
+import { randomUUID } from 'node:crypto';
+import {
+  JobQueueStatus,
+  Prisma,
+  type PrismaClient,
+  StatementArtifactStatus,
+  StatementBatchStatus,
+  StatementBatchType,
+  StatementPeriodType,
+  TriggerSource,
+} from '../../generated/prisma/client.js';
+import {
+  serializeStatementSnapshotJson,
+} from '../../workers/statement-snapshot-json.util.js';
+import {
+  type CalculatedStatementSnapshot,
+  calculatePatientStatementSnapshot,
+  paiseToInrDecimalString,
+} from './financial-statement-calculator.util.js';
+import {
+  getPreviousCalendarMonthPeriod,
+  resolveStatementPeriod,
+  type ResolvedStatementPeriod,
+  type StatementPeriodPreset,
+} from './statement-period.util.js';
+
+export interface MonthlyBatchEnsureResult {
+  batchId: string;
+  billingYearMonth: string;
+  created: boolean;
+  totalQueuedJobs: number;
+  status: StatementBatchStatus;
+}
+
+export interface SingleStatementQueueResult {
+  batchId: string;
+  statementId: string;
+  statementVersionId: string;
+  jobId: string;
+  statementNumber: string;
+  created: boolean;
+  alreadyPending?: boolean;
+}
+
+/**
+ * Shared site favicon loader for both Playwright PDF rendering and Admin HTML preview.
+ * Reads `website_settings` (`site_identity`) -> `faviconMediaId ?? logoMediaId` -> S3 media data URI.
+ */
+export async function loadSiteFaviconDataUri(
+  prisma: PrismaClient,
+  fetchMediaDataUri: (
+    storageKey: string | null,
+    publicUrl: string | null,
+  ) => Promise<string | null>,
+): Promise<string | null> {
+  try {
+    const setting = await prisma.websiteSetting.findUnique({
+      where: { key: 'site_identity' },
+      select: { valueJson: true },
+    });
+    const value =
+      setting?.valueJson && typeof setting.valueJson === 'object'
+        ? (setting.valueJson as Record<string, unknown>)
+        : null;
+    const mediaId =
+      typeof value?.faviconMediaId === 'string' && value.faviconMediaId
+        ? value.faviconMediaId
+        : typeof value?.logoMediaId === 'string' && value.logoMediaId
+          ? value.logoMediaId
+          : null;
+    if (!mediaId) {
+      return null;
+    }
+    const asset = await prisma.mediaAsset.findFirst({
+      where: { id: mediaId, deletedAt: null },
+      select: { storageKey: true, publicUrl: true },
+    });
+    if (!asset) {
+      return null;
+    }
+    return await fetchMediaDataUri(asset.storageKey, asset.publicUrl);
+  } catch {
+    return null;
+  }
+}
+
+const ACTIVE_ELIGIBLE_STATUSES = ['Admitted', 'Active', 'Follow-Up'] as const;
+
+export function isPrismaUniqueViolation(
+  error: unknown,
+): error is Prisma.PrismaClientKnownRequestError {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}
+
+export function buildStatementNumber(
+  prefix: 'STMT' | 'FNL',
+  billingYearMonth: string | null,
+  patientId: string,
+): string {
+  const ym = (
+    billingYearMonth ?? new Date().toISOString().slice(0, 7)
+  ).replaceAll('-', '');
+  const tail = patientId.replace(/[^A-Za-z0-9]/g, '').slice(-4) || 'PAT';
+  const rand = randomUUID().replaceAll('-', '').slice(0, 6).toUpperCase();
+  return `BSF-${prefix}-${ym}-${tail}-${rand}`;
+}
+
+export function buildStatementVersionDecimalFields(
+  snapshot: CalculatedStatementSnapshot,
+) {
+  const { totals } = snapshot;
+  const serialized = serializeStatementSnapshotJson(snapshot);
+  return {
+    currency: 'INR',
+    openingBalanceInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.openingBalancePaise),
+    ),
+    previousOutstandingInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.previousOutstandingPaise),
+    ),
+    paymentsReceivedInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.paymentsReceivedPaise),
+    ),
+    billsChargesInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.billsChargesPaise),
+    ),
+    expensesInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.expensesPaise),
+    ),
+    advancesInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.advancesPaise),
+    ),
+    adjustmentsInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.adjustmentsPaise),
+    ),
+    refundsInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.refundsPaise),
+    ),
+    totalChargesInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.totalChargesPaise),
+    ),
+    totalPaymentsInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.totalPaymentsPaise),
+    ),
+    closingBalanceInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.closingBalancePaise),
+    ),
+    pendingAmountInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.pendingAmountPaise),
+    ),
+    outstandingAmountInr: new Prisma.Decimal(
+      paiseToInrDecimalString(totals.outstandingAmountPaise),
+    ),
+    snapshotPayloadJson: serialized as unknown as Prisma.InputJsonValue,
+  };
+}
+
+async function persistStatementAndJob(
+  prisma: PrismaClient,
+  input: {
+    batchId: string;
+    jobType: string;
+    statementPeriodType: StatementPeriodType;
+    stmtIdempotencyKey: string;
+    snapshot: CalculatedStatementSnapshot;
+    triggerSource: TriggerSource;
+    generatedById: string | null;
+  },
+): Promise<{
+  statementId: string;
+  statementVersionId: string;
+  jobId: string;
+  statementNumber: string;
+}> {
+  return prisma.$transaction(async (tx) => {
+    const statement = await tx.patientStatement.create({
+      data: {
+        statementNumber: input.snapshot.statementNumber,
+        patientName: input.snapshot.patient.patientName,
+        periodType: input.statementPeriodType,
+        billingYearMonth: input.snapshot.period.billingYearMonth,
+        periodStart: new Date(input.snapshot.period.periodStartIso),
+        periodEnd: new Date(input.snapshot.period.periodEndIso),
+        idempotencyKey: input.stmtIdempotencyKey,
+        isFinalSettlement: input.snapshot.isFinalSettlement,
+        currentVersion: 1,
+      },
+    });
+
+    const version = await tx.patientStatementVersion.create({
+      data: {
+        statementId: statement.id,
+        versionNumber: 1,
+        triggerSource: input.triggerSource,
+        generatedById: input.generatedById,
+        ...buildStatementVersionDecimalFields(input.snapshot),
+      },
+    });
+
+    const job = await tx.invoiceJob.create({
+      data: {
+        jobType: input.jobType,
+        batchId: input.batchId,
+        statementId: statement.id,
+        statementVersionId: version.id,
+        idempotencyKey: `JOB:STATEMENT:${version.id}`,
+      },
+    });
+
+    return {
+      statementId: statement.id,
+      statementVersionId: version.id,
+      jobId: job.id,
+      statementNumber: statement.statementNumber,
+    };
+  });
+}
+
+/**
+ * Shared transactional queueing helper for the previous IST calendar month's batch.
+ * Used identically by Worker CLI (`InvoiceBatchProcessor`) and HTTP Admin triggers.
+ */
+export async function ensureMonthlyBatchInDb(
+  prisma: PrismaClient,
+  input?: {
+    referenceDate?: Date;
+    triggerSource?: TriggerSource;
+    triggeredById?: string | null;
+  },
+): Promise<MonthlyBatchEnsureResult> {
+  const referenceDate = input?.referenceDate ?? new Date();
+  const triggerSource = input?.triggerSource ?? TriggerSource.CRON;
+  const triggeredById = input?.triggeredById ?? null;
+  const period = getPreviousCalendarMonthPeriod(referenceDate);
+  const billingYearMonth = period.billingYearMonth!;
+  const batchIdempotencyKey = `MONTHLY:${billingYearMonth}`;
+
+  const existingBatch = await prisma.invoiceBatch.findFirst({
+    where: {
+      billingYearMonth,
+      batchType: {
+        in: [
+          StatementBatchType.MONTHLY_SCHEDULED,
+          StatementBatchType.MONTHLY_MANUAL,
+        ],
+      },
+      status: { not: StatementBatchStatus.CANCELLED },
+    },
+  });
+
+  if (existingBatch) {
+    return {
+      batchId: existingBatch.id,
+      billingYearMonth,
+      created: false,
+      totalQueuedJobs: existingBatch.totalPatients,
+      status: existingBatch.status,
+    };
+  }
+
+  let batch;
+  try {
+    batch = await prisma.invoiceBatch.create({
+      data: {
+        idempotencyKey: batchIdempotencyKey,
+        batchType:
+          triggerSource === TriggerSource.CRON
+            ? StatementBatchType.MONTHLY_SCHEDULED
+            : StatementBatchType.MONTHLY_MANUAL,
+        billingYearMonth,
+        periodStart: period.periodStart,
+        periodEnd: period.periodEnd,
+        triggerSource,
+        triggeredById,
+        status: StatementBatchStatus.PENDING,
+      },
+    });
+  } catch (error) {
+    if (isPrismaUniqueViolation(error)) {
+      const concurrent = await prisma.invoiceBatch.findFirstOrThrow({
+        where: {
+          billingYearMonth,
+          status: { not: StatementBatchStatus.CANCELLED },
+        },
+      });
+      return {
+        batchId: concurrent.id,
+        billingYearMonth,
+        created: false,
+        totalQueuedJobs: concurrent.totalPatients,
+        status: concurrent.status,
+      };
+    }
+    throw error;
+  }
+
+  const patients = await prisma.patientAdmission.findMany({
+    where: {
+      admissionDate: { lte: period.periodEnd },
+      guardianEmailVerified: true,
+      guardianEmail: { not: null },
+    },
+    select: {
+      patientName: true,
+      patientId: true,
+      admissionDate: true,
+      admissionStatus: true,
+      assignedRoomBedNo: true,
+      dischargeDate: true,
+      lastSettledCutoffAt: true,
+      guardianEmail: true,
+    },
+    orderBy: [{ patientId: 'asc' }],
+  });
+
+  let queuedCount = 0;
+
+  for (const patient of patients) {
+    if (!patient.guardianEmail?.trim()) {
+      continue;
+    }
+    const transactions = await prisma.patientFinancialTransaction.findMany({
+      where: { patientName: patient.patientName },
+      orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    const isActiveCohort = ACTIVE_ELIGIBLE_STATUSES.includes(
+      patient.admissionStatus as (typeof ACTIVE_ELIGIBLE_STATUSES)[number],
+    );
+
+    const hasPostDischargeActivity =
+      patient.lastSettledCutoffAt === null
+        ? transactions.some(
+            (tx) =>
+              tx.transactionDate >= period.periodStart &&
+              tx.transactionDate <= period.periodEnd,
+          )
+        : transactions.some(
+            (tx) =>
+              tx.transactionDate > patient.lastSettledCutoffAt! &&
+              tx.transactionDate <= period.periodEnd,
+          );
+
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: buildStatementNumber(
+        'STMT',
+        billingYearMonth,
+        patient.patientId,
+      ),
+      versionNumber: 1,
+      generatedAt: referenceDate,
+      isFinalSettlement: false,
+      patient,
+      period,
+      transactions,
+    });
+
+    const shouldInclude = isActiveCohort
+      ? true
+      : snapshot.totals.outstandingAmountPaise > 0n || hasPostDischargeActivity;
+
+    if (!shouldInclude) {
+      continue;
+    }
+
+    const stmtIdempotencyKey = `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}`;
+    const existingStatement = await prisma.patientStatement.findUnique({
+      where: { idempotencyKey: stmtIdempotencyKey },
+    });
+    if (existingStatement) {
+      continue;
+    }
+
+    try {
+      await persistStatementAndJob(prisma, {
+        batchId: batch.id,
+        jobType: 'GENERATE_STATEMENT',
+        statementPeriodType: StatementPeriodType.MONTHLY,
+        stmtIdempotencyKey,
+        snapshot,
+        triggerSource,
+        generatedById: triggeredById,
+      });
+      queuedCount += 1;
+    } catch (err) {
+      if (!isPrismaUniqueViolation(err)) {
+        throw err;
+      }
+    }
+  }
+
+  const finalStatus =
+    queuedCount === 0
+      ? StatementBatchStatus.COMPLETED
+      : StatementBatchStatus.PENDING;
+
+  const updatedBatch = await prisma.invoiceBatch.update({
+    where: { id: batch.id },
+    data: {
+      totalPatients: queuedCount,
+      status: finalStatus,
+      ...(queuedCount === 0 ? { completedAt: new Date() } : {}),
+    },
+  });
+
+  return {
+    batchId: updatedBatch.id,
+    billingYearMonth,
+    created: true,
+    totalQueuedJobs: queuedCount,
+    status: updatedBatch.status,
+  };
+}
+
+/**
+ * Shared single-patient statement & discharge final settlement queue creator.
+ */
+export async function createSinglePatientStatementJobInDb(
+  prisma: PrismaClient,
+  input: {
+    patientName: string;
+    preset: StatementPeriodPreset;
+    fromDate?: string;
+    toDate?: string;
+    isFinalSettlement?: boolean;
+    triggerSource?: TriggerSource;
+    triggeredById?: string | null;
+    now?: Date;
+  },
+): Promise<SingleStatementQueueResult> {
+  const now = input.now ?? new Date();
+  const isFinalSettlement = input.isFinalSettlement ?? false;
+  const triggerSource =
+    input.triggerSource ??
+    (isFinalSettlement ? TriggerSource.DISCHARGE : TriggerSource.MANUAL);
+  const triggeredById = input.triggeredById ?? null;
+
+  const patient = await prisma.patientAdmission.findUniqueOrThrow({
+    where: { patientName: input.patientName },
+    select: {
+      patientName: true,
+      patientId: true,
+      admissionDate: true,
+      admissionStatus: true,
+      assignedRoomBedNo: true,
+      dischargeDate: true,
+      lastSettledCutoffAt: true,
+    },
+  });
+
+  const period: ResolvedStatementPeriod = resolveStatementPeriod({
+    preset: isFinalSettlement ? 'discharge_final' : input.preset,
+    fromDate: input.fromDate,
+    toDate: input.toDate,
+    admissionDate: patient.admissionDate,
+    dischargeDate: patient.dischargeDate,
+    lastSettledCutoffAt: patient.lastSettledCutoffAt,
+    referenceDate: now,
+  });
+
+  const stmtIdempotencyKey = isFinalSettlement
+    ? `STMT:DISCHARGE:${patient.patientId}:${period.periodEnd.toISOString().slice(0, 10)}`
+    : `STMT:INDIVIDUAL:${patient.patientId}:${period.preset}:${period.periodStart.toISOString().slice(0, 10)}:${period.periodEnd.toISOString().slice(0, 10)}:${randomUUID().slice(0, 8)}`;
+
+  if (!isFinalSettlement) {
+    const existingPending = await prisma.invoiceJob.findFirst({
+      where: {
+        statement: {
+          patientName: patient.patientName,
+          periodStart: period.periodStart,
+          periodEnd: period.periodEnd,
+        },
+        OR: [
+          {
+            status: {
+              in: [
+                JobQueueStatus.PENDING,
+                JobQueueStatus.PROCESSING,
+                JobQueueStatus.RETRY,
+              ],
+            },
+          },
+          {
+            statementVersion: {
+              artifactStatus: {
+                in: [
+                  StatementArtifactStatus.PENDING,
+                  StatementArtifactStatus.GENERATING,
+                  StatementArtifactStatus.UPLOADING,
+                ],
+              },
+            },
+          },
+        ],
+      },
+      include: {
+        statement: { select: { statementNumber: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (existingPending) {
+      return {
+        batchId: existingPending.batchId,
+        statementId: existingPending.statementId,
+        statementVersionId: existingPending.statementVersionId,
+        jobId: existingPending.id,
+        statementNumber: existingPending.statement.statementNumber,
+        created: false,
+        alreadyPending: true,
+      };
+    }
+  }
+
+  if (isFinalSettlement) {
+    const existing = await prisma.patientStatement.findUnique({
+      where: { idempotencyKey: stmtIdempotencyKey },
+      include: {
+        versions: { orderBy: { versionNumber: 'desc' }, take: 1 },
+        invoiceJobs: { orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+    });
+    if (existing && existing.versions[0] && existing.invoiceJobs[0]) {
+      return {
+        batchId: existing.invoiceJobs[0].batchId,
+        statementId: existing.id,
+        statementVersionId: existing.versions[0].id,
+        jobId: existing.invoiceJobs[0].id,
+        statementNumber: existing.statementNumber,
+        created: false,
+      };
+    }
+  }
+
+  const transactions = await prisma.patientFinancialTransaction.findMany({
+    where: { patientName: patient.patientName },
+    orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
+  });
+
+  const snapshot = calculatePatientStatementSnapshot({
+    statementNumber: buildStatementNumber(
+      isFinalSettlement ? 'FNL' : 'STMT',
+      period.billingYearMonth,
+      patient.patientId,
+    ),
+    versionNumber: 1,
+    generatedAt: now,
+    isFinalSettlement,
+    patient,
+    period,
+    transactions,
+  });
+
+  const batchIdempotencyKey = isFinalSettlement
+    ? `DISCHARGE:${patient.patientId}:${period.periodEnd.toISOString().slice(0, 10)}`
+    : `INDIVIDUAL:${patient.patientId}:${randomUUID()}`;
+
+  const batch = await prisma.invoiceBatch.create({
+    data: {
+      idempotencyKey: batchIdempotencyKey,
+      batchType: isFinalSettlement
+        ? StatementBatchType.DISCHARGE_SETTLEMENT
+        : StatementBatchType.INDIVIDUAL_MANUAL,
+      billingYearMonth: period.billingYearMonth,
+      periodStart: period.periodStart,
+      periodEnd: period.periodEnd,
+      triggerSource,
+      triggeredById,
+      status: StatementBatchStatus.PENDING,
+      totalPatients: 1,
+    },
+  });
+
+  const periodTypeMap: Record<StatementPeriodPreset, StatementPeriodType> = {
+    previous_month: StatementPeriodType.MONTHLY,
+    current_month: StatementPeriodType.CUSTOM,
+    custom: StatementPeriodType.CUSTOM,
+    overall: StatementPeriodType.OVERALL,
+    discharge_final: StatementPeriodType.DISCHARGE_FINAL,
+  };
+
+  const created = await persistStatementAndJob(prisma, {
+    batchId: batch.id,
+    jobType: isFinalSettlement ? 'DISCHARGE_SETTLEMENT' : 'GENERATE_STATEMENT',
+    statementPeriodType: periodTypeMap[period.preset],
+    stmtIdempotencyKey,
+    snapshot,
+    triggerSource,
+    generatedById: triggeredById,
+  });
+
+  return {
+    batchId: batch.id,
+    ...created,
+    created: true,
+  };
+}

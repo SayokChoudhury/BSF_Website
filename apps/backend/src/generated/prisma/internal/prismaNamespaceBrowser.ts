@@ -74,7 +74,13 @@ export const ModelName = {
   FaqCategory: 'FaqCategory',
   Faq: 'Faq',
   PatientAdmission: 'PatientAdmission',
-  PatientFinancialTransaction: 'PatientFinancialTransaction'
+  PatientFinancialTransaction: 'PatientFinancialTransaction',
+  InvoiceBatch: 'InvoiceBatch',
+  PatientStatement: 'PatientStatement',
+  PatientStatementVersion: 'PatientStatementVersion',
+  InvoiceJob: 'InvoiceJob',
+  EmailCampaign: 'EmailCampaign',
+  EmailDeliveryJob: 'EmailDeliveryJob'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -460,10 +466,22 @@ export const PatientAdmissionScalarFieldEnum = {
   occupation: 'occupation',
   maritalStatus: 'maritalStatus',
   emergencyContactNumber: 'emergencyContactNumber',
+  guardianName: 'guardianName',
+  guardianEmail: 'guardianEmail',
+  guardianEmailVerified: 'guardianEmailVerified',
+  guardianEmailVerifiedAt: 'guardianEmailVerifiedAt',
+  guardianEmailVerificationNote: 'guardianEmailVerificationNote',
+  guardianEmailVerifiedById: 'guardianEmailVerifiedById',
+  statementEmailExcluded: 'statementEmailExcluded',
+  statementEmailExclusionReason: 'statementEmailExclusionReason',
+  lastSettledCutoffAt: 'lastSettledCutoffAt',
+  patientPhotoUrl: 'patientPhotoUrl',
+  patientPhotoKey: 'patientPhotoKey',
   admissionDate: 'admissionDate',
   admissionTime: 'admissionTime',
   referredBy: 'referredBy',
   admissionType: 'admissionType',
+  admissionStatus: 'admissionStatus',
   mainAddiction: 'mainAddiction',
   durationOfAddiction: 'durationOfAddiction',
   previousRehabHistory: 'previousRehabHistory',
@@ -503,7 +521,6 @@ export const PatientAdmissionScalarFieldEnum = {
   recoveryProgress: 'recoveryProgress',
   dischargeDate: 'dischargeDate',
   totalTreatmentDays: 'totalTreatmentDays',
-  dischargeStatus: 'dischargeStatus',
   reasonForDischarge: 'reasonForDischarge',
   counsellorFinalRemarks: 'counsellorFinalRemarks',
   doctorFinalRemarks: 'doctorFinalRemarks',
@@ -542,6 +559,168 @@ export const PatientFinancialTransactionScalarFieldEnum = {
 } as const
 
 export type PatientFinancialTransactionScalarFieldEnum = (typeof PatientFinancialTransactionScalarFieldEnum)[keyof typeof PatientFinancialTransactionScalarFieldEnum]
+
+
+export const InvoiceBatchScalarFieldEnum = {
+  id: 'id',
+  idempotencyKey: 'idempotencyKey',
+  batchType: 'batchType',
+  billingYearMonth: 'billingYearMonth',
+  periodStart: 'periodStart',
+  periodEnd: 'periodEnd',
+  triggerSource: 'triggerSource',
+  triggeredById: 'triggeredById',
+  status: 'status',
+  totalPatients: 'totalPatients',
+  completedCount: 'completedCount',
+  failedCount: 'failedCount',
+  githubRunId: 'githubRunId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type InvoiceBatchScalarFieldEnum = (typeof InvoiceBatchScalarFieldEnum)[keyof typeof InvoiceBatchScalarFieldEnum]
+
+
+export const PatientStatementScalarFieldEnum = {
+  id: 'id',
+  statementNumber: 'statementNumber',
+  patientName: 'patientName',
+  periodType: 'periodType',
+  billingYearMonth: 'billingYearMonth',
+  periodStart: 'periodStart',
+  periodEnd: 'periodEnd',
+  idempotencyKey: 'idempotencyKey',
+  isFinalSettlement: 'isFinalSettlement',
+  currentVersion: 'currentVersion',
+  latestReadyVersionId: 'latestReadyVersionId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientStatementScalarFieldEnum = (typeof PatientStatementScalarFieldEnum)[keyof typeof PatientStatementScalarFieldEnum]
+
+
+export const PatientStatementVersionScalarFieldEnum = {
+  id: 'id',
+  statementId: 'statementId',
+  versionNumber: 'versionNumber',
+  artifactStatus: 'artifactStatus',
+  regenerationReason: 'regenerationReason',
+  generatedById: 'generatedById',
+  triggerSource: 'triggerSource',
+  currency: 'currency',
+  openingBalanceInr: 'openingBalanceInr',
+  previousOutstandingInr: 'previousOutstandingInr',
+  paymentsReceivedInr: 'paymentsReceivedInr',
+  billsChargesInr: 'billsChargesInr',
+  expensesInr: 'expensesInr',
+  advancesInr: 'advancesInr',
+  adjustmentsInr: 'adjustmentsInr',
+  refundsInr: 'refundsInr',
+  totalChargesInr: 'totalChargesInr',
+  totalPaymentsInr: 'totalPaymentsInr',
+  closingBalanceInr: 'closingBalanceInr',
+  pendingAmountInr: 'pendingAmountInr',
+  outstandingAmountInr: 'outstandingAmountInr',
+  snapshotPayloadJson: 'snapshotPayloadJson',
+  storageBucket: 'storageBucket',
+  storageKey: 'storageKey',
+  originalFilename: 'originalFilename',
+  mimeType: 'mimeType',
+  fileSizeBytes: 'fileSizeBytes',
+  sha256Checksum: 'sha256Checksum',
+  generatedAt: 'generatedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientStatementVersionScalarFieldEnum = (typeof PatientStatementVersionScalarFieldEnum)[keyof typeof PatientStatementVersionScalarFieldEnum]
+
+
+export const InvoiceJobScalarFieldEnum = {
+  id: 'id',
+  jobType: 'jobType',
+  batchId: 'batchId',
+  statementId: 'statementId',
+  statementVersionId: 'statementVersionId',
+  idempotencyKey: 'idempotencyKey',
+  status: 'status',
+  attemptCount: 'attemptCount',
+  maxAttempts: 'maxAttempts',
+  nextRunAt: 'nextRunAt',
+  lockedAt: 'lockedAt',
+  lockExpiresAt: 'lockExpiresAt',
+  workerId: 'workerId',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type InvoiceJobScalarFieldEnum = (typeof InvoiceJobScalarFieldEnum)[keyof typeof InvoiceJobScalarFieldEnum]
+
+
+export const EmailCampaignScalarFieldEnum = {
+  id: 'id',
+  idempotencyKey: 'idempotencyKey',
+  batchId: 'batchId',
+  billingYearMonth: 'billingYearMonth',
+  triggerSource: 'triggerSource',
+  createdById: 'createdById',
+  status: 'status',
+  totalRecipients: 'totalRecipients',
+  verifiedRecipients: 'verifiedRecipients',
+  excludedRecipients: 'excludedRecipients',
+  pendingCount: 'pendingCount',
+  acceptedCount: 'acceptedCount',
+  deliveredCount: 'deliveredCount',
+  failedCount: 'failedCount',
+  bouncedCount: 'bouncedCount',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type EmailCampaignScalarFieldEnum = (typeof EmailCampaignScalarFieldEnum)[keyof typeof EmailCampaignScalarFieldEnum]
+
+
+export const EmailDeliveryJobScalarFieldEnum = {
+  id: 'id',
+  campaignId: 'campaignId',
+  statementId: 'statementId',
+  statementVersionId: 'statementVersionId',
+  patientName: 'patientName',
+  recipientNameSnapshot: 'recipientNameSnapshot',
+  recipientEmailSnapshot: 'recipientEmailSnapshot',
+  guardianVerifiedAtSnapshot: 'guardianVerifiedAtSnapshot',
+  idempotencyKey: 'idempotencyKey',
+  isResend: 'isResend',
+  resendSequence: 'resendSequence',
+  resendReason: 'resendReason',
+  resendAuthorizedById: 'resendAuthorizedById',
+  queueStatus: 'queueStatus',
+  deliveryStatus: 'deliveryStatus',
+  provider: 'provider',
+  providerMessageId: 'providerMessageId',
+  attemptCount: 'attemptCount',
+  maxAttempts: 'maxAttempts',
+  nextRunAt: 'nextRunAt',
+  lockedAt: 'lockedAt',
+  lockExpiresAt: 'lockExpiresAt',
+  workerId: 'workerId',
+  failureReason: 'failureReason',
+  triggerSource: 'triggerSource',
+  initiatedById: 'initiatedById',
+  lastAttemptedAt: 'lastAttemptedAt',
+  acceptedAt: 'acceptedAt',
+  deliveredAt: 'deliveredAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EmailDeliveryJobScalarFieldEnum = (typeof EmailDeliveryJobScalarFieldEnum)[keyof typeof EmailDeliveryJobScalarFieldEnum]
 
 
 export const SortOrder = {

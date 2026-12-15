@@ -1,0 +1,78 @@
+name: Encrypted Database Backup
+
+on:
+  schedule:
+    # Daily at 20:30 UTC (02:00 AM IST)
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encrypted-db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump + AES-256-GCM Backup to Private S3
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Check required backup secrets
+        id: check-secrets
+        env:
+          HAS_DB: ${{ secrets.BACKUP_DATABASE_URL != '' }}
+          HAS_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY != '' }}
+          HAS_S3: ${{ secrets.BACKUP_S3_BUCKET != '' && secrets.BACKUP_S3_ACCESS_KEY != '' && secrets.BACKUP_S3_SECRET_KEY != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ] || [ "$HAS_S3" != "true" ]; then
+            echo "::notice::Backup secrets (BACKUP_DATABASE_URL, BACKUP_ENCRYPTION_KEY, BACKUP_S3_*) are not configured yet. Skipping backup."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install PostgreSQL 17 client tools (pg_dump)
+        if: steps.check-secrets.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common ca-certificates
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Install backend dependencies
+        if: steps.check-secrets.outputs.ready == 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Run encrypted streaming backup and GFS retention prune
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY: ${{ secrets.BACKUP_S3_ACCESS_KEY }}
+          BACKUP_S3_SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_KEY }}
+          BACKUP_KEY_PREFIX: ${{ vars.BACKUP_KEY_PREFIX || 'backups/postgres' }}
+          BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '14' }}
+          BACKUP_RETENTION_WEEKS: ${{ vars.BACKUP_RETENTION_WEEKS || '4' }}
+          BACKUP_RETENTION_MONTHS: ${{ vars.BACKUP_RETENTION_MONTHS || '3' }}
+        run: npm run db:backup

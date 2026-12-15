@@ -13,15 +13,18 @@ import {
   Download,
   Edit3,
   FileText,
+  ImagePlus,
   IndianRupee,
   RotateCcw,
   Save,
   Search,
   ShieldCheck,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
+import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,10 +35,15 @@ import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
   createAdminAdmission,
+  deleteAdmissionPatientPhoto,
   exportAdmissionDocument,
   fetchAdminAdmissionByName,
   fetchAdminAdmissions,
+  triggerDischargeSettlement,
   updateAdminAdmission,
+  updateAdmissionGuardianPreferences,
+  uploadAdmissionPatientPhoto,
+  verifyAdmissionGuardianEmail,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type {
@@ -55,6 +63,13 @@ const TEXTAREA_CLASSES =
 
 const SELECT_CLASSES =
   'h-10 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
+
+const MAX_PATIENT_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PATIENT_PHOTO_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
 
 function statusPillVariant(status: string | null) {
   const normalized = (status ?? '').trim().toLowerCase();
@@ -84,6 +99,8 @@ export function AdmissionsPage() {
   const canWrite = hasPermission('admission:write');
   const canExport = hasPermission('admission:export');
   const canViewFinance = hasPermission('finance:read');
+  const canVerifyGuardian = hasPermission('admission:guardian:verify');
+  const canGenerateStatements = hasPermission('finance:statements:generate');
 
   // Search / filter state matching search mock
   const [autocompleteValue, setAutocompleteValue] = React.useState(
@@ -115,12 +132,25 @@ export function AdmissionsPage() {
   const [formValues, setFormValues] = React.useState<AdmissionFormValues>(
     createEmptyAdmissionForm,
   );
+  const [photoFile, setPhotoFile] = React.useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = React.useState<string | null>(
+    null,
+  );
+  const [removeExistingPhoto, setRemoveExistingPhoto] = React.useState(false);
+  const photoInputRef = React.useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [exportingFormat, setExportingFormat] = React.useState<
     'txt' | 'docx' | null
   >(null);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [guardianPanelMode, setGuardianPanelMode] = React.useState<
+    'verify' | 'exclude' | 'discharge' | null
+  >(null);
+  const [guardianActionInput, setGuardianActionInput] = React.useState('');
+  const [dischargeDateInput, setDischargeDateInput] = React.useState('');
+  const [guardianBusy, setGuardianBusy] = React.useState(false);
+  const [confirmDischargeOpen, setConfirmDischargeOpen] = React.useState(false);
   const preserveNoticeOnNextRouteRef = React.useRef(false);
 
   const isFormView = isCreateRoute || editingFromDossier;
@@ -200,6 +230,26 @@ export function AdmissionsPage() {
   }, [location.pathname]);
 
   React.useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(photoFile);
+    setPhotoPreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [photoFile]);
+
+  const clearPendingPhotoSelection = React.useCallback(() => {
+    setPhotoFile(null);
+    setRemoveExistingPhoto(false);
+    if (photoInputRef.current) {
+      photoInputRef.current.value = '';
+    }
+  }, []);
+
+  React.useEffect(() => {
     if (!isFormView && !selectedRouteName && hasSearched) {
       void loadList();
     }
@@ -210,20 +260,29 @@ export function AdmissionsPage() {
       setSelectedRecord(null);
       setEditingFromDossier(false);
       setFormValues(createEmptyAdmissionForm());
+      clearPendingPhotoSelection();
       setError(null);
       return;
     }
     if (selectedRouteName) {
+      clearPendingPhotoSelection();
       void loadDetail(selectedRouteName);
     } else {
       setSelectedRecord(null);
       setEditingFromDossier(false);
+      clearPendingPhotoSelection();
       setAutocompleteValue('');
       setFromDate('');
       setToDate('');
       clearSearchResults();
     }
-  }, [isCreateRoute, selectedRouteName, loadDetail, clearSearchResults]);
+  }, [
+    isCreateRoute,
+    selectedRouteName,
+    loadDetail,
+    clearSearchResults,
+    clearPendingPhotoSelection,
+  ]);
 
   function handleSearchQueryChange(nextVal: string) {
     setNotice(null);
@@ -238,7 +297,7 @@ export function AdmissionsPage() {
     }
   }
 
-  function handleSearchDatabase(event: React.FormEvent<HTMLFormElement>) {
+  function handleSearchDatabase(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice(null);
     setError(null);
@@ -262,11 +321,34 @@ export function AdmissionsPage() {
     setError(null);
     setNotice(null);
     setFormValues(admissionDetailToFormValues(selectedRecord));
+    clearPendingPhotoSelection();
     setEditingFromDossier(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function handleSaveForm(event: React.FormEvent<HTMLFormElement>) {
+  function handleSelectPatientPhoto(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    if (!ALLOWED_PATIENT_PHOTO_TYPES.has(file.type)) {
+      setError(
+        'Patient photograph must be a JPEG, PNG, or WebP image file.',
+      );
+      event.target.value = '';
+      return;
+    }
+    if (file.size > MAX_PATIENT_PHOTO_BYTES) {
+      setError('Patient photograph must be 5 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+    setRemoveExistingPhoto(false);
+    setPhotoFile(file);
+  }
+
+  async function handleSaveForm(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canWrite) return;
 
@@ -278,25 +360,67 @@ export function AdmissionsPage() {
       setError('Admission Date is required.');
       return;
     }
+    if (!formValues.admissionStatus.trim()) {
+      setError('Admission Status is required.');
+      return;
+    }
+    const emailCandidate = formValues.guardianEmail.trim();
+    if (
+      emailCandidate.length > 0 &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailCandidate)
+    ) {
+      setError('Provide a valid Guardian Email Address.');
+      return;
+    }
 
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
       if (isCreateRoute) {
-        const created = await createAdminAdmission(
+        let savedRecord = await createAdminAdmission(
           formValuesToApiPayload(formValues, 'create'),
         );
+        let photoWarning: string | null = null;
+        if (photoFile) {
+          try {
+            savedRecord = await uploadAdmissionPatientPhoto(
+              savedRecord.patientName,
+              photoFile,
+            );
+          } catch (photoErr) {
+            photoWarning =
+              photoErr instanceof ApiClientError
+                ? photoErr.message
+                : 'Admission saved, but patient photograph upload failed.';
+          }
+        }
+        clearPendingPhotoSelection();
         preserveNoticeOnNextRouteRef.current = true;
-        setNotice(
-          `Saved admission record for "${created.patientName}" (Patient ID: ${created.patientId}).`,
-        );
-        navigate(`/admissions/${encodeURIComponent(created.patientName)}`);
+        if (photoWarning) {
+          setNotice(
+            `Saved admission record for "${savedRecord.patientName}" (Patient ID: ${savedRecord.patientId}), but photo upload failed: ${photoWarning}. Use Edit Dossier to retry.`,
+          );
+        } else {
+          setNotice(
+            `Saved admission record for "${savedRecord.patientName}" (Patient ID: ${savedRecord.patientId}).`,
+          );
+        }
+        navigate(`/admissions/${encodeURIComponent(savedRecord.patientName)}`);
       } else if (editingFromDossier && selectedRecord) {
-        const updated = await updateAdminAdmission(
+        let updated = await updateAdminAdmission(
           selectedRecord.patientName,
           formValuesToApiPayload(formValues, 'update'),
         );
+        if (photoFile) {
+          updated = await uploadAdmissionPatientPhoto(
+            updated.patientName,
+            photoFile,
+          );
+        } else if (removeExistingPhoto && updated.patientPhotoUrl) {
+          updated = await deleteAdmissionPatientPhoto(updated.patientName);
+        }
+        clearPendingPhotoSelection();
         setSelectedRecord(updated);
         setEditingFromDossier(false);
         setNotice(`Updated admission details for "${updated.patientName}".`);
@@ -502,6 +626,114 @@ export function AdmissionsPage() {
                   </Badge>
                 </CardHeader>
                 <CardContent className="grid gap-4 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {section.id === 'personal' ? (
+                    <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-3.5">
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#D8E3E1] bg-white">
+                            {photoPreviewUrl ? (
+                              <img
+                                src={photoPreviewUrl}
+                                alt="Selected patient portrait preview"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : !removeExistingPhoto &&
+                              editingFromDossier &&
+                              selectedRecord?.patientPhotoUrl ? (
+                              <img
+                                src={selectedRecord.patientPhotoUrl}
+                                alt={selectedRecord.patientName}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <ImagePlus
+                                className="h-6 w-6 text-[#7A8C89]"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                          <div>
+                            <Label htmlFor="adm-patient-photo">
+                              Patient Photograph (optional)
+                            </Label>
+                            <p className="mt-0.5 text-xs text-[#4A5D5B]">
+                              JPEG, PNG, or WebP (max 5 MB). Automatically resized,
+                              EXIF-stripped, and WebP-compressed in S3 object storage
+                              without adding to the public Media Library.
+                            </p>
+                            {photoFile ? (
+                              <p className="mt-1 text-xs font-medium text-[#1E5F5B]">
+                                Selected: {photoFile.name} (
+                                {Math.max(1, Math.round(photoFile.size / 1024))} KB)
+                              </p>
+                            ) : removeExistingPhoto ? (
+                              <p className="mt-1 text-xs font-medium text-[#BA1A1A]">
+                                Existing photograph will be removed on save.
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            ref={photoInputRef}
+                            id="adm-patient-photo"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handleSelectPatientPhoto}
+                            className="sr-only"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => photoInputRef.current?.click()}
+                          >
+                            <ImagePlus className="h-3.5 w-3.5" />
+                            <span>
+                              {photoFile ||
+                              (!removeExistingPhoto &&
+                                editingFromDossier &&
+                                selectedRecord?.patientPhotoUrl)
+                                ? 'Change Photo'
+                                : 'Upload Photo'}
+                            </span>
+                          </Button>
+                          {photoFile ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => clearPendingPhotoSelection()}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              <span>Clear</span>
+                            </Button>
+                          ) : editingFromDossier &&
+                            selectedRecord?.patientPhotoUrl &&
+                            !removeExistingPhoto ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setRemoveExistingPhoto(true)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-[#BA1A1A]" />
+                              <span>Remove</span>
+                            </Button>
+                          ) : removeExistingPhoto ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setRemoveExistingPhoto(false)}
+                            >
+                              <span>Keep Existing</span>
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                   {section.fields.map((field) => {
                     const val = formValues[field.key] ?? '';
                     return (
@@ -684,27 +916,44 @@ export function AdmissionsPage() {
         <div className="space-y-5">
           <Card className="border-[#B9E9E4] bg-white">
             <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-bold text-[#1A2423]">
-                    {selectedRecord.patientName}
-                  </h2>
-                  <Badge variant="brand" className="font-mono tabular-nums">
-                    {selectedRecord.patientId}
-                  </Badge>
-                  <Badge variant={statusPillVariant(selectedRecord.dischargeStatus)}>
-                    {selectedRecord.dischargeStatus || 'Active'}
-                  </Badge>
+              <div className="flex items-start gap-4">
+                {selectedRecord.patientPhotoUrl ? (
+                  <img
+                    src={selectedRecord.patientPhotoUrl}
+                    alt={selectedRecord.patientName}
+                    className="h-16 w-16 shrink-0 rounded-lg border border-[#D8E3E1] object-cover bg-[#F8FAF9]"
+                  />
+                ) : null}
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-xl font-bold text-[#1A2423]">
+                      {selectedRecord.patientName}
+                    </h2>
+                    <Badge variant="brand" className="font-mono tabular-nums">
+                      {selectedRecord.patientId}
+                    </Badge>
+                    <Badge variant={statusPillVariant(selectedRecord.admissionStatus)}>
+                      {selectedRecord.admissionStatus || 'Admitted'}
+                    </Badge>
+                    {selectedRecord.guardianEmailVerified ? (
+                      <Badge variant="success">Guardian Email Verified</Badge>
+                    ) : selectedRecord.guardianEmail ? (
+                      <Badge variant="warning">Guardian Email Unverified</Badge>
+                    ) : null}
+                    {selectedRecord.statementEmailExcluded ? (
+                      <Badge variant="danger">Emails Excluded</Badge>
+                    ) : null}
+                  </div>
+                  <p className="text-xs text-[#4A5D5B] tabular-nums">
+                    Admitted {selectedRecord.admissionDate}
+                    {selectedRecord.assignedRoomBedNo
+                      ? ` · Room/Bed: ${selectedRecord.assignedRoomBedNo}`
+                      : ''}
+                    {selectedRecord.assignedCounsellor
+                      ? ` · Counsellor: ${selectedRecord.assignedCounsellor}`
+                      : ''}
+                  </p>
                 </div>
-                <p className="text-xs text-[#4A5D5B] tabular-nums">
-                  Admitted {selectedRecord.admissionDate}
-                  {selectedRecord.assignedRoomBedNo
-                    ? ` · Room/Bed: ${selectedRecord.assignedRoomBedNo}`
-                    : ''}
-                  {selectedRecord.assignedCounsellor
-                    ? ` · Counsellor: ${selectedRecord.assignedCounsellor}`
-                    : ''}
-                </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -760,8 +1009,219 @@ export function AdmissionsPage() {
                     </Button>
                   </>
                 ) : null}
+                {canVerifyGuardian ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setGuardianActionInput('');
+                        setGuardianPanelMode((m) =>
+                          m === 'verify' ? null : 'verify',
+                        );
+                      }}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>
+                        {selectedRecord.guardianEmailVerified
+                          ? 'Guardian Verified'
+                          : 'Verify Guardian Email'}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setGuardianActionInput('');
+                        setGuardianPanelMode((m) =>
+                          m === 'exclude' ? null : 'exclude',
+                        );
+                      }}
+                    >
+                      <span>
+                        {selectedRecord.statementEmailExcluded
+                          ? 'Re-enable Statement Emails'
+                          : 'Exclude Emails'}
+                      </span>
+                    </Button>
+                  </>
+                ) : null}
+                {canGenerateStatements ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setDischargeDateInput(
+                        selectedRecord.dischargeDate ??
+                          new Date().toISOString().slice(0, 10),
+                      );
+                      setGuardianPanelMode((m) =>
+                        m === 'discharge' ? null : 'discharge',
+                      );
+                    }}
+                  >
+                    <span>Final Discharge Settlement</span>
+                  </Button>
+                ) : null}
               </div>
             </CardContent>
+
+            {guardianPanelMode === 'verify' ? (
+              <div className="border-t border-[#D8E3E1] bg-[#F8FAF9] px-5 py-4">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="min-w-[240px] flex-1 space-y-1">
+                    <Label htmlFor="guardian-verify-note">
+                      Guardian Verification / Revocation Audit Note (
+                      {selectedRecord.guardianEmail || 'No email set'})
+                    </Label>
+                    <Input
+                      id="guardian-verify-note"
+                      placeholder="e.g. Confirmed guardian inbox over telephone verification"
+                      value={guardianActionInput}
+                      onChange={(e) => setGuardianActionInput(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={guardianBusy || guardianActionInput.trim().length < 3}
+                    onClick={() => {
+                      void (async () => {
+                        setGuardianBusy(true);
+                        setError(null);
+                        try {
+                          const updated = await verifyAdmissionGuardianEmail(
+                            selectedRecord.patientName,
+                            {
+                              verified: !selectedRecord.guardianEmailVerified,
+                              note: guardianActionInput.trim(),
+                            },
+                          );
+                          setSelectedRecord(updated);
+                          setGuardianPanelMode(null);
+                          setNotice(
+                            updated.guardianEmailVerified
+                              ? 'Guardian email verified for statement delivery.'
+                              : 'Guardian email verification revoked.',
+                          );
+                        } catch (err) {
+                          setError(
+                            err instanceof ApiClientError
+                              ? err.message
+                              : 'Failed to update guardian verification.',
+                          );
+                        } finally {
+                          setGuardianBusy(false);
+                        }
+                      })();
+                    }}
+                  >
+                    {selectedRecord.guardianEmailVerified
+                      ? 'Revoke Verification'
+                      : 'Confirm Verified'}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {guardianPanelMode === 'exclude' ? (
+              <div className="border-t border-[#D8E3E1] bg-[#F8FAF9] px-5 py-4">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="min-w-[240px] flex-1 space-y-1">
+                    <Label htmlFor="guardian-exclude-reason">
+                      {selectedRecord.statementEmailExcluded
+                        ? 'Re-include Guardian in Automated Statement Delivery'
+                        : 'Exclusion Reason (Cancels Any Pending Queued Emails)'}
+                    </Label>
+                    <Input
+                      id="guardian-exclude-reason"
+                      placeholder="e.g. Guardian receives printed copy directly at reception"
+                      value={guardianActionInput}
+                      onChange={(e) => setGuardianActionInput(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={
+                      selectedRecord.statementEmailExcluded
+                        ? 'default'
+                        : 'destructive'
+                    }
+                    disabled={
+                      guardianBusy ||
+                      (!selectedRecord.statementEmailExcluded &&
+                        guardianActionInput.trim().length < 3)
+                    }
+                    onClick={() => {
+                      void (async () => {
+                        setGuardianBusy(true);
+                        setError(null);
+                        try {
+                          const updated =
+                            await updateAdmissionGuardianPreferences(
+                              selectedRecord.patientName,
+                              {
+                                statementEmailExcluded:
+                                  !selectedRecord.statementEmailExcluded,
+                                reason: guardianActionInput.trim() || undefined,
+                              },
+                            );
+                          setSelectedRecord(updated);
+                          setGuardianPanelMode(null);
+                          setNotice(
+                            updated.statementEmailExcluded
+                              ? 'Guardian excluded from statement email delivery.'
+                              : 'Guardian re-enabled for statement email delivery.',
+                          );
+                        } catch (err) {
+                          setError(
+                            err instanceof ApiClientError
+                              ? err.message
+                              : 'Failed to update email delivery preference.',
+                          );
+                        } finally {
+                          setGuardianBusy(false);
+                        }
+                      })();
+                    }}
+                  >
+                    {selectedRecord.statementEmailExcluded
+                      ? 'Re-enable Delivery'
+                      : 'Confirm Exclude'}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {guardianPanelMode === 'discharge' ? (
+              <div className="border-t border-[#D8E3E1] bg-[#F8FAF9] px-5 py-4">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="discharge-cutoff-date">
+                      Discharge Cut-off Date (Marks Status Discharged &amp; Queues Final Settlement PDF)
+                    </Label>
+                    <Input
+                      id="discharge-cutoff-date"
+                      type="date"
+                      value={dischargeDateInput}
+                      onChange={(e) => setDischargeDateInput(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={guardianBusy || !dischargeDateInput}
+                    onClick={() => setConfirmDischargeOpen(true)}
+                  >
+                    Generate Final Settlement PDF
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </Card>
 
           <div className="space-y-5">
@@ -1041,8 +1501,8 @@ export function AdmissionsPage() {
                                 {item.admissionDate}
                               </td>
                               <td className="px-4 py-3">
-                                <Badge variant={statusPillVariant(item.dischargeStatus)}>
-                                  {item.dischargeStatus || 'Active'}
+                                <Badge variant={statusPillVariant(item.admissionStatus)}>
+                                  {item.admissionStatus || 'Admitted'}
                                 </Badge>
                               </td>
                               <td
@@ -1101,8 +1561,8 @@ export function AdmissionsPage() {
                               {item.patientId}
                             </p>
                           </div>
-                          <Badge variant={statusPillVariant(item.dischargeStatus)}>
-                            {item.dischargeStatus || 'Active'}
+                          <Badge variant={statusPillVariant(item.admissionStatus)}>
+                            {item.admissionStatus || 'Admitted'}
                           </Badge>
                         </div>
                         <p className="text-xs text-[#4A5D5B] tabular-nums">
@@ -1181,9 +1641,9 @@ export function AdmissionsPage() {
                         {previewListItem.patientId}
                       </Badge>
                       <Badge
-                        variant={statusPillVariant(previewListItem.dischargeStatus)}
+                        variant={statusPillVariant(previewListItem.admissionStatus)}
                       >
-                        {previewListItem.dischargeStatus || 'Active'}
+                        {previewListItem.admissionStatus || 'Admitted'}
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-[#4A5D5B] tabular-nums">
@@ -1313,6 +1773,44 @@ export function AdmissionsPage() {
           ) : null}
         </div>
       )}
+      <ExpensiveActionConfirmModal
+        open={confirmDischargeOpen}
+        actionLabel={
+          selectedRecord
+            ? `Queue Final Discharge Settlement PDF for ${selectedRecord.patientName}`
+            : undefined
+        }
+        onCancel={() => setConfirmDischargeOpen(false)}
+        onConfirm={() => {
+          if (!selectedRecord) return;
+          void (async () => {
+            setGuardianBusy(true);
+            setError(null);
+            try {
+              const res = await triggerDischargeSettlement(
+                selectedRecord.patientName,
+                {
+                  dischargeDate: dischargeDateInput,
+                  dispatchWorker: true,
+                },
+              );
+              await loadDetail(selectedRecord.patientName);
+              setGuardianPanelMode(null);
+              setNotice(
+                `Final settlement ${res.statementNumber} queued (Discharge ${res.dischargeDate}). ${res.dispatch?.message ?? ''}`,
+              );
+            } catch (err) {
+              setError(
+                err instanceof ApiClientError
+                  ? err.message
+                  : 'Failed to generate final discharge settlement.',
+              );
+            } finally {
+              setGuardianBusy(false);
+            }
+          })();
+        }}
+      />
     </div>
   );
 }

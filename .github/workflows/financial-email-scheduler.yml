@@ -1,0 +1,87 @@
+name: Financial Email Monthly Dispatcher (IST)
+
+on:
+  schedule:
+    # 1st day of every month at 05:30 UTC (11:00 AM IST Asia/Kolkata) after PDF rendering
+    - cron: "30 5 1 * *"
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target deployment environment secrets to use"
+        required: true
+        type: choice
+        default: preprod
+        options:
+          - preprod
+          - production
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: financial-email-scheduler-${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+  cancel-in-progress: false
+
+jobs:
+  reconcile-and-dispatch-email:
+    name: Ensure Due Email Campaigns & Dispatch Delivery Worker
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Check required database secret
+        id: check-secrets
+        env:
+          HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ]; then
+            echo "::notice::BSF_DATABASE_URL secret is not configured for this environment yet. Skipping email scheduler."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install backend dependencies and generate Prisma Client
+        if: steps.check-secrets.outputs.ready == 'true'
+        run: npm ci --no-audit --no-fund && npx prisma generate
+
+      - name: Ensure email campaigns and count due delivery jobs (Zero-PII output)
+        id: email-check
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          NODE_ENV: production
+          BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
+          PG_POOL_MAX: "3"
+        run: |
+          summary=$(npm run --silent worker:email-reconcile)
+          echo "$summary"
+          pending=$(node -e "const d = JSON.parse(process.argv[1]); process.stdout.write(String(d.pendingDueEmailJobs || 0));" "$summary")
+          echo "pending_emails=$pending" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch email delivery worker workflow when verified jobs are due
+        if: steps.check-secrets.outputs.ready == 'true' && steps.email-check.outputs.pending_emails != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+        run: |
+          gh workflow run financial-email-worker.yml \
+            --ref "${{ github.ref_name }}" \
+            -f target_environment="$TARGET_ENV"
+          echo "Dispatched financial-email-worker.yml for target_environment=$TARGET_ENV"

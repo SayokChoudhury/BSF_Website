@@ -8,7 +8,7 @@ export interface FinanceWorkbookPatientInfo {
   patientName: string;
   patientId: string;
   admissionDate: string;
-  dischargeStatus: string | null;
+  admissionStatus: string;
   assignedRoomBedNo: string | null;
 }
 
@@ -40,6 +40,7 @@ const STYLE_MUTED_NOTE = 17;
 const TYPE_LABELS: Record<string, string> = {
   BILL: 'Bill / Charge',
   PAYMENT: 'Payment Received',
+  REFUND: 'Payment Refunded',
   ADJUSTMENT: 'Adjustment / Discount',
   ADVANCE: 'Admission Advance',
   EXPENSE: 'Internal Expense',
@@ -247,7 +248,7 @@ export function buildFinanceWorkbookXlsx(
     ],
     [
       'Admission Status',
-      patient.dischargeStatus || 'Admitted',
+      patient.admissionStatus || 'Admitted',
       'Total Recorded Entries',
       String(summary.totalTransactions),
     ],
@@ -300,12 +301,6 @@ export function buildFinanceWorkbookXlsx(
       tx.status === 'COMPLETED' &&
       (tx.transactionType === 'PAYMENT' || tx.transactionType === 'ADVANCE'),
   ).length;
-  const completedBillCount = transactions.filter(
-    (tx) => tx.status === 'COMPLETED' && tx.transactionType === 'BILL',
-  ).length;
-  const completedAdjCount = transactions.filter(
-    (tx) => tx.status === 'COMPLETED' && tx.transactionType === 'ADJUSTMENT',
-  ).length;
 
   const summaryRows: Array<{
     label: string;
@@ -313,21 +308,10 @@ export function buildFinanceWorkbookXlsx(
     amount: number;
     isHighlight?: boolean;
   }> = [
-    { label: 'Advance (Credit Balance)', count: null, amount: summary.advanceInr },
     {
       label: 'Total Payments Received',
       count: settledPaidCount,
       amount: summary.completedPaidInr,
-    },
-    {
-      label: 'Completed Bills & Charges',
-      count: completedBillCount,
-      amount: summary.completedBilledInr,
-    },
-    {
-      label: 'Adjustments / Discounts',
-      count: completedAdjCount,
-      amount: summary.completedAdjustmentsInr,
     },
     {
       label: 'Pending Dues',
@@ -340,9 +324,9 @@ export function buildFinanceWorkbookXlsx(
       amount: summary.refundedTotalInr,
     },
     {
-      label: 'Cancelled',
-      count: summary.cancelledCount,
-      amount: summary.cancelledTotalInr,
+      label: 'Advance',
+      count: null,
+      amount: summary.advanceInr,
     },
     {
       label: 'Net Balance Due',

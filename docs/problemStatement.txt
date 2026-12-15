@@ -615,7 +615,11 @@ Strictly restricted to authorised internal roles (`SUPER_ADMIN` and `ADMIN`) ins
 - **Patient Account Linkage & Currency:** All financial records and transactions are recorded strictly in **INR (`₹`)** and linked via Foreign Key to the patient account in `patient_admissions` (`PATIENT_NAME` primary key, cross-indexed with `Patient ID`).
 - **Transaction Entry Fields:** Captures comprehensive per-transaction records including `transaction_type` (Payment, Bill/Charge, Expense, Advance, Adjustment), `category` (Treatment Fees, Medicines, Doctor Visits, Room/Board, Diagnostics, Admission Advance, Other), `transaction_date`, `transaction_amount_inr`, `transaction_reason`, `payment_method` (Cash, UPI, Bank Transfer, Card, Cheque, N/A), `reference_no` / receipt number, and `status_note`.
 - **Pending, Completed & Cancelled/Refunded Controls:** Every transaction tracks settlement status (`PENDING`, `COMPLETED`, `CANCELLED`, `REFUNDED`) with an interactive dashboard **check/uncheck** action to toggle transactions completed vs. pending, alongside explicit **Cancelled / Refunded** status actions, timestamps, and immutable audit logging.
-- **Finance Dashboard, Autocomplete Search & Excel CSV Export:** Dedicated Admin UI dashboard featuring a **Patient Name (`PATIENT_NAME`) search bar with prefilled/auto-complete suggestions from database entries** (matching Admission Details) to quickly load any patient's account, display per-patient INR totals (Total Billed, Total Paid, Expenses, Pending Amount, Cancelled/Refunded Amount, Net Balance Due) with full inline update/edit capability, and provide an Excel-compatible **CSV export** containing the patient's complete financial transaction history.
+- **Finance Dashboard, Autocomplete Search & Excel Export:** Dedicated Admin UI dashboard featuring a **Patient Name (`PATIENT_NAME`) search bar with prefilled/auto-complete suggestions from database entries** (matching Admission Details) to quickly load any patient's account, display per-patient INR totals (Advance, Net Balance Due, Refunded, Total Billed, Total Paid, Expenses, Pending Amount) with full inline update/edit capability, and provide an Excel `.xlsx` workbook export containing the patient's complete financial summary (including Advance) and itemized transaction history.
+- **PDF Expense Statement / Invoice Generation & Automated Monthly Guardian Email Dispatch (Step 64 Enhancement):**
+  - **Credit-Card-Style PDF Invoice (`Patient Expense Report`) — Ephemeral On-Demand Download:** Generate downloadable `.pdf` statements directly from the Admin Portal **Finance section** (`/admin/finance` patient selection & `/admin/admissions/:patientName/finance`) for any patient whose financial details exist in PostgreSQL, matching the approved `docs/ui-mocks/admin/stitch_patient_expense_report_template/code.html` layout across any selectable period (**Current Month**, **Previous Month**, **Overall**, or **Custom Date Range** `fromDate`–`toDate`), embedding the patient's Admission photograph (`patient_photo_url` / S3 key), Opening Balance, Received Transaction Entries, Expense Report Entries, Totals & Reconciliation, and an additional **Advance (₹)** field whenever advance payment exists (`advanceInr > 0`). **Generated PDFs are streamed straight to the browser (or attached in memory for email) and are never stored on VPS disk or in object storage.**
+  - **Automated Monthly Guardian Email Cron (1st Day of Every Month):** Scheduled off-VPS cron trigger (GitHub Actions / `cron-job.org`, `$0`, no credit card) invokes the backend on the **1st of each month** to generate the **previous month's** (`1st` through `last day` in IST) PDF invoice and email it as a PDF attachment directly to the patient's registered `guardian_email` (supporting any email provider: Gmail, Rediffmail, Yahoo, Outlook, etc.) strictly for patients whose `admission_status` is **`Admitted`**, **`Active`**, or **`Follow-Up`** and who have a non-empty `guardian_email` recorded in PostgreSQL.
+  - **Manual Fallback Trigger in Admin Portal UI:** If the monthly cron fails or is missed, `SUPER_ADMIN` / `ADMIN` can view recent dispatch run logs and manually trigger the previous-month (`1st` to `last day`) guardian email batch directly from the Admin Portal UI with duplicate-send protection and per-patient status reporting.
 
 ---
 
@@ -643,8 +647,9 @@ Use a relational database, with **PostgreSQL** as the preferred technology.
 16. `media_assets`
 17. `website_settings`
 18. `audit_logs`
-19. `patient_admissions` *(Admin-only Step 42B expansion; `PATIENT_NAME` primary key storing the 6-section admission record)*
+19. `patient_admissions` *(Admin-only Step 42B expansion; `PATIENT_NAME` primary key storing the 6-section admission record, `admission_status`, `guardian_email`, and S3 `patient_photo_url`/`patient_photo_key`)*
 20. `patient_financial_transactions` *(Admin-only Step 42B expansion; INR ledger linked via `PATIENT_NAME` FK tracking payments, bills, expenses, pending/completed check states, and cancelled/refunded statuses)*
+21. `monthly_invoice_dispatch_runs` & `monthly_invoice_dispatch_items` *(Admin-only Step 64 expansion; immutable run summaries & per-patient guardian PDF email delivery logs for idempotency and manual retry visibility)*
 
 ### 8.2 Schema Standards
 
@@ -737,10 +742,11 @@ Target **WCAG 2.2 AA** compliance:
 ### 10.5 Reliability & Operations
 
 - Centralised error monitoring and structured application logging (without logging sensitive personal data)
-- Automated database backup and tested restoration procedures
+- Automated database backup and tested restoration procedures on zero-cost, no-credit-card infrastructure (AES-256-GCM encrypted `pg_dump` snapshots stored in a private S3-compatible Backblaze B2 bucket [`10 GB` always-free, no card required] or private Supabase Storage / GitHub Actions artifact fallback, with retention pruning and `pg_restore` verification)
+- Low-cost, free-tier database keepalive polling (scheduled HTTP health probe hitting `/api/v1/health` to prevent free managed PostgreSQL pause/inactivity suspension without exhausting compute quotas)
 - Deployment rollback readiness
 - Graceful API failure and offline/timeout handling in the frontend
-- Automated health check endpoint (`/api/v1/health`)
+- Automated health check endpoint (`/api/v1/health` with `Cache-Control: no-store`)
 
 ---
 
@@ -809,7 +815,8 @@ The backend must expose documented, versioned REST APIs.
 - `/api/v1/settings` — Global website settings
 - `/api/v1/admin` — Dashboard metrics, user/role management, audit logs
 - `/api/v1/admin/admissions` — Admin-only patient admission CRUD, query dashboard, and Text/Word/CSV export (`SUPER_ADMIN` & `ADMIN` only; Step 42B)
-- `/api/v1/admin/finance` — Admin-only patient INR financial transactions CRUD, pending/completed & cancel/refund status toggles, dashboard summaries, and Excel CSV history export (`SUPER_ADMIN` & `ADMIN` only; Step 42B)
+- `/api/v1/admin/finance` — Admin-only patient INR financial transactions CRUD, pending/completed & cancel/refund status toggles, dashboard summaries, Excel `.xlsx` history export (`SUPER_ADMIN` & `ADMIN` only; Step 42B), PDF invoice/expense statement download (`invoice.pdf`), and monthly guardian email dispatch runs/manual trigger (Step 64)
+- `/api/v1/internal/cron/monthly-invoices` — Secret-authenticated (`x-cron-secret`) internal webhook for the 1st-of-month automated PDF invoice email job (Step 64)
 
 ### 12.2 API Design Standards
 

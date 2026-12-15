@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import { connection } from "next/server";
 import {
   fetchDraftPagePreview,
   fetchPublicAnnouncementBySlug,
@@ -25,13 +26,93 @@ import type {
   WebsitePageView,
 } from "@/types/api";
 
-export async function getCachedPage(
+type ApiFailureResult = Extract<ApiResult<never>, { ok: false }>;
+
+class TransientCmsFetchError extends Error {
+  constructor(public readonly apiError: ApiFailureResult) {
+    super(
+      apiError.message ||
+        `CMS fetch failed (${apiError.code || apiError.status})`,
+    );
+    this.name = "TransientCmsFetchError";
+  }
+}
+
+export function isTransientApiFailure<T>(result: ApiResult<T>): boolean {
+  return (
+    !result.ok &&
+    (result.isOffline || result.status === 0 || result.status >= 500)
+  );
+}
+
+function assertCacheableApiResult<T>(result: ApiResult<T>): ApiResult<T> {
+  if (!result.ok && isTransientApiFailure(result)) {
+    const offlineError: ApiFailureResult = {
+      ...result,
+      isOffline: true,
+    };
+    // Next.js 16 Cache Components fails `next build` if a "use cache" function
+    // throws during prerendering. Return the typed offline result at build time
+    // (paired with `deferPrerenderOnOffline` in <Suspense> pages), and throw at
+    // runtime so transient backend blips never poison the "use cache" store.
+    if (process.env.NEXT_PHASE === "phase-production-build") {
+      return offlineError;
+    }
+    throw new TransientCmsFetchError(offlineError);
+  }
+  return result;
+}
+
+async function runWithoutPoisoningCache<T>(
+  cachedFn: () => Promise<ApiResult<T>>,
+): Promise<ApiResult<T>> {
+  try {
+    return await cachedFn();
+  } catch (err) {
+    if (err instanceof TransientCmsFetchError) {
+      return err.apiError;
+    }
+    return {
+      ok: false,
+      status: 0,
+      code: "NETWORK_UNAVAILABLE",
+      message:
+        "The service is temporarily unreachable. Please try again shortly.",
+      isTimeout: false,
+      isOffline: true,
+    };
+  }
+}
+
+/**
+ * Defers static prerendering / route caching when a `<Suspense>` boundary hits
+ * a transient offline backend failure so fallback cards are never baked into
+ * `.next` build output or cached across subsequent runtime requests.
+ */
+export async function deferPrerenderOnOffline(
+  isOffline: boolean,
+): Promise<void> {
+  if (!isOffline) return;
+  try {
+    await connection();
+  } catch {
+    // No-op outside Next.js request/prerender contexts (e.g. unit tests)
+  }
+}
+
+async function fetchCachedPage(
   slug: string,
 ): Promise<ApiResult<WebsitePageView>> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("cms");
   cacheTag("pages", `page:${slug}`);
-  return fetchPublicPage(slug);
+  return assertCacheableApiResult(await fetchPublicPage(slug));
+}
+
+export async function getCachedPage(
+  slug: string,
+): Promise<ApiResult<WebsitePageView>> {
+  return runWithoutPoisoningCache(() => fetchCachedPage(slug));
 }
 
 export async function getPageWithOptionalDraft(
@@ -47,31 +128,60 @@ export async function getPageWithOptionalDraft(
   return getCachedPage(slug);
 }
 
-export async function getCachedServices(
+async function fetchCachedServices(
   category?: string,
 ): Promise<ApiResult<ServiceView[]>> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("cms");
   cacheTag("services", "home");
-  return fetchPublicServices(category);
+  return assertCacheableApiResult(await fetchPublicServices(category));
+}
+
+export async function getCachedServices(
+  category?: string,
+): Promise<ApiResult<ServiceView[]>> {
+  return runWithoutPoisoningCache(() => fetchCachedServices(category));
+}
+
+async function fetchCachedServiceBySlug(
+  slug: string,
+): Promise<ApiResult<ServiceView>> {
+  "use cache";
+  cacheLife("cms");
+  cacheTag("services", `service:${slug}`);
+  return assertCacheableApiResult(await fetchPublicServiceBySlug(slug));
 }
 
 export async function getCachedServiceBySlug(
   slug: string,
 ): Promise<ApiResult<ServiceView>> {
+  return runWithoutPoisoningCache(() => fetchCachedServiceBySlug(slug));
+}
+
+async function fetchCachedTestimonials(): Promise<
+  ApiResult<PublicTestimonialView[]>
+> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("services", `service:${slug}`);
-  return fetchPublicServiceBySlug(slug);
+  cacheLife("cms");
+  cacheTag("testimonials", "home");
+  return assertCacheableApiResult(await fetchPublicTestimonials());
 }
 
 export async function getCachedTestimonials(): Promise<
   ApiResult<PublicTestimonialView[]>
 > {
+  return runWithoutPoisoningCache(() => fetchCachedTestimonials());
+}
+
+async function fetchCachedAnnouncements(params: {
+  page?: number;
+  limit?: number;
+  announcementType?: string;
+}): Promise<ApiResult<AnnouncementView[]>> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("testimonials", "home");
-  return fetchPublicTestimonials();
+  cacheLife("cms");
+  cacheTag("announcements", "home");
+  return assertCacheableApiResult(await fetchPublicAnnouncements(params));
 }
 
 export async function getCachedAnnouncements(
@@ -79,23 +189,38 @@ export async function getCachedAnnouncements(
     | number
     | { page?: number; limit?: number; announcementType?: string } = 3,
 ): Promise<ApiResult<AnnouncementView[]>> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("announcements", "home");
   const params =
     typeof limitOrParams === "number"
       ? { page: 1, limit: limitOrParams }
       : limitOrParams;
-  return fetchPublicAnnouncements(params);
+  return runWithoutPoisoningCache(() => fetchCachedAnnouncements(params));
+}
+
+async function fetchCachedAnnouncementBySlug(
+  slug: string,
+): Promise<ApiResult<AnnouncementView>> {
+  "use cache";
+  cacheLife("cms");
+  cacheTag("announcements", `announcement:${slug}`);
+  return assertCacheableApiResult(await fetchPublicAnnouncementBySlug(slug));
 }
 
 export async function getCachedAnnouncementBySlug(
   slug: string,
 ): Promise<ApiResult<AnnouncementView>> {
+  return runWithoutPoisoningCache(() => fetchCachedAnnouncementBySlug(slug));
+}
+
+async function fetchCachedBlogArticles(params?: {
+  page?: number;
+  limit?: number;
+  topic?: string;
+  search?: string;
+}): Promise<ApiResult<BlogArticleView[]>> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("announcements", `announcement:${slug}`);
-  return fetchPublicAnnouncementBySlug(slug);
+  cacheLife("cms");
+  cacheTag("blog", "home");
+  return assertCacheableApiResult(await fetchPublicBlogArticles(params));
 }
 
 export async function getCachedBlogArticles(params?: {
@@ -104,46 +229,67 @@ export async function getCachedBlogArticles(params?: {
   topic?: string;
   search?: string;
 }): Promise<ApiResult<BlogArticleView[]>> {
+  return runWithoutPoisoningCache(() => fetchCachedBlogArticles(params));
+}
+
+async function fetchCachedBlogArticleBySlug(
+  slug: string,
+): Promise<ApiResult<BlogArticleView>> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("blog", "home");
-  return fetchPublicBlogArticles(params);
+  cacheLife("cms");
+  cacheTag("blog", `blog:${slug}`);
+  return assertCacheableApiResult(await fetchPublicBlogArticleBySlug(slug));
 }
 
 export async function getCachedBlogArticleBySlug(
   slug: string,
 ): Promise<ApiResult<BlogArticleView>> {
+  return runWithoutPoisoningCache(() => fetchCachedBlogArticleBySlug(slug));
+}
+
+async function fetchCachedFaqs(): Promise<
+  ApiResult<PublicFaqCategoryGroupView[]>
+> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("blog", `blog:${slug}`);
-  return fetchPublicBlogArticleBySlug(slug);
+  cacheLife("cms");
+  cacheTag("faqs");
+  return assertCacheableApiResult(await fetchPublicFaqs());
 }
 
 export async function getCachedFaqs(): Promise<
   ApiResult<PublicFaqCategoryGroupView[]>
 > {
+  return runWithoutPoisoningCache(() => fetchCachedFaqs());
+}
+
+async function fetchCachedGallery(
+  category?: string,
+): Promise<ApiResult<GalleryItemView[]>> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("faqs");
-  return fetchPublicFaqs();
+  cacheLife("cms");
+  cacheTag("gallery", "home");
+  return assertCacheableApiResult(await fetchPublicGallery(category));
 }
 
 export async function getCachedGallery(
   category?: string,
 ): Promise<ApiResult<GalleryItemView[]>> {
+  return runWithoutPoisoningCache(() => fetchCachedGallery(category));
+}
+
+async function fetchCachedStaff(): Promise<
+  ApiResult<PublicStaffMemberView[]>
+> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("gallery", "home");
-  return fetchPublicGallery(category);
+  cacheLife("cms");
+  cacheTag("staff", "about");
+  return assertCacheableApiResult(await fetchPublicStaff());
 }
 
 export async function getCachedStaff(): Promise<
   ApiResult<PublicStaffMemberView[]>
 > {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("staff", "about");
-  return fetchPublicStaff();
+  return runWithoutPoisoningCache(() => fetchCachedStaff());
 }
 
 export function getSectionString(

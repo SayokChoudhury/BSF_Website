@@ -1,5 +1,11 @@
 import { inflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
+import type { ObjectStorageService } from '../../src/infrastructure/storage/object-storage.service.js';
+import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
+import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
+import { AdmissionsService } from '../../src/modules/admissions/admissions.service.js';
 import {
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
@@ -44,10 +50,20 @@ const SAMPLE_ADMISSION: PatientAdmissionDetailView = {
   occupation: 'Accountant',
   maritalStatus: 'Married',
   emergencyContactNumber: '+91 9876543211',
+  guardianName: 'Subrata Sen',
+  guardianEmail: 'guardian.sen@example.com',
+  guardianEmailVerified: false,
+  guardianEmailVerifiedAt: null,
+  guardianEmailVerificationNote: null,
+  statementEmailExcluded: false,
+  statementEmailExclusionReason: null,
+  lastSettledCutoffAt: null,
+  patientPhotoUrl: null,
   admissionDate: '2026-12-08',
   admissionTime: '10:15 AM',
   referredBy: 'Family',
   admissionType: 'Family-Assisted',
+  admissionStatus: 'Active',
   mainAddiction: 'Alcohol',
   durationOfAddiction: '6 years',
   previousRehabHistory: 'None',
@@ -87,7 +103,6 @@ const SAMPLE_ADMISSION: PatientAdmissionDetailView = {
   recoveryProgress: 'Early stabilization',
   dischargeDate: null,
   totalTreatmentDays: null,
-  dischargeStatus: 'Active',
   reasonForDischarge: null,
   counsellorFinalRemarks: null,
   doctorFinalRemarks: null,
@@ -109,13 +124,18 @@ describe('Step 42B Admissions DTO & Exporters', () => {
 
     expect(parsed.patientName).toBe('Rohan Das');
     expect(parsed.admissionDate).toBe('2026-12-08');
+    expect(parsed.admissionStatus).toBe('Admitted');
     expect(parsed.patientId).toBeUndefined();
   });
 
-  it('generates Simple Text (.txt) and OpenXML Word (.docx) admission documents', () => {
+  it('generates Simple Text (.txt) and OpenXML Word (.docx) admission documents with guardianEmail & Admission Status in Section 2', () => {
     const txt = buildAdmissionTextDocument(SAMPLE_ADMISSION).toString('utf8');
     expect(txt).toContain('1. PATIENT PERSONAL INFORMATION');
+    expect(txt).toContain('Guardian Email Address: guardian.sen@example.com');
+    expect(txt).toContain('2. ADMISSION INFORMATION');
+    expect(txt).toContain('Admission Status: Active');
     expect(txt).toContain('6. DISCHARGE INFORMATION');
+    expect(txt).not.toContain('Discharge Status:');
     expect(txt).toContain('Patient Full Name: Aarav Sen');
     expect(txt).toContain('Patient ID: BSF-PAT-2026-0001');
 
@@ -123,6 +143,157 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     // Valid ZIP local file header magic bytes: PK\x03\x04
     expect(docx.subarray(0, 4).toString('binary')).toBe('PK\x03\x04');
     expect(docx.toString('utf8')).toContain('word/document.xml');
+  });
+
+  it('compresses patient photographs to WebP in S3 admissions/patients/ prefix without touching mediaAsset table', async () => {
+    const rawPng = await sharp({
+      create: {
+        width: 900,
+        height: 900,
+        channels: 3,
+        background: { r: 30, g: 95, b: 91 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const uploadObject = vi.fn(async ({ key }: { key: string }) => ({
+      key,
+      publicUrl: `https://storage.example/${key}`,
+    }));
+    const deleteObject = vi.fn(async () => undefined);
+    const mediaAssetCreate = vi.fn();
+    const updateAdmission = vi.fn(async ({ data }: { data: { patientPhotoUrl: string; patientPhotoKey: string } }) => ({
+      patientName: 'Aarav Sen',
+      patientId: 'BSF-PAT-2026-0001',
+      fatherName: null,
+      age: null,
+      gender: null,
+      dateOfBirth: null,
+      mobileNumber: null,
+      fullAddress: null,
+      occupation: null,
+      maritalStatus: null,
+      emergencyContactNumber: null,
+      guardianName: null,
+      guardianEmail: null,
+      guardianEmailVerified: false,
+      guardianEmailVerifiedAt: null,
+      guardianEmailVerificationNote: null,
+      guardianEmailVerifiedById: null,
+      statementEmailExcluded: false,
+      statementEmailExclusionReason: null,
+      lastSettledCutoffAt: null,
+      patientPhotoUrl: data.patientPhotoUrl,
+      patientPhotoKey: data.patientPhotoKey,
+      admissionDate: new Date('2026-12-08T00:00:00.000Z'),
+      admissionTime: null,
+      referredBy: null,
+      admissionType: null,
+      admissionStatus: 'Admitted',
+      mainAddiction: null,
+      durationOfAddiction: null,
+      previousRehabHistory: null,
+      reasonForAdmission: null,
+      assignedCounsellor: null,
+      assignedRoomBedNo: null,
+      alcoholConsumptionHistory: null,
+      drugConsumptionHistory: null,
+      substanceType: null,
+      dailyConsumptionQuantity: null,
+      consumptionFrequency: null,
+      ageAtFirstUse: null,
+      lastConsumptionDate: null,
+      withdrawalSymptoms: null,
+      previousRelapseHistory: null,
+      familyAddictionHistory: null,
+      previousMedicalIllness: null,
+      currentMedicalProblems: null,
+      previousSurgery: null,
+      currentMedications: null,
+      allergies: null,
+      psychiatricHistory: null,
+      sleepPattern: null,
+      appetite: null,
+      mentalHealthAssessment: null,
+      doctorObservations: null,
+      emergencyMedicalNotes: null,
+      initialAssessmentDate: null,
+      individualCounsellingSessions: null,
+      familyCounsellingSessions: null,
+      psychiatristConsultation: null,
+      generalPhysicianConsultation: null,
+      dailyProgressReport: null,
+      behaviouralObservations: null,
+      treatmentPlan: null,
+      medicationRecords: null,
+      recoveryProgress: null,
+      dischargeDate: null,
+      totalTreatmentDays: null,
+      reasonForDischarge: null,
+      counsellorFinalRemarks: null,
+      doctorFinalRemarks: null,
+      followUpAppointmentDate: null,
+      aftercarePlan: null,
+      familyHandoverDetails: null,
+      createdById: null,
+      updatedById: null,
+      createdAt: new Date('2026-12-08T10:00:00.000Z'),
+      updatedAt: new Date('2026-12-08T10:00:00.000Z'),
+    }));
+
+    const prisma = {
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          patientName: 'Aarav Sen',
+          patientId: 'BSF-PAT-2026-0001',
+          admissionDate: new Date('2026-12-08T00:00:00.000Z'),
+          patientPhotoKey: null,
+        }),
+        update: updateAdmission,
+      },
+      mediaAsset: { create: mediaAssetCreate },
+    } as unknown as PrismaService;
+
+    const service = new AdmissionsService(
+      prisma,
+      { uploadObject, deleteObject } as unknown as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const actor: AuthenticatedUserView = {
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'admin@bsf.local',
+      fullName: 'Admin User',
+      lastLoginAt: null,
+      roles: ['ADMIN'],
+      permissions: ['admission:write'],
+    };
+
+    const updated = await service.uploadPatientPhoto(
+      'Aarav Sen',
+      {
+        fieldname: 'file',
+        originalname: 'portrait.png',
+        encoding: '7bit',
+        mimetype: 'image/png',
+        buffer: rawPng,
+        size: rawPng.byteLength,
+      },
+      actor,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+
+    expect(mediaAssetCreate).not.toHaveBeenCalled();
+    expect(uploadObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contentType: 'image/webp',
+        key: expect.stringMatching(/^admissions\/patients\/2026\/.+\.webp$/),
+      }),
+    );
+    expect(updated.patientPhotoUrl).toMatch(
+      /^https:\/\/storage\.example\/admissions\/patients\/2026\/.+\.webp$/,
+    );
   });
 });
 
@@ -198,6 +369,17 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
     ]);
     expect(refundIncreasesDue.advanceInr).toBe(0);
     expect(refundIncreasesDue.balanceDueInr).toBe(12000);
+
+    // Completed REFUND transactionType (Payment Refunded) adjusts Advance / Net Balance Due too
+    const completedRefundType = computeFinanceSummary([
+      { transactionType: 'BILL', transactionAmountInr: '16000.00', status: 'PENDING' },
+      { transactionType: 'PAYMENT', transactionAmountInr: '20000.00', status: 'COMPLETED' },
+      { transactionType: 'REFUND', transactionAmountInr: '1200.00', status: 'COMPLETED' },
+    ]);
+    expect(completedRefundType.refundedCount).toBe(1);
+    expect(completedRefundType.refundedTotalInr).toBe(1200);
+    expect(completedRefundType.advanceInr).toBe(2800);
+    expect(completedRefundType.balanceDueInr).toBe(0);
   });
 
   it('syncs check/uncheck isSettled and cancelled/refunded transitions cleanly', () => {
@@ -231,15 +413,43 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
       }),
     ).toThrow();
 
+    const validExpense = createFinanceTransactionSchema.parse({
+      patientName: 'Aarav Sen',
+      transactionType: 'EXPENSE',
+      transactionAmountInr: 500,
+      transactionDate: '2026-12-08',
+      transactionReason: 'Pharmacy medicine expense',
+    });
+    expect(validExpense.transactionType).toBe('EXPENSE');
+
+    const validAdjustment = createFinanceTransactionSchema.parse({
+      patientName: 'Aarav Sen',
+      transactionType: 'ADJUSTMENT',
+      transactionAmountInr: 500,
+      transactionDate: '2026-12-08',
+      transactionReason: 'Concession / credit adjustment',
+    });
+    expect(validAdjustment.transactionType).toBe('ADJUSTMENT');
+
     expect(() =>
       createFinanceTransactionSchema.parse({
         patientName: 'Aarav Sen',
-        transactionType: 'EXPENSE',
+        transactionType: 'UNKNOWN_TYPE',
         transactionAmountInr: 500,
         transactionDate: '2026-12-08',
-        transactionReason: 'Disallowed internal expense entry',
+        transactionReason: 'Invalid enum value',
       }),
     ).toThrow();
+
+    const validRefund = createFinanceTransactionSchema.parse({
+      patientName: 'Aarav Sen',
+      transactionType: 'REFUND',
+      transactionAmountInr: 1500,
+      transactionDate: '2026-12-08',
+      transactionReason: 'Payment Refunded to Guardian',
+      status: 'REFUNDED',
+    });
+    expect(validRefund.transactionType).toBe('REFUND');
 
     const valid = createFinanceTransactionSchema.parse({
       patientName: 'Aarav Sen',
@@ -259,7 +469,7 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
         patientName: 'Aarav Sen',
         patientId: 'BSF-PAT-2026-0001',
         admissionDate: '2026-12-08',
-        dischargeStatus: 'Admitted',
+        admissionStatus: 'Admitted',
         assignedRoomBedNo: 'Ward B / Bed 4',
       },
       summary: {
@@ -316,8 +526,15 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
     expect(entries['xl/worksheets/sheet1.xml']).toContain(
       'BOLPUR SHANTI FOUNDATION',
     );
-    expect(entries['xl/worksheets/sheet1.xml']).toContain('Advance (Credit Balance)');
-    expect(entries['xl/worksheets/sheet1.xml']).toContain('<v>4000</v>');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('Total Payments Received');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('Pending Dues');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('Refunded');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('Net Balance Due');
+    expect(entries['xl/worksheets/sheet1.xml']).not.toContain('Advance (Credit Balance)');
+    expect(entries['xl/worksheets/sheet1.xml']).not.toContain('Completed Bills &amp; Charges');
+    expect(entries['xl/worksheets/sheet1.xml']).not.toContain('Adjustments / Discounts');
+    expect(entries['xl/worksheets/sheet1.xml']).not.toContain('<is><t xml:space="preserve">Cancelled</t></is>');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('<v>20000</v>');
     expect(entries['xl/worksheets/sheet1.xml']).toContain('30-Day Recovery Package');
   });
 });

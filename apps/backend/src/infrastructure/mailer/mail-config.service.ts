@@ -28,6 +28,14 @@ export class MailConfigService {
     return this.env.RESEND_API_KEY;
   }
 
+  get resendDailySendLimit(): number {
+    return this.env.RESEND_DAILY_SEND_LIMIT;
+  }
+
+  get resendWebhookSecret(): string {
+    return this.env.RESEND_WEBHOOK_SECRET;
+  }
+
   get mailFrom(): string {
     return this.env.MAIL_FROM;
   }

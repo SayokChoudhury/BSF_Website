@@ -1,15 +1,31 @@
+import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
+import { fileTypeFromBuffer } from 'file-type';
+import sharp, { type OutputInfo } from 'sharp';
+import { z } from 'zod';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
 import type { PatientAdmission } from '../../generated/prisma/client.js';
-import { Prisma } from '../../generated/prisma/client.js';
+import {
+  EmailDeliveryStatus,
+  JobQueueStatus,
+  Prisma,
+} from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { ObjectStorageService } from '../../infrastructure/storage/object-storage.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
+import {
+  ALLOWED_MEDIA_MIME_TYPES,
+  MAX_MEDIA_UPLOAD_BYTES,
+  type UploadedImageFile,
+} from '../media/media.schemas.js';
 import {
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
@@ -23,9 +39,12 @@ import type {
   PatientAdmissionDetailView,
   PatientAdmissionListItemView,
   UpdateAdmissionInput,
+  UpdateGuardianEmailPreferencesInput,
+  VerifyGuardianEmailInput,
 } from './dto/admissions.dto.js';
 
 const MAX_ID_RETRIES = 5;
+const MAX_PATIENT_PHOTO_DIMENSION_PX = 640;
 
 function toDateOnly(value: Date | null | undefined): string | null {
   return value ? value.toISOString().slice(0, 10) : null;
@@ -87,10 +106,20 @@ function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
     occupation: row.occupation,
     maritalStatus: row.maritalStatus,
     emergencyContactNumber: row.emergencyContactNumber,
+    guardianName: row.guardianName,
+    guardianEmail: row.guardianEmail,
+    guardianEmailVerified: row.guardianEmailVerified,
+    guardianEmailVerifiedAt: row.guardianEmailVerifiedAt?.toISOString() ?? null,
+    guardianEmailVerificationNote: row.guardianEmailVerificationNote,
+    statementEmailExcluded: row.statementEmailExcluded,
+    statementEmailExclusionReason: row.statementEmailExclusionReason,
+    lastSettledCutoffAt: row.lastSettledCutoffAt?.toISOString() ?? null,
+    patientPhotoUrl: row.patientPhotoUrl,
     admissionDate: row.admissionDate.toISOString().slice(0, 10),
     admissionTime: row.admissionTime,
     referredBy: row.referredBy,
     admissionType: row.admissionType,
+    admissionStatus: row.admissionStatus,
     mainAddiction: row.mainAddiction,
     durationOfAddiction: row.durationOfAddiction,
     previousRehabHistory: row.previousRehabHistory,
@@ -130,7 +159,6 @@ function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
     recoveryProgress: row.recoveryProgress,
     dischargeDate: toDateOnly(row.dischargeDate),
     totalTreatmentDays: row.totalTreatmentDays,
-    dischargeStatus: row.dischargeStatus,
     reasonForDischarge: row.reasonForDischarge,
     counsellorFinalRemarks: row.counsellorFinalRemarks,
     doctorFinalRemarks: row.doctorFinalRemarks,
@@ -145,10 +173,15 @@ function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
 }
 
 function buildAdmissionDataPayload(
-  input: Partial<Omit<CreateAdmissionInput, 'patientName' | 'patientId' | 'admissionDate'>>,
+  input: Partial<
+    Omit<
+      CreateAdmissionInput,
+      'patientName' | 'patientId' | 'admissionDate' | 'admissionStatus'
+    >
+  >,
 ): Omit<
   Prisma.PatientAdmissionUncheckedCreateInput,
-  'patientName' | 'patientId' | 'admissionDate' | 'createdById' | 'updatedById'
+  'patientName' | 'patientId' | 'admissionDate' | 'admissionStatus' | 'createdById' | 'updatedById'
 > {
   return {
     ...(input.fatherName !== undefined ? { fatherName: input.fatherName } : {}),
@@ -163,6 +196,10 @@ function buildAdmissionDataPayload(
     ...(input.maritalStatus !== undefined ? { maritalStatus: input.maritalStatus } : {}),
     ...(input.emergencyContactNumber !== undefined
       ? { emergencyContactNumber: input.emergencyContactNumber }
+      : {}),
+    ...(input.guardianName !== undefined ? { guardianName: input.guardianName } : {}),
+    ...(input.guardianEmail !== undefined
+      ? { guardianEmail: input.guardianEmail }
       : {}),
     ...(input.admissionTime !== undefined ? { admissionTime: input.admissionTime } : {}),
     ...(input.referredBy !== undefined ? { referredBy: input.referredBy } : {}),
@@ -270,9 +307,6 @@ function buildAdmissionDataPayload(
     ...(input.totalTreatmentDays !== undefined
       ? { totalTreatmentDays: input.totalTreatmentDays }
       : {}),
-    ...(input.dischargeStatus !== undefined
-      ? { dischargeStatus: input.dischargeStatus }
-      : {}),
     ...(input.reasonForDischarge !== undefined
       ? { reasonForDischarge: input.reasonForDischarge }
       : {}),
@@ -300,6 +334,7 @@ function buildAdmissionDataPayload(
 export class AdmissionsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly storage: ObjectStorageService,
     private readonly auditLogs: AuditLogsService,
   ) {}
 
@@ -320,7 +355,7 @@ export class AdmissionsService {
         patientName: true,
         patientId: true,
         admissionDate: true,
-        dischargeStatus: true,
+        admissionStatus: true,
       },
       orderBy: [{ patientName: 'asc' }],
       take: query.limit,
@@ -330,7 +365,7 @@ export class AdmissionsService {
       patientName: row.patientName,
       patientId: row.patientId,
       admissionDate: row.admissionDate.toISOString().slice(0, 10),
-      dischargeStatus: row.dischargeStatus,
+      admissionStatus: row.admissionStatus,
     }));
   }
 
@@ -339,7 +374,7 @@ export class AdmissionsService {
     meta: { page: number; limit: number; total: number; totalPages: number };
   }> {
     const search = query.search?.trim();
-    const dischargeStatus = query.dischargeStatus?.trim();
+    const admissionStatus = query.admissionStatus?.trim();
     const admissionType = query.admissionType?.trim();
     const dateRange = buildDateRangeFilter(
       query.fromDate ?? undefined,
@@ -357,8 +392,8 @@ export class AdmissionsService {
             ],
           }
         : {}),
-      ...(dischargeStatus
-        ? { dischargeStatus: { equals: dischargeStatus, mode: 'insensitive' } }
+      ...(admissionStatus
+        ? { admissionStatus: { equals: admissionStatus, mode: 'insensitive' } }
         : {}),
       ...(admissionType
         ? { admissionType: { equals: admissionType, mode: 'insensitive' } }
@@ -379,12 +414,17 @@ export class AdmissionsService {
           admissionDate: true,
           mobileNumber: true,
           emergencyContactNumber: true,
+          guardianName: true,
+          guardianEmail: true,
+          guardianEmailVerified: true,
+          statementEmailExcluded: true,
+          patientPhotoUrl: true,
           admissionType: true,
+          admissionStatus: true,
           mainAddiction: true,
           assignedCounsellor: true,
           assignedRoomBedNo: true,
           reasonForAdmission: true,
-          dischargeStatus: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -405,12 +445,17 @@ export class AdmissionsService {
         admissionDate: row.admissionDate.toISOString().slice(0, 10),
         mobileNumber: row.mobileNumber,
         emergencyContactNumber: row.emergencyContactNumber,
+        guardianName: row.guardianName,
+        guardianEmail: row.guardianEmail,
+        guardianEmailVerified: row.guardianEmailVerified,
+        statementEmailExcluded: row.statementEmailExcluded,
+        patientPhotoUrl: row.patientPhotoUrl,
         admissionType: row.admissionType,
+        admissionStatus: row.admissionStatus,
         mainAddiction: row.mainAddiction,
         assignedCounsellor: row.assignedCounsellor,
         assignedRoomBedNo: row.assignedRoomBedNo,
         reasonForAdmission: row.reasonForAdmission,
-        dischargeStatus: row.dischargeStatus,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
       })),
@@ -445,6 +490,7 @@ export class AdmissionsService {
             patientName: input.patientName.trim(),
             patientId: resolvedPatientId,
             admissionDate,
+            admissionStatus: input.admissionStatus,
             ...commonData,
             createdById: actor.id,
             updatedById: actor.id,
@@ -529,23 +575,63 @@ export class AdmissionsService {
   ): Promise<PatientAdmissionDetailView> {
     const existing = await this.findByPatientNameOrThrow(patientName);
     const commonData = buildAdmissionDataPayload(input);
+    const didGuardianEmailChange =
+      input.guardianEmail !== undefined &&
+      (input.guardianEmail ?? null) !== (existing.guardianEmail ?? null);
 
     try {
-      const updated = await this.prisma.patientAdmission.update({
-        where: { patientName: existing.patientName },
-        data: {
-          ...(input.patientName !== undefined
-            ? { patientName: input.patientName.trim() }
-            : {}),
-          ...(input.patientId !== undefined
-            ? { patientId: input.patientId.trim() }
-            : {}),
-          ...(input.admissionDate !== undefined
-            ? { admissionDate: new Date(`${input.admissionDate}T00:00:00.000Z`) }
-            : {}),
-          ...commonData,
-          updatedById: actor.id,
-        },
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.patientAdmission.update({
+          where: { patientName: existing.patientName },
+          data: {
+            ...(input.patientName !== undefined
+              ? { patientName: input.patientName.trim() }
+              : {}),
+            ...(input.patientId !== undefined
+              ? { patientId: input.patientId.trim() }
+              : {}),
+            ...(input.admissionDate !== undefined
+              ? {
+                  admissionDate: new Date(`${input.admissionDate}T00:00:00.000Z`),
+                }
+              : {}),
+            ...(input.admissionStatus !== undefined
+              ? { admissionStatus: input.admissionStatus }
+              : {}),
+            ...commonData,
+            ...(didGuardianEmailChange
+              ? {
+                  guardianEmailVerified: false,
+                  guardianEmailVerifiedAt: null,
+                  guardianEmailVerificationNote: null,
+                  guardianEmailVerifiedById: null,
+                }
+              : {}),
+            updatedById: actor.id,
+          },
+        });
+
+        if (didGuardianEmailChange) {
+          await tx.emailDeliveryJob.updateMany({
+            where: {
+              patientName: saved.patientName,
+              queueStatus: {
+                in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY],
+              },
+              deliveryStatus: EmailDeliveryStatus.PENDING,
+            },
+            data: {
+              queueStatus: JobQueueStatus.COMPLETED,
+              deliveryStatus: EmailDeliveryStatus.CANCELLED,
+              lockedAt: null,
+              lockExpiresAt: null,
+              failureReason:
+                'Cancelled automatically: guardian email address changed.',
+            },
+          });
+        }
+
+        return saved;
       });
 
       await this.auditLogs.record({
@@ -614,6 +700,299 @@ export class AdmissionsService {
     });
 
     return { filename, contentType, buffer };
+  }
+
+  /**
+   * Optimizes and compresses a patient photograph (EXIF-stripped WebP <= 640px)
+   * directly into S3 object storage under `admissions/patients/` without adding
+   * a row to the public CMS `media_assets` table.
+   */
+  async uploadPatientPhoto(
+    patientName: string,
+    file: UploadedImageFile | undefined,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<PatientAdmissionDetailView> {
+    if (!file || !file.buffer || file.buffer.byteLength === 0) {
+      throw new BadRequestException('A patient photograph file is required.');
+    }
+
+    if (file.buffer.byteLength > MAX_MEDIA_UPLOAD_BYTES) {
+      throw new BadRequestException(
+        'Patient photograph exceeds the maximum allowed size of 5 MB.',
+      );
+    }
+
+    const detectedType = await fileTypeFromBuffer(file.buffer);
+    if (!detectedType || !ALLOWED_MEDIA_MIME_TYPES.has(detectedType.mime)) {
+      throw new UnprocessableEntityException({
+        code: 'UNSUPPORTED_MEDIA_TYPE',
+        message:
+          'Invalid file contents. Only JPEG, PNG, and WebP images are accepted.',
+      });
+    }
+
+    const existing = await this.findByPatientNameOrThrow(patientName);
+
+    let processed: { data: Buffer; info: OutputInfo };
+    try {
+      // Auto-orient, strip EXIF/GPS metadata, cap portrait bounds, and compress to WebP.
+      processed = await sharp(file.buffer, { failOn: 'error' })
+        .rotate()
+        .resize({
+          width: MAX_PATIENT_PHOTO_DIMENSION_PX,
+          height: MAX_PATIENT_PHOTO_DIMENSION_PX,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 80, effort: 4 })
+        .toBuffer({ resolveWithObject: true });
+    } catch {
+      throw new UnprocessableEntityException({
+        code: 'INVALID_IMAGE_DATA',
+        message: 'Uploaded patient photograph is corrupted or cannot be processed.',
+      });
+    }
+
+    const year = String(existing.admissionDate.getUTCFullYear());
+    const storageKey = `admissions/patients/${year}/${randomUUID()}.webp`;
+    const uploaded = await this.storage.uploadObject({
+      key: storageKey,
+      body: processed.data,
+      contentType: 'image/webp',
+    });
+
+    let updated: PatientAdmission;
+    try {
+      updated = await this.prisma.patientAdmission.update({
+        where: { patientName: existing.patientName },
+        data: {
+          patientPhotoUrl: uploaded.publicUrl,
+          patientPhotoKey: uploaded.key,
+          updatedById: actor.id,
+        },
+      });
+    } catch (error) {
+      await this.storage.deleteObject(uploaded.key);
+      throw error;
+    }
+
+    if (existing.patientPhotoKey && existing.patientPhotoKey !== uploaded.key) {
+      await this.storage.deleteObject(existing.patientPhotoKey);
+    }
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ADMISSION_PHOTO_UPDATED',
+      resourceType: 'PATIENT_ADMISSION',
+      resourceId: updated.patientId,
+      metadata: {
+        patientId: updated.patientId,
+        mimeType: 'image/webp',
+        sizeBytes: processed.info.size,
+        width: processed.info.width,
+        height: processed.info.height,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return mapDetail(updated);
+  }
+
+  async deletePatientPhoto(
+    patientName: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<PatientAdmissionDetailView> {
+    const existing = await this.findByPatientNameOrThrow(patientName);
+    const updated = await this.prisma.patientAdmission.update({
+      where: { patientName: existing.patientName },
+      data: {
+        patientPhotoUrl: null,
+        patientPhotoKey: null,
+        updatedById: actor.id,
+      },
+    });
+
+    if (existing.patientPhotoKey) {
+      await this.storage.deleteObject(existing.patientPhotoKey);
+    }
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ADMISSION_PHOTO_REMOVED',
+      resourceType: 'PATIENT_ADMISSION',
+      resourceId: updated.patientId,
+      metadata: {
+        patientId: updated.patientId,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return mapDetail(updated);
+  }
+
+  /**
+   * Authorised Admin manual verification or revocation of a guardian's statement delivery email.
+   * Zero public self-verification tokens/endpoints exist per DEC-07.
+   */
+  async verifyGuardianEmail(
+    patientName: string,
+    input: VerifyGuardianEmailInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<PatientAdmissionDetailView> {
+    const existing = await this.findByPatientNameOrThrow(patientName);
+    const trimmedEmail = existing.guardianEmail?.trim() ?? '';
+
+    if (
+      input.verified &&
+      (!trimmedEmail || !z.email().safeParse(trimmedEmail).success)
+    ) {
+      throw new BadRequestException(
+        'Cannot verify guardian email because a valid guardianEmail is not stored on this admission.',
+      );
+    }
+
+    const now = new Date();
+    const { updated, cancelledQueued } = await this.prisma.$transaction(
+      async (tx) => {
+        const saved = await tx.patientAdmission.update({
+          where: { patientName: existing.patientName },
+          data: input.verified
+            ? {
+                guardianEmailVerified: true,
+                guardianEmailVerifiedAt: now,
+                guardianEmailVerificationNote: input.note.trim(),
+                guardianEmailVerifiedById: actor.id,
+                updatedById: actor.id,
+              }
+            : {
+                guardianEmailVerified: false,
+                guardianEmailVerifiedAt: null,
+                guardianEmailVerificationNote: input.note.trim(),
+                guardianEmailVerifiedById: null,
+                updatedById: actor.id,
+              },
+        });
+
+        let cancelled = 0;
+        if (!input.verified) {
+          const result = await tx.emailDeliveryJob.updateMany({
+            where: {
+              patientName: saved.patientName,
+              queueStatus: {
+                in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY],
+              },
+              deliveryStatus: EmailDeliveryStatus.PENDING,
+            },
+            data: {
+              queueStatus: JobQueueStatus.COMPLETED,
+              deliveryStatus: EmailDeliveryStatus.CANCELLED,
+              lockedAt: null,
+              lockExpiresAt: null,
+              failureReason:
+                'Cancelled automatically: guardian verification revoked by admin.',
+            },
+          });
+          cancelled = result.count;
+        }
+
+        return { updated: saved, cancelledQueued: cancelled };
+      },
+    );
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: input.verified
+        ? 'GUARDIAN_EMAIL_VERIFIED'
+        : 'GUARDIAN_EMAIL_UNVERIFIED',
+      resourceType: 'PATIENT_ADMISSION',
+      resourceId: updated.patientId,
+      metadata: {
+        patientId: updated.patientId,
+        verified: input.verified,
+        cancelledQueuedDeliveries: cancelledQueued,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return mapDetail(updated);
+  }
+
+  /**
+   * Allows authorised Admins to exclude or re-include a guardian from automated statement emails.
+   * Immediately cancels any pending queued jobs when excluded.
+   */
+  async updateGuardianEmailPreferences(
+    patientName: string,
+    input: UpdateGuardianEmailPreferencesInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<PatientAdmissionDetailView> {
+    const existing = await this.findByPatientNameOrThrow(patientName);
+
+    const { updated, cancelledQueued } = await this.prisma.$transaction(
+      async (tx) => {
+        const saved = await tx.patientAdmission.update({
+          where: { patientName: existing.patientName },
+          data: {
+            statementEmailExcluded: input.statementEmailExcluded,
+            statementEmailExclusionReason: input.statementEmailExcluded
+              ? input.reason!.trim()
+              : input.reason?.trim() || null,
+            updatedById: actor.id,
+          },
+        });
+
+        let cancelled = 0;
+        if (input.statementEmailExcluded) {
+          const result = await tx.emailDeliveryJob.updateMany({
+            where: {
+              patientName: saved.patientName,
+              queueStatus: {
+                in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY],
+              },
+              deliveryStatus: EmailDeliveryStatus.PENDING,
+            },
+            data: {
+              queueStatus: JobQueueStatus.COMPLETED,
+              deliveryStatus: EmailDeliveryStatus.CANCELLED,
+              lockedAt: null,
+              lockExpiresAt: null,
+              failureReason:
+                'Cancelled automatically: guardian excluded from statement delivery.',
+            },
+          });
+          cancelled = result.count;
+        }
+
+        return { updated: saved, cancelledQueued: cancelled };
+      },
+    );
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'GUARDIAN_EMAIL_PREFERENCES_UPDATED',
+      resourceType: 'PATIENT_ADMISSION',
+      resourceId: updated.patientId,
+      metadata: {
+        patientId: updated.patientId,
+        statementEmailExcluded: updated.statementEmailExcluded,
+        cancelledQueuedDeliveries: cancelledQueued,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return mapDetail(updated);
   }
 
   private async findByPatientNameOrThrow(

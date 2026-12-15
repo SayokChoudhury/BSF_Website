@@ -1,0 +1,400 @@
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import {
+  CreateBucketCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { fileTypeFromBuffer } from 'file-type';
+
+export const MIN_INVOICE_PRESIGN_TTL_SECONDS = 60;
+export const MAX_INVOICE_PRESIGN_TTL_SECONDS = 300;
+export const DEFAULT_INVOICE_PRESIGN_TTL_SECONDS = 180;
+export const MAX_STATEMENT_PDF_BYTES = 15 * 1024 * 1024;
+export const MAX_PATIENT_PHOTO_FETCH_BYTES = 2 * 1024 * 1024;
+
+const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_ICON_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+]);
+
+export interface HeadStatementObjectResult {
+  exists: boolean;
+  sizeBytes?: number;
+  sha256Checksum?: string | null;
+  contentType?: string | null;
+}
+
+export function clampInvoicePresignTtl(expiresInSeconds?: number): number {
+  if (
+    expiresInSeconds === undefined ||
+    !Number.isFinite(expiresInSeconds)
+  ) {
+    return DEFAULT_INVOICE_PRESIGN_TTL_SECONDS;
+  }
+  const rounded = Math.floor(expiresInSeconds);
+  return Math.max(
+    MIN_INVOICE_PRESIGN_TTL_SECONDS,
+    Math.min(MAX_INVOICE_PRESIGN_TTL_SECONDS, rounded),
+  );
+}
+
+/**
+ * Prevents financial statement PDFs from ever targeting a public media bucket.
+ */
+export function assertPrivateInvoiceBucket(
+  invoiceBucket: string,
+  mediaBucket?: string,
+): string {
+  const normalized = invoiceBucket.trim();
+  if (!normalized) {
+    throw new Error('[Invoice Storage Blocked] Target invoice bucket is empty.');
+  }
+  if (
+    (mediaBucket && normalized === mediaBucket.trim()) ||
+    normalized.endsWith('-media')
+  ) {
+    throw new Error(
+      `[Invoice Storage Blocked] Bucket "${normalized}" cannot store private financial PDFs; configure a dedicated private invoice bucket (e.g. bsf-preprod-invoices or bsf-prod-invoices).`,
+    );
+  }
+  return normalized;
+}
+
+export function normalizeObjectKey(key: string): string {
+  return key.replace(/^\/+/, '');
+}
+
+export function sanitizeDownloadFilename(filename: string): string {
+  const leaf = filename.split(/[/\\]/).pop() ?? filename;
+  const cleaned = leaf
+    .replace(/\.{2,}/g, '.')
+    .replace(/[^A-Za-z0-9._-]/g, '_')
+    .replace(/^[._]+/, '')
+    .slice(0, 120);
+  if (!cleaned) return 'statement.pdf';
+  return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
+}
+
+export function buildInvoiceStatementObjectKey(input: {
+  environment: string;
+  billingYearMonth: string | null;
+  statementId: string;
+  versionNumber: number;
+}): string {
+  const ymParts = input.billingYearMonth?.split('-') ?? [];
+  const year = ymParts[0] || String(new Date().getUTCFullYear());
+  const month =
+    ymParts[1] || String(new Date().getUTCMonth() + 1).padStart(2, '0');
+  const envSegment = input.environment.replace(/[^a-zA-Z0-9_-]/g, '') || 'preprod';
+  const stmtSegment = input.statementId.replace(/[^a-zA-Z0-9_-]/g, '');
+  return `invoices/${envSegment}/${year}/${month}/${stmtSegment}/version-${String(input.versionNumber)}.pdf`;
+}
+
+export function isS3NotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as {
+    name?: unknown;
+    Code?: unknown;
+    $metadata?: { httpStatusCode?: unknown };
+  };
+  const statusCode = errObj.$metadata?.httpStatusCode;
+  if (statusCode === 404) return true;
+  return (
+    errObj.name === 'NotFound' ||
+    errObj.name === 'NoSuchKey' ||
+    errObj.Code === 'NotFound' ||
+    errObj.Code === 'NoSuchKey'
+  );
+}
+
+/**
+ * Ensures the target invoice bucket exists. Never attaches any public-read policy.
+ */
+export async function ensurePrivateBucketExists(
+  client: S3Client,
+  bucket: string,
+  allowCreateBucket: boolean,
+): Promise<void> {
+  try {
+    await client.send(new HeadBucketCommand({ Bucket: bucket }));
+  } catch (error) {
+    if (!allowCreateBucket) {
+      throw error;
+    }
+    await client.send(new CreateBucketCommand({ Bucket: bucket }));
+  }
+}
+
+export async function headPrivateStatementObject(
+  client: S3Client,
+  bucket: string,
+  key: string,
+): Promise<HeadStatementObjectResult> {
+  const normalizedKey = normalizeObjectKey(key);
+  try {
+    const head = await client.send(
+      new HeadObjectCommand({
+        Bucket: bucket,
+        Key: normalizedKey,
+      }),
+    );
+
+    const metadataSha =
+      head.Metadata?.['sha256'] ?? head.Metadata?.['x-amz-meta-sha256'] ?? null;
+
+    return {
+      exists: true,
+      sizeBytes: head.ContentLength,
+      sha256Checksum: metadataSha ? metadataSha.toLowerCase() : null,
+      contentType: head.ContentType ?? null,
+    };
+  } catch (error) {
+    if (isS3NotFoundError(error)) {
+      return { exists: false };
+    }
+    throw error;
+  }
+}
+
+export async function uploadPrivateStatementPdfFile(
+  client: S3Client,
+  input: {
+    bucket: string;
+    key: string;
+    filePath: string;
+    sha256Checksum: string;
+    contentType?: 'application/pdf';
+  },
+): Promise<{ sizeBytes: number; sha256Checksum: string }> {
+  const normalizedSha = input.sha256Checksum.trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(normalizedSha)) {
+    throw new Error('[Invoice Storage Blocked] Invalid SHA-256 checksum.');
+  }
+
+  const fileInfo = await stat(input.filePath);
+  if (!fileInfo.isFile() || fileInfo.size <= 0) {
+    throw new Error(
+      '[Invoice Storage Blocked] Temporary PDF file is empty or missing.',
+    );
+  }
+  if (fileInfo.size > MAX_STATEMENT_PDF_BYTES) {
+    throw new Error(
+      '[Invoice Storage Blocked] Statement PDF exceeds 15 MB safety bound.',
+    );
+  }
+
+  const normalizedKey = normalizeObjectKey(input.key);
+  const stream = createReadStream(input.filePath);
+
+  await client.send(
+    new PutObjectCommand({
+      Bucket: input.bucket,
+      Key: normalizedKey,
+      Body: stream,
+      ContentLength: fileInfo.size,
+      ContentType: input.contentType ?? 'application/pdf',
+      CacheControl: 'private, no-store',
+      Metadata: {
+        sha256: normalizedSha,
+      },
+    }),
+  );
+
+  // Read-after-write integrity check: ensure S3 persisted exact size & sha256 metadata.
+  const verified = await headPrivateStatementObject(
+    client,
+    input.bucket,
+    normalizedKey,
+  );
+  if (!verified.exists) {
+    throw new Error(
+      '[Invoice Storage Verify Failed] Uploaded PDF could not be verified via HeadObject.',
+    );
+  }
+  if (
+    verified.sizeBytes !== undefined &&
+    verified.sizeBytes !== fileInfo.size
+  ) {
+    throw new Error(
+      `[Invoice Storage Verify Failed] Size mismatch expected=${String(fileInfo.size)} actual=${String(verified.sizeBytes)}.`,
+    );
+  }
+  if (verified.sha256Checksum && verified.sha256Checksum !== normalizedSha) {
+    throw new Error(
+      '[Invoice Storage Verify Failed] Uploaded SHA-256 metadata mismatch.',
+    );
+  }
+
+  return {
+    sizeBytes: fileInfo.size,
+    sha256Checksum: normalizedSha,
+  };
+}
+
+export async function readS3StreamToBuffer(
+  body: unknown,
+  maxBytes: number,
+): Promise<Buffer> {
+  if (!body || typeof body !== 'object') {
+    throw new Error('[Invoice Storage] Empty object response body.');
+  }
+
+  const sdkBody = body as {
+    transformToByteArray?: () => Promise<Uint8Array>;
+    [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array | Buffer | string>;
+  };
+
+  if (typeof sdkBody.transformToByteArray === 'function') {
+    const bytes = await sdkBody.transformToByteArray();
+    if (bytes.byteLength > maxBytes) {
+      throw new Error(
+        `[Invoice Storage] Object exceeds maximum allowed size (${String(maxBytes)} bytes).`,
+      );
+    }
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+
+  if (typeof sdkBody[Symbol.asyncIterator] === 'function') {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of sdkBody as AsyncIterable<
+      Uint8Array | Buffer | string
+    >) {
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : typeof chunk === 'string'
+          ? Buffer.from(chunk)
+          : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      total += buf.byteLength;
+      if (total > maxBytes) {
+        throw new Error(
+          `[Invoice Storage] Stream exceeded maximum allowed size (${String(maxBytes)} bytes).`,
+        );
+      }
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  throw new Error('[Invoice Storage] Unsupported S3 body stream type.');
+}
+
+export async function downloadPrivateObjectBuffer(
+  client: S3Client,
+  bucket: string,
+  key: string,
+  maxBytes = MAX_STATEMENT_PDF_BYTES,
+): Promise<Buffer> {
+  const response = await client.send(
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: normalizeObjectKey(key),
+    }),
+  );
+  return readS3StreamToBuffer(response.Body, maxBytes);
+}
+
+export async function createPrivateInvoicePresignedUrl(
+  client: S3Client,
+  input: {
+    bucket: string;
+    key: string;
+    filename: string;
+    expiresInSeconds?: number;
+  },
+): Promise<{ url: string; expiresInSeconds: number }> {
+  const expiresIn = clampInvoicePresignTtl(input.expiresInSeconds);
+  const safeFilename = sanitizeDownloadFilename(input.filename);
+
+  const command = new GetObjectCommand({
+    Bucket: input.bucket,
+    Key: normalizeObjectKey(input.key),
+    ResponseContentType: 'application/pdf',
+    ResponseContentDisposition: `attachment; filename="${safeFilename}"`,
+  });
+
+  const url = await getSignedUrl(client, command, { expiresIn });
+  return { url, expiresInSeconds: expiresIn };
+}
+
+export function resolveMediaKeyFromUrlOrKey(
+  key: string | null | undefined,
+  url: string | null | undefined,
+  mediaBucket?: string,
+): string | null {
+  if (key && key.trim()) {
+    return normalizeObjectKey(key.trim());
+  }
+  if (!url || !url.trim()) {
+    return null;
+  }
+  try {
+    const parsed = new URL(url.trim());
+    const bucketNames = [mediaBucket, 'bsf-media', 'bsf-preprod-media', 'bsf-prod-media'].filter(
+      (b): b is string => Boolean(b && b.trim()),
+    );
+    for (const bucket of bucketNames) {
+      const marker = `/${bucket}/`;
+      const idx = parsed.pathname.indexOf(marker);
+      if (idx >= 0) {
+        const extracted = parsed.pathname.slice(idx + marker.length);
+        if (extracted) return normalizeObjectKey(decodeURIComponent(extracted));
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function fetchMediaObjectAsDataUri(
+  client: S3Client,
+  mediaBucket: string,
+  key: string | null,
+  options?: { allowIcon?: boolean },
+): Promise<string | null> {
+  if (!key || !key.trim()) {
+    return null;
+  }
+
+  const normalizedKey = normalizeObjectKey(key.trim());
+  const response = await client.send(
+    new GetObjectCommand({
+      Bucket: mediaBucket,
+      Key: normalizedKey,
+    }),
+  );
+
+  const buf = await readS3StreamToBuffer(
+    response.Body,
+    MAX_PATIENT_PHOTO_FETCH_BYTES,
+  );
+  const allowedSet = options?.allowIcon ? ALLOWED_ICON_MIMES : ALLOWED_PHOTO_MIMES;
+  const detected = await fileTypeFromBuffer(buf);
+  if (detected && allowedSet.has(detected.mime)) {
+    return `data:${detected.mime};base64,${buf.toString('base64')}`;
+  }
+
+  // Fallback check for Windows ICO header (00 00 01 00) when allowIcon is enabled
+  if (
+    options?.allowIcon &&
+    buf.byteLength >= 4 &&
+    buf[0] === 0 &&
+    buf[1] === 0 &&
+    buf[2] === 1 &&
+    buf[3] === 0
+  ) {
+    return `data:image/x-icon;base64,${buf.toString('base64')}`;
+  }
+
+  return null;
+}

@@ -55,6 +55,15 @@ export class SmtpMailProvider implements MailTransportProvider {
   }
 
   async send(message: MailMessage): Promise<MailSendResult> {
+    const attachments =
+      message.attachments && message.attachments.length > 0
+        ? message.attachments.map((att) => ({
+            filename: att.filename,
+            content: att.content,
+            contentType: att.contentType,
+          }))
+        : undefined;
+
     const info: unknown = await this.transporter.sendMail({
       from: message.from,
       to: message.to,
@@ -62,6 +71,7 @@ export class SmtpMailProvider implements MailTransportProvider {
       subject: message.subject,
       text: message.text,
       html: message.html,
+      ...(attachments ? { attachments } : {}),
     });
 
     const messageId =

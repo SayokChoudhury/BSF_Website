@@ -4,6 +4,7 @@ import {
   getCachedAnnouncements,
   getCachedBlogArticles,
   getCachedServices,
+  isTransientApiFailure,
 } from "@/lib/cms-data";
 import { resolveSiteUrl } from "@/lib/seo";
 
@@ -32,7 +33,7 @@ const STATIC_ROUTES: ReadonlyArray<{
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("cms");
   cacheTag("pages", "services", "announcements", "blog");
 
   const siteUrl = resolveSiteUrl();
@@ -42,6 +43,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getCachedAnnouncements({ page: 1, limit: 100 }),
     getCachedBlogArticles({ page: 1, limit: 100 }),
   ]);
+
+  if (
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    (isTransientApiFailure(servicesResult) ||
+      isTransientApiFailure(announcementsResult) ||
+      isTransientApiFailure(blogResult))
+  ) {
+    throw new Error("Transient backend failure while generating sitemap.");
+  }
 
   const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((route) => ({
     url: `${siteUrl}${route.path === "/" ? "" : route.path}`,

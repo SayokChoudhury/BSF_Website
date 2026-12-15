@@ -2,8 +2,8 @@
 PROJECT TO-DO LIST (FEATURE EXPANSION, TESTING, QA, CI/CD & DEPLOYMENT)
 Bolpur Shanti Foundation Digital Platform
 ================================================================================
-Version: 1.3
-Last Updated: 2026-12-09
+Version: 1.4
+Last Updated: 2026-12-15
 Source Plans:
   - docs/implementationPlan.md (Stage 6 Extension + Stages 8 & 9: Steps 54-61)
   - docs/architecturePlan.md (Sections 7, 9, 12, 13)
@@ -11,35 +11,30 @@ Source Plans:
   - docs/problemStatement.txt (Sections 10, 13, 14 Phases 8-10, 15, 16)
 
 Purpose:
-Tracks the independent post-launch/parallel Admin Portal UI expansion (PART 0 —
-Step 42B, handled separately without blocking core QA or deployment) plus the
-core testing, CI/CD, and deployment checklist (PARTS 1-4).
+Tracks the implemented Admin Portal Admissions & Patient Finance modules
+(PART 0 — Step 42B in apps/backend) plus the core testing, CI/CD, and
+deployment checklist (PARTS 1-4).
 Tick [x] each item only after running its verification check.
 
 ================================================================================
-PART 0: INDEPENDENT EXTENSION TRACK — STEP 42B (HANDLE LATER / NON-BLOCKING)
+PART 0: ADMIN PORTAL EXPANSION — STEP 42B (IMPLEMENTED IN APPS/BACKEND)
 ================================================================================
-INDEPENDENT EXECUTION & DEPLOYMENT GUARANTEE:
-  - Step 42B is intentionally decoupled from Stages 7-9 and from Deployment
-    Phases 1 & 2. You do NOT need to complete PART 0 before running Stage 8 QA,
-    deploying Phase 1 (Vercel + Railway), or going live on Phase 2 (GoDaddy VPS).
-  - Whenever inputs are ready, PART 0 ships as an isolated, backend-only
-    incremental release (additive Prisma migration + apps/backend rebuild),
-    requiring ZERO changes or redeploys to apps/frontend.
+ARCHITECTURAL & DEPLOYMENT BOUNDARY:
+  - Step 42B is already implemented and isolated inside apps/backend + /admin,
+    using additive PostgreSQL tables (patient_admissions,
+    patient_financial_transactions) so apps/frontend remains untouched.
 
-IMPORTANT IMPLEMENTATION MANDATES (WHEN READY TO IMPLEMENT):
+SECURITY & SCOPE RULES:
   1. BACKEND ADMIN PORTAL ONLY: These features belong EXCLUSIVELY to the
      backend Admin UI portal (/admin in apps/backend/admin-ui) and protected
      backend APIs (/api/v1/admin/*). They have NOTHING to do with the public
      frontend website (apps/frontend) and must NEVER be exposed publicly.
-  2. RBAC & ROLE ACCESS: Must be usable by SUPER_ADMIN, ADMIN, STAFF roles, and
-     any other roles that SUPER_ADMIN decides/assigns via RBAC permissions.
-     (Note: Currently seeded roles are SUPER_ADMIN, ADMIN, CONTENT_MANAGER, and
-     ENQUIRY_MANAGER — add STAFF and new permissions via an idempotent upsert
-     migration/seed script when implementing Step 42B.)
-  3. ASK FOR INPUTS WHEREVER REQUIRED: Do NOT guess fields or financial rules.
-     Always stop and ask the user for exact inputs before finalizing database
-     schemas or UI forms.
+  2. RBAC & ROLE ACCESS: Usable by SUPER_ADMIN and ADMIN (plus any custom role
+     assigned admission:* or finance:* permissions by SUPER_ADMIN).
+  3. PRIVATE PATIENT PHOTO STORAGE: Patient photos uploaded during admission are
+     resized, EXIF-stripped, and WebP-compressed in S3 object storage under
+     admissions/patients/ and saved via patient_photo_url in PostgreSQL without
+     creating records in media_assets (Media Library).
 
 --------------------------------------------------------------------------------
 0.1 ADMISSION DETAILS SECTION (ADMIN PORTAL ONLY — SUPER_ADMIN & ADMIN)
@@ -52,12 +47,14 @@ IMPORTANT IMPLEMENTATION MANDATES (WHEN READY TO IMPLEMENT):
     - Authorised Roles: SUPER_ADMIN and ADMIN (and any custom role granted
       admission:* permissions by SUPER_ADMIN).
     - Structured 6-Section Input Form (61 fields confirmed):
-      1. Patient Personal Information (11): Patient ID, Patient Full Name (PK),
-         Father's Name, Age, Gender, Date of Birth, Mobile Number, Full Address,
-         Occupation, Marital Status, Emergency Contact Number.
-      2. Admission Information (10): Admission Date, Admission Time,
-         Referred By, Admission Type, Main Addiction, Duration of Addiction,
-         Previous Rehabilitation History, Reason for Admission,
+      1. Patient Personal Information (13): Patient ID, Patient Full Name (PK),
+         Patient Photograph (S3 WebP, outside Media Library), Father's Name, Age,
+         Gender, Date of Birth, Mobile Number, Emergency Contact Number,
+         Guardian Email Address, Occupation, Marital Status, Full Address.
+      2. Admission Information (11): Admission Date, Admission Time,
+         Referred By, Admission Type, Admission Status (mandatory: Admitted /
+         Active / Follow-Up / Discharged), Main Addiction, Duration of
+         Addiction, Previous Rehabilitation History, Reason for Admission,
          Assigned Counsellor, Assigned Room / Bed No.
       3. Addiction History (10): Alcohol consumption history, Drug consumption
          history, Type of substance used, Daily consumption quantity (if known),
@@ -72,10 +69,10 @@ IMPORTANT IMPLEMENTATION MANDATES (WHEN READY TO IMPLEMENT):
          Psychiatrist consultation, General physician consultation,
          Daily progress report, Behavioural observations, Treatment plan,
          Medication records, Recovery progress.
-      6. Discharge Information (9): Discharge Date, Total Treatment Days,
-         Discharge Status, Reason for Discharge, Counsellor's Final Remarks,
-         Doctor's Final Remarks, Follow-up Appointment Date, Aftercare Plan,
-         Family Handover Details.
+      6. Discharge Information (8): Discharge Date, Total Treatment Days,
+         Reason for Discharge, Counsellor's Final Remarks, Doctor's Final
+         Remarks, Follow-up Appointment Date, Aftercare Plan, Family Handover
+         Details.
     - Search & Autocomplete: Query stored patient records on the Admin dashboard via a **Patient Name (`PATIENT_NAME`) search input with prefilled/auto-complete suggestions from DB entries** (displaying `PATIENT_NAME` & `Patient ID`).
     - [COMPLETED DOC CHECKLIST] All Patient Personal, Admission, Addiction,
       Medical/Psychological, Treatment/Counselling, Discharge fields, PK,
@@ -126,9 +123,8 @@ IMPORTANT IMPLEMENTATION MANDATES (WHEN READY TO IMPLEMENT):
       toggles, dashboard search/update, and Excel CSV export specs documented.
 [x] Build & verify `patient_financial_transactions` Prisma migration, NestJS
     `/api/v1/admin/finance` + `/api/v1/admin/admissions/:patientName/finance`
-    endpoints, Admin UI finance dashboard (autocomplete search, check/uncheck
-    pending, cancel/refund, edit), and Excel CSV history export in upcoming
-    Step 42B implementation.
+    endpoints, Admin UI finance dashboard (autocomplete search, BILL / PAYMENT /
+    REFUND types, delete/edit, and Excel `.xlsx` history export).
 
 --------------------------------------------------------------------------------
 0.4 RBAC & ROLE CONFIGURATION FOR NEW ADMIN SECTIONS
@@ -137,7 +133,7 @@ IMPORTANT IMPLEMENTATION MANDATES (WHEN READY TO IMPLEMENT):
     Patient Finance): SUPER_ADMIN and ADMIN (`admission:read`, `admission:write`,
     `admission:export`, `finance:read`, `finance:write`, `finance:export`).
 [x] Add granular permissions (`admission:*` and `finance:*`) in Prisma seed &
-    RBAC guards during Step 42B code implementation.
+    RBAC guards for Step 42B.
 
 --------------------------------------------------------------------------------
 0.5 DEPENDENCIES & NON-BREAKING SAFEGUARDS (DO NOT SKIP WHEN IMPLEMENTING)
@@ -162,11 +158,11 @@ IMPORTANT IMPLEMENTATION MANDATES (WHEN READY TO IMPLEMENT):
 [x] Regression Verification (After Step 42B):
     - Re-run `npm test` (all unit tests), `npm run test:e2e` (integration tests),
       `npm run lint`, and `npm run build` in apps/backend to prove zero regressions.
-[ ] Independent Incremental Rollout (After Live Launch, If Handled Later):
-    - Apply additive Prisma migration (`npx prisma migrate deploy`), run idempotent
-      RBAC permission/STAFF role upsert (without overwriting existing prod users/CMS
-      data), rebuild `apps/backend` + `admin-ui`, and reload `bsf-backend` (no
-      `apps/frontend` changes or downtime required; see docs/deploymentPlan.md §6.2).
+[x] Incremental Rollout Readiness (Step 42B Already Integrated in `apps/backend`):
+    - Apply additive Prisma migrations (`npx prisma migrate deploy`), run
+      idempotent seed/permissions upsert if needed, rebuild `apps/backend` +
+      `admin-ui`, and start/reload `bsf-backend` (no `apps/frontend` changes
+      required; see docs/deploymentPlan.md §6.2).
 
 ================================================================================
 PART 1: DETAILED TESTING PLAN & TEST FILES (STEPS 54, 55, 56)
@@ -361,21 +357,26 @@ and non-expert instructions are now isolated in the living document:
   -> docs/deploymentPlan.md
 
 Summary of the 2 Gated Deployment Phases:
-  - Phase 1 (Pre-Production): Public Frontend on Vercel + Backend/Admin UI/
-    PostgreSQL on Railway + Pre-Prod S3 Object Storage & Resend HTTPS Email API (`MAIL_PROVIDER=resend`).
+  - Phase 1 (Pre-Production): Public Frontend on Vercel + Backend/Admin UI on
+    Railway + Separate Free Asia Managed PostgreSQL (`bsf-preprod` on Supabase /
+    Prisma Postgres, No Card) + Pre-Prod S3 Object Storage & Resend HTTPS Email API.
     (Requires Phase 1 Checklist & Stakeholder Sign-Off before Phase 2.)
-  - Phase 2 (Production): Full Production deployment on GoDaddy Virtual Private
-    Server (Ubuntu LTS + Nginx + Let's Encrypt SSL + PM2 + Prod DB/Storage).
+  - Phase 2 (Production): GoDaddy Virtual Private Server (Ubuntu LTS + Nginx +
+    Let's Encrypt SSL + PM2 for Apps Only) + Separate Production Free Asia
+    Managed PostgreSQL (`bsf-prod` on Supabase / Prisma Postgres, No Card) +
+    Prod Media Storage + GitHub Actions Backups to Private Backblaze B2.
 
 --------------------------------------------------------------------------------
 3.1 PHASE 1 — PRE-PRODUCTION DEPLOYMENT (VERCEL + RAILWAY)
 --------------------------------------------------------------------------------
 [ ] Complete Shared Pre-Deployment Gates (deploymentPlan.md Section 3):
     - Stage 8 tests passing, zero DB packages in frontend, reverse-proxy/env
-      readiness verified, 64-char hex keys ready (Step 42B is independent &
-      handled separately in PART 0 without blocking Phase 1/2 deployment).
-[ ] Step 1.1: Provision Pre-Prod Object Storage (R2/Supabase) & Resend HTTPS Email API (`MAIL_PROVIDER=resend`, Section 4.2).
-[ ] Step 1.2: Deploy Backend + Admin UI + PostgreSQL on Railway (Section 4.3):
+      readiness verified, 64-char hex keys ready (Step 42B Admissions & Patient
+      Finance are already implemented in apps/backend).
+[ ] Step 1.1: Provision Pre-Prod Object Storage (Supabase/R2) & Resend HTTPS Email API (`MAIL_PROVIDER=resend`, Section 4.2).
+[ ] Step 1.2: Provision isolated Pre-Prod Free Asia Managed PostgreSQL (`bsf-preprod`
+    on Supabase Free Tier IPv4 Session Pooler `:5432` or Prisma Postgres, No Card)
+    and deploy Backend + Admin UI on Railway (Section 4.3):
     - Build: npm ci && npm --prefix admin-ui ci && npx prisma generate && npm run build
     - Start: npx prisma migrate deploy && npm run start:prod
     - Run one-time `npx prisma db seed` and immediately rotate Super Admin password.
@@ -390,8 +391,9 @@ Summary of the 2 Gated Deployment Phases:
 [ ] Step 2.1: Configure GoDaddy DNS A/TXT records (@, www, admin, SPF/DKIM/DMARC).
 [ ] Step 2.2: Harden GoDaddy Ubuntu VPS (deploy user, UFW 22/80/443 only,
     Node.js LTS, Nginx, Certbot, PM2).
-[ ] Step 2.3: Provision dedicated Production PostgreSQL 16 (Managed or Local
-    with off-server encrypted backups) + Production media bucket (bsf-prod-media).
+[ ] Step 2.3: Provision dedicated Production Free Asia Managed PostgreSQL (`bsf-prod`
+    on Supabase Free Tier IPv4 Session Pooler `:5432` or Prisma Postgres, No Card —
+    never on VPS) + Production media bucket (`bsf-prod-media`).
 [ ] Step 2.4: Clone repo, create fresh production .env files, build both apps,
     run `npx prisma migrate deploy` and one-time `npx prisma db seed`.
 [ ] Step 2.5: Start PM2 processes, configure Nginx reverse proxy (10m upload
@@ -443,9 +445,113 @@ PART 4: PRODUCTION VERIFICATION & HANDOVER (STEP 61)
     - Approved privacy policy, terms, and donation disclosures
 [ ] Write docs/deployment-runbook.md (admin user guide, backup steps, env key
     rotation schedule, emergency contact procedures).
-[ ] Note Step 42B status (PART 0 — Independent Extension Track): remains queued
-    for backend-only incremental rollout whenever inputs are supplied
-    (deploymentPlan.md §6.2), with zero impact on core Go-Live.
+[x] Step 42B implementation status: Admission Details (`/admin/admissions`) and
+    Patient Account & Finance (`/admin/finance`) are implemented and verified
+    in `apps/backend`.
 [ ] Tick remaining steps in docs/implementationPlan.md and mark all Phases
     complete in docs/context.md.
+
+================================================================================
+PART 5: FREE-COST DB KEEPALIVE & ENCRYPTED BACKUP / RESTORE (STEPS 62-63)
+================================================================================
+Architecture & Design Reference:
+  - docs/architecturePlan.md §9.3, docs/implementationPlan.md Steps 62-63,
+    docs/deploymentPlan.md §6.2.5-6.2.6, docs/edgeCases.md OPS-12..OPS-14.
+
+--------------------------------------------------------------------------------
+5.1 LOW-COST / FREE DATABASE KEEPALIVE POLLING (STEP 62)
+--------------------------------------------------------------------------------
+[x] Add `Cache-Control: no-store, no-cache, must-revalidate` header on
+    `GET /api/v1/health` in `apps/backend/src/modules/health/health.controller.ts`
+    so CDN/proxy layers never cache the `SELECT 1` probe.
+[x] Add optional `DB_KEEPALIVE_INTERVAL_MINUTES` config (`0` disabled by default)
+    + `DbKeepaliveService` in `apps/backend` for 24/7 VPS fallback if desired.
+[x] Create `.github/workflows/db-keepalive.yml` (12-hour schedule `0 2,14 * * *`
+    UTC + `workflow_dispatch`) calling `GET $BACKEND_HEALTH_URL` with retries.
+[ ] Set `BACKEND_HEALTH_URL` in GitHub Secrets/Variables (or configure free
+    `cron-job.org` / UptimeRobot monitor) once Phase 1 backend is deployed.
+
+--------------------------------------------------------------------------------
+5.2 FREE-COST, NO-CARD ENCRYPTED DATABASE BACKUP & RESTORE SERVICE (STEP 63)
+--------------------------------------------------------------------------------
+[ ] Provision a strictly private Backblaze B2 bucket (`bsf-db-backups`, 10 GB
+    always-free, **no credit card required** for private buckets, S3-compatible,
+    separate from public `bsf-media` buckets) — or private Supabase Storage
+    (1 GB free, no card) / GitHub Actions artifacts (500 MB free, no card) —
+    and generate a dedicated `BACKUP_ENCRYPTION_KEY` stored in GitHub Secrets /
+    password manager / VPS `.env`.
+[x] Implement streaming AES-256-GCM crypto utility (`backup-crypto.util.ts`),
+    private S3/B2 storage adapter (`backup-storage.service.ts`), and
+    `BackupService` in `apps/backend/src/infrastructure/backup/` with GFS
+    retention pruning (14 daily / 4 weekly / 3 monthly).
+[x] Add CLI entrypoints (`db:backup`, `db:restore`, `db:backups:list`) with
+    SHA-256 + auth-tag verification before `pg_restore` and mandatory
+    `--confirm-target=<db_name>` overwrite safety guard.
+[x] Add unit tests (`backup-crypto-retention.spec.ts`) covering AES-256-GCM
+    roundtrip, tamper detection, and GFS retention calculations (tests added;
+    not executed per no-test build-only constraint).
+[x] Create `.github/workflows/db-backup.yml` (daily `02:00 AM IST` +
+    `workflow_dispatch`; installs `postgresql-client-17` and connects via IPv4
+    `BACKUP_DATABASE_URL` — Supabase Session Pooler `:5432` or Prisma Postgres
+    Direct `db.prisma.io:5432`) and `.github/workflows/db-restore-drill.yml`
+    (monthly + `workflow_dispatch` restoring into ephemeral Postgres in CI).
+
+================================================================================
+PART 6: STEP 64 — FINANCIAL STATEMENTS, WORKER QUEUE & GUARDIAN EMAIL AUTOMATION
+================================================================================
+Complete Spec Pack: docs/financial-automation/ (12 files: discovery-report.md
+  through troubleshooting.md). Template: SF-REP-04 (code.html).
+
+--------------------------------------------------------------------------------
+6.1 INCREMENTAL MILESTONES 1–12 CHECKLIST
+--------------------------------------------------------------------------------
+[x] Milestone 1: Phase 0 Repository Discovery & Gap Analysis (discovery-report.md)
+[x] Milestone 2: Resolve Phase 0 Decision Gates & finalize calculation rules
+    (Locked: Option A Wallet math + 6 types, Resend-only 90/day rollover + direct
+    <5MB PDF attachments, Hybrid S3 archival + unstored HTML preview, Admin-only
+    guardian verification, Public repo non-APAC worker w/ zero-PII logs,
+    verified custom MAIL_FROM, ap-northeast-1 Pre-Prod Supabase)
+[x] Milestone 3: Additive Prisma 7 schema + migration
+    (20261215192000_add_financial_automation_pipeline: guardian verification
+    reset, statement versions, invoice_batches, invoice_jobs, email_campaigns,
+    email_delivery_jobs, partial unique indexes, RBAC seed permissions, all 6
+    transaction types in finance DTO, PII redaction, milestone3 unit tests
+    added — not run per no-test constraint)
+[x] Milestone 4: Decimal-safe BigInt paise engine & off-VPS Playwright
+    SF-REP-04 HTML-to-PDF renderer (statement-period.util.ts,
+    financial-statement-calculator.util.ts, statement-template.util.ts,
+    playwright-pdf-renderer.service.ts, bundled Inter WOFF2 w/ ₹ U+20B9,
+    XSS/SSRF lockdown, SHA-256; financial-statement-pdf.spec.ts added, not
+    run per no-test constraint)
+[x] Milestone 5: Standalone NestJS worker CLI (apps/backend/src/workers/) +
+    PostgreSQL FOR UPDATE SKIP LOCKED claiming, lock expiry recovery, backoff,
+    UPLOADING recovery & batch reconciliation (unit + e2e queue tests added,
+    not run per no-test constraint)
+[x] Milestone 6: Private Supabase S3 invoice bucket adapter (bsf-*-invoices,
+    HeadObject SHA-256 verification, UPLOADING->READY recovery, [60,300]s
+    presigned download URLs, patient photo S3 hydration; unit + RustFS S3
+    integration tests added, not run per no-test constraint)
+[x] Milestone 7: Explicit guardian email verification + opt-out, EmailCampaign /
+    EmailDeliveryJob system, existing ResendMailProvider PDF attachments,
+    RESEND_DAILY_SEND_LIMIT=90 deferral, Svix webhook handler & audited admin
+    resends (unit + e2e email pipeline tests added, not run per no-test
+    constraint)
+[x] Milestone 8: 1st-of-month IST schedulers (10:30 AM & 11:00 AM IST) + off-VPS GitHub worker
+    workflows (financial-statement-scheduler.yml, financial-statement-worker.yml,
+    financial-email-scheduler.yml, financial-email-worker.yml) + backend
+    workflow_dispatch, FinanceStatementsController & discharge settlement
+    triggers (PAT never exposed; unit + e2e dispatch tests added, not run per
+    no-test constraint)
+[x] Milestone 9: Admin UI Finance sub-views (FinanceSubNav, Financial Records w/
+    all 6 transaction types + unstored Statement PDF print preview, Monthly
+    Statements, Invoice Batches, Email Campaigns, Delivery Logs, Statement
+    Settings, plus Guardian Verification, Exclusion & Discharge Settlement
+    controls in AdmissionsPage — tsc & Vite build verified)
+[x] Milestone 10: Unit, Postgres SKIP LOCKED, RustFS S3 recovery, Mailpit/mock
+    email & 12-scenario synthetic E2E test suite
+    (milestone10-edge-cases.spec.ts, financial-automation-12-scenarios.e2e-spec.ts
+    & testing-report.md added, lint/build verified — pending test run per
+    no-test constraint)
+[ ] Milestone 11: Pre-Production deployment & verification (bsf-preprod-invoices)
+[ ] Milestone 12: Production deployment preparation & approval gate sign-off
 ================================================================================

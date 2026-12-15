@@ -7,11 +7,11 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import {
-  Ban,
   ChevronLeft,
   ChevronRight,
   Edit3,
   FileSpreadsheet,
+  FileText,
   IndianRupee,
   Plus,
   RotateCcw,
@@ -22,6 +22,9 @@ import {
   X,
 } from 'lucide-react';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
+import { FinanceSubNav } from '@/components/finance/FinanceSubNav';
+import { ResendQuotaBanner } from '@/components/finance/ResendQuotaBanner';
+import { StatementHtmlPreviewModal } from '@/components/finance/StatementHtmlPreviewModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,10 +40,12 @@ import {
   fetchAdminAdmissionByName,
   fetchAdminFinanceList,
   fetchPatientFinanceDashboard,
+  previewAdHocStatement,
   updateFinanceTransaction,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type {
+  AdHocPreviewResponse,
   FinanceCategory,
   FinancePaymentMethod,
   FinanceTransactionStatus,
@@ -49,6 +54,7 @@ import type {
   PatientAdmissionDetailView,
   PatientFinanceDashboardResponse,
   PatientFinanceSummaryView,
+  StatementPeriodPreset,
 } from '@/types/step42b';
 
 const SELECT_CLASSES =
@@ -70,7 +76,10 @@ const TEXTAREA_CLASSES =
 const TRANSACTION_TYPES: readonly { value: FinanceTransactionType; label: string }[] = [
   { value: 'BILL', label: 'Bill / Charge' },
   { value: 'PAYMENT', label: 'Payment Received' },
-  { value: 'ADJUSTMENT', label: 'Adjustment / Discount' },
+  { value: 'ADVANCE', label: 'Advance Deposit' },
+  { value: 'EXPENSE', label: 'Direct Expense' },
+  { value: 'ADJUSTMENT', label: 'Credit Adjustment' },
+  { value: 'REFUND', label: 'Payment Refunded' },
 ];
 
 const TRANSACTION_CATEGORIES: readonly { value: FinanceCategory; label: string }[] = [
@@ -159,6 +168,7 @@ export function PatientFinancePage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('finance:write');
   const canExport = hasPermission('finance:export');
+  const canPreviewStatements = hasPermission('finance:statements:read');
   const canViewAdmissions = hasPermission('admission:read');
 
   const initialReloadRef = React.useRef<boolean | null>(null);
@@ -207,6 +217,15 @@ export function PatientFinancePage() {
 
   const [saving, setSaving] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
+  const [showAdHocStatementBar, setShowAdHocStatementBar] =
+    React.useState(false);
+  const [adHocPreset, setAdHocPreset] =
+    React.useState<StatementPeriodPreset>('previous_month');
+  const [adHocFromDate, setAdHocFromDate] = React.useState('');
+  const [adHocToDate, setAdHocToDate] = React.useState('');
+  const [loadingAdHocPreview, setLoadingAdHocPreview] = React.useState(false);
+  const [adHocPreview, setAdHocPreview] =
+    React.useState<AdHocPreviewResponse | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const preserveNoticeOnNextRouteRef = React.useRef(false);
@@ -367,7 +386,7 @@ export function PatientFinancePage() {
     }
   }
 
-  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSearchSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice(null);
     setError(null);
@@ -415,7 +434,7 @@ export function PatientFinancePage() {
     setNotice(null);
   }
 
-  async function handleSubmitTransaction(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmitTransaction(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canWrite) return;
 
@@ -468,28 +487,6 @@ export function PatientFinancePage() {
       );
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleStatusTransition(
-    tx: FinanceTransactionView,
-    nextStatus: FinanceTransactionStatus,
-  ) {
-    if (!canWrite) return;
-    setError(null);
-    try {
-      await updateFinanceTransaction(tx.id, {
-        status: nextStatus,
-        isSettled: nextStatus === 'COMPLETED',
-      });
-      setNotice(`Marked "${tx.transactionReason}" as ${nextStatus}.`);
-      await loadData();
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Failed to update transaction status.',
-      );
     }
   }
 
@@ -590,6 +587,7 @@ export function PatientFinancePage() {
     }
     if (
       draft.status === 'REFUNDED' ||
+      (draft.transactionType === 'REFUND' && draft.status === 'COMPLETED') ||
       (draft.status === 'PENDING' &&
         (draft.transactionType === 'BILL' || draft.transactionType === 'PAYMENT'))
     ) {
@@ -770,6 +768,17 @@ export function PatientFinancePage() {
                   <span>Admission Dossier</span>
                 </Button>
               ) : null}
+              {dashboard && canPreviewStatements ? (
+                <Button
+                  key="fin-btn-adhoc-stmt"
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowAdHocStatementBar((prev) => !prev)}
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>Statement PDF</span>
+                </Button>
+              ) : null}
               {dashboard && canExport ? (
                 <Button
                   key="fin-btn-export"
@@ -804,6 +813,101 @@ export function PatientFinancePage() {
           )}
         </div>
       </div>
+
+      {!isFormView ? (
+        <>
+          <FinanceSubNav />
+          <ResendQuotaBanner />
+        </>
+      ) : null}
+
+      {dashboard && showAdHocStatementBar ? (
+        <Card className="border-[#1E5F5B]/30 bg-[#F8FAF9]">
+          <CardContent className="flex flex-wrap items-end gap-3 p-4">
+            <div className="space-y-1">
+              <Label htmlFor="adhoc-preset">Instant Unstored Statement Period</Label>
+              <select
+                id="adhoc-preset"
+                className={SELECT_CLASSES}
+                value={adHocPreset}
+                onChange={(e) =>
+                  setAdHocPreset(e.target.value as StatementPeriodPreset)
+                }
+              >
+                <option value="previous_month">Previous Calendar Month</option>
+                <option value="current_month">Current Calendar Month</option>
+                <option value="overall">Overall Admission Ledger</option>
+                <option value="custom">Custom Date Range</option>
+              </select>
+            </div>
+            {adHocPreset === 'custom' ? (
+              <>
+                <div className="space-y-1">
+                  <Label htmlFor="adhoc-from">From Date</Label>
+                  <Input
+                    id="adhoc-from"
+                    type="date"
+                    value={adHocFromDate}
+                    onChange={(e) => setAdHocFromDate(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="adhoc-to">To Date</Label>
+                  <Input
+                    id="adhoc-to"
+                    type="date"
+                    value={adHocToDate}
+                    onChange={(e) => setAdHocToDate(e.target.value)}
+                  />
+                </div>
+              </>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              disabled={loadingAdHocPreview}
+              onClick={() => {
+                void (async () => {
+                  setLoadingAdHocPreview(true);
+                  setError(null);
+                  try {
+                    const preview = await previewAdHocStatement({
+                      patientName: dashboard.patient.patientName,
+                      preset: adHocPreset,
+                      ...(adHocPreset === 'custom'
+                        ? { fromDate: adHocFromDate, toDate: adHocToDate }
+                        : {}),
+                    });
+                    setAdHocPreview(preview);
+                  } catch (err) {
+                    setError(
+                      err instanceof ApiClientError
+                        ? err.message
+                        : 'Unable to render statement preview.',
+                    );
+                  } finally {
+                    setLoadingAdHocPreview(false);
+                  }
+                })();
+              }}
+            >
+              <FileText className="h-4 w-4" />
+              <span>
+                {loadingAdHocPreview
+                  ? 'Rendering SF-REP-04...'
+                  : 'Preview & Save as PDF'}
+              </span>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <StatementHtmlPreviewModal
+        title={`Patient Financial Statement — ${adHocPreview?.statementNumber ?? ''}`}
+        subtitle={adHocPreview?.periodLabel}
+        html={adHocPreview?.html ?? null}
+        onClose={() => setAdHocPreview(null)}
+      />
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
@@ -908,13 +1012,24 @@ export function PatientFinancePage() {
                       id="tx-type"
                       className={SELECT_CLASSES}
                       value={draft.transactionType}
-                      onChange={(e) =>
-                        setDraft((p) => ({
-                          ...p,
-                          transactionType: e.target
-                            .value as FinanceTransactionType,
-                        }))
-                      }
+                      onChange={(e) => {
+                        const nextType = e.target.value as FinanceTransactionType;
+                        setDraft((p) => {
+                          if (nextType === 'REFUND') {
+                            return {
+                              ...p,
+                              transactionType: nextType,
+                              status: 'REFUNDED',
+                              isSettled: false,
+                            };
+                          }
+                          return {
+                            ...p,
+                            transactionType: nextType,
+                            status: p.status === 'REFUNDED' ? 'PENDING' : p.status,
+                          };
+                        });
+                      }}
                     >
                       {TRANSACTION_TYPES.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1111,8 +1226,10 @@ export function PatientFinancePage() {
                     >
                       <option value="PENDING">Pending (Not Yet Made)</option>
                       <option value="COMPLETED">Completed / Made</option>
-                      <option value="CANCELLED">Cancelled</option>
                       <option value="REFUNDED">Refunded</option>
+                      {draft.editingId && draft.status === 'CANCELLED' ? (
+                        <option value="CANCELLED">Cancelled</option>
+                      ) : null}
                     </select>
                   </div>
 
@@ -1722,39 +1839,7 @@ export function PatientFinancePage() {
                                     >
                                       <Edit3 className="h-3.5 w-3.5" />
                                     </Button>
-                                    {tx.status !== 'CANCELLED' ? (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() =>
-                                          void handleStatusTransition(
-                                            tx,
-                                            'CANCELLED',
-                                          )
-                                        }
-                                        title="Mark Cancelled"
-                                      >
-                                        <Ban className="h-3.5 w-3.5 text-[#991B1B]" />
-                                      </Button>
-                                    ) : null}
-                                      {tx.status !== 'REFUNDED' ? (
-                                        <Button
-                                          type="button"
-                                          size="sm"
-                                          variant="ghost"
-                                          onClick={() =>
-                                            void handleStatusTransition(
-                                              tx,
-                                              'REFUNDED',
-                                            )
-                                          }
-                                          title="Mark Refunded"
-                                        >
-                                          <RotateCcw className="h-3.5 w-3.5 text-[#4A5D5B]" />
-                                        </Button>
-                                      ) : null}
-                                      {confirmDeleteId === tx.id ? (
+                                    {confirmDeleteId === tx.id ? (
                                         <>
                                           <Button
                                             type="button"

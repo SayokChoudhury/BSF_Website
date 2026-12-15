@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, FileText } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import {
+  deferPrerenderOnOffline,
   getCachedPage,
   getPageWithOptionalDraft,
   getSectionString,
@@ -104,6 +105,7 @@ async function TermsContent() {
   );
 
   const isOffline = !result.ok && result.isOffline;
+  await deferPrerenderOnOffline(isOffline);
 
   return (
     <div className="bg-[#F8FAF9]">

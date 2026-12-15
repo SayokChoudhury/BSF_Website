@@ -104,7 +104,12 @@ const SETTINGS_TABS: readonly TabDefinition[] = [
   },
 ];
 
-type MediaTargetField = 'logoMediaId' | 'faviconMediaId' | 'ogImageMediaId';
+type MediaTargetField =
+  | 'logoMediaId'
+  | 'faviconMediaId'
+  | 'ogImageMediaId'
+  | 'upiQrMediaId'
+  | 'backgroundImageMediaId';
 
 const EMPTY_BANK_DETAILS: DonationBankDetails = {
   accountName: '',
@@ -113,6 +118,7 @@ const EMPTY_BANK_DETAILS: DonationBankDetails = {
   bankName: '',
   branch: '',
   upiId: '',
+  upiQrMediaId: null,
 };
 
 function formatApiError(err: unknown, fallback: string): string {
@@ -210,6 +216,7 @@ export function SettingsPage() {
       text: '',
       ctaLabel: null,
       ctaUrl: null,
+      backgroundImageMediaId: null,
     });
 
   const [mediaPreviewUrls, setMediaPreviewUrls] = React.useState<
@@ -218,6 +225,8 @@ export function SettingsPage() {
     logoMediaId: null,
     faviconMediaId: null,
     ogImageMediaId: null,
+    upiQrMediaId: null,
+    backgroundImageMediaId: null,
   });
   const [pickerTarget, setPickerTarget] =
     React.useState<MediaTargetField | null>(null);
@@ -358,6 +367,7 @@ export function SettingsPage() {
               bankName: rawBank.bankName ?? '',
               branch: rawBank.branch ?? '',
               upiId: rawBank.upiId ?? '',
+              upiQrMediaId: rawBank.upiQrMediaId ?? null,
             }
           : EMPTY_BANK_DETAILS,
       );
@@ -375,12 +385,20 @@ export function SettingsPage() {
         ctaUrl: asNullableString(
           rawBanner?.ctaUrl ?? publicSettings.announcement_banner.ctaUrl,
         ),
+        backgroundImageMediaId: asNullableString(
+          rawBanner?.backgroundImageMediaId ??
+            publicSettings.announcement_banner.backgroundImageMediaId,
+        ),
       });
 
       setMediaPreviewUrls({
         logoMediaId: publicSettings.site_identity.logoUrl ?? null,
         faviconMediaId: publicSettings.site_identity.faviconUrl ?? null,
         ogImageMediaId: publicSettings.seo_defaults.ogImageUrl ?? null,
+        upiQrMediaId:
+          publicSettings.donation_info.bankDetails?.upiQrImageUrl ?? null,
+        backgroundImageMediaId:
+          publicSettings.announcement_banner.backgroundImageUrl ?? null,
       });
     } catch (err) {
       setError(formatApiError(err, 'Unable to load website settings.'));
@@ -401,6 +419,13 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: asset.id }));
     } else if (pickerTarget === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: asset.id }));
+    } else if (pickerTarget === 'upiQrMediaId') {
+      setBankDraft((prev) => ({ ...prev, upiQrMediaId: asset.id }));
+    } else if (pickerTarget === 'backgroundImageMediaId') {
+      setAnnouncementBanner((prev) => ({
+        ...prev,
+        backgroundImageMediaId: asset.id,
+      }));
     }
     setMediaPreviewUrls((prev) => ({
       ...prev,
@@ -416,11 +441,18 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: null }));
     } else if (field === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: null }));
+    } else if (field === 'upiQrMediaId') {
+      setBankDraft((prev) => ({ ...prev, upiQrMediaId: null }));
+    } else if (field === 'backgroundImageMediaId') {
+      setAnnouncementBanner((prev) => ({
+        ...prev,
+        backgroundImageMediaId: null,
+      }));
     }
     setMediaPreviewUrls((prev) => ({ ...prev, [field]: null }));
   }
 
-  async function handleSaveActiveTab(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSaveActiveTab(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError(null);
@@ -507,6 +539,7 @@ export function SettingsPage() {
                   ...(bankDraft.upiId?.trim()
                     ? { upiId: bankDraft.upiId.trim() }
                     : {}),
+                  upiQrMediaId: bankDraft.upiQrMediaId ?? null,
                 }
               : null,
           };
@@ -518,6 +551,8 @@ export function SettingsPage() {
             text: announcementBanner.text.trim(),
             ctaLabel: announcementBanner.ctaLabel?.trim() || null,
             ctaUrl: announcementBanner.ctaUrl?.trim() || null,
+            backgroundImageMediaId:
+              announcementBanner.backgroundImageMediaId ?? null,
           };
           break;
         }
@@ -1020,6 +1055,15 @@ export function SettingsPage() {
                       />
                     </div>
                   </div>
+
+                  <MediaSlotField
+                    label="Banner Background Image (optional)"
+                    helperText="Displayed softly at mild transparency behind the announcement text across the public website. Text still displays cleanly when no image is chosen."
+                    mediaId={announcementBanner.backgroundImageMediaId ?? null}
+                    previewUrl={mediaPreviewUrls.backgroundImageMediaId}
+                    onPick={() => setPickerTarget('backgroundImageMediaId')}
+                    onClear={() => handleClearMedia('backgroundImageMediaId')}
+                  />
                 </div>
               ) : null}
 
@@ -1288,6 +1332,16 @@ export function SettingsPage() {
                           maxLength={120}
                         />
                       </div>
+                      <div className="sm:col-span-2">
+                        <MediaSlotField
+                          label="UPI QR Code Image (optional)"
+                          helperText="Upload or choose a verified UPI QR code image. Displayed below UPI ID on /donate; if left empty while UPI ID is provided, a UPI QR code is generated automatically."
+                          mediaId={bankDraft.upiQrMediaId ?? null}
+                          previewUrl={mediaPreviewUrls.upiQrMediaId}
+                          onPick={() => setPickerTarget('upiQrMediaId')}
+                          onClear={() => handleClearMedia('upiQrMediaId')}
+                        />
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -1372,6 +1426,15 @@ export function SettingsPage() {
                       />
                     </div>
                   </div>
+
+                  <MediaSlotField
+                    label="Banner Background Image (optional)"
+                    helperText="Displayed softly at mild transparency behind the announcement text across the public website. Text still displays cleanly when no image is chosen."
+                    mediaId={announcementBanner.backgroundImageMediaId ?? null}
+                    previewUrl={mediaPreviewUrls.backgroundImageMediaId}
+                    onPick={() => setPickerTarget('backgroundImageMediaId')}
+                    onClear={() => handleClearMedia('backgroundImageMediaId')}
+                  />
                 </div>
               ) : null}
 
@@ -1397,9 +1460,19 @@ export function SettingsPage() {
             ? siteIdentity.logoMediaId
             : pickerTarget === 'faviconMediaId'
               ? siteIdentity.faviconMediaId
-              : seoDefaults.ogImageMediaId
+              : pickerTarget === 'upiQrMediaId'
+                ? (bankDraft.upiQrMediaId ?? null)
+                : pickerTarget === 'backgroundImageMediaId'
+                  ? (announcementBanner.backgroundImageMediaId ?? null)
+                  : seoDefaults.ogImageMediaId
         }
-        defaultCategory="brand"
+        defaultCategory={
+          pickerTarget === 'upiQrMediaId'
+            ? 'general'
+            : pickerTarget === 'backgroundImageMediaId'
+              ? 'announcements'
+              : 'brand'
+        }
         title="Select Asset from Media Library"
       />
     </div>

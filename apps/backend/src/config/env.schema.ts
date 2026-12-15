@@ -24,6 +24,21 @@ const optionalTrimmedString = z.preprocess(
   z.string().optional().default(''),
 );
 
+const optionalDatabaseUrlSchema = z.preprocess(
+  (val) => {
+    if (val === undefined || val === null) return undefined;
+    const raw = toTrimmedString(val);
+    return raw === '' ? undefined : raw;
+  },
+  z
+    .string()
+    .refine(
+      (val) => val.startsWith('postgresql://') || val.startsWith('postgres://'),
+      'DIRECT_URL must start with postgresql:// or postgres://',
+    )
+    .optional(),
+);
+
 const optionalPortSchema = z.preprocess((val) => {
   if (val === undefined || val === null) return undefined;
   const raw = toTrimmedString(val);
@@ -31,6 +46,14 @@ const optionalPortSchema = z.preprocess((val) => {
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }, z.number().int('SMTP_PORT must be an integer').min(1, 'SMTP_PORT must be between 1 and 65535').max(65535, 'SMTP_PORT must be between 1 and 65535').optional());
+
+const optionalKeepaliveMinutesSchema = z.preprocess((val) => {
+  if (val === undefined || val === null) return 0;
+  const raw = toTrimmedString(val);
+  if (raw === '') return 0;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}, z.number().int('DB_KEEPALIVE_INTERVAL_MINUTES must be an integer').min(0, 'DB_KEEPALIVE_INTERVAL_MINUTES must be 0 or greater').max(10080, 'DB_KEEPALIVE_INTERVAL_MINUTES must not exceed 10080 (7 days)'));
 
 const optionalMailboxSchema = z.preprocess(
   (val) => {
@@ -61,6 +84,7 @@ const envBaseSchema = z.object({
       (val) => val.startsWith('postgresql://') || val.startsWith('postgres://'),
       'DATABASE_URL must start with postgresql:// or postgres://',
     ),
+  DIRECT_URL: optionalDatabaseUrlSchema,
   FRONTEND_ORIGIN: z.url({ message: 'FRONTEND_ORIGIN must be a valid URL' }),
 
   SESSION_SECRET: z
@@ -80,6 +104,13 @@ const envBaseSchema = z.object({
   STORAGE_ENDPOINT: z.url({ message: 'STORAGE_ENDPOINT must be a valid URL' }),
   STORAGE_REGION: z.string().min(1, 'STORAGE_REGION is required'),
   STORAGE_BUCKET: z.string().min(1, 'STORAGE_BUCKET is required'),
+  STORAGE_INVOICE_BUCKET: optionalTrimmedString,
+  STORAGE_INVOICE_PRESIGN_TTL_SECONDS: z.coerce
+    .number()
+    .int('STORAGE_INVOICE_PRESIGN_TTL_SECONDS must be an integer')
+    .min(60, 'STORAGE_INVOICE_PRESIGN_TTL_SECONDS must be at least 60 seconds')
+    .max(300, 'STORAGE_INVOICE_PRESIGN_TTL_SECONDS must not exceed 300 seconds')
+    .default(180),
   STORAGE_ACCESS_KEY: z.string().min(1, 'STORAGE_ACCESS_KEY is required'),
   STORAGE_SECRET_KEY: z.string().min(1, 'STORAGE_SECRET_KEY is required'),
   STORAGE_PUBLIC_BASE_URL: z.url({
@@ -99,6 +130,13 @@ const envBaseSchema = z.object({
       .optional(),
   ),
   RESEND_API_KEY: optionalTrimmedString,
+  RESEND_DAILY_SEND_LIMIT: z.coerce
+    .number()
+    .int('RESEND_DAILY_SEND_LIMIT must be an integer')
+    .min(1, 'RESEND_DAILY_SEND_LIMIT must be at least 1')
+    .max(100, 'RESEND_DAILY_SEND_LIMIT must not exceed 100 on Resend Free Tier')
+    .default(90),
+  RESEND_WEBHOOK_SECRET: optionalTrimmedString,
   SMTP_HOST: optionalTrimmedString,
   SMTP_PORT: optionalPortSchema,
   SMTP_USER: optionalTrimmedString,
@@ -127,10 +165,46 @@ const envBaseSchema = z.object({
   PG_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
   SHARP_MEMORY_CACHE_MB: z.coerce.number().int().min(0).max(256).default(20),
   SHARP_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+  DB_KEEPALIVE_INTERVAL_MINUTES: optionalKeepaliveMinutesSchema,
+
+  // Server-Side GitHub Actions workflow_dispatch Integration (Never exposed to browser)
+  GITHUB_ACTIONS_DISPATCH_TOKEN: optionalTrimmedString,
+  GITHUB_REPOSITORY_OWNER: optionalTrimmedString,
+  GITHUB_REPOSITORY_NAME: optionalTrimmedString,
+  GITHUB_WORKFLOW_REF: optionalTrimmedString,
+  GITHUB_TARGET_ENVIRONMENT: z.preprocess(
+    (val) => {
+      if (typeof val !== 'string') return undefined;
+      const trimmed = val.trim();
+      return trimmed === '' ? undefined : trimmed;
+    },
+    z.enum(['preprod', 'production']).optional(),
+  ),
+  GITHUB_STATEMENT_WORKFLOW_FILE: optionalTrimmedString,
+  GITHUB_EMAIL_WORKFLOW_FILE: optionalTrimmedString,
 });
+
+export function deriveDefaultInvoiceBucket(mediaBucket: string): string {
+  const normalized = mediaBucket.trim();
+  if (normalized.endsWith('-media') && normalized.length > '-media'.length) {
+    return `${normalized.slice(0, -'-media'.length)}-invoices`;
+  }
+  return 'bsf-invoices';
+}
 
 const envSchema = envBaseSchema
   .superRefine((val, ctx) => {
+    const resolvedInvoiceBucket =
+      val.STORAGE_INVOICE_BUCKET ||
+      deriveDefaultInvoiceBucket(val.STORAGE_BUCKET);
+    if (resolvedInvoiceBucket === val.STORAGE_BUCKET.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_INVOICE_BUCKET'],
+        message:
+          'STORAGE_INVOICE_BUCKET must be isolated from public media STORAGE_BUCKET',
+      });
+    }
     if (!val.MAIL_PROVIDER && val.NODE_ENV === 'production') {
       ctx.addIssue({
         code: 'custom',
@@ -197,7 +271,18 @@ const envSchema = envBaseSchema
   })
   .transform((val) => ({
     ...val,
+    STORAGE_INVOICE_BUCKET:
+      val.STORAGE_INVOICE_BUCKET ||
+      deriveDefaultInvoiceBucket(val.STORAGE_BUCKET),
     MAIL_PROVIDER: (val.MAIL_PROVIDER ?? 'smtp') as 'resend' | 'smtp',
+    GITHUB_WORKFLOW_REF: val.GITHUB_WORKFLOW_REF || 'master',
+    GITHUB_TARGET_ENVIRONMENT:
+      val.GITHUB_TARGET_ENVIRONMENT ??
+      (val.NODE_ENV === 'production' ? 'production' : 'preprod'),
+    GITHUB_STATEMENT_WORKFLOW_FILE:
+      val.GITHUB_STATEMENT_WORKFLOW_FILE || 'financial-statement-worker.yml',
+    GITHUB_EMAIL_WORKFLOW_FILE:
+      val.GITHUB_EMAIL_WORKFLOW_FILE || 'financial-email-worker.yml',
   }));
 
 export type BackendEnv = z.infer<typeof envSchema>;

@@ -41,6 +41,12 @@ const SENSITIVE_KEY_FRAGMENTS = [
   'remarks',
   'diagnosis',
   'message',
+  'guardianemail',
+  'recipientemail',
+  'snapshotpayload',
+  'statementhtml',
+  'presignedurl',
+  'signedurl',
 ];
 
 function isSensitiveKey(key: string): boolean {

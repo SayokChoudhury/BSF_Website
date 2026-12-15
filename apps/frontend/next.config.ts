@@ -99,6 +99,13 @@ const allowLocalStorage = isLocalStorageOrigin();
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  cacheLife: {
+    cms: {
+      stale: 30,
+      revalidate: 60,
+      expire: 300,
+    },
+  },
   images: {
     remotePatterns: buildStorageRemotePatterns(allowLocalStorage),
     dangerouslyAllowLocalIP: allowLocalStorage,

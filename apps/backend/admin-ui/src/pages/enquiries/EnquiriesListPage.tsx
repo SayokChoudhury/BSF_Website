@@ -104,7 +104,7 @@ export function EnquiriesListPage() {
     void loadList(filters);
   }, [filters, loadList]);
 
-  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSearchSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setFilters((prev) => ({ ...prev, page: 1, search: searchDraft }));
   }

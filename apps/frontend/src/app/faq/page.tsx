@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight, HelpCircle } from "lucide-react";
 import { FaqAccordionClient } from "@/components/faq/FaqAccordionClient";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
-import { getCachedFaqs } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedFaqs } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -22,6 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 async function FaqContent() {
   const result = await getCachedFaqs();
   const isOffline = !result.ok && result.isOffline;
+  await deferPrerenderOnOffline(isOffline);
   const groups = result.ok ? result.data : [];
 
   return (

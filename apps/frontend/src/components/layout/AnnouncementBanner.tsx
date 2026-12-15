@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Megaphone, X } from "lucide-react";
 import type { PublicAnnouncementBanner } from "@/types/settings";
@@ -18,6 +19,7 @@ export function AnnouncementBanner({ banner }: AnnouncementBannerProps) {
 
   const ctaUrl = banner.ctaUrl?.trim() ?? "";
   const ctaLabel = banner.ctaLabel?.trim() || "Learn more";
+  const bgImageUrl = banner.backgroundImageUrl?.trim() || null;
   const isInternalLink = ctaUrl.startsWith("/");
   const isExternalLink = /^https?:\/\//i.test(ctaUrl);
 
@@ -25,9 +27,26 @@ export function AnnouncementBanner({ banner }: AnnouncementBannerProps) {
     <div
       role="region"
       aria-label="Foundation announcement"
-      className="border-b border-[#0f3634] bg-[#144542] text-white"
+      className="relative overflow-hidden border-b border-[#0f3634] bg-[#144542] text-white"
     >
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-10">
+      {bgImageUrl ? (
+        <>
+          <Image
+            src={bgImageUrl}
+            alt=""
+            aria-hidden="true"
+            fill
+            sizes="100vw"
+            unoptimized
+            className="pointer-events-none object-cover opacity-25 select-none"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[#144542]/45"
+          />
+        </>
+      ) : null}
+      <div className="relative z-10 mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-10">
         <div className="flex min-w-0 flex-1 items-center gap-2.5 text-sm leading-snug">
           <Megaphone
             className="h-4 w-4 shrink-0 text-[#B9E9E4]"

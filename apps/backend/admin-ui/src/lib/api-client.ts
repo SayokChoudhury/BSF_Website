@@ -50,15 +50,29 @@ import type {
   WebsiteSettingKey,
 } from '@/types/governance';
 import type {
+  AdHocPreviewResponse,
   AdmissionSuggestionView,
+  BatchRecipientPreviewResponse,
+  EmailCampaignSummaryView,
+  EmailDeliveryLogItemView,
+  EmailDeliveryStatus,
+  EmailQuotaStatusView,
   FinancePaymentMethod,
   FinanceTransactionStatus,
   FinanceTransactionType,
   FinanceTransactionView,
+  GithubDispatchFeedback,
+  InvoiceBatchDetailView,
+  InvoiceBatchSummaryView,
   PatientAdmissionDetailView,
   PatientAdmissionListItemView,
   PatientFinanceDashboardResponse,
   PatientFinanceSummaryView,
+  PatientStatementListItemView,
+  StatementBatchStatus,
+  StatementDownloadUrlResponse,
+  StatementPeriodPreset,
+  StoredStatementPreviewResponse,
 } from '@/types/step42b';
 
 export const CSRF_COOKIE_NAME = 'bsf_csrf';
@@ -1324,7 +1338,7 @@ export async function fetchAdminAdmissions(filters: {
   page?: number;
   limit?: number;
   search?: string;
-  dischargeStatus?: string;
+  admissionStatus?: string;
   admissionType?: string;
   fromDate?: string;
   toDate?: string;
@@ -1333,8 +1347,8 @@ export async function fetchAdminAdmissions(filters: {
   if (filters.page) params.set('page', String(filters.page));
   if (filters.limit) params.set('limit', String(filters.limit));
   if (filters.search?.trim()) params.set('search', filters.search.trim());
-  if (filters.dischargeStatus?.trim()) {
-    params.set('dischargeStatus', filters.dischargeStatus.trim());
+  if (filters.admissionStatus?.trim()) {
+    params.set('admissionStatus', filters.admissionStatus.trim());
   }
   if (filters.admissionType?.trim()) {
     params.set('admissionType', filters.admissionType.trim());
@@ -1379,6 +1393,34 @@ export async function updateAdminAdmission(
     {
       method: 'PATCH',
       body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function uploadAdmissionPatientPhoto(
+  patientName: string,
+  file: File,
+): Promise<PatientAdmissionDetailView> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await apiFetch<PatientAdmissionDetailView>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/photo`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
+  return res.data;
+}
+
+export async function deleteAdmissionPatientPhoto(
+  patientName: string,
+): Promise<PatientAdmissionDetailView> {
+  const res = await apiFetch<PatientAdmissionDetailView>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/photo`,
+    {
+      method: 'DELETE',
     },
   );
   return res.data;
@@ -1502,4 +1544,334 @@ export async function exportPatientFinanceExcel(
     `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance/export?format=xlsx`,
     `${safeName}_Finance_${currentDate}.xlsx`,
   );
+}
+
+// ============================================================================
+// STEP 64: STATEMENTS, BATCHES, GUARDIAN VERIFICATION & EMAIL AUTOMATION
+// ============================================================================
+
+export async function verifyAdmissionGuardianEmail(
+  patientName: string,
+  payload: { verified: boolean; note: string },
+): Promise<PatientAdmissionDetailView> {
+  const res = await apiFetch<PatientAdmissionDetailView>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/guardian-email/verify`,
+    { method: 'POST', body: payload },
+  );
+  return res.data;
+}
+
+export async function updateAdmissionGuardianPreferences(
+  patientName: string,
+  payload: { statementEmailExcluded: boolean; reason?: string },
+): Promise<PatientAdmissionDetailView> {
+  const res = await apiFetch<PatientAdmissionDetailView>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/guardian-email/preferences`,
+    { method: 'PATCH', body: payload },
+  );
+  return res.data;
+}
+
+export async function triggerDischargeSettlement(
+  patientName: string,
+  payload: { dischargeDate?: string; dispatchWorker?: boolean } = {},
+): Promise<{
+  batchId: string;
+  statementId: string;
+  statementNumber: string;
+  created: boolean;
+  dischargeDate: string;
+  dispatch: GithubDispatchFeedback | null;
+}> {
+  const res = await apiFetch<{
+    batchId: string;
+    statementId: string;
+    statementNumber: string;
+    created: boolean;
+    dischargeDate: string;
+    dispatch: GithubDispatchFeedback | null;
+  }>(
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/discharge-settlement`,
+    { method: 'POST', body: payload },
+  );
+  return res.data;
+}
+
+export async function fetchFinanceStatements(filters: {
+  page?: number;
+  limit?: number;
+  patientName?: string;
+  billingYearMonth?: string;
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.patientName?.trim()) params.set('patientName', filters.patientName.trim());
+  if (filters.billingYearMonth?.trim()) {
+    params.set('billingYearMonth', filters.billingYearMonth.trim());
+  }
+  const qs = params.toString();
+  return apiFetch<{
+    items: PatientStatementListItemView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/finance/statements${qs ? `?${qs}` : ''}`);
+}
+
+export async function previewAdHocStatement(payload: {
+  patientName: string;
+  preset: StatementPeriodPreset;
+  fromDate?: string;
+  toDate?: string;
+}): Promise<AdHocPreviewResponse> {
+  const res = await apiFetch<AdHocPreviewResponse>(
+    '/api/v1/admin/finance/statements/ad-hoc-preview',
+    { method: 'POST', body: payload },
+  );
+  return res.data;
+}
+
+export async function generateArchivedStatement(payload: {
+  patientName: string;
+  preset: StatementPeriodPreset;
+  fromDate?: string;
+  toDate?: string;
+  dispatchWorker?: boolean;
+}) {
+  const res = await apiFetch<{
+    batchId: string;
+    statementId: string;
+    statementNumber: string;
+    created: boolean;
+    alreadyPending?: boolean;
+    message?: string;
+    dispatch: GithubDispatchFeedback | null;
+  }>('/api/v1/admin/finance/statements/generate', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function regenerateStatement(
+  statementId: string,
+  payload: { reason: string; dispatchWorker?: boolean },
+) {
+  const res = await apiFetch<{
+    batchId: string | null;
+    statementId: string;
+    versionNumber?: number;
+    ignored?: boolean;
+    alreadyPending?: boolean;
+    created?: boolean;
+    message?: string;
+    dispatch?: GithubDispatchFeedback | null;
+  }>(`/api/v1/admin/finance/statements/${encodeURIComponent(statementId)}/regenerate`, {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function fetchStoredStatementPreview(
+  statementId: string,
+): Promise<StoredStatementPreviewResponse> {
+  const res = await apiFetch<StoredStatementPreviewResponse>(
+    `/api/v1/admin/finance/statements/${encodeURIComponent(statementId)}/preview`,
+  );
+  return res.data;
+}
+
+export async function mintStatementDownloadUrl(
+  statementId: string,
+): Promise<StatementDownloadUrlResponse> {
+  const res = await apiFetch<StatementDownloadUrlResponse>(
+    `/api/v1/admin/finance/statements/${encodeURIComponent(statementId)}/download-url`,
+  );
+  return res.data;
+}
+
+export async function fetchInvoiceBatches(filters: {
+  page?: number;
+  limit?: number;
+  status?: StatementBatchStatus | '';
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.status) params.set('status', filters.status);
+  const qs = params.toString();
+  return apiFetch<{
+    items: InvoiceBatchSummaryView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/finance/batches${qs ? `?${qs}` : ''}`);
+}
+
+export async function fetchInvoiceBatchDetail(
+  batchId: string,
+): Promise<InvoiceBatchDetailView> {
+  const res = await apiFetch<InvoiceBatchDetailView>(
+    `/api/v1/admin/finance/batches/${encodeURIComponent(batchId)}`,
+  );
+  return res.data;
+}
+
+export async function triggerMonthlyInvoiceBatch(
+  payload: { referenceDate?: string; dispatchWorker?: boolean } = {},
+) {
+  const res = await apiFetch<{
+    batchId: string;
+    billingYearMonth: string;
+    created: boolean;
+    totalQueuedJobs: number;
+    pendingInBatch: number;
+    status: StatementBatchStatus;
+    dispatch: GithubDispatchFeedback | null;
+  }>('/api/v1/admin/finance/batches/monthly', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function retryFailedInvoiceBatch(batchId: string) {
+  const res = await apiFetch<{
+    batchId: string;
+    retriedCount: number;
+    dispatch: GithubDispatchFeedback | null;
+  }>(`/api/v1/admin/finance/batches/${encodeURIComponent(batchId)}/retry-failed`, {
+    method: 'POST',
+    body: {},
+  });
+  return res.data;
+}
+
+export async function deletePendingInvoiceBatch(batchId: string) {
+  const res = await apiFetch<{
+    deleted: boolean;
+    batchId: string;
+    removedJobsCount: number;
+  }>(`/api/v1/admin/finance/batches/${encodeURIComponent(batchId)}`, {
+    method: 'DELETE',
+  });
+  return res.data;
+}
+
+export async function fetchEmailQuotaStatus(): Promise<EmailQuotaStatusView> {
+  const res = await apiFetch<EmailQuotaStatusView>(
+    '/api/v1/admin/finance/email-quota',
+  );
+  return res.data;
+}
+
+export async function fetchEmailCampaigns(filters: {
+  page?: number;
+  limit?: number;
+  billingYearMonth?: string;
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.billingYearMonth?.trim()) {
+    params.set('billingYearMonth', filters.billingYearMonth.trim());
+  }
+  const qs = params.toString();
+  return apiFetch<{
+    items: EmailCampaignSummaryView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/finance/campaigns${qs ? `?${qs}` : ''}`);
+}
+
+export async function previewBatchEmailRecipients(
+  batchId: string,
+): Promise<BatchRecipientPreviewResponse> {
+  const res = await apiFetch<BatchRecipientPreviewResponse>(
+    `/api/v1/admin/finance/batches/${encodeURIComponent(batchId)}/email-preview`,
+  );
+  return res.data;
+}
+
+export async function createEmailCampaign(batchId: string) {
+  const res = await apiFetch<{
+    campaignId: string;
+    created: boolean;
+    status: string;
+    verifiedRecipients: number;
+    excludedRecipients: number;
+  }>('/api/v1/admin/finance/campaigns', {
+    method: 'POST',
+    body: { batchId },
+  });
+  return res.data;
+}
+
+export async function sendEmailCampaign(campaignId: string) {
+  const res = await apiFetch<{
+    campaignId: string;
+    pendingCount: number;
+    dispatch: GithubDispatchFeedback | null;
+  }>(`/api/v1/admin/finance/campaigns/${encodeURIComponent(campaignId)}/send`, {
+    method: 'POST',
+    body: {},
+  });
+  return res.data;
+}
+
+export async function deleteQueuedEmailCampaign(campaignId: string) {
+  const res = await apiFetch<{
+    deleted: boolean;
+    campaignId: string;
+    removedDeliveriesCount: number;
+  }>(`/api/v1/admin/finance/campaigns/${encodeURIComponent(campaignId)}`, {
+    method: 'DELETE',
+  });
+  return res.data;
+}
+
+export async function retryFailedEmailCampaign(campaignId: string) {
+  const res = await apiFetch<{
+    campaignId: string;
+    retriedCount: number;
+    dispatch: GithubDispatchFeedback | null;
+  }>(`/api/v1/admin/finance/campaigns/${encodeURIComponent(campaignId)}/retry-failed`, {
+    method: 'POST',
+    body: {},
+  });
+  return res.data;
+}
+
+export async function fetchEmailDeliveryLogs(filters: {
+  page?: number;
+  limit?: number;
+  campaignId?: string;
+  deliveryStatus?: EmailDeliveryStatus | '';
+  patientName?: string;
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.campaignId?.trim()) params.set('campaignId', filters.campaignId.trim());
+  if (filters.deliveryStatus) params.set('deliveryStatus', filters.deliveryStatus);
+  if (filters.patientName?.trim()) params.set('patientName', filters.patientName.trim());
+  const qs = params.toString();
+  return apiFetch<{
+    items: EmailDeliveryLogItemView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/finance/delivery-logs${qs ? `?${qs}` : ''}`);
+}
+
+export async function authorizeManualEmailResend(
+  deliveryId: string,
+  reason: string,
+) {
+  const res = await apiFetch<{
+    deliveryJobId: string;
+    campaignId: string;
+    resendSequence: number;
+    queueStatus: string;
+    deliveryStatus: string;
+  }>(`/api/v1/admin/finance/deliveries/${encodeURIComponent(deliveryId)}/resend`, {
+    method: 'POST',
+    body: { reason },
+  });
+  return res.data;
 }

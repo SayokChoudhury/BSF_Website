@@ -48,6 +48,8 @@ export interface DonationBankDetails {
   bankName: string;
   branch?: string;
   upiId?: string;
+  upiQrMediaId?: string | null;
+  upiQrImageUrl?: string | null;
 }
 
 export interface DonationInfoSetting {
@@ -62,6 +64,7 @@ export interface AnnouncementBannerSetting {
   text: string;
   ctaLabel: string | null;
   ctaUrl: string | null;
+  backgroundImageMediaId?: string | null;
 }
 
 export interface AdminWebsiteSettingView {
@@ -83,7 +86,9 @@ export interface PublicSettingsPayload {
     ogImageUrl: string | null;
   };
   donation_info: DonationInfoSetting;
-  announcement_banner: AnnouncementBannerSetting;
+  announcement_banner: AnnouncementBannerSetting & {
+    backgroundImageUrl?: string | null;
+  };
 }
 
 export interface AdminUserSummaryView {

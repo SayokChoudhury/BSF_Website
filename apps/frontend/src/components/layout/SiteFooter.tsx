@@ -151,10 +151,10 @@ export function SiteFooter({ settings }: SiteFooterProps) {
 
   return (
     <footer className="border-t border-[#D8E3E1] bg-[#EEF4F3] text-[#1A2423]">
-      <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-10">
-        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
+      <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-10">
+        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand & Mission */}
-          <div className="space-y-4 lg:col-span-4">
+          <div className="space-y-4 md:col-span-2 lg:col-span-3">
             <div className="flex items-center gap-3">
               <BrandLogoMark
                 siteIdentity={site_identity}
@@ -202,7 +202,7 @@ export function SiteFooter({ settings }: SiteFooterProps) {
           </div>
 
           {/* Care & Information */}
-          <div className="space-y-3 lg:col-span-3">
+          <div className="space-y-3 lg:col-span-2">
             <h2 className="font-[family-name:var(--font-plus-jakarta)] text-sm font-bold tracking-wide text-[#144542] uppercase">
               Care &amp; Information
             </h2>
@@ -239,95 +239,99 @@ export function SiteFooter({ settings }: SiteFooterProps) {
             </ul>
           </div>
 
-          {/* Bolpur Campus Contact */}
-          <div className="space-y-3 lg:col-span-3">
+          {/* Bolpur Campus Contact & Side-by-Side Compact Map */}
+          <div className="space-y-3 md:col-span-2 lg:col-span-5">
             <h2 className="font-[family-name:var(--font-plus-jakarta)] text-sm font-bold tracking-wide text-[#144542] uppercase">
               {city} Campus
             </h2>
-            <ul className="space-y-2.5 text-sm text-[#4A5D5B]">
-              <li className="flex items-start gap-2.5">
-                <MapPin
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
-                  aria-hidden="true"
-                />
-                <span>{verifiedAddress}</span>
-              </li>
-
-              {verifiedPhones.map((phone) => (
-                <li key={phone} className="flex items-center gap-2.5">
-                  <Phone
-                    className="h-4 w-4 shrink-0 text-[#1E5F5B]"
-                    aria-hidden="true"
-                  />
-                  <a
-                    href={`tel:${phone.replace(/[^\d+]/g, "")}`}
-                    className="font-medium text-[#144542] hover:underline"
-                  >
-                    {phone}
-                  </a>
-                </li>
-              ))}
-
-              {verifiedWhatsapp && whatsappHref ? (
-                <li className="flex items-center gap-2.5">
-                  <MessageCircle
-                    className="h-4 w-4 shrink-0 text-[#1E5F5B]"
-                    aria-hidden="true"
-                  />
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#144542] hover:underline"
-                  >
-                    <span>WhatsApp: {verifiedWhatsapp}</span>
-                    <ExternalLink
-                      className="h-3 w-3 shrink-0"
-                      aria-hidden="true"
-                    />
-                  </a>
-                </li>
-              ) : null}
-
-              {verifiedEmail ? (
-                <li className="flex items-center gap-2.5">
-                  <Mail
-                    className="h-4 w-4 shrink-0 text-[#1E5F5B]"
-                    aria-hidden="true"
-                  />
-                  <a
-                    href={`mailto:${verifiedEmail}`}
-                    className="break-all font-medium text-[#144542] hover:underline"
-                  >
-                    {verifiedEmail}
-                  </a>
-                </li>
-              ) : null}
-
-              {verifiedOfficeHours ? (
-                <li className="flex items-start gap-2.5">
-                  <Clock
+            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+              <ul className="space-y-2 text-sm text-[#4A5D5B]">
+                <li className="flex items-start gap-2">
+                  <MapPin
                     className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
                     aria-hidden="true"
                   />
-                  <span>{verifiedOfficeHours}</span>
+                  <span>{verifiedAddress}</span>
                 </li>
-              ) : null}
-            </ul>
 
-            <FooterCampusMap
-              embedUrl={resolvedMapEmbed}
-              mapsLinkUrl={resolvedMapLink}
-              locationLabel={verifiedAddress}
-              siteName={site_identity.name}
-            />
+                {verifiedPhones.map((phone) => (
+                  <li key={phone} className="flex items-center gap-2">
+                    <Phone
+                      className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                      aria-hidden="true"
+                    />
+                    <a
+                      href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+                      className="font-medium text-[#144542] hover:underline"
+                    >
+                      {phone}
+                    </a>
+                  </li>
+                ))}
 
-            <Link
-              href="/enquire"
-              className="mt-2 inline-flex min-h-10 items-center justify-center rounded-lg border border-[#1E5F5B] bg-white px-4 py-2 text-xs font-semibold text-[#1E5F5B] transition-colors hover:bg-[#1E5F5B] hover:text-white"
-            >
-              Submit a Confidential Enquiry
-            </Link>
+                {verifiedWhatsapp && whatsappHref ? (
+                  <li className="flex items-center gap-2">
+                    <MessageCircle
+                      className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                      aria-hidden="true"
+                    />
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-[#144542] hover:underline"
+                    >
+                      <span>WhatsApp: {verifiedWhatsapp}</span>
+                      <ExternalLink
+                        className="h-3 w-3 shrink-0"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </li>
+                ) : null}
+
+                {verifiedEmail ? (
+                  <li className="flex items-center gap-2">
+                    <Mail
+                      className="h-4 w-4 shrink-0 text-[#1E5F5B]"
+                      aria-hidden="true"
+                    />
+                    <a
+                      href={`mailto:${verifiedEmail}`}
+                      className="break-all font-medium text-[#144542] hover:underline"
+                    >
+                      {verifiedEmail}
+                    </a>
+                  </li>
+                ) : null}
+
+                {verifiedOfficeHours ? (
+                  <li className="flex items-start gap-2">
+                    <Clock
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#1E5F5B]"
+                      aria-hidden="true"
+                    />
+                    <span>{verifiedOfficeHours}</span>
+                  </li>
+                ) : null}
+              </ul>
+
+              <div className="space-y-2.5">
+                <FooterCampusMap
+                  embedUrl={resolvedMapEmbed}
+                  mapsLinkUrl={resolvedMapLink}
+                  locationLabel={verifiedAddress}
+                  siteName={site_identity.name}
+                />
+
+                <Link
+                  href="/enquire"
+                  className="inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-[#1E5F5B] bg-white px-3 py-2 text-xs font-semibold text-[#1E5F5B] transition-colors hover:bg-[#1E5F5B] hover:text-white"
+                >
+                  Submit a Confidential Enquiry
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
 

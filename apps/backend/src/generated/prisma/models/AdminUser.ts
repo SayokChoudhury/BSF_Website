@@ -278,8 +278,14 @@ export type AdminUserWhereInput = {
   updatedServices?: Prisma.ServiceListRelationFilter
   createdAdmissions?: Prisma.PatientAdmissionListRelationFilter
   updatedAdmissions?: Prisma.PatientAdmissionListRelationFilter
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionListRelationFilter
   createdTransactions?: Prisma.PatientFinancialTransactionListRelationFilter
   updatedTransactions?: Prisma.PatientFinancialTransactionListRelationFilter
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchListRelationFilter
+  generatedStatementVersions?: Prisma.PatientStatementVersionListRelationFilter
+  createdEmailCampaigns?: Prisma.EmailCampaignListRelationFilter
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
 }
 
 export type AdminUserOrderByWithRelationInput = {
@@ -308,8 +314,14 @@ export type AdminUserOrderByWithRelationInput = {
   updatedServices?: Prisma.ServiceOrderByRelationAggregateInput
   createdAdmissions?: Prisma.PatientAdmissionOrderByRelationAggregateInput
   updatedAdmissions?: Prisma.PatientAdmissionOrderByRelationAggregateInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionOrderByRelationAggregateInput
   createdTransactions?: Prisma.PatientFinancialTransactionOrderByRelationAggregateInput
   updatedTransactions?: Prisma.PatientFinancialTransactionOrderByRelationAggregateInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchOrderByRelationAggregateInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionOrderByRelationAggregateInput
+  createdEmailCampaigns?: Prisma.EmailCampaignOrderByRelationAggregateInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobOrderByRelationAggregateInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobOrderByRelationAggregateInput
 }
 
 export type AdminUserWhereUniqueInput = Prisma.AtLeast<{
@@ -341,8 +353,14 @@ export type AdminUserWhereUniqueInput = Prisma.AtLeast<{
   updatedServices?: Prisma.ServiceListRelationFilter
   createdAdmissions?: Prisma.PatientAdmissionListRelationFilter
   updatedAdmissions?: Prisma.PatientAdmissionListRelationFilter
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionListRelationFilter
   createdTransactions?: Prisma.PatientFinancialTransactionListRelationFilter
   updatedTransactions?: Prisma.PatientFinancialTransactionListRelationFilter
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchListRelationFilter
+  generatedStatementVersions?: Prisma.PatientStatementVersionListRelationFilter
+  createdEmailCampaigns?: Prisma.EmailCampaignListRelationFilter
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
 }, "id">
 
 export type AdminUserOrderByWithAggregationInput = {
@@ -407,8 +425,14 @@ export type AdminUserCreateInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateInput = {
@@ -437,8 +461,14 @@ export type AdminUserUncheckedCreateInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUpdateInput = {
@@ -467,8 +497,14 @@ export type AdminUserUpdateInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateInput = {
@@ -497,8 +533,14 @@ export type AdminUserUncheckedUpdateInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateManyInput = {
@@ -823,6 +865,12 @@ export type AdminUserCreateNestedOneWithoutUpdatedAdmissionsInput = {
   connect?: Prisma.AdminUserWhereUniqueInput
 }
 
+export type AdminUserCreateNestedOneWithoutVerifiedGuardianAdmissionsInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutVerifiedGuardianAdmissionsInput, Prisma.AdminUserUncheckedCreateWithoutVerifiedGuardianAdmissionsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutVerifiedGuardianAdmissionsInput
+  connect?: Prisma.AdminUserWhereUniqueInput
+}
+
 export type AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput = {
   create?: Prisma.XOR<Prisma.AdminUserCreateWithoutCreatedAdmissionsInput, Prisma.AdminUserUncheckedCreateWithoutCreatedAdmissionsInput>
   connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutCreatedAdmissionsInput
@@ -841,6 +889,16 @@ export type AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput = {
   delete?: Prisma.AdminUserWhereInput | boolean
   connect?: Prisma.AdminUserWhereUniqueInput
   update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutUpdatedAdmissionsInput, Prisma.AdminUserUpdateWithoutUpdatedAdmissionsInput>, Prisma.AdminUserUncheckedUpdateWithoutUpdatedAdmissionsInput>
+}
+
+export type AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutVerifiedGuardianAdmissionsInput, Prisma.AdminUserUncheckedCreateWithoutVerifiedGuardianAdmissionsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutVerifiedGuardianAdmissionsInput
+  upsert?: Prisma.AdminUserUpsertWithoutVerifiedGuardianAdmissionsInput
+  disconnect?: Prisma.AdminUserWhereInput | boolean
+  delete?: Prisma.AdminUserWhereInput | boolean
+  connect?: Prisma.AdminUserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutVerifiedGuardianAdmissionsInput, Prisma.AdminUserUpdateWithoutVerifiedGuardianAdmissionsInput>, Prisma.AdminUserUncheckedUpdateWithoutVerifiedGuardianAdmissionsInput>
 }
 
 export type AdminUserCreateNestedOneWithoutCreatedTransactionsInput = {
@@ -875,6 +933,86 @@ export type AdminUserUpdateOneWithoutUpdatedTransactionsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutUpdatedTransactionsInput, Prisma.AdminUserUpdateWithoutUpdatedTransactionsInput>, Prisma.AdminUserUncheckedUpdateWithoutUpdatedTransactionsInput>
 }
 
+export type AdminUserCreateNestedOneWithoutTriggeredInvoiceBatchesInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutTriggeredInvoiceBatchesInput, Prisma.AdminUserUncheckedCreateWithoutTriggeredInvoiceBatchesInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutTriggeredInvoiceBatchesInput
+  connect?: Prisma.AdminUserWhereUniqueInput
+}
+
+export type AdminUserUpdateOneWithoutTriggeredInvoiceBatchesNestedInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutTriggeredInvoiceBatchesInput, Prisma.AdminUserUncheckedCreateWithoutTriggeredInvoiceBatchesInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutTriggeredInvoiceBatchesInput
+  upsert?: Prisma.AdminUserUpsertWithoutTriggeredInvoiceBatchesInput
+  disconnect?: Prisma.AdminUserWhereInput | boolean
+  delete?: Prisma.AdminUserWhereInput | boolean
+  connect?: Prisma.AdminUserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutTriggeredInvoiceBatchesInput, Prisma.AdminUserUpdateWithoutTriggeredInvoiceBatchesInput>, Prisma.AdminUserUncheckedUpdateWithoutTriggeredInvoiceBatchesInput>
+}
+
+export type AdminUserCreateNestedOneWithoutGeneratedStatementVersionsInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutGeneratedStatementVersionsInput, Prisma.AdminUserUncheckedCreateWithoutGeneratedStatementVersionsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutGeneratedStatementVersionsInput
+  connect?: Prisma.AdminUserWhereUniqueInput
+}
+
+export type AdminUserUpdateOneWithoutGeneratedStatementVersionsNestedInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutGeneratedStatementVersionsInput, Prisma.AdminUserUncheckedCreateWithoutGeneratedStatementVersionsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutGeneratedStatementVersionsInput
+  upsert?: Prisma.AdminUserUpsertWithoutGeneratedStatementVersionsInput
+  disconnect?: Prisma.AdminUserWhereInput | boolean
+  delete?: Prisma.AdminUserWhereInput | boolean
+  connect?: Prisma.AdminUserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutGeneratedStatementVersionsInput, Prisma.AdminUserUpdateWithoutGeneratedStatementVersionsInput>, Prisma.AdminUserUncheckedUpdateWithoutGeneratedStatementVersionsInput>
+}
+
+export type AdminUserCreateNestedOneWithoutCreatedEmailCampaignsInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutCreatedEmailCampaignsInput, Prisma.AdminUserUncheckedCreateWithoutCreatedEmailCampaignsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutCreatedEmailCampaignsInput
+  connect?: Prisma.AdminUserWhereUniqueInput
+}
+
+export type AdminUserUpdateOneWithoutCreatedEmailCampaignsNestedInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutCreatedEmailCampaignsInput, Prisma.AdminUserUncheckedCreateWithoutCreatedEmailCampaignsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutCreatedEmailCampaignsInput
+  upsert?: Prisma.AdminUserUpsertWithoutCreatedEmailCampaignsInput
+  disconnect?: Prisma.AdminUserWhereInput | boolean
+  delete?: Prisma.AdminUserWhereInput | boolean
+  connect?: Prisma.AdminUserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutCreatedEmailCampaignsInput, Prisma.AdminUserUpdateWithoutCreatedEmailCampaignsInput>, Prisma.AdminUserUncheckedUpdateWithoutCreatedEmailCampaignsInput>
+}
+
+export type AdminUserCreateNestedOneWithoutInitiatedEmailDeliveriesInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedEmailDeliveriesInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutInitiatedEmailDeliveriesInput
+  connect?: Prisma.AdminUserWhereUniqueInput
+}
+
+export type AdminUserCreateNestedOneWithoutResentEmailDeliveriesInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutResentEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutResentEmailDeliveriesInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutResentEmailDeliveriesInput
+  connect?: Prisma.AdminUserWhereUniqueInput
+}
+
+export type AdminUserUpdateOneWithoutInitiatedEmailDeliveriesNestedInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedEmailDeliveriesInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutInitiatedEmailDeliveriesInput
+  upsert?: Prisma.AdminUserUpsertWithoutInitiatedEmailDeliveriesInput
+  disconnect?: Prisma.AdminUserWhereInput | boolean
+  delete?: Prisma.AdminUserWhereInput | boolean
+  connect?: Prisma.AdminUserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutInitiatedEmailDeliveriesInput, Prisma.AdminUserUpdateWithoutInitiatedEmailDeliveriesInput>, Prisma.AdminUserUncheckedUpdateWithoutInitiatedEmailDeliveriesInput>
+}
+
+export type AdminUserUpdateOneWithoutResentEmailDeliveriesNestedInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutResentEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutResentEmailDeliveriesInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutResentEmailDeliveriesInput
+  upsert?: Prisma.AdminUserUpsertWithoutResentEmailDeliveriesInput
+  disconnect?: Prisma.AdminUserWhereInput | boolean
+  delete?: Prisma.AdminUserWhereInput | boolean
+  connect?: Prisma.AdminUserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutResentEmailDeliveriesInput, Prisma.AdminUserUpdateWithoutResentEmailDeliveriesInput>, Prisma.AdminUserUncheckedUpdateWithoutResentEmailDeliveriesInput>
+}
+
 export type AdminUserCreateWithoutRoleAssignmentsInput = {
   id?: string
   email: string
@@ -900,8 +1038,14 @@ export type AdminUserCreateWithoutRoleAssignmentsInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutRoleAssignmentsInput = {
@@ -929,8 +1073,14 @@ export type AdminUserUncheckedCreateWithoutRoleAssignmentsInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutRoleAssignmentsInput = {
@@ -963,8 +1113,14 @@ export type AdminUserCreateWithoutAssignedRolesByMeInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutAssignedRolesByMeInput = {
@@ -992,8 +1148,14 @@ export type AdminUserUncheckedCreateWithoutAssignedRolesByMeInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutAssignedRolesByMeInput = {
@@ -1037,8 +1199,14 @@ export type AdminUserUpdateWithoutRoleAssignmentsInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutRoleAssignmentsInput = {
@@ -1066,8 +1234,14 @@ export type AdminUserUncheckedUpdateWithoutRoleAssignmentsInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUpsertWithoutAssignedRolesByMeInput = {
@@ -1106,8 +1280,14 @@ export type AdminUserUpdateWithoutAssignedRolesByMeInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutAssignedRolesByMeInput = {
@@ -1135,8 +1315,14 @@ export type AdminUserUncheckedUpdateWithoutAssignedRolesByMeInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutSessionsInput = {
@@ -1164,8 +1350,14 @@ export type AdminUserCreateWithoutSessionsInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutSessionsInput = {
@@ -1193,8 +1385,14 @@ export type AdminUserUncheckedCreateWithoutSessionsInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutSessionsInput = {
@@ -1238,8 +1436,14 @@ export type AdminUserUpdateWithoutSessionsInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutSessionsInput = {
@@ -1267,8 +1471,14 @@ export type AdminUserUncheckedUpdateWithoutSessionsInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutPasswordResetTokensInput = {
@@ -1296,8 +1506,14 @@ export type AdminUserCreateWithoutPasswordResetTokensInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutPasswordResetTokensInput = {
@@ -1325,8 +1541,14 @@ export type AdminUserUncheckedCreateWithoutPasswordResetTokensInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutPasswordResetTokensInput = {
@@ -1370,8 +1592,14 @@ export type AdminUserUpdateWithoutPasswordResetTokensInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutPasswordResetTokensInput = {
@@ -1399,8 +1627,14 @@ export type AdminUserUncheckedUpdateWithoutPasswordResetTokensInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutAssignedEnquiriesInput = {
@@ -1428,8 +1662,14 @@ export type AdminUserCreateWithoutAssignedEnquiriesInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutAssignedEnquiriesInput = {
@@ -1457,8 +1697,14 @@ export type AdminUserUncheckedCreateWithoutAssignedEnquiriesInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutAssignedEnquiriesInput = {
@@ -1502,8 +1748,14 @@ export type AdminUserUpdateWithoutAssignedEnquiriesInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutAssignedEnquiriesInput = {
@@ -1531,8 +1783,14 @@ export type AdminUserUncheckedUpdateWithoutAssignedEnquiriesInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutEnquiryFollowUpsInput = {
@@ -1560,8 +1818,14 @@ export type AdminUserCreateWithoutEnquiryFollowUpsInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutEnquiryFollowUpsInput = {
@@ -1589,8 +1853,14 @@ export type AdminUserUncheckedCreateWithoutEnquiryFollowUpsInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutEnquiryFollowUpsInput = {
@@ -1634,8 +1904,14 @@ export type AdminUserUpdateWithoutEnquiryFollowUpsInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutEnquiryFollowUpsInput = {
@@ -1663,8 +1939,14 @@ export type AdminUserUncheckedUpdateWithoutEnquiryFollowUpsInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutUploadedMediaInput = {
@@ -1692,8 +1974,14 @@ export type AdminUserCreateWithoutUploadedMediaInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUploadedMediaInput = {
@@ -1721,8 +2009,14 @@ export type AdminUserUncheckedCreateWithoutUploadedMediaInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUploadedMediaInput = {
@@ -1766,8 +2060,14 @@ export type AdminUserUpdateWithoutUploadedMediaInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUploadedMediaInput = {
@@ -1795,8 +2095,14 @@ export type AdminUserUncheckedUpdateWithoutUploadedMediaInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutUpdatedSettingsInput = {
@@ -1824,8 +2130,14 @@ export type AdminUserCreateWithoutUpdatedSettingsInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedSettingsInput = {
@@ -1853,8 +2165,14 @@ export type AdminUserUncheckedCreateWithoutUpdatedSettingsInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedSettingsInput = {
@@ -1898,8 +2216,14 @@ export type AdminUserUpdateWithoutUpdatedSettingsInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedSettingsInput = {
@@ -1927,8 +2251,14 @@ export type AdminUserUncheckedUpdateWithoutUpdatedSettingsInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutAuditLogsInput = {
@@ -1956,8 +2286,14 @@ export type AdminUserCreateWithoutAuditLogsInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutAuditLogsInput = {
@@ -1985,8 +2321,14 @@ export type AdminUserUncheckedCreateWithoutAuditLogsInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutAuditLogsInput = {
@@ -2030,8 +2372,14 @@ export type AdminUserUpdateWithoutAuditLogsInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutAuditLogsInput = {
@@ -2059,8 +2407,14 @@ export type AdminUserUncheckedUpdateWithoutAuditLogsInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutUpdatedPagesInput = {
@@ -2088,8 +2442,14 @@ export type AdminUserCreateWithoutUpdatedPagesInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedPagesInput = {
@@ -2117,8 +2477,14 @@ export type AdminUserUncheckedCreateWithoutUpdatedPagesInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedPagesInput = {
@@ -2162,8 +2528,14 @@ export type AdminUserUpdateWithoutUpdatedPagesInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedPagesInput = {
@@ -2191,8 +2563,14 @@ export type AdminUserUncheckedUpdateWithoutUpdatedPagesInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutCreatedServicesInput = {
@@ -2220,8 +2598,14 @@ export type AdminUserCreateWithoutCreatedServicesInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutCreatedServicesInput = {
@@ -2249,8 +2633,14 @@ export type AdminUserUncheckedCreateWithoutCreatedServicesInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutCreatedServicesInput = {
@@ -2283,8 +2673,14 @@ export type AdminUserCreateWithoutUpdatedServicesInput = {
   createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedServicesInput = {
@@ -2312,8 +2708,14 @@ export type AdminUserUncheckedCreateWithoutUpdatedServicesInput = {
   createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedServicesInput = {
@@ -2357,8 +2759,14 @@ export type AdminUserUpdateWithoutCreatedServicesInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutCreatedServicesInput = {
@@ -2386,8 +2794,14 @@ export type AdminUserUncheckedUpdateWithoutCreatedServicesInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUpsertWithoutUpdatedServicesInput = {
@@ -2426,8 +2840,14 @@ export type AdminUserUpdateWithoutUpdatedServicesInput = {
   createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedServicesInput = {
@@ -2455,8 +2875,14 @@ export type AdminUserUncheckedUpdateWithoutUpdatedServicesInput = {
   createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutCreatedAdmissionsInput = {
@@ -2484,8 +2910,14 @@ export type AdminUserCreateWithoutCreatedAdmissionsInput = {
   createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutCreatedAdmissionsInput = {
@@ -2513,8 +2945,14 @@ export type AdminUserUncheckedCreateWithoutCreatedAdmissionsInput = {
   createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutCreatedAdmissionsInput = {
@@ -2547,8 +2985,14 @@ export type AdminUserCreateWithoutUpdatedAdmissionsInput = {
   createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedAdmissionsInput = {
@@ -2576,13 +3020,94 @@ export type AdminUserUncheckedCreateWithoutUpdatedAdmissionsInput = {
   createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedAdmissionsInput = {
   where: Prisma.AdminUserWhereUniqueInput
   create: Prisma.XOR<Prisma.AdminUserCreateWithoutUpdatedAdmissionsInput, Prisma.AdminUserUncheckedCreateWithoutUpdatedAdmissionsInput>
+}
+
+export type AdminUserCreateWithoutVerifiedGuardianAdmissionsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserUncheckedCreateWithoutVerifiedGuardianAdmissionsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserCreateOrConnectWithoutVerifiedGuardianAdmissionsInput = {
+  where: Prisma.AdminUserWhereUniqueInput
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutVerifiedGuardianAdmissionsInput, Prisma.AdminUserUncheckedCreateWithoutVerifiedGuardianAdmissionsInput>
 }
 
 export type AdminUserUpsertWithoutCreatedAdmissionsInput = {
@@ -2621,8 +3146,14 @@ export type AdminUserUpdateWithoutCreatedAdmissionsInput = {
   createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutCreatedAdmissionsInput = {
@@ -2650,8 +3181,14 @@ export type AdminUserUncheckedUpdateWithoutCreatedAdmissionsInput = {
   createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUpsertWithoutUpdatedAdmissionsInput = {
@@ -2690,8 +3227,14 @@ export type AdminUserUpdateWithoutUpdatedAdmissionsInput = {
   createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedAdmissionsInput = {
@@ -2719,8 +3262,95 @@ export type AdminUserUncheckedUpdateWithoutUpdatedAdmissionsInput = {
   createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserUpsertWithoutVerifiedGuardianAdmissionsInput = {
+  update: Prisma.XOR<Prisma.AdminUserUpdateWithoutVerifiedGuardianAdmissionsInput, Prisma.AdminUserUncheckedUpdateWithoutVerifiedGuardianAdmissionsInput>
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutVerifiedGuardianAdmissionsInput, Prisma.AdminUserUncheckedCreateWithoutVerifiedGuardianAdmissionsInput>
+  where?: Prisma.AdminUserWhereInput
+}
+
+export type AdminUserUpdateToOneWithWhereWithoutVerifiedGuardianAdmissionsInput = {
+  where?: Prisma.AdminUserWhereInput
+  data: Prisma.XOR<Prisma.AdminUserUpdateWithoutVerifiedGuardianAdmissionsInput, Prisma.AdminUserUncheckedUpdateWithoutVerifiedGuardianAdmissionsInput>
+}
+
+export type AdminUserUpdateWithoutVerifiedGuardianAdmissionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserUncheckedUpdateWithoutVerifiedGuardianAdmissionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserCreateWithoutCreatedTransactionsInput = {
@@ -2749,7 +3379,13 @@ export type AdminUserCreateWithoutCreatedTransactionsInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutCreatedTransactionsInput = {
@@ -2778,7 +3414,13 @@ export type AdminUserUncheckedCreateWithoutCreatedTransactionsInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutCreatedTransactionsInput = {
@@ -2812,7 +3454,13 @@ export type AdminUserCreateWithoutUpdatedTransactionsInput = {
   updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedTransactionsInput = {
@@ -2841,7 +3489,13 @@ export type AdminUserUncheckedCreateWithoutUpdatedTransactionsInput = {
   updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedTransactionsInput = {
@@ -2886,7 +3540,13 @@ export type AdminUserUpdateWithoutCreatedTransactionsInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutCreatedTransactionsInput = {
@@ -2915,7 +3575,13 @@ export type AdminUserUncheckedUpdateWithoutCreatedTransactionsInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUpsertWithoutUpdatedTransactionsInput = {
@@ -2955,7 +3621,13 @@ export type AdminUserUpdateWithoutUpdatedTransactionsInput = {
   updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedTransactionsInput = {
@@ -2984,7 +3656,793 @@ export type AdminUserUncheckedUpdateWithoutUpdatedTransactionsInput = {
   updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
   createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
   updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
   createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserCreateWithoutTriggeredInvoiceBatchesInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserUncheckedCreateWithoutTriggeredInvoiceBatchesInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserCreateOrConnectWithoutTriggeredInvoiceBatchesInput = {
+  where: Prisma.AdminUserWhereUniqueInput
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutTriggeredInvoiceBatchesInput, Prisma.AdminUserUncheckedCreateWithoutTriggeredInvoiceBatchesInput>
+}
+
+export type AdminUserUpsertWithoutTriggeredInvoiceBatchesInput = {
+  update: Prisma.XOR<Prisma.AdminUserUpdateWithoutTriggeredInvoiceBatchesInput, Prisma.AdminUserUncheckedUpdateWithoutTriggeredInvoiceBatchesInput>
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutTriggeredInvoiceBatchesInput, Prisma.AdminUserUncheckedCreateWithoutTriggeredInvoiceBatchesInput>
+  where?: Prisma.AdminUserWhereInput
+}
+
+export type AdminUserUpdateToOneWithWhereWithoutTriggeredInvoiceBatchesInput = {
+  where?: Prisma.AdminUserWhereInput
+  data: Prisma.XOR<Prisma.AdminUserUpdateWithoutTriggeredInvoiceBatchesInput, Prisma.AdminUserUncheckedUpdateWithoutTriggeredInvoiceBatchesInput>
+}
+
+export type AdminUserUpdateWithoutTriggeredInvoiceBatchesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserUncheckedUpdateWithoutTriggeredInvoiceBatchesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserCreateWithoutGeneratedStatementVersionsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserUncheckedCreateWithoutGeneratedStatementVersionsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserCreateOrConnectWithoutGeneratedStatementVersionsInput = {
+  where: Prisma.AdminUserWhereUniqueInput
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutGeneratedStatementVersionsInput, Prisma.AdminUserUncheckedCreateWithoutGeneratedStatementVersionsInput>
+}
+
+export type AdminUserUpsertWithoutGeneratedStatementVersionsInput = {
+  update: Prisma.XOR<Prisma.AdminUserUpdateWithoutGeneratedStatementVersionsInput, Prisma.AdminUserUncheckedUpdateWithoutGeneratedStatementVersionsInput>
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutGeneratedStatementVersionsInput, Prisma.AdminUserUncheckedCreateWithoutGeneratedStatementVersionsInput>
+  where?: Prisma.AdminUserWhereInput
+}
+
+export type AdminUserUpdateToOneWithWhereWithoutGeneratedStatementVersionsInput = {
+  where?: Prisma.AdminUserWhereInput
+  data: Prisma.XOR<Prisma.AdminUserUpdateWithoutGeneratedStatementVersionsInput, Prisma.AdminUserUncheckedUpdateWithoutGeneratedStatementVersionsInput>
+}
+
+export type AdminUserUpdateWithoutGeneratedStatementVersionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserUncheckedUpdateWithoutGeneratedStatementVersionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserCreateWithoutCreatedEmailCampaignsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserUncheckedCreateWithoutCreatedEmailCampaignsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserCreateOrConnectWithoutCreatedEmailCampaignsInput = {
+  where: Prisma.AdminUserWhereUniqueInput
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutCreatedEmailCampaignsInput, Prisma.AdminUserUncheckedCreateWithoutCreatedEmailCampaignsInput>
+}
+
+export type AdminUserUpsertWithoutCreatedEmailCampaignsInput = {
+  update: Prisma.XOR<Prisma.AdminUserUpdateWithoutCreatedEmailCampaignsInput, Prisma.AdminUserUncheckedUpdateWithoutCreatedEmailCampaignsInput>
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutCreatedEmailCampaignsInput, Prisma.AdminUserUncheckedCreateWithoutCreatedEmailCampaignsInput>
+  where?: Prisma.AdminUserWhereInput
+}
+
+export type AdminUserUpdateToOneWithWhereWithoutCreatedEmailCampaignsInput = {
+  where?: Prisma.AdminUserWhereInput
+  data: Prisma.XOR<Prisma.AdminUserUpdateWithoutCreatedEmailCampaignsInput, Prisma.AdminUserUncheckedUpdateWithoutCreatedEmailCampaignsInput>
+}
+
+export type AdminUserUpdateWithoutCreatedEmailCampaignsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserUncheckedUpdateWithoutCreatedEmailCampaignsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserCreateWithoutInitiatedEmailDeliveriesInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserUncheckedCreateWithoutInitiatedEmailDeliveriesInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
+}
+
+export type AdminUserCreateOrConnectWithoutInitiatedEmailDeliveriesInput = {
+  where: Prisma.AdminUserWhereUniqueInput
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedEmailDeliveriesInput>
+}
+
+export type AdminUserCreateWithoutResentEmailDeliveriesInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+}
+
+export type AdminUserUncheckedCreateWithoutResentEmailDeliveriesInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+}
+
+export type AdminUserCreateOrConnectWithoutResentEmailDeliveriesInput = {
+  where: Prisma.AdminUserWhereUniqueInput
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutResentEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutResentEmailDeliveriesInput>
+}
+
+export type AdminUserUpsertWithoutInitiatedEmailDeliveriesInput = {
+  update: Prisma.XOR<Prisma.AdminUserUpdateWithoutInitiatedEmailDeliveriesInput, Prisma.AdminUserUncheckedUpdateWithoutInitiatedEmailDeliveriesInput>
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedEmailDeliveriesInput>
+  where?: Prisma.AdminUserWhereInput
+}
+
+export type AdminUserUpdateToOneWithWhereWithoutInitiatedEmailDeliveriesInput = {
+  where?: Prisma.AdminUserWhereInput
+  data: Prisma.XOR<Prisma.AdminUserUpdateWithoutInitiatedEmailDeliveriesInput, Prisma.AdminUserUncheckedUpdateWithoutInitiatedEmailDeliveriesInput>
+}
+
+export type AdminUserUpdateWithoutInitiatedEmailDeliveriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserUncheckedUpdateWithoutInitiatedEmailDeliveriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
+}
+
+export type AdminUserUpsertWithoutResentEmailDeliveriesInput = {
+  update: Prisma.XOR<Prisma.AdminUserUpdateWithoutResentEmailDeliveriesInput, Prisma.AdminUserUncheckedUpdateWithoutResentEmailDeliveriesInput>
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutResentEmailDeliveriesInput, Prisma.AdminUserUncheckedCreateWithoutResentEmailDeliveriesInput>
+  where?: Prisma.AdminUserWhereInput
+}
+
+export type AdminUserUpdateToOneWithWhereWithoutResentEmailDeliveriesInput = {
+  where?: Prisma.AdminUserWhereInput
+  data: Prisma.XOR<Prisma.AdminUserUpdateWithoutResentEmailDeliveriesInput, Prisma.AdminUserUncheckedUpdateWithoutResentEmailDeliveriesInput>
+}
+
+export type AdminUserUpdateWithoutResentEmailDeliveriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+}
+
+export type AdminUserUncheckedUpdateWithoutResentEmailDeliveriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 
@@ -3007,8 +4465,14 @@ export type AdminUserCountOutputType = {
   updatedServices: number
   createdAdmissions: number
   updatedAdmissions: number
+  verifiedGuardianAdmissions: number
   createdTransactions: number
   updatedTransactions: number
+  triggeredInvoiceBatches: number
+  generatedStatementVersions: number
+  createdEmailCampaigns: number
+  initiatedEmailDeliveries: number
+  resentEmailDeliveries: number
 }
 
 export type AdminUserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -3026,8 +4490,14 @@ export type AdminUserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensi
   updatedServices?: boolean | AdminUserCountOutputTypeCountUpdatedServicesArgs
   createdAdmissions?: boolean | AdminUserCountOutputTypeCountCreatedAdmissionsArgs
   updatedAdmissions?: boolean | AdminUserCountOutputTypeCountUpdatedAdmissionsArgs
+  verifiedGuardianAdmissions?: boolean | AdminUserCountOutputTypeCountVerifiedGuardianAdmissionsArgs
   createdTransactions?: boolean | AdminUserCountOutputTypeCountCreatedTransactionsArgs
   updatedTransactions?: boolean | AdminUserCountOutputTypeCountUpdatedTransactionsArgs
+  triggeredInvoiceBatches?: boolean | AdminUserCountOutputTypeCountTriggeredInvoiceBatchesArgs
+  generatedStatementVersions?: boolean | AdminUserCountOutputTypeCountGeneratedStatementVersionsArgs
+  createdEmailCampaigns?: boolean | AdminUserCountOutputTypeCountCreatedEmailCampaignsArgs
+  initiatedEmailDeliveries?: boolean | AdminUserCountOutputTypeCountInitiatedEmailDeliveriesArgs
+  resentEmailDeliveries?: boolean | AdminUserCountOutputTypeCountResentEmailDeliveriesArgs
 }
 
 /**
@@ -3141,6 +4611,13 @@ export type AdminUserCountOutputTypeCountUpdatedAdmissionsArgs<ExtArgs extends r
 /**
  * AdminUserCountOutputType without action
  */
+export type AdminUserCountOutputTypeCountVerifiedGuardianAdmissionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.PatientAdmissionWhereInput
+}
+
+/**
+ * AdminUserCountOutputType without action
+ */
 export type AdminUserCountOutputTypeCountCreatedTransactionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.PatientFinancialTransactionWhereInput
 }
@@ -3150,6 +4627,41 @@ export type AdminUserCountOutputTypeCountCreatedTransactionsArgs<ExtArgs extends
  */
 export type AdminUserCountOutputTypeCountUpdatedTransactionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.PatientFinancialTransactionWhereInput
+}
+
+/**
+ * AdminUserCountOutputType without action
+ */
+export type AdminUserCountOutputTypeCountTriggeredInvoiceBatchesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.InvoiceBatchWhereInput
+}
+
+/**
+ * AdminUserCountOutputType without action
+ */
+export type AdminUserCountOutputTypeCountGeneratedStatementVersionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.PatientStatementVersionWhereInput
+}
+
+/**
+ * AdminUserCountOutputType without action
+ */
+export type AdminUserCountOutputTypeCountCreatedEmailCampaignsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.EmailCampaignWhereInput
+}
+
+/**
+ * AdminUserCountOutputType without action
+ */
+export type AdminUserCountOutputTypeCountInitiatedEmailDeliveriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.EmailDeliveryJobWhereInput
+}
+
+/**
+ * AdminUserCountOutputType without action
+ */
+export type AdminUserCountOutputTypeCountResentEmailDeliveriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.EmailDeliveryJobWhereInput
 }
 
 
@@ -3179,8 +4691,14 @@ export type AdminUserSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   updatedServices?: boolean | Prisma.AdminUser$updatedServicesArgs<ExtArgs>
   createdAdmissions?: boolean | Prisma.AdminUser$createdAdmissionsArgs<ExtArgs>
   updatedAdmissions?: boolean | Prisma.AdminUser$updatedAdmissionsArgs<ExtArgs>
+  verifiedGuardianAdmissions?: boolean | Prisma.AdminUser$verifiedGuardianAdmissionsArgs<ExtArgs>
   createdTransactions?: boolean | Prisma.AdminUser$createdTransactionsArgs<ExtArgs>
   updatedTransactions?: boolean | Prisma.AdminUser$updatedTransactionsArgs<ExtArgs>
+  triggeredInvoiceBatches?: boolean | Prisma.AdminUser$triggeredInvoiceBatchesArgs<ExtArgs>
+  generatedStatementVersions?: boolean | Prisma.AdminUser$generatedStatementVersionsArgs<ExtArgs>
+  createdEmailCampaigns?: boolean | Prisma.AdminUser$createdEmailCampaignsArgs<ExtArgs>
+  initiatedEmailDeliveries?: boolean | Prisma.AdminUser$initiatedEmailDeliveriesArgs<ExtArgs>
+  resentEmailDeliveries?: boolean | Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs>
   _count?: boolean | Prisma.AdminUserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["adminUser"]>
 
@@ -3242,8 +4760,14 @@ export type AdminUserInclude<ExtArgs extends runtime.Types.Extensions.InternalAr
   updatedServices?: boolean | Prisma.AdminUser$updatedServicesArgs<ExtArgs>
   createdAdmissions?: boolean | Prisma.AdminUser$createdAdmissionsArgs<ExtArgs>
   updatedAdmissions?: boolean | Prisma.AdminUser$updatedAdmissionsArgs<ExtArgs>
+  verifiedGuardianAdmissions?: boolean | Prisma.AdminUser$verifiedGuardianAdmissionsArgs<ExtArgs>
   createdTransactions?: boolean | Prisma.AdminUser$createdTransactionsArgs<ExtArgs>
   updatedTransactions?: boolean | Prisma.AdminUser$updatedTransactionsArgs<ExtArgs>
+  triggeredInvoiceBatches?: boolean | Prisma.AdminUser$triggeredInvoiceBatchesArgs<ExtArgs>
+  generatedStatementVersions?: boolean | Prisma.AdminUser$generatedStatementVersionsArgs<ExtArgs>
+  createdEmailCampaigns?: boolean | Prisma.AdminUser$createdEmailCampaignsArgs<ExtArgs>
+  initiatedEmailDeliveries?: boolean | Prisma.AdminUser$initiatedEmailDeliveriesArgs<ExtArgs>
+  resentEmailDeliveries?: boolean | Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs>
   _count?: boolean | Prisma.AdminUserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type AdminUserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -3266,8 +4790,14 @@ export type $AdminUserPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     updatedServices: Prisma.$ServicePayload<ExtArgs>[]
     createdAdmissions: Prisma.$PatientAdmissionPayload<ExtArgs>[]
     updatedAdmissions: Prisma.$PatientAdmissionPayload<ExtArgs>[]
+    verifiedGuardianAdmissions: Prisma.$PatientAdmissionPayload<ExtArgs>[]
     createdTransactions: Prisma.$PatientFinancialTransactionPayload<ExtArgs>[]
     updatedTransactions: Prisma.$PatientFinancialTransactionPayload<ExtArgs>[]
+    triggeredInvoiceBatches: Prisma.$InvoiceBatchPayload<ExtArgs>[]
+    generatedStatementVersions: Prisma.$PatientStatementVersionPayload<ExtArgs>[]
+    createdEmailCampaigns: Prisma.$EmailCampaignPayload<ExtArgs>[]
+    initiatedEmailDeliveries: Prisma.$EmailDeliveryJobPayload<ExtArgs>[]
+    resentEmailDeliveries: Prisma.$EmailDeliveryJobPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -3689,8 +5219,14 @@ export interface Prisma__AdminUserClient<T, Null = never, ExtArgs extends runtim
   updatedServices<T extends Prisma.AdminUser$updatedServicesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$updatedServicesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ServicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   createdAdmissions<T extends Prisma.AdminUser$createdAdmissionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$createdAdmissionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientAdmissionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   updatedAdmissions<T extends Prisma.AdminUser$updatedAdmissionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$updatedAdmissionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientAdmissionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  verifiedGuardianAdmissions<T extends Prisma.AdminUser$verifiedGuardianAdmissionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$verifiedGuardianAdmissionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientAdmissionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   createdTransactions<T extends Prisma.AdminUser$createdTransactionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$createdTransactionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientFinancialTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   updatedTransactions<T extends Prisma.AdminUser$updatedTransactionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$updatedTransactionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientFinancialTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  triggeredInvoiceBatches<T extends Prisma.AdminUser$triggeredInvoiceBatchesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$triggeredInvoiceBatchesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InvoiceBatchPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  generatedStatementVersions<T extends Prisma.AdminUser$generatedStatementVersionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$generatedStatementVersionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientStatementVersionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  createdEmailCampaigns<T extends Prisma.AdminUser$createdEmailCampaignsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$createdEmailCampaignsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EmailCampaignPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  initiatedEmailDeliveries<T extends Prisma.AdminUser$initiatedEmailDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$initiatedEmailDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EmailDeliveryJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  resentEmailDeliveries<T extends Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EmailDeliveryJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -4460,6 +5996,30 @@ export type AdminUser$updatedAdmissionsArgs<ExtArgs extends runtime.Types.Extens
 }
 
 /**
+ * AdminUser.verifiedGuardianAdmissions
+ */
+export type AdminUser$verifiedGuardianAdmissionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PatientAdmission
+   */
+  select?: Prisma.PatientAdmissionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the PatientAdmission
+   */
+  omit?: Prisma.PatientAdmissionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PatientAdmissionInclude<ExtArgs> | null
+  where?: Prisma.PatientAdmissionWhereInput
+  orderBy?: Prisma.PatientAdmissionOrderByWithRelationInput | Prisma.PatientAdmissionOrderByWithRelationInput[]
+  cursor?: Prisma.PatientAdmissionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PatientAdmissionScalarFieldEnum | Prisma.PatientAdmissionScalarFieldEnum[]
+}
+
+/**
  * AdminUser.createdTransactions
  */
 export type AdminUser$createdTransactionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -4505,6 +6065,126 @@ export type AdminUser$updatedTransactionsArgs<ExtArgs extends runtime.Types.Exte
   take?: number
   skip?: number
   distinct?: Prisma.PatientFinancialTransactionScalarFieldEnum | Prisma.PatientFinancialTransactionScalarFieldEnum[]
+}
+
+/**
+ * AdminUser.triggeredInvoiceBatches
+ */
+export type AdminUser$triggeredInvoiceBatchesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the InvoiceBatch
+   */
+  select?: Prisma.InvoiceBatchSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the InvoiceBatch
+   */
+  omit?: Prisma.InvoiceBatchOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.InvoiceBatchInclude<ExtArgs> | null
+  where?: Prisma.InvoiceBatchWhereInput
+  orderBy?: Prisma.InvoiceBatchOrderByWithRelationInput | Prisma.InvoiceBatchOrderByWithRelationInput[]
+  cursor?: Prisma.InvoiceBatchWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.InvoiceBatchScalarFieldEnum | Prisma.InvoiceBatchScalarFieldEnum[]
+}
+
+/**
+ * AdminUser.generatedStatementVersions
+ */
+export type AdminUser$generatedStatementVersionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PatientStatementVersion
+   */
+  select?: Prisma.PatientStatementVersionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the PatientStatementVersion
+   */
+  omit?: Prisma.PatientStatementVersionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PatientStatementVersionInclude<ExtArgs> | null
+  where?: Prisma.PatientStatementVersionWhereInput
+  orderBy?: Prisma.PatientStatementVersionOrderByWithRelationInput | Prisma.PatientStatementVersionOrderByWithRelationInput[]
+  cursor?: Prisma.PatientStatementVersionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PatientStatementVersionScalarFieldEnum | Prisma.PatientStatementVersionScalarFieldEnum[]
+}
+
+/**
+ * AdminUser.createdEmailCampaigns
+ */
+export type AdminUser$createdEmailCampaignsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the EmailCampaign
+   */
+  select?: Prisma.EmailCampaignSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the EmailCampaign
+   */
+  omit?: Prisma.EmailCampaignOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.EmailCampaignInclude<ExtArgs> | null
+  where?: Prisma.EmailCampaignWhereInput
+  orderBy?: Prisma.EmailCampaignOrderByWithRelationInput | Prisma.EmailCampaignOrderByWithRelationInput[]
+  cursor?: Prisma.EmailCampaignWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.EmailCampaignScalarFieldEnum | Prisma.EmailCampaignScalarFieldEnum[]
+}
+
+/**
+ * AdminUser.initiatedEmailDeliveries
+ */
+export type AdminUser$initiatedEmailDeliveriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the EmailDeliveryJob
+   */
+  select?: Prisma.EmailDeliveryJobSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the EmailDeliveryJob
+   */
+  omit?: Prisma.EmailDeliveryJobOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.EmailDeliveryJobInclude<ExtArgs> | null
+  where?: Prisma.EmailDeliveryJobWhereInput
+  orderBy?: Prisma.EmailDeliveryJobOrderByWithRelationInput | Prisma.EmailDeliveryJobOrderByWithRelationInput[]
+  cursor?: Prisma.EmailDeliveryJobWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.EmailDeliveryJobScalarFieldEnum | Prisma.EmailDeliveryJobScalarFieldEnum[]
+}
+
+/**
+ * AdminUser.resentEmailDeliveries
+ */
+export type AdminUser$resentEmailDeliveriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the EmailDeliveryJob
+   */
+  select?: Prisma.EmailDeliveryJobSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the EmailDeliveryJob
+   */
+  omit?: Prisma.EmailDeliveryJobOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.EmailDeliveryJobInclude<ExtArgs> | null
+  where?: Prisma.EmailDeliveryJobWhereInput
+  orderBy?: Prisma.EmailDeliveryJobOrderByWithRelationInput | Prisma.EmailDeliveryJobOrderByWithRelationInput[]
+  cursor?: Prisma.EmailDeliveryJobWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.EmailDeliveryJobScalarFieldEnum | Prisma.EmailDeliveryJobScalarFieldEnum[]
 }
 
 /**

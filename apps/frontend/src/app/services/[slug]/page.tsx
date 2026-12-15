@@ -11,7 +11,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
-import { getCachedServiceBySlug, getCachedServices } from "@/lib/cms-data";
+import {
+  deferPrerenderOnOffline,
+  getCachedServiceBySlug,
+  getCachedServices,
+} from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -60,6 +64,7 @@ async function ServiceDetailContent({
     if (!serviceResult.isOffline) {
       notFound();
     }
+    await deferPrerenderOnOffline(true);
     return (
       <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-12 sm:px-6 lg:px-10">
         <Link

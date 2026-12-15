@@ -41,6 +41,16 @@ const PERMISSIONS: Array<{ code: string; module: string; description: string }> 
   { code: 'finance:read', module: 'finance', description: 'View patient INR financial dashboards and transactions' },
   { code: 'finance:write', module: 'finance', description: 'Record, update, check/uncheck pending, or cancel/refund patient transactions' },
   { code: 'finance:export', module: 'finance', description: 'Export patient financial transaction history as Excel CSV' },
+  { code: 'finance:statements:read', module: 'finance', description: 'View patient monthly/discharge financial statements and versions' },
+  { code: 'finance:statements:generate', module: 'finance', description: 'Generate monthly, individual, and discharge settlement statements' },
+  { code: 'finance:statements:download', module: 'finance', description: 'Mint short-lived presigned URLs to download archived financial PDFs' },
+  { code: 'finance:statements:regenerate', module: 'finance', description: 'Issue audited regenerated financial statement versions' },
+  { code: 'finance:email:read', module: 'finance', description: 'View guardian statement email campaigns and delivery logs' },
+  { code: 'finance:email:send', module: 'finance', description: 'Create and dispatch guardian statement email campaigns' },
+  { code: 'finance:email:resend', module: 'finance', description: 'Authorize audited resends of already delivered guardian statement emails' },
+  { code: 'finance:jobs:retry', module: 'finance', description: 'Retry failed background invoice or email queue jobs' },
+  { code: 'finance:settings:manage', module: 'finance', description: 'Manage financial statement automation settings' },
+  { code: 'admission:guardian:verify', module: 'admissions', description: 'Verify guardian email addresses and manage statement email exclusions' },
 ];
 
 const ROLES: Array<{ name: string; description: string; permissions: string[] }> = [
@@ -71,6 +81,16 @@ const ROLES: Array<{ name: string; description: string; permissions: string[] }>
       'finance:read',
       'finance:write',
       'finance:export',
+      'finance:statements:read',
+      'finance:statements:generate',
+      'finance:statements:download',
+      'finance:statements:regenerate',
+      'finance:email:read',
+      'finance:email:send',
+      'finance:email:resend',
+      'finance:jobs:retry',
+      'finance:settings:manage',
+      'admission:guardian:verify',
     ],
   },
   {

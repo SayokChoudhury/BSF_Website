@@ -8,6 +8,18 @@ import {
 } from '@aws-sdk/client-s3';
 import { Injectable, Logger } from '@nestjs/common';
 import { getBackendEnv } from '../../config/env.schema.js';
+import {
+  assertPrivateInvoiceBucket,
+  buildInvoiceStatementObjectKey,
+  createPrivateInvoicePresignedUrl,
+  downloadPrivateObjectBuffer,
+  ensurePrivateBucketExists,
+  fetchMediaObjectAsDataUri,
+  type HeadStatementObjectResult,
+  headPrivateStatementObject,
+  resolveMediaKeyFromUrlOrKey,
+  uploadPrivateStatementPdfFile,
+} from './invoice-s3.util.js';
 
 export interface UploadObjectInput {
   key: string;
@@ -30,13 +42,21 @@ export class ObjectStorageService {
   private readonly logger = new Logger(ObjectStorageService.name);
   private readonly client: S3Client;
   private readonly bucket: string;
+  private readonly invoiceBucket: string;
+  private readonly invoicePresignTtlSeconds: number;
   private readonly publicBaseUrl: string;
   private readonly isDevelopment: boolean;
   private bucketEnsured = false;
+  private invoiceBucketEnsured = false;
 
   constructor() {
     const env = getBackendEnv();
     this.bucket = env.STORAGE_BUCKET;
+    this.invoiceBucket = assertPrivateInvoiceBucket(
+      env.STORAGE_INVOICE_BUCKET,
+      env.STORAGE_BUCKET,
+    );
+    this.invoicePresignTtlSeconds = env.STORAGE_INVOICE_PRESIGN_TTL_SECONDS;
     this.publicBaseUrl = env.STORAGE_PUBLIC_BASE_URL.replace(/\/+$/, '');
     this.isDevelopment = env.NODE_ENV !== 'production';
 
@@ -49,6 +69,105 @@ export class ObjectStorageService {
         secretAccessKey: env.STORAGE_SECRET_KEY,
       },
     });
+  }
+
+  getInvoiceBucket(): string {
+    return this.invoiceBucket;
+  }
+
+  buildInvoiceObjectKey(input: {
+    environment: string;
+    billingYearMonth: string | null;
+    statementId: string;
+    versionNumber: number;
+  }): string {
+    return buildInvoiceStatementObjectKey(input);
+  }
+
+  async headPrivateInvoiceObject(
+    key: string,
+    bucket = this.invoiceBucket,
+  ): Promise<HeadStatementObjectResult> {
+    const safeBucket = assertPrivateInvoiceBucket(bucket, this.bucket);
+    return headPrivateStatementObject(this.client, safeBucket, key);
+  }
+
+  async uploadPrivateInvoicePdfFile(input: {
+    bucket?: string;
+    key: string;
+    filePath: string;
+    sha256Checksum: string;
+  }): Promise<{ bucket: string; key: string; sizeBytes: number; sha256Checksum: string }> {
+    const safeBucket = assertPrivateInvoiceBucket(
+      input.bucket ?? this.invoiceBucket,
+      this.bucket,
+    );
+    await this.ensurePrivateInvoiceBucketExists(safeBucket);
+
+    const verified = await uploadPrivateStatementPdfFile(this.client, {
+      bucket: safeBucket,
+      key: input.key,
+      filePath: input.filePath,
+      sha256Checksum: input.sha256Checksum,
+      contentType: 'application/pdf',
+    });
+
+    return {
+      bucket: safeBucket,
+      key: input.key.replace(/^\/+/, ''),
+      sizeBytes: verified.sizeBytes,
+      sha256Checksum: verified.sha256Checksum,
+    };
+  }
+
+  async downloadPrivateInvoicePdfBuffer(
+    key: string,
+    bucket = this.invoiceBucket,
+  ): Promise<Buffer> {
+    const safeBucket = assertPrivateInvoiceBucket(bucket, this.bucket);
+    return downloadPrivateObjectBuffer(this.client, safeBucket, key);
+  }
+
+  async createInvoicePresignedDownloadUrl(input: {
+    bucket?: string;
+    key: string;
+    filename: string;
+    expiresInSeconds?: number;
+  }): Promise<{ url: string; expiresInSeconds: number }> {
+    const safeBucket = assertPrivateInvoiceBucket(
+      input.bucket ?? this.invoiceBucket,
+      this.bucket,
+    );
+    return createPrivateInvoicePresignedUrl(this.client, {
+      bucket: safeBucket,
+      key: input.key,
+      filename: input.filename,
+      expiresInSeconds: input.expiresInSeconds ?? this.invoicePresignTtlSeconds,
+    });
+  }
+
+  async fetchMediaObjectAsDataUri(
+    key: string | null,
+    options?: { allowIcon?: boolean; fallbackUrl?: string | null },
+  ): Promise<string | null> {
+    const resolvedKey = resolveMediaKeyFromUrlOrKey(
+      key,
+      options?.fallbackUrl,
+      this.bucket,
+    );
+    if (!resolvedKey) {
+      return null;
+    }
+    try {
+      return await fetchMediaObjectAsDataUri(
+        this.client,
+        this.bucket,
+        resolvedKey,
+        { allowIcon: options?.allowIcon },
+      );
+    } catch {
+      return null;
+    }
   }
 
   buildPublicUrl(key: string): string {
@@ -91,6 +210,17 @@ export class ObjectStorageService {
       this.logger.warn(
         `Failed to delete object "${normalizedKey}" from bucket "${this.bucket}": ${msg}`,
       );
+    }
+  }
+
+  private async ensurePrivateInvoiceBucketExists(bucket: string): Promise<void> {
+    if (this.invoiceBucketEnsured && bucket === this.invoiceBucket) {
+      return;
+    }
+    // Strictly private: never invokes applyPublicReadPolicyBestEffort on invoice buckets.
+    await ensurePrivateBucketExists(this.client, bucket, this.isDevelopment);
+    if (bucket === this.invoiceBucket) {
+      this.invoiceBucketEnsured = true;
     }
   }
 

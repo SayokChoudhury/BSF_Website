@@ -1,0 +1,339 @@
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import type { Browser } from 'playwright';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  calculatePatientStatementSnapshot,
+  formatInrWithSymbol,
+  paiseToInrDecimalString,
+  parseInrToPaise,
+  type StatementLedgerEntryInput,
+} from '../../src/modules/finance/financial-statement-calculator.util.js';
+import { PlaywrightPdfRendererService } from '../../src/modules/finance/playwright-pdf-renderer.service.js';
+import {
+  formatIstDateDdMmYyyy,
+  getCurrentCalendarMonthPeriod,
+  getPreviousCalendarMonthPeriod,
+  resolveStatementPeriod,
+} from '../../src/modules/finance/statement-period.util.js';
+import { compileStatementHtml } from '../../src/modules/finance/statement-template.util.js';
+
+describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & SF-REP-04 HTML-to-PDF', () => {
+  it('parses decimal INR strings to exact BigInt paise without IEEE-754 float drift', () => {
+    const a = parseInrToPaise('0.10');
+    const b = parseInrToPaise('0.20');
+    expect(a + b).toBe(30n);
+    expect(paiseToInrDecimalString(a + b)).toBe('0.30');
+
+    expect(parseInrToPaise('123456.78')).toBe(12345678n);
+    expect(parseInrToPaise('-4500.5')).toBe(-450050n);
+    expect(parseInrToPaise('10.125')).toBe(1013n);
+    expect(formatInrWithSymbol(12345678n)).toBe('₹ 1,23,456.78');
+    expect(formatInrWithSymbol(-450050n)).toBe('-₹ 4,500.50');
+  });
+
+  it('resolves Asia/Kolkata (IST) previous month, leap year, custom & discharge boundaries accurately', () => {
+    // Execution on 1 Jan 2027 08:00 IST (02:30 UTC) -> Previous month is Dec 2026
+    const decPrev = getPreviousCalendarMonthPeriod(
+      new Date('2027-01-01T02:30:00.000Z'),
+    );
+    expect(decPrev.billingYearMonth).toBe('2026-12');
+    expect(decPrev.periodStart.toISOString()).toBe('2026-11-30T18:30:00.000Z');
+    expect(decPrev.periodEnd.toISOString()).toBe('2026-12-31T18:29:59.999Z');
+
+    // Execution on 1 Mar 2028 08:00 IST -> Leap Feb 2028 (29 days)
+    const leapFeb = getPreviousCalendarMonthPeriod(
+      new Date('2028-03-01T02:30:00.000Z'),
+    );
+    expect(leapFeb.billingYearMonth).toBe('2028-02');
+    expect(leapFeb.periodEnd.toISOString()).toBe('2028-02-29T18:29:59.999Z');
+
+    const currentFeb = getCurrentCalendarMonthPeriod(
+      new Date('2028-02-15T18:45:00.000Z'),
+    );
+    expect(currentFeb.billingYearMonth).toBe('2028-02');
+    expect(formatIstDateDdMmYyyy(new Date('2026-11-01T19:00:00.000Z'))).toBe(
+      '02/11/2026',
+    );
+
+    const dischargePeriod = resolveStatementPeriod({
+      preset: 'discharge_final',
+      admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+      dischargeDate: new Date('2026-11-28T00:00:00.000Z'),
+      lastSettledCutoffAt: new Date('2026-11-20T18:29:59.999Z'),
+    });
+    expect(dischargePeriod.periodStart.toISOString()).toBe(
+      '2026-11-20T18:30:00.000Z',
+    );
+    expect(dischargePeriod.periodEnd.toISOString()).toBe(
+      '2026-11-28T18:29:59.999Z',
+    );
+  });
+
+  it('calculates Opening, Received, Expenses, Advance & Closing Continuity identically across periods (Option A Wallet)', () => {
+    const transactions: StatementLedgerEntryInput[] = [
+      // Prior month (Oct 2026) -> Opening for Nov 2026 = 20000 - 5000 = +15000 INR
+      {
+        id: 't1',
+        transactionType: 'ADVANCE',
+        category: 'ADMISSION_ADVANCE',
+        transactionAmountInr: '20000.00',
+        transactionDate: new Date('2026-10-10T05:00:00.000Z'),
+        transactionReason: 'Admission Deposit',
+        paymentMethod: 'UPI',
+        referenceNo: 'UPI-1',
+        status: 'COMPLETED',
+      },
+      {
+        id: 't2',
+        transactionType: 'BILL',
+        category: 'ROOM_BOARD',
+        transactionAmountInr: '5000.00',
+        transactionDate: new Date('2026-10-20T05:00:00.000Z'),
+        transactionReason: 'October Boarding',
+        paymentMethod: 'N_A',
+        referenceNo: 'BL-1',
+        status: 'COMPLETED',
+      },
+      // In period (Nov 2026)
+      {
+        id: 't3',
+        transactionType: 'PAYMENT',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: '10000.00',
+        transactionDate: new Date('2026-11-05T05:00:00.000Z'),
+        transactionReason: 'Family Remittance',
+        paymentMethod: 'BANK_TRANSFER',
+        referenceNo: 'NEFT-2',
+        status: 'COMPLETED',
+      },
+      {
+        id: 't4',
+        transactionType: 'EXPENSE',
+        category: 'MEDICINE',
+        transactionAmountInr: '3500.25',
+        transactionDate: new Date('2026-11-12T05:00:00.000Z'),
+        transactionReason: 'Pharmacy Bill',
+        paymentMethod: 'N_A',
+        referenceNo: 'PH-10',
+        status: 'COMPLETED',
+      },
+      {
+        id: 't5',
+        transactionType: 'BILL',
+        category: 'DOCTOR_VISIT',
+        transactionAmountInr: '1500.00',
+        transactionDate: new Date('2026-11-20T05:00:00.000Z'),
+        transactionReason: 'Pending Psychiatric Review',
+        paymentMethod: null,
+        referenceNo: 'DR-20',
+        status: 'PENDING',
+      },
+      // Cancelled must not affect balances
+      {
+        id: 't6',
+        transactionType: 'BILL',
+        category: 'OTHER',
+        transactionAmountInr: '99999.00',
+        transactionDate: new Date('2026-11-22T05:00:00.000Z'),
+        transactionReason: 'Duplicate cancelled bill',
+        paymentMethod: null,
+        referenceNo: null,
+        status: 'CANCELLED',
+      },
+    ];
+
+    const novPeriod = resolveStatementPeriod({
+      preset: 'previous_month',
+      admissionDate: new Date('2026-10-10T00:00:00.000Z'),
+      referenceDate: new Date('2026-12-01T02:30:00.000Z'),
+    });
+
+    const novSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202611-0001',
+      patient: {
+        patientName: 'Rohan Chatterjee',
+        patientId: 'BSF-PAT-2026-0412',
+        admissionDate: new Date('2026-10-10T00:00:00.000Z'),
+        admissionStatus: 'Active',
+        assignedRoomBedNo: 'Room 04',
+        dischargeDate: null,
+      },
+      period: novPeriod,
+      transactions,
+    });
+
+    expect(novSnap.totals.openingBalancePaise).toBe(1500000n);
+    expect(novSnap.totals.totalPaymentsPaise).toBe(1000000n);
+    expect(novSnap.totals.totalChargesPaise).toBe(500025n);
+    // 15000 + 10000 - 5000.25 = +19999.75 INR credit
+    expect(novSnap.totals.closingBalancePaise).toBe(1999975n);
+    expect(novSnap.totals.advanceCreditPaise).toBe(1999975n);
+    expect(novSnap.totals.outstandingAmountPaise).toBe(0n);
+    expect(novSnap.totals.pendingAmountPaise).toBe(150000n);
+    expect(novSnap.hasActivityInPeriodOrUnsettled).toBe(true);
+
+    // Next month (Dec 2026) Opening must equal Nov Closing exactly & flag zero activity
+    const decPeriod = resolveStatementPeriod({
+      preset: 'current_month',
+      admissionDate: new Date('2026-10-10T00:00:00.000Z'),
+      referenceDate: new Date('2026-12-05T02:30:00.000Z'),
+    });
+    const decSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202612-0001',
+      patient: {
+        patientName: 'Rohan Chatterjee',
+        patientId: 'BSF-PAT-2026-0412',
+        admissionDate: new Date('2026-10-10T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+        assignedRoomBedNo: 'Room 04',
+        dischargeDate: new Date('2026-11-30T00:00:00.000Z'),
+      },
+      period: decPeriod,
+      transactions,
+    });
+    expect(decSnap.totals.openingBalancePaise).toBe(
+      novSnap.totals.closingBalancePaise,
+    );
+    expect(decSnap.hasActivityInPeriodOrUnsettled).toBe(false);
+  });
+
+  it('compiles SF-REP-04 HTML with embedded Rupee font, escaped XSS strings, conditional Advance tile & zero network URLs', () => {
+    const period = getPreviousCalendarMonthPeriod(
+      new Date('2026-12-01T02:30:00.000Z'),
+    );
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202611-0099',
+      patient: {
+        patientName: 'Aarav <script>alert(1)</script> Sen',
+        patientId: 'BSF-PAT-2026-0099',
+        admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+        admissionStatus: 'Active',
+        assignedRoomBedNo: null,
+        dischargeDate: null,
+      },
+      period,
+      transactions: [
+        {
+          id: 'tx-1',
+          transactionType: 'ADVANCE',
+          category: 'ADMISSION_ADVANCE',
+          transactionAmountInr: '12000.00',
+          transactionDate: new Date('2026-11-02T05:00:00.000Z'),
+          transactionReason: 'Initial <img src=x onerror=alert(1)>',
+          paymentMethod: 'CASH',
+          referenceNo: 'RC-01',
+          status: 'COMPLETED',
+        },
+      ],
+    });
+
+    const compiled = compileStatementHtml({
+      snapshot,
+      // Attempt external unsafe URL -> must reject cleanly and omit patient photograph section
+      patientPhotoDataUri: 'https://evil.example/ssrf.png',
+      mode: 'pdf',
+    });
+
+    expect(compiled.html).toContain('Form code: SF-REP-04');
+    expect(compiled.html).toContain('Advance Available (₹)');
+    expect(compiled.html).toContain('12,000.00');
+    expect(compiled.html).toContain('data:font/woff2;base64,');
+    expect(compiled.html).toContain('alt="BSF"');
+    expect(compiled.html).not.toContain('centre-media-box');
+    expect(compiled.html).not.toContain('Patient Photograph');
+    expect(compiled.html).not.toContain('<script>alert(1)</script>');
+    expect(compiled.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(compiled.html).not.toContain('https://evil.example');
+    expect(compiled.footerTemplate).toContain('class="pageNumber"');
+    expect(compiled.footerTemplate).toContain('class="totalPages"');
+  });
+
+  it('serializes Playwright PDF generation (CONCURRENCY=1), enforces SSRF route abort & cleans temp files', async () => {
+    const period = getPreviousCalendarMonthPeriod(
+      new Date('2026-12-01T02:30:00.000Z'),
+    );
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202611-0777',
+      patient: {
+        patientName: 'Synthetic Patient',
+        patientId: 'BSF-PAT-2026-0777',
+        admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+        admissionStatus: 'Active',
+        assignedRoomBedNo: null,
+        dischargeDate: null,
+      },
+      period,
+      transactions: [],
+    });
+
+    const routeHandlers: Array<
+      (route: {
+        request(): { url(): string };
+        continue(): Promise<void>;
+        abort(reason?: string): Promise<void>;
+      }) => Promise<void>
+    > = [];
+    let activeRenders = 0;
+    let maxConcurrent = 0;
+
+    const fakePdfPayload = Buffer.from('%PDF-1.4\nSynthetic PDF Body\n%%EOF');
+    const mockBrowser = {
+      newContext: vi.fn(async () => ({
+        newPage: vi.fn(async () => ({
+          route: vi.fn(async (_pattern, handler) => {
+            routeHandlers.push(handler);
+          }),
+          setContent: vi.fn(async () => {
+            activeRenders += 1;
+            maxConcurrent = Math.max(maxConcurrent, activeRenders);
+            await new Promise((r) => setTimeout(r, 15));
+          }),
+          pdf: vi.fn(async ({ path }: { path: string }) => {
+            await writeFile(path, fakePdfPayload);
+            activeRenders -= 1;
+          }),
+        })),
+        close: vi.fn(async () => undefined),
+      })),
+      close: vi.fn(async () => undefined),
+    } as unknown as Browser;
+
+    const renderer = new PlaywrightPdfRendererService(async () => mockBrowser);
+
+    const [a1, a2] = await Promise.all([
+      renderer.renderStatementPdfToTempFile({ snapshot }),
+      renderer.renderStatementPdfToTempFile({ snapshot }),
+    ]);
+
+    expect(maxConcurrent).toBe(1);
+    const expectedHash = createHash('sha256')
+      .update(fakePdfPayload)
+      .digest('hex');
+    expect(a1.sha256Checksum).toBe(expectedHash);
+    expect(a1.fileSizeBytes).toBe(fakePdfPayload.length);
+    expect(existsSync(a1.pdfPath)).toBe(true);
+
+    // Verify SSRF route filter blocks http/https while permitting data: URIs
+    const continueFn = vi.fn(async () => undefined);
+    const abortFn = vi.fn(async () => undefined);
+    await routeHandlers[0]({
+      request: () => ({ url: () => 'http://169.254.169.254/latest/meta-data/' }),
+      continue: continueFn,
+      abort: abortFn,
+    });
+    expect(abortFn).toHaveBeenCalledWith('blockedbyclient');
+    await routeHandlers[0]({
+      request: () => ({ url: () => 'data:font/woff2;base64,AAAA' }),
+      continue: continueFn,
+      abort: abortFn,
+    });
+    expect(continueFn).toHaveBeenCalledTimes(1);
+
+    await a1.cleanup();
+    await a2.cleanup();
+    expect(existsSync(a1.pdfPath)).toBe(false);
+    expect(existsSync(a2.pdfPath)).toBe(false);
+  });
+});

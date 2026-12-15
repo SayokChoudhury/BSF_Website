@@ -5,6 +5,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { fileTypeFromBuffer } from 'file-type';
@@ -15,6 +16,7 @@ import {
   type Prisma,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { RevalidationService } from '../../infrastructure/revalidation/revalidation.service.js';
 import { ObjectStorageService } from '../../infrastructure/storage/object-storage.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
@@ -70,10 +72,16 @@ function settingsReferenceMedia(valueJson: unknown, mediaId: string): boolean {
     return false;
   }
   const obj = valueJson as Record<string, unknown>;
+  const bank =
+    typeof obj.bankDetails === 'object' && obj.bankDetails !== null
+      ? (obj.bankDetails as Record<string, unknown>)
+      : null;
   return (
     obj.logoMediaId === mediaId ||
     obj.faviconMediaId === mediaId ||
-    obj.ogImageMediaId === mediaId
+    obj.ogImageMediaId === mediaId ||
+    obj.backgroundImageMediaId === mediaId ||
+    bank?.upiQrMediaId === mediaId
   );
 }
 
@@ -86,6 +94,7 @@ export class MediaService {
     private readonly prisma: PrismaService,
     private readonly storage: ObjectStorageService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly revalidation?: RevalidationService,
   ) {
     const rawCacheMb = Number.parseInt(
       process.env.SHARP_MEMORY_CACHE_MB ?? '20',
@@ -286,6 +295,16 @@ export class MediaService {
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
     });
+
+    await this.revalidation?.revalidateTags([
+      'pages',
+      'services',
+      'staff',
+      'gallery',
+      'announcements',
+      'blog',
+      'settings',
+    ]);
 
     return mapMediaAsset(updated);
   }

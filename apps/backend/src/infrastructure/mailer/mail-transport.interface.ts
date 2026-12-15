@@ -1,5 +1,11 @@
 export type MailProviderType = 'resend' | 'smtp';
 
+export interface MailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
 export interface MailMessage {
   from: string;
   to: string;
@@ -7,6 +13,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html: string;
+  attachments?: MailAttachment[];
+  idempotencyKey?: string;
 }
 
 export interface MailSendResult {

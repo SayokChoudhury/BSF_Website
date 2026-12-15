@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BriefcaseMedical, ShieldCheck } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
-import { getCachedServices } from "@/lib/cms-data";
+import { deferPrerenderOnOffline, getCachedServices } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -38,6 +38,7 @@ async function ServicesListContent({
 
   const activeResult = filteredResult ?? allServicesResult;
   const isOffline = !activeResult.ok && activeResult.isOffline;
+  await deferPrerenderOnOffline(isOffline);
   const allServices = allServicesResult.ok ? allServicesResult.data : [];
   const displayedServices = activeResult.ok ? activeResult.data : [];
 

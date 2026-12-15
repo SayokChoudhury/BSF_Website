@@ -209,7 +209,7 @@ export function FaqsAdminPage() {
     setCatModalOpen(true);
   }
 
-  async function handleSaveCategory(event: React.FormEvent) {
+  async function handleSaveCategory(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canWrite) return;
     if (catForm.name.trim().length < 2) {
@@ -483,7 +483,7 @@ export function FaqsAdminPage() {
     }
   }
 
-  function handleSearchSubmit(event: React.FormEvent) {
+  function handleSearchSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setFilters((prev) => ({ ...prev, search: searchDraft.trim(), page: 1 }));
   }

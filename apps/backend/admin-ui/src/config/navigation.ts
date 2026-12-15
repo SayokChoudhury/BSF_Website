@@ -58,7 +58,12 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     to: '/finance',
     icon: IndianRupee,
     section: 'workspace',
-    requiredAnyPermissions: ['finance:read'],
+    requiredAnyPermissions: [
+      'finance:read',
+      'finance:statements:read',
+      'finance:email:read',
+      'finance:settings:manage',
+    ],
   },
   {
     id: 'pages',

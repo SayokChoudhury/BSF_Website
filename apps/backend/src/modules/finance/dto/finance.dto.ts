@@ -35,7 +35,10 @@ const dateOrIsoSchema = z
 export const LEDGER_TRANSACTION_TYPES = [
   FinanceTransactionType.BILL,
   FinanceTransactionType.PAYMENT,
+  FinanceTransactionType.EXPENSE,
+  FinanceTransactionType.ADVANCE,
   FinanceTransactionType.ADJUSTMENT,
+  FinanceTransactionType.REFUND,
 ] as const;
 
 export const createFinanceTransactionSchema = z.object({

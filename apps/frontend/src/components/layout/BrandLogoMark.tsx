@@ -29,6 +29,7 @@ export function BrandLogoMark({
           alt={`${siteIdentity.name} logo`}
           fill
           sizes="40px"
+          unoptimized
           className="object-contain p-1"
         />
       </div>

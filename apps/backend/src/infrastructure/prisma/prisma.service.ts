@@ -12,7 +12,7 @@ export class PrismaService
     const env = loadAndValidateEnv();
     const adapter = new PrismaPg({
       connectionString: env.DATABASE_URL,
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: 10000,
       max: env.PG_POOL_MAX,
     });
     super({ adapter });

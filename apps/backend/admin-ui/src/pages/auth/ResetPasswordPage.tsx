@@ -42,7 +42,7 @@ export function ResetPasswordPage() {
     }
   }, [tokenFromUrl]);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
 

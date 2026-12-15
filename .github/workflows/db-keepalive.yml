@@ -1,0 +1,38 @@
+name: Database Keepalive Poll
+
+on:
+  schedule:
+    # Run every 12 hours (02:00 and 14:00 UTC) to prevent free-tier DB inactivity pauses
+    - cron: "0 2,14 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: db-keepalive-poll
+  cancel-in-progress: true
+
+jobs:
+  keepalive:
+    name: Poll Backend Health Endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Ping backend /api/v1/health endpoint
+        env:
+          HEALTH_URL: ${{ secrets.BACKEND_HEALTH_URL || vars.BACKEND_HEALTH_URL }}
+        run: |
+          if [ -z "$HEALTH_URL" ]; then
+            echo "::notice::BACKEND_HEALTH_URL is not configured in GitHub Secrets/Variables yet. Skipping keepalive poll."
+            exit 0
+          fi
+
+          response=$(curl -fsS --retry 3 --retry-delay 5 --max-time 20 \
+            -H "Accept: application/json" \
+            -H "Cache-Control: no-cache" \
+            "$HEALTH_URL")
+
+          echo "Health response: $response"
+          if ! echo "$response" | grep -Eq '"db"[[:space:]]*:[[:space:]]*"up"'; then
+            echo "::error::Health endpoint did not report db=up."
+            exit 1
+          fi

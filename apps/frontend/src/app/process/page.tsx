@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, ArrowRight, Compass } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import {
+  deferPrerenderOnOffline,
   getCachedPage,
   getPageWithOptionalDraft,
   getSectionString,
@@ -114,6 +115,7 @@ async function ProcessContent() {
   );
 
   const isOffline = !processResult.ok && processResult.isOffline;
+  await deferPrerenderOnOffline(isOffline);
 
   return (
     <div className="bg-[#F8FAF9]">

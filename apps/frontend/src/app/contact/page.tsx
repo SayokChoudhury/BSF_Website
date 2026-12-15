@@ -11,6 +11,7 @@ import {
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import {
+  deferPrerenderOnOffline,
   getCachedPage,
   getPageWithOptionalDraft,
   getSectionString,
@@ -101,6 +102,7 @@ async function ContactContent() {
     "Use this form for general questions, appointment requests, or callback enquiries.";
 
   const isOffline = !contactResult.ok && contactResult.isOffline;
+  await deferPrerenderOnOffline(isOffline);
 
   return (
     <div className="bg-[#F8FAF9]">

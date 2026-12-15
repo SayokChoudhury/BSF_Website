@@ -46,6 +46,8 @@ const PII_REDACT_PATHS = [
   'req.body.emergencyContactNumber',
   'req.body.fullAddress',
   'req.body.email',
+  'req.body.guardianEmail',
+  'req.body.recipientEmail',
   'req.body.message',
   'req.body.psychiatricHistory',
   'req.body.currentMedications',

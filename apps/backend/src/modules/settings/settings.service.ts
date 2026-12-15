@@ -75,6 +75,8 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     text: '',
     ctaLabel: null,
     ctaUrl: null,
+    backgroundImageMediaId: null,
+    backgroundImageUrl: null,
   },
 };
 
@@ -85,11 +87,17 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 function collectMediaIds(
   siteIdentity: SiteIdentitySetting,
   seoDefaults: SeoDefaultsSetting,
+  donationInfo: DonationInfoSetting,
+  announcementBanner: AnnouncementBannerSetting,
 ): string[] {
   return [
     siteIdentity.logoMediaId,
     siteIdentity.faviconMediaId,
     seoDefaults.ogImageMediaId,
+    donationInfo.bankDetailsAuthorized
+      ? (donationInfo.bankDetails?.upiQrMediaId ?? null)
+      : null,
+    announcementBanner.backgroundImageMediaId ?? null,
   ].filter((id): id is string => typeof id === 'string' && id.length > 0);
 }
 
@@ -154,7 +162,12 @@ export class SettingsService {
       ...rowMap.get('announcement_banner'),
     } as AnnouncementBannerSetting;
 
-    const mediaIds = collectMediaIds(siteIdentity, seoDefaults);
+    const mediaIds = collectMediaIds(
+      siteIdentity,
+      seoDefaults,
+      donationInfo,
+      announcementBanner,
+    );
     const mediaUrlById = new Map<string, string>();
     if (mediaIds.length > 0) {
       const assets = await this.prisma.mediaAsset.findMany({
@@ -165,6 +178,17 @@ export class SettingsService {
         mediaUrlById.set(asset.id, asset.publicUrl);
       }
     }
+
+    const resolvedDonationBankDetails =
+      donationInfo.bankDetailsAuthorized && donationInfo.bankDetails
+        ? {
+            ...donationInfo.bankDetails,
+            upiQrMediaId: donationInfo.bankDetails.upiQrMediaId ?? null,
+            upiQrImageUrl: donationInfo.bankDetails.upiQrMediaId
+              ? (mediaUrlById.get(donationInfo.bankDetails.upiQrMediaId) ?? null)
+              : null,
+          }
+        : null;
 
     return {
       site_identity: {
@@ -184,8 +208,18 @@ export class SettingsService {
           ? (mediaUrlById.get(seoDefaults.ogImageMediaId) ?? null)
           : null,
       },
-      donation_info: donationInfo,
-      announcement_banner: announcementBanner,
+      donation_info: {
+        ...donationInfo,
+        bankDetails: resolvedDonationBankDetails,
+      },
+      announcement_banner: {
+        ...announcementBanner,
+        backgroundImageMediaId:
+          announcementBanner.backgroundImageMediaId ?? null,
+        backgroundImageUrl: announcementBanner.backgroundImageMediaId
+          ? (mediaUrlById.get(announcementBanner.backgroundImageMediaId) ?? null)
+          : null,
+      },
     };
   }
 
@@ -306,6 +340,7 @@ export class SettingsService {
     delete cleanedDefaults.logoUrl;
     delete cleanedDefaults.faviconUrl;
     delete cleanedDefaults.ogImageUrl;
+    delete cleanedDefaults.backgroundImageUrl;
 
     if (isPlainRecord(existingJson)) {
       return { ...cleanedDefaults, ...existingJson };
@@ -317,13 +352,34 @@ export class SettingsService {
     key: WebsiteSettingKey,
     valueJson: Record<string, unknown>,
   ): Promise<void> {
-    if (key !== 'site_identity' && key !== 'seo_defaults') {
+    if (
+      key !== 'site_identity' &&
+      key !== 'seo_defaults' &&
+      key !== 'donation_info' &&
+      key !== 'announcement_banner'
+    ) {
       return;
     }
 
-    const candidateIds = ['logoMediaId', 'faviconMediaId', 'ogImageMediaId']
-      .map((field) => valueJson[field])
-      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const candidateIds =
+      key === 'donation_info'
+        ? (() => {
+            const bank = isPlainRecord(valueJson.bankDetails)
+              ? valueJson.bankDetails
+              : null;
+            const qrId = bank?.upiQrMediaId;
+            return typeof qrId === 'string' && qrId.length > 0 ? [qrId] : [];
+          })()
+        : [
+            'logoMediaId',
+            'faviconMediaId',
+            'ogImageMediaId',
+            'backgroundImageMediaId',
+          ]
+            .map((field) => valueJson[field])
+            .filter(
+              (id): id is string => typeof id === 'string' && id.length > 0,
+            );
 
     if (candidateIds.length === 0) {
       return;

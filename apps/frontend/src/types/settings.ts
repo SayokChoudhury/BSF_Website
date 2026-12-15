@@ -43,6 +43,8 @@ export interface PublicDonationBankDetails {
   bankName: string;
   branch?: string;
   upiId?: string;
+  upiQrMediaId?: string | null;
+  upiQrImageUrl?: string | null;
 }
 
 export interface PublicDonationInfo {
@@ -57,6 +59,8 @@ export interface PublicAnnouncementBanner {
   text: string;
   ctaLabel: string | null;
   ctaUrl: string | null;
+  backgroundImageMediaId?: string | null;
+  backgroundImageUrl?: string | null;
 }
 
 export interface PublicSettingsPayload {

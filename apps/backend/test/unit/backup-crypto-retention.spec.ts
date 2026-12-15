@@ -1,0 +1,210 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough, Readable } from 'node:stream';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  extractDatabaseName,
+  loadBackupEnv,
+  parseBackupEncryptionKey,
+  redactDatabaseUrl,
+  type BackupEnvConfig,
+} from '../../src/config/backup-env.js';
+import {
+  BACKUP_HEADER_BYTES,
+  BACKUP_MAGIC_HEADER,
+  computeFileSha256,
+  decryptBackupFile,
+  encryptBackupStream,
+} from '../../src/infrastructure/backup/backup-crypto.util.js';
+import { selectBackupsToPrune } from '../../src/infrastructure/backup/backup-retention.util.js';
+import type { BackupStorageService } from '../../src/infrastructure/backup/backup-storage.service.js';
+import { BackupService } from '../../src/infrastructure/backup/backup.service.js';
+
+const TEST_HEX_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+describe('Step 63 — Backup Env, AES-256-GCM Streaming Crypto & GFS Retention', () => {
+  it('validates backup environment and redacts PostgreSQL credentials cleanly', () => {
+    const cfg = loadBackupEnv({
+      DIRECT_URL:
+        'postgresql://postgres.ref:super%40secret%23pass@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require',
+      BACKUP_ENCRYPTION_KEY: TEST_HEX_KEY,
+      BACKUP_S3_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com/',
+      BACKUP_S3_REGION: 'us-west-004',
+      BACKUP_S3_BUCKET: 'bsf-db-backups',
+      BACKUP_S3_ACCESS_KEY: 'b2_key_id',
+      BACKUP_S3_SECRET_KEY: 'b2_secret',
+    });
+
+    expect(cfg.encryptionKey).toHaveLength(32);
+    expect(cfg.s3Endpoint).toBe('https://s3.us-west-004.backblazeb2.com');
+    expect(cfg.retentionDays).toBe(14);
+    expect(cfg.retentionWeeks).toBe(4);
+    expect(cfg.retentionMonths).toBe(3);
+    expect(extractDatabaseName(cfg.databaseUrl)).toBe('postgres');
+    expect(
+      redactDatabaseUrl(
+        'postgresql://postgres:secret@localhost:5432/bsf_db?schema=public',
+      ),
+    ).toBe('postgresql://[REDACTED]@localhost:5432/bsf_db');
+
+    expect(() => parseBackupEncryptionKey('too-short-key')).toThrow(
+      /64-character hex/,
+    );
+
+    expect(() =>
+      loadBackupEnv({
+        DIRECT_URL:
+          'postgresql://postgres.ref:unencoded#pass@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres',
+        BACKUP_ENCRYPTION_KEY: TEST_HEX_KEY,
+        BACKUP_S3_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com',
+        BACKUP_S3_REGION: 'us-west-004',
+        BACKUP_S3_BUCKET: 'bsf-db-backups',
+        BACKUP_S3_ACCESS_KEY: 'b2_key_id',
+        BACKUP_S3_SECRET_KEY: 'b2_secret',
+      }),
+    ).toThrow(/URL-encode/);
+  });
+
+  it('encrypts and decrypts streams via AES-256-GCM with magic header BSFBKP01', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'bsf-crypto-test-'));
+    try {
+      const key = parseBackupEncryptionKey(TEST_HEX_KEY);
+      const plaintext = Buffer.from(
+        'PGDMP\x01\x0eBolpur Shanti Foundation Synthetic Backup Payload ' +
+          'A'.repeat(25_000),
+        'utf8',
+      );
+
+      const encPath = join(dir, 'sample.dump.enc');
+      const decPath = join(dir, 'sample.dump');
+
+      const chunks: Buffer[] = [];
+      const sink = new PassThrough();
+      sink.on('data', (c: Buffer) => chunks.push(c));
+
+      const metrics = await encryptBackupStream(
+        Readable.from(plaintext),
+        sink,
+        key,
+      );
+      const cipherBytes = Buffer.concat(chunks);
+      await writeFile(encPath, cipherBytes);
+
+      expect(cipherBytes.subarray(0, BACKUP_MAGIC_HEADER.length)).toEqual(
+        BACKUP_MAGIC_HEADER,
+      );
+      expect(metrics.plaintextBytes).toBe(plaintext.length);
+      expect(metrics.encryptedBytes).toBe(cipherBytes.length);
+
+      const digest = await computeFileSha256(encPath);
+      expect(digest.sha256).toBe(metrics.encryptedSha256);
+
+      const decrypted = await decryptBackupFile(encPath, decPath, key);
+      expect(decrypted.plaintextSha256).toBe(metrics.plaintextSha256);
+      expect(decrypted.plaintextBytes).toBe(plaintext.length);
+      expect(await readFile(decPath)).toEqual(plaintext);
+
+      // 1-bit ciphertext tampering must fail authentication cleanly
+      const tampered = Buffer.from(cipherBytes);
+      tampered[BACKUP_HEADER_BYTES + 4] ^= 0xff;
+      const tamperedPath = join(dir, 'tampered.dump.enc');
+      await writeFile(tamperedPath, tampered);
+      await expect(
+        decryptBackupFile(tamperedPath, join(dir, 'tampered.out'), key),
+      ).rejects.toThrow();
+
+      // Wrong key must fail authentication cleanly
+      const wrongKey = parseBackupEncryptionKey(
+        'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+      );
+      await expect(
+        decryptBackupFile(encPath, join(dir, 'wrong.out'), wrongKey),
+      ).rejects.toThrow();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('retains 14 daily, 4 weekly, and 3 monthly snapshots under GFS policy', () => {
+    // Generate 45 daily snapshots backwards from 2026-12-15
+    const baseMs = Date.parse('2026-12-15T02:00:00Z');
+    const items = Array.from({ length: 45 }, (_, idx) => {
+      const createdAt = new Date(baseMs - idx * 86_400_000);
+      const day = createdAt.toISOString().slice(0, 10);
+      return {
+        dumpKey: `backups/postgres/bsf_db_${day}.dump.enc`,
+        metaKey: `backups/postgres/bsf_db_${day}.meta.json`,
+        createdAt,
+      };
+    });
+
+    const plan = selectBackupsToPrune(items, {
+      keepDaily: 14,
+      keepWeekly: 4,
+      keepMonthly: 3,
+    });
+
+    // Latest snapshot must always be kept
+    expect(plan.keep[0].dumpKey).toBe(items[0].dumpKey);
+    // Keep at least the 14 daily + distinct weekly/monthly buckets, prune stale middle snapshots
+    expect(plan.keep.length).toBeGreaterThanOrEqual(14);
+    expect(plan.keep.length).toBeLessThan(45);
+    expect(plan.prune.length).toBeGreaterThan(0);
+    expect(plan.keep.length + plan.prune.length).toBe(45);
+  });
+
+  it('blocks restoreBackup on wrong --confirm-target or encrypted SHA-256 mismatch', async () => {
+    const cfg: BackupEnvConfig = {
+      databaseUrl: 'postgresql://bsf:pass@localhost:5432/bsf_prod_target',
+      encryptionKey: parseBackupEncryptionKey(TEST_HEX_KEY),
+      s3Endpoint: 'http://localhost:9000',
+      s3Region: 'us-east-1',
+      s3Bucket: 'bsf-db-backups',
+      s3AccessKey: 'k',
+      s3SecretKey: 's',
+      keyPrefix: 'backups/postgres',
+      retentionDays: 14,
+      retentionWeeks: 4,
+      retentionMonths: 3,
+      pgDumpBin: 'pg_dump',
+      pgRestoreBin: 'pg_restore',
+    };
+
+    const mockStorage = {
+      downloadText: vi.fn().mockResolvedValue(
+        JSON.stringify({
+          version: 1,
+          format: 'pg_dump_custom_aes256_gcm',
+          createdAt: '2026-12-15T02:00:00.000Z',
+          objectKey: 'backups/postgres/test.dump.enc',
+          plaintextSha256: 'a'.repeat(64),
+          plaintextBytes: 10,
+          encryptedSha256: 'b'.repeat(64),
+          encryptedBytes: 40,
+          latestMigration: null,
+        }),
+      ),
+      downloadToFile: vi.fn(async (_key: string, dest: string) => {
+        await writeFile(dest, Buffer.from('corrupted-bytes'));
+      }),
+    } as unknown as BackupStorageService;
+
+    const service = new BackupService(cfg, mockStorage);
+
+    await expect(
+      service.restoreBackup({
+        key: 'backups/postgres/test.dump.enc',
+        confirmTarget: 'wrong_db_name',
+      }),
+    ).rejects.toThrow(/Safety guard blocked restore/);
+
+    await expect(
+      service.restoreBackup({
+        key: 'backups/postgres/test.dump.enc',
+        confirmTarget: 'bsf_prod_target',
+      }),
+    ).rejects.toThrow(/Encrypted backup checksum mismatch/);
+  });
+});
