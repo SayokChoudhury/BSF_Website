@@ -18,6 +18,7 @@ import {
   paiseToInrDecimalString,
 } from './financial-statement-calculator.util.js';
 import {
+  formatIstYyyyMmDd,
   getPreviousCalendarMonthPeriod,
   resolveStatementPeriod,
   type ResolvedStatementPeriod,
@@ -462,8 +463,8 @@ export async function createSinglePatientStatementJobInDb(
   });
 
   const stmtIdempotencyKey = isFinalSettlement
-    ? `STMT:DISCHARGE:${patient.patientId}:${period.periodEnd.toISOString().slice(0, 10)}`
-    : `STMT:INDIVIDUAL:${patient.patientId}:${period.preset}:${period.periodStart.toISOString().slice(0, 10)}:${period.periodEnd.toISOString().slice(0, 10)}:${randomUUID().slice(0, 8)}`;
+    ? `STMT:DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(period.periodEnd)}`
+    : `STMT:INDIVIDUAL:${patient.patientId}:${period.preset}:${formatIstYyyyMmDd(period.periodStart)}:${formatIstYyyyMmDd(period.periodEnd)}:${randomUUID().slice(0, 8)}`;
 
   if (!isFinalSettlement) {
     const existingPending = await prisma.invoiceJob.findFirst({
@@ -554,7 +555,7 @@ export async function createSinglePatientStatementJobInDb(
   });
 
   const batchIdempotencyKey = isFinalSettlement
-    ? `DISCHARGE:${patient.patientId}:${period.periodEnd.toISOString().slice(0, 10)}`
+    ? `DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(period.periodEnd)}`
     : `INDIVIDUAL:${patient.patientId}:${randomUUID()}`;
 
   const batch = await prisma.invoiceBatch.create({

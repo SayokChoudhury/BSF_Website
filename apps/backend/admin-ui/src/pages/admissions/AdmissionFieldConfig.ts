@@ -1,3 +1,4 @@
+import { getTodayIstDateInput } from '@/lib/ist-date';
 import type { PatientAdmissionDetailView } from '@/types/step42b';
 
 export type AdmissionEditableKey = Exclude<
@@ -231,7 +232,7 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
 export type AdmissionFormValues = Record<AdmissionEditableKey, string>;
 
 export function createEmptyAdmissionForm(): AdmissionFormValues {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayIstDateInput();
   const values = {} as AdmissionFormValues;
   for (const sec of ADMISSION_SECTIONS) {
     for (const field of sec.fields) {

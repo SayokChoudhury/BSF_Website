@@ -27,6 +27,7 @@ import {
   retryFailedEmailCampaign,
   sendEmailCampaign,
 } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import type {
   BatchRecipientPreviewResponse,
   EmailCampaignStatus,
@@ -390,7 +391,7 @@ export function EmailCampaignsPage() {
                           {camp.billingYearMonth || 'Custom Campaign'}
                         </div>
                         <div className="font-mono text-[11px] text-[#4A5D5B]">
-                          {camp.triggerSource} · {camp.createdAt.slice(0, 10)}
+                          {camp.triggerSource} · {formatIstDate(camp.createdAt)}
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -445,7 +446,7 @@ export function EmailCampaignsPage() {
                               <span>Retry Failed</span>
                             </Button>
                           ) : null}
-                          {canSend && camp.status === 'PENDING' ? (
+                          {canSend ? (
                             <Button
                               type="button"
                               size="sm"
@@ -454,7 +455,7 @@ export function EmailCampaignsPage() {
                               className="border-[#FCA5A5] text-[#991B1B] hover:bg-[#FEF2F2]"
                               onClick={() =>
                                 setConfirmAction({
-                                  label: `Remove queued campaign (${camp.billingYearMonth || 'Custom'}) from queue`,
+                                  label: `Remove email campaign (${camp.billingYearMonth || 'Custom'}) and cancel any queued deliveries`,
                                   run: () => void handleRemoveQueuedCampaign(camp),
                                 })
                               }

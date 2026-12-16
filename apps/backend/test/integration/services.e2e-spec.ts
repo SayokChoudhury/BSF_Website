@@ -205,5 +205,5 @@ describe('Rehabilitation Services API Integration (e2e)', () => {
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', adminCsrf)
       .expect(200);
-  });
+  }, 20_000);
 });

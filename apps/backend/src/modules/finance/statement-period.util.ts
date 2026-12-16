@@ -57,6 +57,14 @@ export function parseIstDateBoundary(
   return new Date(utcMidnightOfDay + offsetDelta - IST_OFFSET_MS);
 }
 
+export function formatIstYyyyMmDd(date: Date): string {
+  const ist = toIstShiftedDate(date);
+  const dd = String(ist.getUTCDate()).padStart(2, '0');
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = String(ist.getUTCFullYear());
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export function formatIstDateDdMmYyyy(date: Date): string {
   const ist = toIstShiftedDate(date);
   const dd = String(ist.getUTCDate()).padStart(2, '0');
@@ -174,7 +182,9 @@ export function resolveStatementPeriod(input: {
     const startAnchor = input.lastSettledCutoffAt
       ? new Date(input.lastSettledCutoffAt.getTime() + 1)
       : parseIstDateBoundary(input.admissionDate.toISOString().slice(0, 10), false);
-    const dischargeDay = (input.dischargeDate ?? now).toISOString().slice(0, 10);
+    const dischargeDay = input.dischargeDate
+      ? input.dischargeDate.toISOString().slice(0, 10)
+      : formatIstYyyyMmDd(now);
     const periodEnd = parseIstDateBoundary(dischargeDay, true);
     return {
       preset: 'discharge_final',

@@ -16,6 +16,7 @@ import {
   retryFailedInvoiceBatch,
   triggerMonthlyInvoiceBatch,
 } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import type {
   InvoiceBatchDetailView,
   InvoiceBatchSummaryView,
@@ -259,7 +260,7 @@ export function InvoiceBatchesPage() {
                       <td className="px-4 py-3 font-mono text-[11px] text-[#1A2423]">
                         <div>{batch.id.slice(0, 8)}…</div>
                         <div className="text-[#4A5D5B]">
-                          {batch.triggerSource} · {batch.createdAt.slice(0, 10)}
+                          {batch.triggerSource} · {formatIstDate(batch.createdAt)}
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -267,7 +268,8 @@ export function InvoiceBatchesPage() {
                           {batch.billingYearMonth || 'Custom / Final'}
                         </div>
                         <div className="text-[11px] text-[#4A5D5B]">
-                          {batch.batchType}
+                          {batch.batchType} · {formatIstDate(batch.periodStart)} →{' '}
+                          {formatIstDate(batch.periodEnd)}
                         </div>
                       </td>
                       <td className="px-4 py-3">

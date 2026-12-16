@@ -43,6 +43,7 @@ import {
   previewAdHocStatement,
   updateFinanceTransaction,
 } from '@/lib/api-client';
+import { formatIstDate, getTodayIstDateInput } from '@/lib/ist-date';
 import { cn } from '@/lib/utils';
 import type {
   AdHocPreviewResponse,
@@ -141,7 +142,7 @@ function emptyDraft(patientName = ''): TransactionFormDraft {
     patientName,
     transactionType: 'BILL',
     category: 'TREATMENT_FEE',
-    transactionDate: new Date().toISOString().slice(0, 10),
+    transactionDate: getTodayIstDateInput(),
     transactionAmountInr: '',
     transactionReason: '',
     paymentMethod: 'N_A',
@@ -420,7 +421,7 @@ export function PatientFinancePage() {
       patientName: tx.patientName,
       transactionType: tx.transactionType,
       category: tx.category,
-      transactionDate: tx.transactionDate.slice(0, 10),
+      transactionDate: formatIstDate(tx.transactionDate, ''),
       transactionAmountInr: String(tx.transactionAmountInr),
       transactionReason: tx.transactionReason,
       paymentMethod: tx.paymentMethod ?? 'N_A',
@@ -562,7 +563,7 @@ export function PatientFinancePage() {
     if (!hasSearched) return [];
     if (!dashboard) return globalList;
     return dashboard.transactions.filter((tx) => {
-      const txDay = tx.transactionDate.slice(0, 10);
+      const txDay = formatIstDate(tx.transactionDate, '');
       if (fromDate && txDay < fromDate) return false;
       if (toDate && txDay > toDate) return false;
       return true;
@@ -1418,7 +1419,7 @@ export function PatientFinancePage() {
                       {linkedPatientTransactions.map((tx) => (
                         <tr key={tx.id} className="hover:bg-[#F8FAF9]">
                           <td className="px-4 py-2.5 text-[#4A5D5B] tabular-nums">
-                            {tx.transactionDate.slice(0, 10)}
+                            {formatIstDate(tx.transactionDate)}
                           </td>
                           <td className="px-4 py-2.5 font-medium text-[#1A2423]">
                             {tx.transactionType}
@@ -1819,7 +1820,7 @@ export function PatientFinancePage() {
                                 {formatInr(tx.transactionAmountInr)}
                               </td>
                               <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
-                                {tx.transactionDate.slice(0, 10)}
+                                {formatIstDate(tx.transactionDate)}
                               </td>
                               <td className="px-4 py-3">
                                 <StatusBadge status={tx.status} />
@@ -1940,7 +1941,7 @@ export function PatientFinancePage() {
                                 {formatInr(tx.transactionAmountInr)}
                               </span>
                               <span className="text-[#4A5D5B]">
-                                {tx.transactionDate.slice(0, 10)}
+                                {formatIstDate(tx.transactionDate)}
                               </span>
                             </div>
                             {canWrite ? (
@@ -2035,7 +2036,7 @@ export function PatientFinancePage() {
                           </div>
                           <p className="mt-1 text-xs text-[#4A5D5B] tabular-nums">
                             {tx.patientId ? `Patient ID: ${tx.patientId} · ` : ''}
-                            Transaction Date: {tx.transactionDate.slice(0, 10)}
+                            Transaction Date: {formatIstDate(tx.transactionDate)}
                           </p>
                         </div>
 

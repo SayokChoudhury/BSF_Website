@@ -45,6 +45,7 @@ import {
   uploadAdmissionPatientPhoto,
   verifyAdmissionGuardianEmail,
 } from '@/lib/api-client';
+import { getTodayIstDateInput } from '@/lib/ist-date';
 import { cn } from '@/lib/utils';
 import type {
   PatientAdmissionDetailView,
@@ -1056,7 +1057,7 @@ export function AdmissionsPage() {
                     onClick={() => {
                       setDischargeDateInput(
                         selectedRecord.dischargeDate ??
-                          new Date().toISOString().slice(0, 10),
+                          getTodayIstDateInput(),
                       );
                       setGuardianPanelMode((m) =>
                         m === 'discharge' ? null : 'discharge',

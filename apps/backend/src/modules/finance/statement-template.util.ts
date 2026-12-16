@@ -490,11 +490,7 @@ export function compileStatementHtml(input: {
             </td>
           </tr>
           <tr>
-            <td>
-              <span class="field-label">Opening Balance (₹)</span>
-              <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.openingBalancePaise))}</span>
-            </td>
-            <td>
+            <td colspan="2">
               <span class="field-label">Previous Outstanding (₹)</span>
               <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>
             </td>

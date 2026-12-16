@@ -255,10 +255,28 @@ describe('Step 64 Milestone 8 — Finance Statements, Regenerations, Discharge S
     expect(stmtsRes.body.data.items).toHaveLength(1);
     const stmtId = stmtsRes.body.data.items[0].id as string;
 
-    // Mark v1 job completed so regeneration passes active-job conflict guard
+    // While v1 is still PENDING, calling regenerate is ignored gracefully without duplicating records
+    const ignoredPendingRes = await request(app.getHttpServer())
+      .post(`/api/v1/admin/finance/statements/${stmtId}/regenerate`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', adminSession.cookies)
+      .set('x-csrf-token', adminSession.csrf)
+      .send({
+        reason: 'Attempted while v1 is still queued in PENDING state',
+        dispatchWorker: false,
+      })
+      .expect(201);
+    expect(ignoredPendingRes.body.data.ignored).toBe(true);
+    expect(ignoredPendingRes.body.data.alreadyPending).toBe(true);
+
+    // Mark v1 job completed & version READY (as worker does) so regeneration creates v2
     await prisma.invoiceJob.updateMany({
       where: { statementId: stmtId },
       data: { status: 'COMPLETED' },
+    });
+    await prisma.patientStatementVersion.updateMany({
+      where: { statementId: stmtId },
+      data: { artifactStatus: 'READY' },
     });
 
     const regenRes = await request(app.getHttpServer())

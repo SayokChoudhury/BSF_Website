@@ -51,7 +51,7 @@ export function ResendQuotaBanner({ refreshKey = 0 }: ResendQuotaBannerProps) {
         </span>
       </div>
       <span className="text-[11px] text-[#4A5D5B]">
-        Resets daily at 00:00 UTC
+        Resets daily at 00:00 UTC (05:30 AM IST)
       </span>
     </div>
   );

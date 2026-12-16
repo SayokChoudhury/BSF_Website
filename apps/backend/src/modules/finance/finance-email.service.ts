@@ -9,6 +9,7 @@ import {
   EmailDeliveryStatus,
   JobQueueStatus,
   Prisma,
+  StatementBatchType,
   TriggerSource,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -202,7 +203,16 @@ export class FinanceEmailService {
   ) {
     const batch = await this.prisma.invoiceBatch.findUnique({
       where: { id: input.batchId },
-      select: { id: true, billingYearMonth: true },
+      select: {
+        id: true,
+        billingYearMonth: true,
+        batchType: true,
+        jobs: {
+          select: {
+            statement: { select: { patientName: true } },
+          },
+        },
+      },
     });
     if (!batch) {
       throw new NotFoundException(
@@ -210,22 +220,31 @@ export class FinanceEmailService {
       );
     }
 
-    const activePdfJobs = await this.prisma.invoiceJob.count({
-      where: {
-        batchId: batch.id,
-        status: {
-          in: [
-            JobQueueStatus.PENDING,
-            JobQueueStatus.PROCESSING,
-            JobQueueStatus.RETRY,
-          ],
-        },
-      },
-    });
-    if (activePdfJobs > 0) {
-      throw new BadRequestException(
-        'Statement PDFs in this batch are still queued or generating. Wait until PDF rendering completes so verified guardians are not marked as Excluded (NOT_READY).',
-      );
+    if (batch.batchType === StatementBatchType.INDIVIDUAL_MANUAL) {
+      const patientNames = [
+        ...new Set(batch.jobs.map((j) => j.statement.patientName)),
+      ];
+      if (patientNames.length > 0) {
+        const activePatientPdfJobs = await this.prisma.invoiceJob.count({
+          where: {
+            status: {
+              in: [
+                JobQueueStatus.PENDING,
+                JobQueueStatus.PROCESSING,
+                JobQueueStatus.RETRY,
+              ],
+            },
+            statement: {
+              patientName: { in: patientNames },
+            },
+          },
+        });
+        if (activePatientPdfJobs > 0) {
+          throw new BadRequestException(
+            'An active or queued invoice batch already exists for this individual patient. Wait until it completes before creating an email campaign.',
+          );
+        }
+      }
     }
 
     const campaignIdempotencyKey = `EMAIL_BATCH:${batch.id}`;
@@ -665,7 +684,12 @@ export class FinanceEmailService {
       where: { id: campaignId },
       include: {
         deliveries: {
-          select: { id: true, deliveryStatus: true, queueStatus: true },
+          select: {
+            id: true,
+            deliveryStatus: true,
+            queueStatus: true,
+            lockExpiresAt: true,
+          },
         },
       },
     });
@@ -675,17 +699,16 @@ export class FinanceEmailService {
       );
     }
 
-    const hasProcessedOrActive = campaign.deliveries.some(
+    const now = new Date();
+    const hasInFlightDelivery = campaign.deliveries.some(
       (d) =>
-        d.queueStatus === JobQueueStatus.PROCESSING ||
-        d.deliveryStatus === EmailDeliveryStatus.PROCESSING ||
-        d.deliveryStatus === EmailDeliveryStatus.ACCEPTED ||
-        d.deliveryStatus === EmailDeliveryStatus.SENT ||
-        d.deliveryStatus === EmailDeliveryStatus.DELIVERED,
+        (d.queueStatus === JobQueueStatus.PROCESSING ||
+          d.deliveryStatus === EmailDeliveryStatus.PROCESSING) &&
+        (!d.lockExpiresAt || d.lockExpiresAt > now),
     );
-    if (campaign.status !== EmailCampaignStatus.PENDING || hasProcessedOrActive) {
+    if (hasInFlightDelivery) {
       throw new BadRequestException(
-        'Only queued (PENDING) email campaigns with no active or sent deliveries can be removed from the queue.',
+        'Cannot remove this email campaign while a delivery job is actively processing.',
       );
     }
 

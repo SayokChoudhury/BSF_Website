@@ -1690,6 +1690,17 @@ export async function mintStatementDownloadUrl(
   return res.data;
 }
 
+export async function deleteFinanceStatement(statementId: string) {
+  const res = await apiFetch<{
+    deleted: boolean;
+    statementId: string;
+    statementNumber: string;
+  }>(`/api/v1/admin/finance/statements/${encodeURIComponent(statementId)}`, {
+    method: 'DELETE',
+  });
+  return res.data;
+}
+
 export async function fetchInvoiceBatches(filters: {
   page?: number;
   limit?: number;

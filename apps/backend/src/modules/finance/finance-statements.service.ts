@@ -31,6 +31,7 @@ import { calculatePatientStatementSnapshot } from './financial-statement-calcula
 import { GithubActionsDispatchService } from './github-actions-dispatch.service.js';
 import {
   formatIstDateDdMmYyyy,
+  formatIstYyyyMmDd,
   resolveStatementPeriod,
 } from './statement-period.util.js';
 import {
@@ -959,7 +960,7 @@ export class FinanceStatementsService {
     const dischargeIso =
       input.dischargeDate ??
       patient.dischargeDate?.toISOString().slice(0, 10) ??
-      new Date().toISOString().slice(0, 10);
+      formatIstYyyyMmDd(new Date());
 
     if (patient.admissionStatus !== 'Discharged' || !patient.dischargeDate) {
       await this.prisma.patientAdmission.update({
@@ -1005,5 +1006,86 @@ export class FinanceStatementsService {
     });
 
     return { ...queued, dischargeDate: dischargeIso, dispatch };
+  }
+
+  async deleteStatement(
+    statementId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const statement = await this.prisma.patientStatement.findUnique({
+      where: { id: statementId },
+      include: {
+        patient: { select: { patientId: true } },
+        invoiceJobs: {
+          select: { id: true, batchId: true, status: true },
+        },
+        emailDeliveries: {
+          select: { id: true, queueStatus: true },
+        },
+      },
+    });
+    if (!statement) {
+      throw new NotFoundException(`Statement "${statementId}" was not found.`);
+    }
+
+    const hasActiveProcessing =
+      statement.invoiceJobs.some(
+        (j) => j.status === JobQueueStatus.PROCESSING,
+      ) ||
+      statement.emailDeliveries.some(
+        (d) => d.queueStatus === JobQueueStatus.PROCESSING,
+      );
+    if (hasActiveProcessing) {
+      throw new BadRequestException(
+        'Cannot remove this statement while a PDF or email worker job is actively processing.',
+      );
+    }
+
+    const candidateBatchIds = [
+      ...new Set(statement.invoiceJobs.map((j) => j.batchId)),
+    ];
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.emailDeliveryJob.deleteMany({
+        where: { statementId },
+      });
+      await tx.patientStatement.delete({
+        where: { id: statementId },
+      });
+
+      if (candidateBatchIds.length > 0) {
+        await tx.invoiceBatch.deleteMany({
+          where: {
+            id: { in: candidateBatchIds },
+            batchType: StatementBatchType.INDIVIDUAL_MANUAL,
+            jobs: { none: {} },
+            emailCampaigns: { none: {} },
+          },
+        });
+      }
+    });
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_STATEMENT_DELETED',
+      resourceType: 'PATIENT_STATEMENT',
+      resourceId: statementId,
+      metadata: {
+        patientId: statement.patient.patientId,
+        statementNumber: statement.statementNumber,
+        removedEmailDeliveries: statement.emailDeliveries.length,
+        removedInvoiceJobs: statement.invoiceJobs.length,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      deleted: true,
+      statementId,
+      statementNumber: statement.statementNumber,
+    };
   }
 }

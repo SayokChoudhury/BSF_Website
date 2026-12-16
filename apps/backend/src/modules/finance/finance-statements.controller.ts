@@ -231,4 +231,22 @@ export class FinanceStatementsController {
       extractRequestClientInfo(request),
     );
   }
+
+  @Delete('statements/:id')
+  @RequirePermissions('finance:statements:generate')
+  @ApiOperation({
+    summary:
+      'Remove an issued or pending statement ledger entry cleanly (blocks only while worker jobs are actively processing)',
+  })
+  async deleteStatement(
+    @Param('id', new ZodValidationPipe(uuidParamSchema)) id: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.statementsService.deleteStatement(
+      id,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
 }

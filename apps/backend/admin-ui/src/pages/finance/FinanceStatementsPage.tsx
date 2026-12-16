@@ -7,6 +7,7 @@ import {
   History,
   RefreshCw,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
@@ -22,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
+  deleteFinanceStatement,
   fetchAdminAdmissionByName,
   fetchFinanceStatements,
   fetchStoredStatementPreview,
@@ -31,6 +33,7 @@ import {
   regenerateStatement,
   triggerMonthlyInvoiceBatch,
 } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import type {
   PatientStatementListItemView,
   StatementArtifactStatus,
@@ -95,7 +98,7 @@ export function FinanceStatementsPage() {
     try {
       const res = await fetchFinanceStatements({
         page,
-        limit: 20,
+        limit: 5,
         patientName: filterPatient,
         billingYearMonth: filterMonth,
       });
@@ -247,8 +250,11 @@ export function FinanceStatementsPage() {
         );
       } else {
         setNotice(
-          `Queued statement ${res.statementNumber} (Batch ${res.batchId.slice(0, 8)}…). ${res.dispatch?.message ?? ''}`,
+          `Queued statement ${res.statementNumber} (Batch ${res.batchId.slice(0, 8)}…).${res.dispatch?.dispatched ? ` GitHub worker (${res.dispatch.targetEnvironment}) triggered.` : ''}`,
         );
+        if (res.dispatch && !res.dispatch.configured) {
+          setInfoNotice(res.dispatch.message);
+        }
       }
       setQuotaRefreshKey((k) => k + 1);
       await loadStatements();
@@ -366,6 +372,36 @@ export function FinanceStatementsPage() {
         err instanceof ApiClientError
           ? err.message
           : 'Failed to regenerate statement version.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function executeDeleteStatement(stmt: PatientStatementListItemView) {
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    setInfoNotice(null);
+    try {
+      const res = await deleteFinanceStatement(stmt.id);
+      if (expandedHistoryId === stmt.id) {
+        setExpandedHistoryId(null);
+      }
+      setNotice(
+        `Removed statement ledger entry ${res.statementNumber} (${stmt.patientName}).`,
+      );
+      setQuotaRefreshKey((k) => k + 1);
+      if (items.length === 1 && page > 1) {
+        setPage((p) => p - 1);
+      } else {
+        await loadStatements();
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to remove statement ledger entry.',
       );
     } finally {
       setSubmitting(false);
@@ -647,8 +683,8 @@ export function FinanceStatementsPage() {
                           <td className="px-4 py-3 text-[#4A5D5B] tabular-nums">
                             <div>{stmt.billingYearMonth || stmt.periodType}</div>
                             <div className="text-[11px]">
-                              {stmt.periodStart.slice(0, 10)} →{' '}
-                              {stmt.periodEnd.slice(0, 10)}
+                              {formatIstDate(stmt.periodStart)} →{' '}
+                              {formatIstDate(stmt.periodEnd)}
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -719,6 +755,24 @@ export function FinanceStatementsPage() {
                                 <History className="h-3.5 w-3.5" />
                                 <span>History ({stmt.versions.length})</span>
                               </Button>
+                              {canGenerate ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={submitting}
+                                  className="border-[#FCA5A5] text-[#991B1B] hover:bg-[#FEF2F2]"
+                                  onClick={() =>
+                                    setConfirmAction({
+                                      label: `Remove statement ledger entry ${stmt.statementNumber} (${stmt.patientName})`,
+                                      run: () => void executeDeleteStatement(stmt),
+                                    })
+                                  }
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <span>Remove</span>
+                                </Button>
+                              ) : null}
                             </div>
                           </td>
                         </tr>

@@ -16,6 +16,7 @@ import {
   authorizeManualEmailResend,
   fetchEmailDeliveryLogs,
 } from '@/lib/api-client';
+import { formatIstDateTime } from '@/lib/ist-date';
 import type {
   EmailDeliveryLogItemView,
   EmailDeliveryStatus,
@@ -312,10 +313,10 @@ export function EmailDeliveryLogsPage() {
                         <td className="px-4 py-3 text-[11px] text-[#4A5D5B]">
                           {log.deliveredAt ? (
                             <div className="text-[#065F46]">
-                              Delivered: {log.deliveredAt.slice(0, 19)}Z
+                              Delivered: {formatIstDateTime(log.deliveredAt)}
                             </div>
                           ) : log.acceptedAt ? (
-                            <div>Accepted: {log.acceptedAt.slice(0, 19)}Z</div>
+                            <div>Accepted: {formatIstDateTime(log.acceptedAt)}</div>
                           ) : null}
                           {log.failureReason ? (
                             <div className="text-[#991B1B]">
