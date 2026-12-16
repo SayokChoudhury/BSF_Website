@@ -74,6 +74,8 @@ jobs:
 
       - name: Install backend dependencies and generate Prisma client
         if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          DATABASE_URL: postgresql://bsf:bsf_drill_password@localhost:5432/bsf_restore_drill
         run: npm ci --no-audit --no-fund && npx prisma generate
 
       - name: Verify checksum, decrypt latest backup, restore into ephemeral Postgres and check migrations
