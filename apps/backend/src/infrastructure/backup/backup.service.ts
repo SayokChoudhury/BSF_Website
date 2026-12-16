@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -140,20 +140,97 @@ async function queryLatestMigrationAndCounts(
   }
 }
 
+const TWO_WORD_TOC_TAGS = new Set([
+  'TABLE DATA',
+  'SEQUENCE SET',
+  'SEQUENCE OWNED',
+  'FK CONSTRAINT',
+  'MATERIALIZED VIEW',
+  'FOREIGN TABLE',
+  'ROW SECURITY',
+]);
+
+const SKIPPED_TOC_TAGS = new Set([
+  'SCHEMA',
+  'EXTENSION',
+  'COMMENT',
+  'ACL',
+  'DEFAULT ACL',
+  'EVENT TRIGGER',
+  'PUBLICATION',
+  'SUBSCRIPTION',
+  'SERVER',
+  'USER MAPPING',
+  'FOREIGN DATA',
+]);
+
+/**
+ * Filters `pg_restore --list` output so only objects residing in PostgreSQL's `public`
+ * schema are restored. Prevents managed cloud extensions/schemas (e.g. Supabase's
+ * `supabase_vault`, `pgsodium`, `vault`, `auth`, `storage`) from breaking clean restores.
+ */
+export function filterPublicSchemaRestoreToc(tocOutput: string): string {
+  const keptLines: string[] = [];
+
+  for (const line of tocOutput.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith(';')) {
+      keptLines.push(line);
+      continue;
+    }
+
+    const match = trimmed.match(/^\d+;\s+\d+\s+\d+\s+(.+)$/);
+    if (!match) continue;
+
+    const tokens = match[1].trim().split(/\s+/);
+    if (tokens.length < 3) continue;
+
+    const firstToken = tokens[0];
+    const twoWord = `${tokens[0]} ${tokens[1]}`;
+
+    if (SKIPPED_TOC_TAGS.has(firstToken) || SKIPPED_TOC_TAGS.has(twoWord)) {
+      continue;
+    }
+
+    let namespaceIndex = 1;
+    if (twoWord === 'MATERIALIZED VIEW' && tokens[2] === 'DATA') {
+      namespaceIndex = 3;
+    } else if (twoWord === 'SEQUENCE OWNED' && tokens[2] === 'BY') {
+      namespaceIndex = 3;
+    } else if (TWO_WORD_TOC_TAGS.has(twoWord)) {
+      namespaceIndex = 2;
+    }
+
+    if (tokens[namespaceIndex] === 'public') {
+      keptLines.push(line);
+    }
+  }
+
+  return keptLines.join('\n') + '\n';
+}
+
 function waitChildProcessExit(
   bin: string,
   args: string[],
   envOverrides: Record<string, string | undefined>,
-): Promise<void> {
+  captureStdout = false,
+): Promise<string> {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(bin, args, {
       shell: false,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', captureStdout ? 'pipe' : 'ignore', 'pipe'],
       env: {
         ...process.env,
         ...envOverrides,
       },
     });
+    let stdoutText = '';
+    if (captureStdout && child.stdout) {
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdoutText += chunk.toString('utf8');
+      });
+    }
     let stderrText = '';
     child.stderr?.on('data', (chunk: Buffer) => {
       if (stderrText.length < 4000) {
@@ -165,7 +242,7 @@ function waitChildProcessExit(
     });
     child.on('close', (code) => {
       if (code === 0) {
-        resolvePromise();
+        resolvePromise(stdoutText);
       } else {
         rejectPromise(
           new Error(
@@ -205,6 +282,7 @@ export class BackupService {
           '--format=custom',
           '--no-owner',
           '--no-acl',
+          '--schema=public',
           `--dbname=${safeConnUri}`,
         ],
         {
@@ -405,6 +483,16 @@ export class BackupService {
         this.config.databaseUrl,
       );
 
+      const rawToc = await waitChildProcessExit(
+        this.config.pgRestoreBin,
+        ['--list', localDecryptedPath],
+        {},
+        true,
+      );
+      const filteredToc = filterPublicSchemaRestoreToc(rawToc);
+      const tocListPath = join(workDir, 'restore-public.toc');
+      await writeFile(tocListPath, filteredToc, 'utf8');
+
       await waitChildProcessExit(
         this.config.pgRestoreBin,
         [
@@ -413,6 +501,8 @@ export class BackupService {
           '--no-owner',
           '--no-acl',
           '--exit-on-error',
+          '-L',
+          tocListPath,
           `--dbname=${safeConnUri}`,
           localDecryptedPath,
         ],

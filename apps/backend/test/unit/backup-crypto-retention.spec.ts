@@ -22,6 +22,7 @@ import type { BackupStorageService } from '../../src/infrastructure/backup/backu
 import {
   BackupService,
   buildSanitizedPgSpawnParams,
+  filterPublicSchemaRestoreToc,
 } from '../../src/infrastructure/backup/backup.service.js';
 
 const TEST_HEX_KEY =
@@ -219,5 +220,36 @@ describe('Step 63 — Backup Env, AES-256-GCM Streaming Crypto & GFS Retention',
     expect(sanitized.safeConnUri).toBe(
       'postgresql://postgres.ref@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require',
     );
+  });
+
+  it('filters pg_restore TOC lines to public schema objects only, skipping Supabase system extensions and schemas', () => {
+    const rawToc = [
+      '; Archive created at 2026-12-16',
+      '2; 3079 16450 EXTENSION - supabase_vault ',
+      '3; 3079 16460 COMMENT - EXTENSION "supabase_vault" ',
+      '4; 2615 2200 SCHEMA - public postgres',
+      '5; 2615 16400 SCHEMA - vault supabase_admin',
+      '10; 1247 17001 TYPE public ContentStatus postgres',
+      '11; 1259 17002 TABLE public admin_users postgres',
+      '12; 1259 17003 TABLE auth users supabase_auth_admin',
+      '13; 0 0 TABLE DATA public admin_users postgres',
+      '14; 0 0 SEQUENCE SET public admin_users_seq postgres',
+      '15; 2606 17010 CONSTRAINT public admin_users_pkey postgres',
+      '16; 2606 17011 FK CONSTRAINT public auth_sessions_user_id_fkey postgres',
+      '17; 1259 17012 INDEX public idx_admin_users_email postgres',
+    ].join('\n');
+
+    const filtered = filterPublicSchemaRestoreToc(rawToc);
+    expect(filtered).not.toContain('supabase_vault');
+    expect(filtered).not.toContain('SCHEMA - vault');
+    expect(filtered).not.toContain('SCHEMA - public');
+    expect(filtered).not.toContain('TABLE auth users');
+    expect(filtered).toContain('TYPE public ContentStatus');
+    expect(filtered).toContain('TABLE public admin_users');
+    expect(filtered).toContain('TABLE DATA public admin_users');
+    expect(filtered).toContain('SEQUENCE SET public admin_users_seq');
+    expect(filtered).toContain('CONSTRAINT public admin_users_pkey');
+    expect(filtered).toContain('FK CONSTRAINT public auth_sessions_user_id_fkey');
+    expect(filtered).toContain('INDEX public idx_admin_users_email');
   });
 });
