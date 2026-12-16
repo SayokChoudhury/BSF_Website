@@ -178,7 +178,14 @@ flowchart LR
 | `STORAGE_SECRET_KEY` | From Step 1.1 | Storage secret key |
 | `STORAGE_PUBLIC_BASE_URL` | From Step 1.1 | Public CDN URL for `bsf-preprod-media` (no trailing `/`) |
 | `GITHUB_ACTIONS_DISPATCH_TOKEN` *(Step 64)* | Fine-grained PAT (`Actions: Read & Write` on this repo only) | Lets Railway Admin UI trigger GitHub Actions statement/email workers cleanly without exposing token to browser |
+| `GITHUB_REPOSITORY_OWNER` *(Step 64)* | `SayokChoudhury` | Required GitHub username/org so backend `workflow_dispatch` does not report unconfigured |
+| `GITHUB_REPOSITORY_NAME` *(Step 64)* | `BSF_Website` | Target GitHub repository name |
+| `GITHUB_WORKFLOW_REF` *(Step 64)* | `master` | Branch containing `.github/workflows/financial-*.yml` |
+| `GITHUB_TARGET_ENVIRONMENT` *(Step 64)* | `preprod` | **CRITICAL:** Explicitly set `preprod` on Railway so `NODE_ENV=production` does not default worker dispatches to `production`! |
+| `GITHUB_STATEMENT_WORKFLOW_FILE` *(Step 64)* | `financial-statement-worker.yml` | Default statement PDF worker workflow filename |
+| `GITHUB_EMAIL_WORKFLOW_FILE` *(Step 64)* | `financial-email-worker.yml` | Default email delivery worker workflow filename |
 | `RESEND_DAILY_SEND_LIMIT` *(Step 64)* | `90` | Auto-defers recipients #91+ across UTC midnight within Resend Free's `100/day` limit |
+| `RESEND_WEBHOOK_SECRET` *(Optional)* | `whsec_...` *(from Resend Webhooks)* | Optional Svix HMAC secret for `/api/v1/webhooks/resend` (`ACCEPTED` → `DELIVERED` / `BOUNCED` tracking) |
 | `MAIL_PROVIDER` | `resend` | Required in production; routes all mail over HTTPS API |
 | `RESEND_API_KEY` | `re_your_actual_api_key` | Resend Sending API key (server-side only; never in Git) |
 | `MAIL_FROM` | `Bolpur Shanti Foundation <onboarding@resend.dev>` | Temporary pre-prod testing sender (do **not** use `@gmail.com`) |
@@ -232,6 +239,24 @@ flowchart LR
      - `REVALIDATE_WEBHOOK_URL=https://<your-vercel-app>.vercel.app/api/revalidate`
    - Trigger a **Redeploy** on Railway so CORS and revalidation use the live Vercel URL.
 
+6. **Step 1.3b — Configure GitHub Actions Secrets & Pre-Prod Environment (For Keepalive, Backblaze B2 Backups & Financial Workers in Pre-Prod):**
+   In GitHub (`github.com/SayokChoudhury/BSF_Website` → **Settings → Secrets and variables → Actions**):
+   - **Under *Repository secrets* & *Repository variables*** *(used by `db-keepalive.yml`, `db-backup.yml`, and `db-restore-drill.yml`, which do not scope by `environment:`)*:
+     - Secret `BACKEND_HEALTH_URL`: `https://<your-railway-domain>/api/v1/health` *(or set under Repository Variables)*
+     - Variable `BSF_ACTIVE_TARGET_ENVIRONMENT`: `preprod` *(routes scheduled financial crons to `preprod` during Phase 1)*
+     - Secrets `BACKUP_DATABASE_URL` *(Pre-Prod Supabase IPv4 Session Pooler `:5432` URL during Phase 1 testing — switch to Prod DB in Phase 2)*, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET` (`bsf-db-backups`), `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` *(see §6.2.6 for Backblaze B2 setup)*
+   - **Under *Environments* → create an environment named `preprod`** *(used by all 4 `financial-*.yml` workflows)*:
+     - Secret `BSF_DATABASE_URL`: Pre-Prod Supabase IPv4 Session Pooler `:5432` URL (`?sslmode=require&uselibpqcompat=true`)
+     - Secret `BSF_SUPABASE_S3_ENDPOINT`: Pre-Prod `ap-northeast-1` S3 endpoint URL
+     - Secret `BSF_SUPABASE_S3_REGION`: `ap-northeast-1`
+     - Secret `BSF_SUPABASE_S3_ACCESS_KEY_ID` & `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`
+     - Secret `BSF_SUPABASE_INVOICE_BUCKET`: `bsf-preprod-invoices` *(private bucket)*
+     - Secret `BSF_SUPABASE_MEDIA_BUCKET`: `bsf-preprod-media`
+     - Secret `BSF_EMAIL_PROVIDER`: `resend`
+     - Secret `BSF_RESEND_API_KEY`: `re_...`
+     - Secret `BSF_MAIL_FROM`: `Bolpur Shanti Foundation <onboarding@resend.dev>` *(Phase 1 testing sender — see §4.2)*
+     - *(Optional Variable)* `RESEND_DAILY_SEND_LIMIT`: `90`
+
 ---
 
 ### 4.5 Step 1.4 — Phase 1 Verification Checklist & Sign-Off Gate
@@ -259,6 +284,11 @@ flowchart LR
   - Click **Publish** → verify the public Vercel page reflects the change within seconds (on-demand `/api/revalidate` worked), then clean up test data.
 - [ ] **RBAC Verification:**
   - Test login permissions across `SUPER_ADMIN`, `ADMIN`, `CONTENT_MANAGER`, and `ENQUIRY_MANAGER` (confirm `CONTENT_MANAGER` cannot access `/admin/enquiries` or `/admin/users`, etc.).
+- [ ] **GitHub Actions Keepalive, Backblaze B2 Backup & Financial Statement/Email Pipeline (Pre-Production):**
+  - **Keepalive Poller:** Manually run `.github/workflows/db-keepalive.yml` (`workflow_dispatch`) → confirm it calls `https://<railway-domain>/api/v1/health` and sees `"db":"up"`.
+  - **Encrypted Database Backup & Restore Drill:** Manually run `.github/workflows/db-backup.yml` → confirm encrypted `.dump.enc` + `.meta.json` appear in private Backblaze B2 bucket `bsf-db-backups`; then run `.github/workflows/db-restore-drill.yml` → confirm clean restore into ephemeral Postgres and `prisma migrate status`.
+  - **Statement PDF Worker & Supabase Private Storage (`bsf-preprod-invoices`):** Add a synthetic test patient in `https://<railway-domain>/admin/admissions` with `guardianEmail` set to your **Resend account owner email** (required while using `onboarding@resend.dev`) and click **Verify Guardian Email**. Record a sample bill/advance in `/admin/finance`, trigger **Queue Archived PDF** in `/admin/finance/statements` → confirm `financial-statement-worker.yml` runs on GitHub Actions, PDF uploads to private `bsf-preprod-invoices`, and **PDF** download returns a `60–300s` presigned URL.
+  - **Email Campaign Delivery:** In `/admin/finance/campaigns`, create & send a campaign from the completed Pre-Prod batch → confirm `financial-email-worker.yml` dispatches, your Resend owner inbox receives the attached PDF, and `/admin/finance/delivery-logs` updates cleanly.
 - [ ] **Stakeholder Content Review:**
   - Stakeholders reviewed layout, mobile responsiveness, calming design, ethical disclaimers, and placeholder vs verified foundation copy (`INF-01`–`INF-05`).
 
@@ -399,8 +429,10 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
      - Create a dedicated `bsf-prod` database in `ap-southeast-1`.
      - Set `DATABASE_URL` to the pooled string (`pooled.db.prisma.io`) and `DIRECT_URL` (plus GitHub `BACKUP_DATABASE_URL`) to the direct string (`db.prisma.io?sslmode=require`).
    - *(Local PostgreSQL on the GoDaddy VPS is intentionally omitted so all VPS RAM stays dedicated to `bsf-backend` + `bsf-frontend` and backups run off-VPS in GitHub Actions.)*
-2. **Dedicated Production Object Storage Bucket:**
-   - Create a brand-new production bucket (`bsf-prod-media` — **do not** share the Phase 1 `bsf-preprod-media` bucket) with bucket versioning and public-read CDN URL enabled.
+2. **Dedicated Production Object Storage Buckets & GitHub `production` Environment:**
+   - **Public Media Bucket (`bsf-prod-media`):** Create a brand-new public CDN media bucket (**do not** share Phase 1 `bsf-preprod-media`) with bucket versioning and public-read CDN URL enabled.
+   - **Strictly Private Invoice Bucket (`bsf-prod-invoices`):** In the same Production Supabase project, create a separate strictly private bucket named `bsf-prod-invoices` (**Public bucket = OFF** — served only via `60–300s` presigned URLs).
+   - **GitHub `production` Environment (`Settings → Environments → New environment → production`):** Add the 10 Production worker secrets (`BSF_DATABASE_URL` via IPv4 Session Pooler `:5432` or Prisma Direct `:5432`, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION`, `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET=bsf-prod-invoices`, `BSF_SUPABASE_MEDIA_BUCKET=bsf-prod-media`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`) plus optional Variable `RESEND_DAILY_SEND_LIMIT=90`.
 3. **Production Transactional Email (Resend HTTPS API with Verified Custom Domain) & Error Monitoring (Sentry):**
    - The **exact same Resend HTTPS integration (`MAIL_PROVIDER=resend`)** used on Railway runs on GoDaddy VPS with zero code changes and **zero reliance on GoDaddy SMTP relays**.
    - **Step-by-Step Production Domain Migration in Resend:**
@@ -442,20 +474,22 @@ Log in as the `deploy` user on the VPS:
      - `PORT=4000`
      - `APP_URL=https://admin.<foundation-domain>`
      - `DATABASE_URL=<production PostgreSQL URL from Step 2.3>`
+     - `DIRECT_URL=<optional — required only if DATABASE_URL uses Prisma Postgres pooled.db.prisma.io so prisma migrate deploy runs cleanly>`
      - `FRONTEND_ORIGIN=https://<foundation-domain>` *(exact canonical URL — no trailing `/`)*
      - `SESSION_SECRET=<fresh 64-char hex>`
      - `PREVIEW_SECRET=<fresh 64-char hex>`
      - `REVALIDATE_WEBHOOK_URL=https://<foundation-domain>/api/revalidate`
      - `REVALIDATE_SECRET=<fresh 64-char hex>`
-     - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_INVOICE_BUCKET=bsf-prod-invoices` *(private Step 64 invoice bucket)*, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
-     - `GITHUB_ACTIONS_DISPATCH_TOKEN=<fine-grained PAT for workflow_dispatch>`, `GITHUB_REPOSITORY_OWNER=SayokChoudhury`, `GITHUB_REPOSITORY_NAME=BSF_Website`, `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90` *(Step 64 off-VPS worker triggers)*
-     - `MAIL_PROVIDER=resend`, `RESEND_API_KEY=YOUR_PRODUCTION_RESEND_API_KEY`, `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`, `ADMIN_NOTIFICATION_EMAIL=YOUR_GMAIL_ADDRESS`, `MAIL_REPLY_TO=YOUR_GMAIL_ADDRESS` *(optional)*
+     - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_INVOICE_BUCKET=bsf-prod-invoices` *(private Step 64 invoice bucket)*, `STORAGE_INVOICE_PRESIGN_TTL_SECONDS=180` *(valid `60–300`)*, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
+     - `GITHUB_ACTIONS_DISPATCH_TOKEN=<fine-grained PAT for workflow_dispatch>`, `GITHUB_REPOSITORY_OWNER=SayokChoudhury`, `GITHUB_REPOSITORY_NAME=BSF_Website`, `GITHUB_WORKFLOW_REF=master`, `GITHUB_TARGET_ENVIRONMENT=production`, `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90` *(Step 64 off-VPS worker triggers; also switch GitHub Repository Variable `BSF_ACTIVE_TARGET_ENVIRONMENT=production`, Repository Secret `BACKEND_HEALTH_URL=https://admin.<foundation-domain>/api/v1/health`, and `BACKUP_DATABASE_URL` to the Production IPv4 Session/Direct `:5432` URL before Phase 2 go-live!)*
+     - `MAIL_PROVIDER=resend`, `RESEND_API_KEY=YOUR_PRODUCTION_RESEND_API_KEY`, `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`, `ADMIN_NOTIFICATION_EMAIL=YOUR_GMAIL_ADDRESS`, `MAIL_REPLY_TO=YOUR_GMAIL_ADDRESS` *(optional)*, `RESEND_WEBHOOK_SECRET=whsec_...` *(optional — required if Resend delivery webhooks point to `/api/v1/webhooks/resend` for `DELIVERED` / `BOUNCED` tracking)*
      - `INITIAL_SUPER_ADMIN_EMAIL` & temporary `INITIAL_SUPER_ADMIN_PASSWORD` *(min 12 chars)*
      - **Low-Memory VPS settings (uncomment or leave defaults):**
        - `TRUST_PROXY_HOPS=1`
        - `PG_POOL_MAX=5`
        - `SHARP_MEMORY_CACHE_MB=20`
        - `SHARP_CONCURRENCY=1`
+       - `DB_KEEPALIVE_INTERVAL_MINUTES=0` *(recommended `0` so GitHub Actions `db-keepalive.yml` handles polling externally)*
    - Lock file permissions: `chmod 600 /var/www/bsf-website/apps/backend/.env`
 3. **Install, Build, Migrate & Seed the Backend (One App at a Time + Heap Cap):**
    > **Beginner Tip:** On 2 GB RAM, `NODE_OPTIONS="--max-old-space-size=1024"` tells Node not to exceed 1 GB during compilation so it finishes cleanly using RAM + Swap. Expect builds to take 2–4 minutes on 1 vCPU — wait patiently for each prompt to return.
@@ -596,9 +630,11 @@ Log in as the `deploy` user on the VPS:
    - [ ] Submit 1 live test enquiry on `/enquire` → confirm `BSF-...` code displays, alert email arrives in inbox, triage in `/admin/enquiries`, and archive/close the test enquiry.
    - [ ] Publish a test announcement → verify live site updates within seconds via `/api/revalidate` → unpublish/remove the test notice.
    - [ ] Test role permissions across `ADMIN`, `CONTENT_MANAGER`, and `ENQUIRY_MANAGER`.
-4. **Backup & Rollback Drill (Mandatory Before Final Sign-Off):**
-   - [ ] Trigger a manual PostgreSQL backup snapshot and test restoring it into a temporary database to verify backup integrity.
-   - [ ] Confirm off-server backup storage + automated backup schedule works.
+4. **Backup, Keepalive, Statement PDF & Email Verification (Mandatory Before Final Sign-Off):**
+   - [ ] Trigger `.github/workflows/db-keepalive.yml` against `https://admin.<foundation-domain>/api/v1/health` and confirm `"db":"up"`.
+   - [ ] Trigger `.github/workflows/db-backup.yml` against the Production `BACKUP_DATABASE_URL` and verify `.dump.enc` + `.meta.json` upload to private Backblaze B2 `bsf-db-backups`.
+   - [ ] Trigger `.github/workflows/db-restore-drill.yml` and confirm the encrypted Production snapshot restores cleanly into ephemeral `postgres:16-alpine` with `prisma migrate status` passing.
+   - [ ] Create 1 synthetic verified-guardian test patient in `https://admin.<foundation-domain>/admin/admissions`, run **Queue Archived PDF** in `/admin/finance/statements` → confirm `financial-statement-worker.yml` (`environment: production`) uploads the PDF to private `bsf-prod-invoices` and **PDF** download mints a signed S3 URL, then run a verified external email campaign test via `/admin/finance/campaigns` (`financial-email-worker.yml`) using your verified domain (`MAIL_FROM` / `BSF_MAIL_FROM`), and clean up the synthetic test patient afterwards.
    - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload all`; note: keep database migrations forward-compatible / non-destructive).
 5. **Documentation & Step 42B Verification:**
    - [ ] Mark all core Phases complete in [context.md](file:///d:/BSF%20Website/docs/context.md) and update the status tables at the top of this file.
@@ -704,9 +740,10 @@ Because the database stores enquiries, admin accounts, and Step 42B patient/fina
 
 #### C. Beginner Step-by-Step Setup: Sending Invoices via Your Existing Resend Account to Gmail, Rediffmail & Yahoo (`$0`, No Card)
 
-Since your backend already uses **Resend (`MAIL_PROVIDER=resend`)**, you only need to ensure your custom domain is verified in Resend before emailing guardians on Gmail, Rediffmail, or Yahoo:
+Since your backend already uses **Resend (`MAIL_PROVIDER=resend`)**, check the environment you are configuring:
 
-1. **Verify Your Domain in Resend + GoDaddy DNS (Required for External Gmail / Rediffmail / Yahoo Delivery):**
+- **Pre-Production (No Custom Domain Needed Yet):** Set `MAIL_FROM=Bolpur Shanti Foundation <onboarding@resend.dev>` in Railway and `BSF_MAIL_FROM=Bolpur Shanti Foundation <onboarding@resend.dev>` in the GitHub `preprod` Environment, and set your test patient's verified `guardianEmail` to the email address registered on your Resend account.
+- **Production (Verify Your Domain in Resend + GoDaddy DNS — Required for External Gmail / Rediffmail / Yahoo Delivery):**
    1. Sign in to [Resend](https://resend.com) (using your existing Resend account — no card asked).
    2. In the left sidebar, click **Domains** → **Add Domain** → enter your domain (example: `bolpurshantifoundation.org`) and choose the closest region (e.g. Tokyo `ap-northeast-1` or Singapore/default).
    3. Resend displays 3 DNS records (`TXT` for SPF, `TXT`/`CNAME` for DKIM, and `MX` for bounces).
@@ -726,9 +763,10 @@ See [`docs/financial-automation/deployment-runbook.md`](file:///d:/BSF%20Website
 2. **Backend VPS / Railway `.env` Additions (Never exposed to browser):**
    - `STORAGE_INVOICE_BUCKET=bsf-preprod-invoices` *(or `bsf-prod-invoices`)*
    - `GITHUB_ACTIONS_DISPATCH_TOKEN` *(fine-grained PAT scoped strictly to `Actions: Read & Write` on this single repo)*
-   - `GITHUB_REPOSITORY_OWNER=SayokChoudhury`, `GITHUB_REPOSITORY_NAME=BSF_Website`, `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90`
-3. **GitHub Actions Environments (`preprod` & `production`):**
-   - Add `BSF_DATABASE_URL` *(IPv4 Session Pooler `:5432`)*, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION` (`ap-northeast-1` for `preprod`), `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET`, `BSF_SUPABASE_MEDIA_BUCKET`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM`.
+   - `GITHUB_REPOSITORY_OWNER=SayokChoudhury`, `GITHUB_REPOSITORY_NAME=BSF_Website`, `GITHUB_WORKFLOW_REF=master`, `GITHUB_TARGET_ENVIRONMENT=preprod` *(or `production` on VPS — **mandatory** on Railway so `NODE_ENV=production` does not trigger `production` by default)*, `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90`
+3. **GitHub Actions Environments (`preprod` & `production`) vs. Repository Secrets:**
+   - **GitHub Environments (`preprod` and `production` — used by `financial-*.yml`):** Add `BSF_DATABASE_URL` *(IPv4 Session Pooler `:5432`)*, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION` (`ap-northeast-1` for `preprod`), `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET`, `BSF_SUPABASE_MEDIA_BUCKET`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM` (`onboarding@resend.dev` in `preprod`; verified domain in `production`).
+   - **Repository-Level Secrets & Variables (`db-keepalive.yml`, `db-backup.yml`, `db-restore-drill.yml` + `BSF_ACTIVE_TARGET_ENVIRONMENT`):** Set `BSF_ACTIVE_TARGET_ENVIRONMENT=preprod` *(or `production`)* in Repository Variables, plus `BACKEND_HEALTH_URL` and `BACKUP_*` secrets at Repository level.
    - Monthly 1st-of-month IST workflows (`financial-statement-scheduler.yml` at `10:30 AM IST` / `0 5 1 * *` & `financial-email-scheduler.yml` at `11:00 AM IST` / `30 5 1 * *`) create the previous calendar month's batch/campaign for verified guardians and support manual `workflow_dispatch` / Admin UI fallback.
 
 #### E. Admin Portal Operations (Finance Section)
