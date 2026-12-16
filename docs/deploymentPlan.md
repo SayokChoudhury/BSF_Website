@@ -14,8 +14,8 @@
 | **Phase 1 Status** | `[ ] Not Started` (Pre-Production: Frontend on Vercel, Backend + Admin UI on Railway, DB on Free Asia Managed PostgreSQL) |
 | **Phase 1 Sign-Off** | `[ ] Pending Verification & Stakeholder Approval` |
 | **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy VPS for Apps + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups) |
-| **Document Version** | `1.3` |
-| **Last Updated** | `2026-12-15` |
+| **Document Version** | `1.6` |
+| **Last Updated** | `2026-12-16` |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) |
 
 ---
@@ -104,18 +104,24 @@ flowchart LR
 
 ---
 
-### 4.2 Step 1.1 — Create Pre-Production Object Storage & Resend HTTPS Email Account
+### 4.2 Step 1.1 — Create Pre-Production Object Storage (Supabase S3) & Resend HTTPS Email Account
 
-1. **Object Storage (Supabase Storage *or* Cloudflare R2):**
-   - Create a **Pre-Production** bucket named e.g. `bsf-preprod-media` (kept separate from the later production bucket).
-   - Enable public read access / public CDN URL for uploaded images (in production mode `NODE_ENV=production`, the backend expects the bucket to exist with public read enabled on your public CDN URL).
-   - Note down these 6 values for Railway:
-     - `STORAGE_ENDPOINT` (S3 API endpoint URL, e.g. `https://<account-id>.r2.cloudflarestorage.com` or Supabase `ap-northeast-1` S3 endpoint)
-     - `STORAGE_REGION` (`ap-northeast-1` for your Tokyo Pre-Prod Supabase project, or `auto` for R2)
-     - `STORAGE_BUCKET` (`bsf-preprod-media` — **plus** create a separate strictly **private** bucket `bsf-preprod-invoices` with **Public bucket = OFF** in the same `ap-northeast-1` Supabase project for Step 64 PDF statements)
+1. **Object Storage (Supabase Storage S3-Compatible — `$0`, No Card Required):**
+   - Log in to [Supabase](https://supabase.com/dashboard) → open your **Pre-Production** project (`bsf-preprod` in **`ap-northeast-1`** Tokyo).
+   - **Create Two Separate Buckets (Left Sidebar → *Storage* → *Files* → *New bucket*):**
+     1. Public media bucket: Name = **`bsf-preprod-media`** → turn **Public bucket = ON** → click **Create bucket**.
+     2. Private invoice PDF bucket: Name = **`bsf-preprod-invoices`** → keep **Public bucket = OFF** *(strictly private!)* → click **Create bucket**.
+   - **Generate S3 Credentials (Left Sidebar → *Project Settings* → *Storage* → *S3 Access Keys*):**
+     1. Click **New access key** → give it a description (e.g. `bsf-preprod-backend`) → copy **Access Key ID** and **Secret Access Key** right away.
+     2. On the same page under **S3 Connection**, copy the **Endpoint URL** (`https://<PREPROD_REF>.supabase.co/storage/v1/s3`) and **Region** (`ap-northeast-1`).
+   - Note down these 7 values for Railway:
+     - `STORAGE_ENDPOINT` (`https://<PREPROD_REF>.supabase.co/storage/v1/s3`)
+     - `STORAGE_REGION` (`ap-northeast-1` for your Tokyo Pre-Prod Supabase project)
+     - `STORAGE_BUCKET` (`bsf-preprod-media`)
+     - `STORAGE_INVOICE_BUCKET` (`bsf-preprod-invoices` — **must stay private / different from `STORAGE_BUCKET`**)
      - `STORAGE_ACCESS_KEY` (S3 Access Key ID)
      - `STORAGE_SECRET_KEY` (S3 Secret Access Key)
-     - `STORAGE_PUBLIC_BASE_URL` (public base URL where uploaded files are viewed, e.g. `https://pub-xxxx.r2.dev` or `https://<project>.supabase.co/storage/v1/object/public/bsf-preprod-media`)
+     - `STORAGE_PUBLIC_BASE_URL` (`https://<PREPROD_REF>.supabase.co/storage/v1/object/public/bsf-preprod-media` — no trailing `/`)
 2. **Transactional Email via Resend HTTPS API (`MAIL_PROVIDER=resend`):**
    - **Why SMTP Is Not Used on Railway:** Railway **Free**, **Trial**, and **Hobby** plans block outbound SMTP ports (`25`, `465`, and `587`) per Railway outbound networking limits (`https://docs.railway.com/networking/outbound-networking`). The backend integrates the official **`resend` Node.js SDK**, which communicates exclusively over **HTTPS (port `443`)** instead of SMTP. Do **not** configure `smtp.resend.com` or `SMTP_*` variables on Railway.
    - **Resend Account & API Key Setup:**
@@ -239,23 +245,28 @@ flowchart LR
      - `REVALIDATE_WEBHOOK_URL=https://<your-vercel-app>.vercel.app/api/revalidate`
    - Trigger a **Redeploy** on Railway so CORS and revalidation use the live Vercel URL.
 
-6. **Step 1.3b — Configure GitHub Actions Secrets & Pre-Prod Environment (For Keepalive, Backblaze B2 Backups & Financial Workers in Pre-Prod):**
-   In GitHub (`github.com/SayokChoudhury/BSF_Website` → **Settings → Secrets and variables → Actions**):
-   - **Under *Repository secrets* & *Repository variables*** *(used by `db-keepalive.yml`, `db-backup.yml`, and `db-restore-drill.yml`, which do not scope by `environment:`)*:
-     - Secret `BACKEND_HEALTH_URL`: `https://<your-railway-domain>/api/v1/health` *(or set under Repository Variables)*
-     - Variable `BSF_ACTIVE_TARGET_ENVIRONMENT`: `preprod` *(routes scheduled financial crons to `preprod` during Phase 1)*
-     - Secrets `BACKUP_DATABASE_URL` *(Pre-Prod Supabase IPv4 Session Pooler `:5432` URL during Phase 1 testing — switch to Prod DB in Phase 2)*, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET` (`bsf-db-backups`), `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` *(see §6.2.6 for Backblaze B2 setup)*
-   - **Under *Environments* → create an environment named `preprod`** *(used by all 4 `financial-*.yml` workflows)*:
-     - Secret `BSF_DATABASE_URL`: Pre-Prod Supabase IPv4 Session Pooler `:5432` URL (`?sslmode=require&uselibpqcompat=true`)
-     - Secret `BSF_SUPABASE_S3_ENDPOINT`: Pre-Prod `ap-northeast-1` S3 endpoint URL
-     - Secret `BSF_SUPABASE_S3_REGION`: `ap-northeast-1`
-     - Secret `BSF_SUPABASE_S3_ACCESS_KEY_ID` & `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`
-     - Secret `BSF_SUPABASE_INVOICE_BUCKET`: `bsf-preprod-invoices` *(private bucket)*
-     - Secret `BSF_SUPABASE_MEDIA_BUCKET`: `bsf-preprod-media`
-     - Secret `BSF_EMAIL_PROVIDER`: `resend`
-     - Secret `BSF_RESEND_API_KEY`: `re_...`
-     - Secret `BSF_MAIL_FROM`: `Bolpur Shanti Foundation <onboarding@resend.dev>` *(Phase 1 testing sender — see §4.2)*
-     - *(Optional Variable)* `RESEND_DAILY_SEND_LIMIT`: `90`
+6. **Step 1.3b — Create Fine-Grained GitHub PAT & Configure GitHub Actions Secrets (Keepalive, Backups & Financial Workers):**
+   1. **Create `GITHUB_ACTIONS_DISPATCH_TOKEN` (lets Admin UI buttons trigger GitHub Actions workers automatically):**
+      - Open GitHub → top-right profile icon → **Settings** → left sidebar bottom **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+      - Token name: `bsf-workflow-dispatch` | **Expiration:** e.g. 90 days or 1 year *(mark a calendar reminder to renew before expiry!)*.
+      - **Repository access:** select **Only select repositories** → pick **`SayokChoudhury/BSF_Website`**.
+      - Expand **Repository permissions** → set **Actions** to **Read and write** *(leave everything else No access)* → click **Generate token** → paste into Railway Variable `GITHUB_ACTIONS_DISPATCH_TOKEN` (and later VPS `.env`).
+   2. **Add Secrets & Variables in GitHub (`github.com/SayokChoudhury/BSF_Website` → *Settings* → *Secrets and variables* → *Actions*):**
+      - **Under *Repository secrets* & *Repository variables*** *(used by `db-keepalive.yml`, `db-backup.yml`, and `db-restore-drill.yml`, which do not scope by `environment:`)*:
+        - Secret `BACKEND_HEALTH_URL`: `https://<your-railway-domain>/api/v1/health` *(or set under Repository Variables)*
+        - Variable `BSF_ACTIVE_TARGET_ENVIRONMENT`: `preprod` *(routes scheduled financial crons to `preprod` during Phase 1)*
+        - Secrets `BACKUP_DATABASE_URL` *(Pre-Prod Supabase IPv4 Session Pooler `:5432` URL during Phase 1 testing — switch to Prod DB in Phase 2)*, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET` (`bsf-db-backups`), `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` *(see §6.2.6 for Backblaze B2 setup)*
+      - **Under *Settings* → *Environments* → click *New environment* → name it `preprod`** *(used by all 4 `financial-*.yml` workflows)*:
+        - Secret `BSF_DATABASE_URL`: Pre-Prod Supabase IPv4 Session Pooler `:5432` URL (`?sslmode=require&uselibpqcompat=true`)
+        - Secret `BSF_SUPABASE_S3_ENDPOINT`: Pre-Prod `https://<PREPROD_REF>.supabase.co/storage/v1/s3`
+        - Secret `BSF_SUPABASE_S3_REGION`: `ap-northeast-1`
+        - Secret `BSF_SUPABASE_S3_ACCESS_KEY_ID` & `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`
+        - Secret `BSF_SUPABASE_INVOICE_BUCKET`: `bsf-preprod-invoices` *(private bucket)*
+        - Secret `BSF_SUPABASE_MEDIA_BUCKET`: `bsf-preprod-media`
+        - Secret `BSF_EMAIL_PROVIDER`: `resend`
+        - Secret `BSF_RESEND_API_KEY`: `re_...`
+        - Secret `BSF_MAIL_FROM`: `Bolpur Shanti Foundation <onboarding@resend.dev>` *(Phase 1 testing sender — see §4.2)*
+        - *(Optional Environment Variable)* `RESEND_DAILY_SEND_LIMIT`: `90`
 
 ---
 
@@ -430,8 +441,9 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
      - Set `DATABASE_URL` to the pooled string (`pooled.db.prisma.io`) and `DIRECT_URL` (plus GitHub `BACKUP_DATABASE_URL`) to the direct string (`db.prisma.io?sslmode=require`).
    - *(Local PostgreSQL on the GoDaddy VPS is intentionally omitted so all VPS RAM stays dedicated to `bsf-backend` + `bsf-frontend` and backups run off-VPS in GitHub Actions.)*
 2. **Dedicated Production Object Storage Buckets & GitHub `production` Environment:**
-   - **Public Media Bucket (`bsf-prod-media`):** Create a brand-new public CDN media bucket (**do not** share Phase 1 `bsf-preprod-media`) with bucket versioning and public-read CDN URL enabled.
-   - **Strictly Private Invoice Bucket (`bsf-prod-invoices`):** In the same Production Supabase project, create a separate strictly private bucket named `bsf-prod-invoices` (**Public bucket = OFF** — served only via `60–300s` presigned URLs).
+   - **Public Media Bucket (`bsf-prod-media`):** Inside your **Production** Supabase project → **Storage → Files → New bucket** → Name = `bsf-prod-media` → turn **Public bucket = ON** (**do not** share Phase 1 `bsf-preprod-media`).
+   - **Strictly Private Invoice Bucket (`bsf-prod-invoices`):** In the same Production Supabase project → **New bucket** → Name = `bsf-prod-invoices` → keep **Public bucket = OFF** *(strictly private — served only via `60–300s` presigned URLs)*.
+   - **Generate Production S3 Credentials:** Go to **Project Settings → Storage → S3 Access Keys → New access key**, copy the Access Key ID / Secret Access Key, and note the S3 Endpoint (`https://<PROD_REF>.supabase.co/storage/v1/s3`) and Region.
    - **GitHub `production` Environment (`Settings → Environments → New environment → production`):** Add the 10 Production worker secrets (`BSF_DATABASE_URL` via IPv4 Session Pooler `:5432` or Prisma Direct `:5432`, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION`, `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET=bsf-prod-invoices`, `BSF_SUPABASE_MEDIA_BUCKET=bsf-prod-media`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`) plus optional Variable `RESEND_DAILY_SEND_LIMIT=90`.
 3. **Production Transactional Email (Resend HTTPS API with Verified Custom Domain) & Error Monitoring (Sentry):**
    - The **exact same Resend HTTPS integration (`MAIL_PROVIDER=resend`)** used on Railway runs on GoDaddy VPS with zero code changes and **zero reliance on GoDaddy SMTP relays**.
@@ -691,7 +703,8 @@ free -h
 Free managed PostgreSQL tiers (such as **Supabase Free Tier**, which pauses after 7 days of inactivity) can suspend when Next.js ISR caching serves traffic without hitting PostgreSQL:
 - **Target Endpoint:** `GET https://<backend-domain>/api/v1/health` (runs lightweight `SELECT 1`, skips rate throttling, and sets `Cache-Control: no-store` so CDNs never short-circuit the DB check).
 - **Option A — GitHub Actions Cron (Free, Zero External Accounts):** `.github/workflows/db-keepalive.yml` runs every 12 hours (`0 2,14 * * *` UTC, ~10 minutes/month within GitHub's 2,000 free private-repo minutes / unlimited on public repos) using repository secret/variable `BACKEND_HEALTH_URL`.
-- **Option B — External Free Uptime Cron (Zero GitHub Minutes):** Configure **cron-job.org** (Free) or **UptimeRobot** (Free) to `GET https://<backend-domain>/api/v1/health` every 6–12 hours with free email downtime alerts.
+- **Option B — External Free Uptime Cron (Zero GitHub Minutes):** Create a free account on [cron-job.org](https://cron-job.org) → click **Create cronjob** → Title: `BSF DB Keepalive`, URL: `https://<your-backend-domain>/api/v1/health`, Execution schedule: **Every 6 hours** *(or Every 12 hours)* → save. Enable email notifications on failure so you immediately know if the DB or backend goes down.
+- **How to Verify or Unpause Supabase (If Ever Paused):** Open [Supabase Dashboard](https://supabase.com/dashboard) → if your project banner says *"Project paused due to inactivity"*, click **Restore project** (takes ~2 minutes), then open GitHub → **Actions** tab → **Database Keepalive Poll** → **Run workflow** to confirm `"db":"up"`.
 - **Interval Guidance:** Use **6–12 hour** intervals for Supabase/pause-on-inactivity databases (keeps them active indefinitely with near-zero load). Avoid 1–5 minute polling against Neon Free Tier if trying to conserve monthly compute hours.
 
 ### 6.2.6 Free-Cost, No-Credit-Card Encrypted Database Backup & Restore Plan (Private Backblaze B2)
@@ -714,9 +727,29 @@ Because the database stores enquiries, admin accounts, and Step 42B patient/fina
   2. Click **Buckets → Create a Bucket** → Name: `bsf-db-backups` → **Files in Bucket are:** select **Private** → create. Copy the **Endpoint** host (`s3.<region>.backblazeb2.com`) and `<region>`.
   3. Go to **Application Keys → Add a New Application Key** → Allow access only to `bsf-db-backups` (**Read and Write**) → copy `keyID` (`BACKUP_S3_ACCESS_KEY`) and `applicationKey` (`BACKUP_S3_SECRET_KEY`).
   4. In PowerShell, generate a 64-char `BACKUP_ENCRYPTION_KEY`: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` (save it in your password manager — without this key, backups **cannot** be decrypted!).
-  5. Add these GitHub **Actions Secrets** (`Settings → Secrets and variables → Actions`):
+  5. Add these GitHub **Actions Repository Secrets** (`Settings → Secrets and variables → Actions → Repository secrets`):
      - `BACKUP_DATABASE_URL`: Supabase **IPv4 Session Pooler (`:5432`)** `?sslmode=require&uselibpqcompat=true` (or Prisma Direct `db.prisma.io:5432`)
      - `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`), `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET` (`bsf-db-backups`), `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`
+- **Emergency Manual Restore Guide (Step-by-Step for Non-Experts):**
+  > [!CAUTION]
+  > Restoring overwrites data in the target database (`--clean --if-exists`). **Always test restoring into a temporary/empty database first** if you are unsure, and **save `BACKUP_ENCRYPTION_KEY` in at least two safe places** (without it, `.dump.enc` files cannot be decrypted!).
+  1. Stop the backend temporarily (`pm2 stop bsf-backend` on VPS, or scale down Railway) so nobody writes partial rows during restore.
+  2. In PowerShell inside `apps/backend` (or a VPS shell), set your backup credentials temporarily in your shell session and list available encrypted backups:
+     ```powershell
+     $env:BACKUP_DATABASE_URL="postgresql://postgres.<REF>:<URL_ENCODED_PASS>@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&uselibpqcompat=true"
+     $env:BACKUP_ENCRYPTION_KEY="<your-64-char-hex-key>"
+     $env:BACKUP_S3_ENDPOINT="https://s3.<region>.backblazeb2.com"
+     $env:BACKUP_S3_REGION="<region>"
+     $env:BACKUP_S3_BUCKET="bsf-db-backups"
+     $env:BACKUP_S3_ACCESS_KEY="<b2-key-id>"
+     $env:BACKUP_S3_SECRET_KEY="<b2-app-key>"
+     npm.cmd run db:backups:list
+     ```
+  3. Copy the newest object key printed by `db:backups:list` (e.g. `backups/postgres/2026/12/bsf_db_2026-12-16T...dump.enc`) and run the guarded restore command (replace `postgres` with your DB name from the URL path if different):
+     ```powershell
+     npm.cmd run db:restore -- --key "backups/postgres/<YYYY>/<MM>/bsf_db_<TIMESTAMP>.dump.enc" --confirm-target "postgres"
+     ```
+  4. Verify schema health (`npx.cmd prisma migrate status`), start the backend (`pm2 start bsf-backend`), and log into `/admin` to verify records.
 
 ---
 
@@ -774,24 +807,41 @@ See [`docs/financial-automation/deployment-runbook.md`](file:///d:/BSF%20Website
 1. **Guardian Email Verification (`Admission Details` & `Finance`):** Only guardians verified manually by an authorised Admin (`guardian_email_verified = true`, `admission:guardian:verify`) and not opted out (`statement_email_excluded = false`) receive automated statement emails.
 2. **Monthly Statements, Batches & Campaigns (`/admin/finance/*`):** Preview unstored `SF-REP-04` ad-hoc statements cleanly in-browser, trigger archived monthly/discharge statements, download archived PDFs via `60–300s` presigned S3 URLs, monitor batch progress/retries, send/resend verified guardian emails (direct `< 5 MB` PDF attachment), and inspect `ACCEPTED` / `SENT` / `DELIVERED` / `BOUNCED` delivery logs.
 
-### 6.3 Common Issues & Plain-English Fixes
+### 6.2.8 Routine Maintenance Calendar (5-Minute Weekly & Monthly Non-Expert Checklist)
 
-| Symptom | Most Likely Cause | How to Fix |
+You do **not** need Linux or DevOps experience to keep the platform healthy. Follow this quick checklist:
+
+| Frequency | Where to Click | What "Healthy" Looks Like | Action Only If Something Looks Wrong |
+| :--- | :--- | :--- | :--- |
+| **Weekly (1 min)** | GitHub repo → **Actions** tab | Green checkmarks on **`Database Keepalive Poll`** (every 12h) and **`Encrypted Database Backup`** (nightly at 02:00 AM IST). | Click the red failed workflow → expand the failing step → match the error message in **§6.3** below. |
+| **1st–2nd of Every Month (2 min)** | Admin Portal → `/admin/finance/batches`, `/admin/finance/campaigns`, & `/admin/finance/delivery-logs` | `MONTHLY:YYYY-MM` batch from the `10:30 AM IST` cron shows `COMPLETED`; `11:00 AM IST` campaign shows `ACCEPTED` / `DELIVERED` for verified guardians. | If GitHub delayed a 1st-of-month cron, click **Run Previous Month Batch** in `/admin/finance/statements` (or **Send Campaign** / **Retry Failed** for Day-2 Resend quota rollover >90/day). Note: `COMPLETED` campaigns older than **6 months** prune automatically. |
+| **Monthly Free-Tier Quota Check (2 min)** | 1. **Supabase** → *Project Settings* → *Usage*<br>2. **Backblaze B2** → *Buckets*<br>3. **Resend** → *Overview* | • Supabase DB **`< 500 MB`** & Storage **`< 1 GB`**<br>• Backblaze B2 `bsf-db-backups` **`< 10 GB`**<br>• Resend bounce rate low, domain green (`Verified`)<br>• GitHub **Encrypted Database Restore Drill** monthly green tick | Delete unused test media/statements via Admin UI; check `db-backup.yml` GFS pruning if B2 grows; renew `GITHUB_ACTIONS_DISPATCH_TOKEN` before expiration! |
+| **Monthly VPS Health Check (Production Phase 2 only)** | SSH (`ssh deploy@<VPS_PUBLIC_IP>`) | `pm2 status` shows `bsf-backend` & `bsf-frontend` **`online`**; `df -h` shows **`< 80%`** disk used; `free -h` shows **`3.0Gi`** Swap active. | Run `pm2 flush` if logs grow large, `pm2 install pm2-logrotate` once to auto-cap log size, and `sudo apt update && sudo apt upgrade -y` for Ubuntu security patches. |
+
+---
+
+### 6.3 Common Issues & Plain-English Debugging Guide
+
+| Symptom / Error Message | Most Likely Cause | How to Fix (Step-by-Step) |
 | :--- | :--- | :--- |
 | **Public site loads, but enquiry form or browser calls show CORS error** | `FRONTEND_ORIGIN` in backend env does not match the exact browser URL (e.g., `www.` mismatch, `http` vs `https`, or trailing `/`). | Set `FRONTEND_ORIGIN` to exact scheme + domain with **no trailing slash** and redirect `www` → apex (or vice versa). |
 | **Image upload fails with `413 Request Entity Too Large` on VPS** | Nginx defaults to a `1 MB` upload cap, whereas the app supports `5 MB` images. | Confirm `client_max_body_size 10m;` is inside the Nginx `admin.<domain>` server block and reload Nginx. |
 | **Publish works in Admin UI, but Public Website still shows old text** | `REVALIDATE_WEBHOOK_URL` or `REVALIDATE_SECRET` mismatch between Backend and Frontend. | Verify `REVALIDATE_WEBHOOK_URL` points to `https://<frontend-domain>/api/revalidate` and `REVALIDATE_SECRET` matches identically on both apps. |
-| **Backend refuses to start with `[Startup Blocked]`** | A required `.env` variable is missing/invalid (`SESSION_SECRET` < 32 chars, `MAIL_PROVIDER` omitted in production, `RESEND_API_KEY` missing for `MAIL_PROVIDER=resend`, or `SMTP_*` missing for `MAIL_PROVIDER=smtp`). | Check Railway / `pm2 logs bsf-backend --lines 50` for the exact Zod validation issue and add the missing variable. |
-| **Resend API returns invalid/revoked API key (`401` / `403`)** | `RESEND_API_KEY` has a typo, extra whitespace, wrong environment, or was revoked in Resend. | Generate a new **Sending access** key in Resend, update `RESEND_API_KEY` in Railway/VPS env, and restart the backend service. |
-| **Email rejected due to restricted testing recipient (`403` / `validation_error`)** | Using `MAIL_FROM=... <onboarding@resend.dev>` to send to an address other than the Resend account owner's email. | In pre-production before custom domain verification, only test sending to your Resend account owner's email address; verify your domain in Resend for external recipients. |
-| **Unverified sender domain / invalid `MAIL_FROM` address** | `MAIL_FROM` uses `@gmail.com` with Resend, uses an unverified domain, or fails `"Name <email@domain>"` validation. | Use `Bolpur Shanti Foundation <onboarding@resend.dev>` in pre-production or `Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>` after DNS verification. |
-| **Resend API error or HTTPS network timeout** | Resend API returned `{ error }` (`4xx`/`5xx`), rate limit hit, or temporary outbound HTTPS failure. | Enquiry rows remain safely saved in PostgreSQL (`201 Created` still succeeds); inspect backend logs (`Resend API returned an error`) + Resend Dashboard **Emails** logs with the logged email `id`. |
-| **SMTP connection timeout on Railway** | `MAIL_PROVIDER=smtp` was set on a Railway Free/Trial/Hobby plan (ports `25`/`465`/`587` are blocked). | Switch to `MAIL_PROVIDER=resend` + `RESEND_API_KEY` so email uses HTTPS (`443`) via the Resend SDK. |
-| **Images appear broken on Public Website** | `STORAGE_PUBLIC_BASE_URL` uses a custom domain not permitted in `next.config.ts`, or bucket lacks public-read policy. | Add `NEXT_PUBLIC_STORAGE_BASE_URL` on Frontend and rebuild, and ensure public `GET` access on the media bucket. |
-| **Build stops suddenly with `Killed` or `exit code 137`** | Server ran out of RAM during `npm run build` on 2 GB VPS. | Confirm `free -h` shows the 3 GB swap file active, run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. |
-| **PM2 app keeps restarting or server feels sluggish after uploads** | Swap missing, `sharp` holding memory, or `NEXT_IMAGE_UNOPTIMIZED` unset on 1 vCPU. | Confirm `ecosystem.config.cjs` (`SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20`, `--max-old-space-size=384`) is active and set `NEXT_IMAGE_UNOPTIMIZED=true` in `apps/frontend/.env.local`. |
-| **Guardian did not receive monthly PDF statement** | Guardian email not verified, patient excluded, landed in Spam, or daily `RESEND_DAILY_SEND_LIMIT=90` deferred to next UTC day | Check `/admin/admissions/:patientName` (`guardianEmailVerified` & `statementEmailExcluded`), inspect `/admin/finance/delivery-logs` (`ACCEPTED`/`BOUNCED`/`RETRY`), verify Resend DNS `SPF`/`DKIM`/`DMARC`, or run explicit **Resend Email**. |
-| **Worker job failed with `Network is unreachable` on Supabase** | `BSF_DATABASE_URL` in GitHub Secrets points to IPv6 direct host instead of IPv4 Session Pooler | Switch `BSF_DATABASE_URL` to Supabase **Session Pooler (`:5432`)** (`?sslmode=require&uselibpqcompat=true`); see `docs/financial-automation/troubleshooting.md`. |
+| **Backend refuses to start with `[Startup Blocked]`** | A required `.env` variable is missing/invalid (`SESSION_SECRET` < 32 chars, `MAIL_PROVIDER` omitted in production, `RESEND_API_KEY` missing for `MAIL_PROVIDER=resend`, or `INITIAL_SUPER_ADMIN_PASSWORD` missing). | Check Railway logs / `pm2 logs bsf-backend --lines 50` for the exact Zod validation field name and add/fix it. |
+| **Database Poller (`db-keepalive.yml`) fails with `did not report db=up` or timeout** | `BACKEND_HEALTH_URL` is wrong/missing, backend service is down, or Supabase Free Tier paused after inactivity. | Open Supabase Dashboard and click **Restore project** if paused; confirm `BACKEND_HEALTH_URL` is `https://<backend-domain>/api/v1/health` in GitHub Secrets/Variables; check Railway/`pm2 status`. |
+| **Nightly Backup (`db-backup.yml`) skips with `::notice:: Backup secrets ... not configured`** | One or more `BACKUP_*` secrets were placed inside a GitHub *Environment* instead of **Repository secrets**. | Move `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_*` into **Settings → Secrets and variables → Actions → Repository secrets**. |
+| **Backup fails with `Network is unreachable`, `server version mismatch`, or `Invalid URL`** | `BACKUP_DATABASE_URL` uses Supabase IPv6 host (`db.*.supabase.co`), wrong pooler port (`:6543`), or un-encoded `@`/`#`/`$`/`%` in the DB password. | Copy Supabase **IPv4 Session Pooler (`:5432`)** with `?sslmode=require&uselibpqcompat=true` (or Prisma Direct `db.prisma.io:5432`) and URL-encode special characters in the password (`encodeURIComponent`). |
+| **Backup fails with `[Backup Config Blocked]`, `InvalidAccessKeyId`, or decryption auth-tag error** | `BACKUP_ENCRYPTION_KEY` is not 64 hex chars (`32 bytes`), Backblaze B2 `keyID`/`applicationKey` is wrong/restricted from `bsf-db-backups`, or wrong bucket name. | Verify B2 Application Key has **Read & Write** on `bsf-db-backups`; verify `BACKUP_S3_ENDPOINT` starts with `https://s3.`; verify `BACKUP_ENCRYPTION_KEY` matches the exact 64-char hex key generated earlier. |
+| **Queueing PDF shows `GitHub Actions dispatch token/repository is not configured on the backend host`** | `GITHUB_ACTIONS_DISPATCH_TOKEN`, `GITHUB_REPOSITORY_OWNER`, or `GITHUB_REPOSITORY_NAME` is missing in Railway / VPS `.env`, or PAT expired. | Add all three plus `GITHUB_TARGET_ENVIRONMENT=preprod` *(or `production`)* to backend `.env`, restart backend, and confirm the fine-grained PAT (`Actions: Read & write`) hasn't expired. |
+| **Queueing PDF triggers the wrong environment (`production` instead of `preprod` on Railway)** | `GITHUB_TARGET_ENVIRONMENT` was omitted in Railway while `NODE_ENV=production` is set. | Set `GITHUB_TARGET_ENVIRONMENT=preprod` in Railway Backend Variables and redeploy. |
+| **GitHub PDF/Email Worker skips with `::notice:: ... secrets incomplete`** | One or more `BSF_*` secrets are missing inside the **`preprod`** or **`production`** GitHub Environment. | Open GitHub **Settings → Environments → `preprod` (or `production`)** and confirm all 10 `BSF_*` secrets (`BSF_DATABASE_URL`, `BSF_SUPABASE_S3_*`, `BSF_SUPABASE_INVOICE_BUCKET`, `BSF_SUPABASE_MEDIA_BUCKET`, `BSF_EMAIL_PROVIDER`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM`) exist there. |
+| **1st-of-month `10:30 AM` / `11:00 AM IST` cron skipped or delayed** | GitHub Actions occasionally delays or drops free scheduled crons at peak hours. | Go to Admin Portal `/admin/finance/statements` and click **Run Previous Month Batch** (then **Create Campaign** / **Send Campaign** in `/admin/finance/campaigns`), or trigger `workflow_dispatch` in GitHub **Actions**. |
+| **Statement batch/campaign stuck in `PENDING` or `FAILED`** | Worker ran before secrets were fixed, S3 credentials mismatched, or a runner timed out (`lock_expires_at` auto-recovers after 5 min). | Open `/admin/finance/batches` → inspect **View Batch** `Last Error`; fix secret if needed and click **Retry Failed**, or click **Delete**/**Remove** on unstarted `PENDING` queues to start clean. |
+| **Supabase S3 media images return `403`/broken OR private invoice downloads fail** | Media bucket (`bsf-*-media`) has Public OFF, invoice bucket (`bsf-*-invoices`) shares name with media bucket, or `STORAGE_PUBLIC_BASE_URL` doesn't match Supabase public path. | In Supabase **Storage**, verify `bsf-*-media` has **Public bucket = ON** and `bsf-*-invoices` has **Public bucket = OFF** with distinct names; ensure `STORAGE_ENDPOINT` ends in `/storage/v1/s3`. |
+| **Resend API returns `401`/`403` (`validation_error` / restricted recipient)** | Invalid `RESEND_API_KEY`, expired key, or `onboarding@resend.dev` used to email someone other than your Resend account owner email. | Pre-Prod: test only to your Resend owner email; Prod: verify your custom domain (`SPF`/`DKIM`/`DMARC`) in Resend and use `Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`. |
+| **Guardian did not receive monthly PDF statement or shows `Excluded`** | Guardian email is unverified, opted out (`Excluded`), PDF still rendering, Resend hit `90/day` UTC quota (`RETRY` next day), or DNS missing DMARC. | Open `/admin/admissions/:patientName` and click **Verify Guardian Email**; wait for batch `COMPLETED` before creating campaign; inspect `/admin/finance/delivery-logs` (`ACCEPTED` vs `BOUNCED` vs `PENDING`) and the live UTC quota banner. |
+| **Build stops suddenly with `Killed` or `exit code 137` on 2 GB VPS** | Server ran out of RAM during `npm run build`. | Confirm `free -h` shows `3.0Gi` Swap active, run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. |
+| **VPS disk fills up (`df -h` > 85%) or HTTPS certificate expires** | PM2 log files grew large over months or Certbot timer/Nginx port 80 was blocked. | Run `pm2 flush` and `pm2 install pm2-logrotate`; run `sudo certbot renew --dry-run` and check `sudo ufw status` allows `Nginx Full` (`80/443`). |
 
 ---
 
@@ -801,7 +851,8 @@ See [`docs/financial-automation/deployment-runbook.md`](file:///d:/BSF%20Website
 | :--- | :--- | :--- | :--- |
 | `1.0` | `2026-12-03` | Sayok | Created isolated, plain-English two-phase `deploymentPlan.md` (Phase 1: Pre-Production on Vercel + Railway → Sign-Off Gate → Phase 2: Production on GoDaddy VPS) synthesised from all `@docs` specifications and verified codebase build/env requirements. |
 | `1.1` | `2026-12-09` | Sayok | Migrated Railway pre-production & GoDaddy VPS production transactional email instructions from SMTP to **Resend HTTPS Email API** (`MAIL_PROVIDER=resend`, official `resend` SDK), documented `onboarding@resend.dev` testing recipient restrictions, kept `MAIL_PROVIDER=smtp` strictly as an optional fallback for local Mailpit/custom hosts, and added Resend email troubleshooting guides. |
-| `1.2` | `2026-12-15` | Antigravity | Added **§6.2.5 Free-Cost Database Keepalive Polling** (preventing free-tier PostgreSQL inactivity pauses via scheduled `GET /api/v1/health`) and **§6.2.6 Free-Cost, No-Card Encrypted Database Backup & Restore Plan** (private **Backblaze B2** `bsf-db-backups` bucket [`10 GB` free, no credit card required], streaming AES-256-GCM `pg_dump` / `pg_restore`, GFS retention, and monthly CI restore drills). |
-| `1.3` | `2026-12-15` | Antigravity | Standardized **both Phase 1 (Pre-Prod) and Phase 2 (Prod)** to host PostgreSQL on a **separate, free, no-credit-card managed PostgreSQL service in Asia** (Supabase Free Tier Mumbai/Singapore or Prisma Postgres Singapore — never on Railway Postgres or the GoDaddy VPS), removed local VPS Postgres Option B, added `DIRECT_URL` support, and documented GitHub Actions IPv4 Session Pooler (`:5432`) + `postgresql-client-17` requirements for production backups. |
-| `1.4` | `2026-12-15` | Antigravity | Updated **§6.2.7** to align with the **Phase 0 Discovery & 12-Milestone Financial Automation Architecture** (`docs/financial-automation/`): off-VPS Playwright `SF-REP-04` HTML-to-PDF on GitHub Actions (`CONCURRENCY=1`), private Supabase S3 invoice buckets (`bsf-preprod-invoices` / `bsf-prod-invoices`) with short-lived presigned URLs, PostgreSQL `FOR UPDATE SKIP LOCKED` queue, explicit guardian verification, and Resend free-tier daily quota deferral. |
-| `1.5` | `2026-12-15` | Antigravity | Locked all 7 **Step 64** decisions in **§4.2–§4.3 & §6.2.7** (`ap-northeast-1` Pre-Prod Supabase, Admin-only guardian verification, direct `< 5 MB` PDF attachments, Public repo zero-PII logs, hybrid S3 archival/preview, removed stale `CRON_SECRET`), and added novice Backblaze B2 click-by-click setup & exact GitHub Secret names for **Step 63** in **§6.2.6**. |
+| `1.2` | `2026-12-15` | Sayok | Added **§6.2.5 Free-Cost Database Keepalive Polling** (preventing free-tier PostgreSQL inactivity pauses via scheduled `GET /api/v1/health`) and **§6.2.6 Free-Cost, No-Card Encrypted Database Backup & Restore Plan** (private **Backblaze B2** `bsf-db-backups` bucket [`10 GB` free, no credit card required], streaming AES-256-GCM `pg_dump` / `pg_restore`, GFS retention, and monthly CI restore drills). |
+| `1.3` | `2026-12-15` | Sayok | Standardized **both Phase 1 (Pre-Prod) and Phase 2 (Prod)** to host PostgreSQL on a **separate, free, no-credit-card managed PostgreSQL service in Asia** (Supabase Free Tier Mumbai/Singapore or Prisma Postgres Singapore — never on Railway Postgres or the GoDaddy VPS), removed local VPS Postgres Option B, added `DIRECT_URL` support, and documented GitHub Actions IPv4 Session Pooler (`:5432`) + `postgresql-client-17` requirements for production backups. |
+| `1.4` | `2026-12-15` | Sayok | Updated **§6.2.7** to align with the **Phase 0 Discovery & 12-Milestone Financial Automation Architecture** (`docs/financial-automation/`): off-VPS Playwright `SF-REP-04` HTML-to-PDF on GitHub Actions (`CONCURRENCY=1`), private Supabase S3 invoice buckets (`bsf-preprod-invoices` / `bsf-prod-invoices`) with short-lived presigned URLs, PostgreSQL `FOR UPDATE SKIP LOCKED` queue, explicit guardian verification, and Resend free-tier daily quota deferral. |
+| `1.5` | `2026-12-15` | Sayok | Locked all 7 **Step 64** decisions in **§4.2–§4.3 & §6.2.7** (`ap-northeast-1` Pre-Prod Supabase, Admin-only guardian verification, direct `< 5 MB` PDF attachments, Public repo zero-PII logs, hybrid S3 archival/preview, removed stale `CRON_SECRET`), and added novice Backblaze B2 click-by-click setup & exact GitHub Secret names for **Step 63** in **§6.2.6**. |
+| `1.6` | `2026-12-16` | Sayok | Made [`deploymentPlan.md`](file:///d:/BSF%20Website/docs/deploymentPlan.md) a complete beginner-ready Pre-Prod, Production, Maintenance & Debugging handbook: added click-by-click Supabase S3 bucket/key setup (§4.2, §5.4), fine-grained GitHub PAT & Environment/Repository secret split (§4.4 Step 1.3b), Pre-Prod & Prod verification items (§4.5, §5.7), `GITHUB_TARGET_ENVIRONMENT` & `RESEND_WEBHOOK_SECRET` vars, emergency Backblaze B2 `db:restore` guide (§6.2.6), Supabase keepalive/`cron-job.org` & unpause steps (§6.2.5), **§6.2.8 Routine Maintenance Calendar**, and expanded **§6.3 Common Issues & Plain-English Debugging Guide**. |
