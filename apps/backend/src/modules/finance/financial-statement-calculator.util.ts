@@ -306,7 +306,8 @@ function formatLineDetails(tx: StatementLedgerEntryInput): string {
 
 /**
  * Locked Option A (SF-REP-04 Unified Wallet Model) deterministic calculation:
- *   Closing = Opening + (Completed Payments + Advances + Adjustments) - (Bills + Expenses + Refunds)
+ *   Closing = Opening + (Completed Payments + Advances + Adjustments) - (Bills + Expenses) - Refunds
+ *   Total Period Charges = Bills + Expenses (Refunds are tracked separately in refundsPaise)
  *   Positive Closing -> Remaining Advance / Credit Balance
  *   Negative Closing -> Outstanding Balance Due
  */
@@ -355,10 +356,13 @@ export function calculatePatientStatementSnapshot(input: {
     periodAgg.advancesPaise +
     periodAgg.adjustmentsPaise;
   const totalChargesPaise =
-    periodAgg.billsChargesPaise + periodAgg.expensesPaise + periodAgg.refundsPaise;
+    periodAgg.billsChargesPaise + periodAgg.expensesPaise;
 
   const closingBalancePaise =
-    openingBalancePaise + totalPaymentsPaise - totalChargesPaise;
+    openingBalancePaise +
+    totalPaymentsPaise -
+    totalChargesPaise -
+    periodAgg.refundsPaise;
   const advanceCreditPaise = closingBalancePaise > 0n ? closingBalancePaise : 0n;
   const outstandingAmountPaise =
     closingBalancePaise < 0n ? -closingBalancePaise : 0n;

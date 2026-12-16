@@ -237,6 +237,10 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
     });
 
     expect(compiled.html).toContain('Form code: SF-REP-04');
+    expect(compiled.html).toContain('info-table-sub');
+    expect(compiled.html).toContain('Current Total Expenses (₹)');
+    expect(compiled.html).not.toContain('Pending Items (₹)');
+    expect(compiled.html).toContain('REFUNDED (₹)');
     expect(compiled.html).toContain('Advance Available (₹)');
     expect(compiled.html).toContain('12,000.00');
     expect(compiled.html).toContain('data:font/woff2;base64,');
@@ -248,6 +252,72 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
     expect(compiled.html).not.toContain('https://evil.example');
     expect(compiled.footerTemplate).toContain('class="pageNumber"');
     expect(compiled.footerTemplate).toContain('class="totalPages"');
+  });
+
+  it('excludes REFUND transactions from Total Period Charges and displays them in REFUNDED (₹) under Totals and Reconciliation', () => {
+    const period = getPreviousCalendarMonthPeriod(
+      new Date('2026-12-01T02:30:00.000Z'),
+    );
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202611-0888',
+      patient: {
+        patientName: 'Refund Verification Patient',
+        patientId: 'BSF-PAT-2026-0888',
+        admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+        admissionStatus: 'Admitted',
+        assignedRoomBedNo: 'B-02',
+        dischargeDate: null,
+      },
+      period,
+      transactions: [
+        {
+          id: 'tx-pay',
+          transactionType: 'PAYMENT',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: '10000.00',
+          transactionDate: new Date('2026-11-03T05:00:00.000Z'),
+          transactionReason: 'Initial Fee',
+          paymentMethod: 'UPI',
+          referenceNo: 'UPI-01',
+          status: 'COMPLETED',
+        },
+        {
+          id: 'tx-bill',
+          transactionType: 'BILL',
+          category: 'ROOM_BOARD',
+          transactionAmountInr: '4000.00',
+          transactionDate: new Date('2026-11-05T05:00:00.000Z'),
+          transactionReason: 'Room Charge',
+          paymentMethod: 'N_A',
+          referenceNo: 'BL-01',
+          status: 'COMPLETED',
+        },
+        {
+          id: 'tx-refund',
+          transactionType: 'REFUND',
+          category: 'OTHER',
+          transactionAmountInr: '1500.00',
+          transactionDate: new Date('2026-11-10T05:00:00.000Z'),
+          transactionReason: 'Excess Deposit Refund',
+          paymentMethod: 'BANK_TRANSFER',
+          referenceNo: 'REF-01',
+          status: 'REFUNDED',
+        },
+      ],
+    });
+
+    expect(snapshot.totals.totalPaymentsPaise).toBe(1000000n);
+    expect(snapshot.totals.totalChargesPaise).toBe(400000n);
+    expect(snapshot.totals.refundsPaise).toBe(150000n);
+    expect(snapshot.totals.closingBalancePaise).toBe(450000n);
+
+    const compiled = compileStatementHtml({ snapshot, mode: 'preview' });
+    expect(compiled.html).toContain('Total Period Charges (₹)');
+    expect(compiled.html).toContain('4,000.00');
+    expect(compiled.html).toContain('REFUNDED (₹)');
+    expect(compiled.html).toContain('1,500.00');
+    expect(compiled.html).toContain('Opening + Received − Charges − Refunded');
+    expect(compiled.html).not.toContain('colspan="2"');
   });
 
   it('serializes Playwright PDF generation (CONCURRENCY=1), enforces SSRF route abort & cleans temp files', async () => {

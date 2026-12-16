@@ -206,6 +206,8 @@ export class FinanceEmailService {
       select: {
         id: true,
         billingYearMonth: true,
+        periodStart: true,
+        periodEnd: true,
         batchType: true,
         jobs: {
           select: {
@@ -225,23 +227,35 @@ export class FinanceEmailService {
         ...new Set(batch.jobs.map((j) => j.statement.patientName)),
       ];
       if (patientNames.length > 0) {
-        const activePatientPdfJobs = await this.prisma.invoiceJob.count({
-          where: {
-            status: {
-              in: [
-                JobQueueStatus.PENDING,
-                JobQueueStatus.PROCESSING,
-                JobQueueStatus.RETRY,
-              ],
+        const activeSamePeriodCampaigns =
+          await this.prisma.emailCampaign.count({
+            where: {
+              batchId: { not: batch.id },
+              status: {
+                in: [
+                  EmailCampaignStatus.DRAFT,
+                  EmailCampaignStatus.PENDING,
+                  EmailCampaignStatus.PROCESSING,
+                ],
+              },
+              batch: {
+                is: {
+                  periodStart: batch.periodStart,
+                  periodEnd: batch.periodEnd,
+                  jobs: {
+                    some: {
+                      statement: {
+                        patientName: { in: patientNames },
+                      },
+                    },
+                  },
+                },
+              },
             },
-            statement: {
-              patientName: { in: patientNames },
-            },
-          },
-        });
-        if (activePatientPdfJobs > 0) {
+          });
+        if (activeSamePeriodCampaigns > 0) {
           throw new BadRequestException(
-            'An active or queued invoice batch already exists for this individual patient. Wait until it completes before creating an email campaign.',
+            'An active or queued email campaign already exists for this patient and billing period.',
           );
         }
       }

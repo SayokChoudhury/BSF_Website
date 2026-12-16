@@ -1,14 +1,20 @@
+import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import {
   EmailCampaignStatus,
   StatementArtifactStatus,
   StatementBatchStatus,
+  StatementBatchType,
 } from '../../src/generated/prisma/client.js';
+import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
+import { FinanceEmailService } from '../../src/modules/finance/finance-email.service.js';
 import {
   calculatePatientStatementSnapshot,
   type StatementLedgerEntryInput,
 } from '../../src/modules/finance/financial-statement-calculator.util.js';
+import type { GithubActionsDispatchService } from '../../src/modules/finance/github-actions-dispatch.service.js';
 import { resolveStatementPeriod } from '../../src/modules/finance/statement-period.util.js';
+import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 import { EmailCampaignProcessor } from '../../src/workers/email-campaign.processor.js';
 import type { WorkerPrismaService } from '../../src/workers/worker-prisma.service.js';
 
@@ -162,7 +168,9 @@ describe('Step 64 Milestone 10 — Multi-Month Carry-Forward Consistency & Campa
     expect(janSnap.totals.previousOutstandingPaise).toBe(
       decSnap.totals.outstandingAmountPaise,
     );
-    // Jan activity: opening (-7,000) + paid (10,000) - refund charge (1,000) = +2,000 credit advance
+    // Jan activity: opening (-7,000) + paid (10,000) - charges (0) - refund (1,000) = +2,000 credit advance
+    expect(janSnap.totals.totalChargesPaise).toBe(0n);
+    expect(janSnap.totals.refundsPaise).toBe(100000n);
     expect(janSnap.totals.closingBalancePaise).toBe(200000n);
     expect(janSnap.totals.advanceCreditPaise).toBe(200000n);
     expect(janSnap.totals.outstandingAmountPaise).toBe(0n);
@@ -242,5 +250,101 @@ describe('Step 64 Milestone 10 — Multi-Month Carry-Forward Consistency & Campa
         }),
       }),
     );
+  });
+
+  it('allows createCampaign for INDIVIDUAL_MANUAL batches when no active campaign exists for same patient + period, and blocks only active same-patient same-period campaigns', async () => {
+    const campaignCountMock = vi
+      .fn()
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(1);
+    const invoiceJobCountMock = vi.fn();
+
+    const fakePrisma = {
+      invoiceBatch: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'batch-ind-1',
+          billingYearMonth: '2026-12',
+          periodStart: new Date('2026-11-30T18:30:00.000Z'),
+          periodEnd: new Date('2026-12-31T18:29:59.999Z'),
+          batchType: StatementBatchType.INDIVIDUAL_MANUAL,
+          jobs: [{ statement: { patientName: 'Synthetic Individual' } }],
+        }),
+      },
+      invoiceJob: {
+        count: invoiceJobCountMock,
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      emailCampaign: {
+        count: campaignCountMock,
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'camp-ind-1' }),
+        update: vi.fn().mockResolvedValue({
+          id: 'camp-ind-1',
+          status: EmailCampaignStatus.COMPLETED,
+          totalRecipients: 0,
+          verifiedRecipients: 0,
+          excludedRecipients: 0,
+        }),
+      },
+      emailDeliveryJob: {
+        create: vi.fn(),
+      },
+    } as unknown as PrismaService;
+
+    const auditMock = {
+      record: vi.fn().mockResolvedValue(undefined),
+    } as unknown as AuditLogsService;
+    const dispatchMock = {} as unknown as GithubActionsDispatchService;
+    const service = new FinanceEmailService(fakePrisma, auditMock, dispatchMock);
+
+    const actor = {
+      id: 'admin-1',
+      email: 'admin@example.com',
+      fullName: 'Admin User',
+      roles: ['ADMIN'],
+      permissions: [],
+    };
+    const clientInfo = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+
+    // 1. No active campaign for same patient + period -> succeeds even without touching invoiceJob.count
+    const created = await service.createCampaign(
+      { batchId: 'batch-ind-1' },
+      actor,
+      clientInfo,
+    );
+    expect(created.created).toBe(true);
+    expect(invoiceJobCountMock).not.toHaveBeenCalled();
+    expect(campaignCountMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          batchId: { not: 'batch-ind-1' },
+          status: {
+            in: [
+              EmailCampaignStatus.DRAFT,
+              EmailCampaignStatus.PENDING,
+              EmailCampaignStatus.PROCESSING,
+            ],
+          },
+          batch: {
+            is: {
+              periodStart: new Date('2026-11-30T18:30:00.000Z'),
+              periodEnd: new Date('2026-12-31T18:29:59.999Z'),
+              jobs: {
+                some: {
+                  statement: {
+                    patientName: { in: ['Synthetic Individual'] },
+                  },
+                },
+              },
+            },
+          },
+        }),
+      }),
+    );
+
+    // 2. Active/queued campaign exists for the same patient + same period -> throws BadRequestException
+    await expect(
+      service.createCampaign({ batchId: 'batch-ind-1' }, actor, clientInfo),
+    ).rejects.toThrow(BadRequestException);
   });
 });

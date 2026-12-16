@@ -21,6 +21,7 @@ export function getDefaultFaviconDataUri(): string {
   }
   const currentDir = dirname(fileURLToPath(import.meta.url));
   const candidates = [
+    resolve(currentDir, '../../assets/default-favicon.ico'),
     resolve(currentDir, '../../../assets/default-favicon.ico'),
     resolve(currentDir, '../../../../assets/default-favicon.ico'),
     resolve(process.cwd(), 'assets/default-favicon.ico'),
@@ -49,6 +50,7 @@ export function escapeHtml(raw: string): string {
 function resolveFontsDir(): string | null {
   const currentDir = dirname(fileURLToPath(import.meta.url));
   const candidates = [
+    resolve(currentDir, '../../assets/fonts'),
     resolve(currentDir, '../../../assets/fonts'),
     resolve(currentDir, '../../../../assets/fonts'),
     resolve(process.cwd(), 'assets/fonts'),
@@ -366,6 +368,15 @@ export function compileStatementHtml(input: {
       padding: 7px 9px;
       vertical-align: top;
     }
+    .info-table-sub { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .info-table-sub td {
+      width: 33.333%;
+      border: 1px solid #99f6e4;
+      border-top: none;
+      background-color: #f0fdfa;
+      padding: 7px 9px;
+      vertical-align: top;
+    }
     .field-label {
       display: block;
       font-size: 9px;
@@ -405,9 +416,10 @@ export function compileStatementHtml(input: {
     .col-details { width: 44%; }
     .col-amount { width: 16%; }
     .totals-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    .totals-table td { border: 1px solid #fcd34d; padding: 9px 11px; vertical-align: middle; }
+    .totals-table td { width: 25%; border: 1px solid #fcd34d; padding: 9px 10px; vertical-align: middle; }
     .total-cell-received { background-color: #f0fdf4; }
     .total-cell-expense { background-color: #eff6ff; }
+    .total-cell-refund { background-color: #fff1f2; }
     .total-cell-balance { background-color: #fef3c7; }
     .total-label {
       display: block;
@@ -421,6 +433,7 @@ export function compileStatementHtml(input: {
     .total-value { display: block; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
     .val-received { color: #15803d; }
     .val-expense { color: #1e40af; }
+    .val-refund { color: #be123c; }
     .val-balance { color: #b45309; }
     .balance-hint { display: block; font-size: 8.5px; color: #92400e; margin-top: 2px; }
     .sub-breakdown { font-size: 9px; color: #475569; padding: 5px 8px; background: #fffbeb; border: 1px solid #fcd34d; border-top: none; }
@@ -489,13 +502,17 @@ export function compileStatementHtml(input: {
               <span class="field-value">${escapeHtml(patient.admissionStatus)}</span>
             </td>
           </tr>
+        </tbody>
+      </table>
+      <table class="info-table-sub">
+        <tbody>
           <tr>
-            <td colspan="2">
+            <td>
               <span class="field-label">Previous Outstanding (₹)</span>
               <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>
             </td>
             <td>
-              <span class="field-label">Pending Items (₹)</span>
+              <span class="field-label">Current Total Expenses (₹)</span>
               <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.pendingAmountPaise))}</span>
             </td>
             <td class="${hasAdvance ? 'advance-cell' : ''}">
@@ -554,10 +571,14 @@ export function compileStatementHtml(input: {
               <span class="total-label">Total Period Charges (₹)</span>
               <span class="total-value val-expense">${escapeHtml(formatInrPlain(totals.totalChargesPaise))}</span>
             </td>
+            <td class="total-cell-refund">
+              <span class="total-label">REFUNDED (₹)</span>
+              <span class="total-value val-refund">${escapeHtml(formatInrPlain(totals.refundsPaise))}</span>
+            </td>
             <td class="total-cell-balance">
               <span class="total-label">${escapeHtml(closingLabel)}</span>
               <span class="total-value val-balance">${escapeHtml(closingDisplay)}</span>
-              <span class="balance-hint">Opening + Received − Charges</span>
+              <span class="balance-hint">Opening + Received − Charges − Refunded</span>
             </td>
           </tr>
         </tbody>

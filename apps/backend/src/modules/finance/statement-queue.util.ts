@@ -77,10 +77,17 @@ export async function loadSiteFaviconDataUri(
       select: { storageKey: true, publicUrl: true },
     });
     if (!asset) {
+      console.warn(
+        `[StatementFavicon] Site identity media asset id="${mediaId}" was not found or was deleted.`,
+      );
       return null;
     }
     return await fetchMediaDataUri(asset.storageKey, asset.publicUrl);
-  } catch {
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `[StatementFavicon] Failed to load site favicon media asset: ${msg}`,
+    );
     return null;
   }
 }

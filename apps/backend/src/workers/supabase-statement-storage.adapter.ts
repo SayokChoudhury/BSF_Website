@@ -1,5 +1,5 @@
 import { S3Client } from '@aws-sdk/client-s3';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   assertPrivateInvoiceBucket,
   buildInvoiceStatementObjectKey,
@@ -26,6 +26,7 @@ import { loadWorkerEnv, type WorkerEnvConfig } from './worker-env.js';
 export class SupabaseStatementArtifactStorage
   implements StatementArtifactStorage
 {
+  private readonly logger = new Logger(SupabaseStatementArtifactStorage.name);
   private client: S3Client | null = null;
   private cachedEnv: WorkerEnvConfig | null = null;
   private readonly ensuredBuckets = new Set<string>();
@@ -98,26 +99,47 @@ export class SupabaseStatementArtifactStorage
     patientPhotoKey: string | null,
     patientPhotoUrl: string | null,
   ): Promise<string | null> {
+    let resolvedKey: string | null = null;
+    let bucketName = 'unconfigured';
     try {
       const { client, env } = this.getClient();
       if (!env.mediaBucket) {
+        this.logger.warn(
+          'Skipping worker S3 media fetch: BSF_SUPABASE_MEDIA_BUCKET / STORAGE_BUCKET is not set.',
+        );
         return null;
       }
-      const resolvedKey = resolveMediaKeyFromUrlOrKey(
+      bucketName = env.mediaBucket;
+      resolvedKey = resolveMediaKeyFromUrlOrKey(
         patientPhotoKey,
         patientPhotoUrl,
         env.mediaBucket,
       );
       if (!resolvedKey) {
+        if (patientPhotoKey || patientPhotoUrl) {
+          this.logger.warn(
+            `Unable to resolve worker media object key for bucket="${bucketName}"`,
+          );
+        }
         return null;
       }
-      return await fetchMediaObjectAsDataUri(
+      const dataUri = await fetchMediaObjectAsDataUri(
         client,
         env.mediaBucket,
         resolvedKey,
         { allowIcon: true },
       );
-    } catch {
+      if (!dataUri) {
+        this.logger.warn(
+          `Worker media object key="${resolvedKey}" in bucket="${bucketName}" returned unsupported or empty image payload`,
+        );
+      }
+      return dataUri;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Worker failed to fetch media object key="${resolvedKey ?? 'unknown'}" from bucket="${bucketName}": ${msg}`,
+      );
       return null;
     }
   }

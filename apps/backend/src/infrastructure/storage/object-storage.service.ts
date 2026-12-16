@@ -156,16 +156,31 @@ export class ObjectStorageService {
       this.bucket,
     );
     if (!resolvedKey) {
+      if (key || options?.fallbackUrl) {
+        this.logger.warn(
+          `Unable to resolve media object key for bucket="${this.bucket}"`,
+        );
+      }
       return null;
     }
     try {
-      return await fetchMediaObjectAsDataUri(
+      const result = await fetchMediaObjectAsDataUri(
         this.client,
         this.bucket,
         resolvedKey,
         { allowIcon: options?.allowIcon },
       );
-    } catch {
+      if (!result) {
+        this.logger.warn(
+          `Media object key="${resolvedKey}" in bucket="${this.bucket}" has unsupported or empty image payload`,
+        );
+      }
+      return result;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Failed to fetch media object key="${resolvedKey}" from bucket="${this.bucket}": ${msg}`,
+      );
       return null;
     }
   }
