@@ -25,6 +25,7 @@ jobs:
     steps:
       - name: Check required backup secrets
         id: check-secrets
+        working-directory: ${{ github.workspace }}
         env:
           HAS_DB: ${{ secrets.BACKUP_DATABASE_URL != '' }}
           HAS_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY != '' }}

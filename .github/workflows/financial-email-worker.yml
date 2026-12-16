@@ -37,6 +37,7 @@ jobs:
     steps:
       - name: Check required DB, S3, and Resend email secrets
         id: check-secrets
+        working-directory: ${{ github.workspace }}
         env:
           HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
           HAS_S3: ${{ secrets.BSF_SUPABASE_S3_ENDPOINT != '' && secrets.BSF_SUPABASE_S3_REGION != '' && secrets.BSF_SUPABASE_S3_ACCESS_KEY_ID != '' && secrets.BSF_SUPABASE_S3_SECRET_ACCESS_KEY != '' && secrets.BSF_SUPABASE_INVOICE_BUCKET != '' }}

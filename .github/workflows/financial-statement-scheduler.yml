@@ -36,6 +36,7 @@ jobs:
     steps:
       - name: Check required database secret
         id: check-secrets
+        working-directory: ${{ github.workspace }}
         env:
           HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
         run: |
