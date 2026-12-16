@@ -73,13 +73,24 @@ function formatBackupTimestamp(date: Date): string {
   return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 }
 
-function buildSanitizedPgSpawnParams(connectionUrl: string): {
+const NON_LIBPQ_QUERY_PARAMS = [
+  'uselibpqcompat',
+  'pgbouncer',
+  'connection_limit',
+  'pool_timeout',
+  'schema',
+] as const;
+
+export function buildSanitizedPgSpawnParams(connectionUrl: string): {
   safeConnUri: string;
   pgPassword?: string;
 } {
   const parsed = new URL(connectionUrl);
   const pgPassword = parsed.password ? decodeURIComponent(parsed.password) : undefined;
   parsed.password = '';
+  for (const param of NON_LIBPQ_QUERY_PARAMS) {
+    parsed.searchParams.delete(param);
+  }
   return {
     safeConnUri: parsed.toString(),
     pgPassword,

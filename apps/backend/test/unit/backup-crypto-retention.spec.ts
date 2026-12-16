@@ -19,7 +19,10 @@ import {
 } from '../../src/infrastructure/backup/backup-crypto.util.js';
 import { selectBackupsToPrune } from '../../src/infrastructure/backup/backup-retention.util.js';
 import type { BackupStorageService } from '../../src/infrastructure/backup/backup-storage.service.js';
-import { BackupService } from '../../src/infrastructure/backup/backup.service.js';
+import {
+  BackupService,
+  buildSanitizedPgSpawnParams,
+} from '../../src/infrastructure/backup/backup.service.js';
 
 const TEST_HEX_KEY =
   '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -206,5 +209,15 @@ describe('Step 63 — Backup Env, AES-256-GCM Streaming Crypto & GFS Retention',
         confirmTarget: 'bsf_prod_target',
       }),
     ).rejects.toThrow(/Encrypted backup checksum mismatch/);
+  });
+
+  it('strips node-postgres/Prisma query params (uselibpqcompat, pgbouncer, schema) before passing URIs to pg_dump/pg_restore', () => {
+    const sanitized = buildSanitizedPgSpawnParams(
+      'postgresql://postgres.ref:my%40pass@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&uselibpqcompat=true&pgbouncer=true&schema=public',
+    );
+    expect(sanitized.pgPassword).toBe('my@pass');
+    expect(sanitized.safeConnUri).toBe(
+      'postgresql://postgres.ref@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require',
+    );
   });
 });
