@@ -310,6 +310,9 @@ export interface InvoiceBatchDetailView extends InvoiceBatchSummaryView {
     attemptCount: number;
     maxAttempts: number;
     lastError: string | null;
+    workerId?: string | null;
+    lockedAt?: string | null;
+    lockExpiresAt?: string | null;
     nextRunAt: string;
     completedAt: string | null;
   }>;

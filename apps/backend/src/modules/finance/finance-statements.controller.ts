@@ -218,7 +218,7 @@ export class FinanceStatementsController {
   @RequirePermissions('finance:statements:generate')
   @ApiOperation({
     summary:
-      'Delete a PENDING invoice batch and remove its unstarted queued jobs cleanly',
+      'Delete any non-COMPLETED invoice batch (PENDING, PROCESSING, FAILED, PARTIAL_FAILURE, CANCELLED) and clean up uncompleted jobs',
   })
   async deletePendingBatch(
     @Param('batchId', new ZodValidationPipe(uuidParamSchema)) batchId: string,

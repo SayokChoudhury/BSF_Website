@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CalendarClock, Eye, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { CalendarClock, Eye, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { FinanceSubNav } from '@/components/finance/FinanceSubNav';
 import { ResendQuotaBanner } from '@/components/finance/ResendQuotaBanner';
@@ -16,7 +16,7 @@ import {
   retryFailedInvoiceBatch,
   triggerMonthlyInvoiceBatch,
 } from '@/lib/api-client';
-import { formatIstDate } from '@/lib/ist-date';
+import { formatIstDate, formatIstDateTime } from '@/lib/ist-date';
 import type {
   InvoiceBatchDetailView,
   InvoiceBatchSummaryView,
@@ -42,6 +42,9 @@ export function InvoiceBatchesPage() {
   const [statusFilter, setStatusFilter] = React.useState<StatementBatchStatus | ''>('');
   const [selectedBatch, setSelectedBatch] =
     React.useState<InvoiceBatchDetailView | null>(null);
+  const [inspectingBatchId, setInspectingBatchId] = React.useState<
+    string | null
+  >(null);
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -58,7 +61,7 @@ export function InvoiceBatchesPage() {
     try {
       const res = await fetchInvoiceBatches({
         page: 1,
-        limit: 25,
+        limit: 100,
         status: statusFilter,
       });
       setItems(res.data.items);
@@ -77,8 +80,20 @@ export function InvoiceBatchesPage() {
     void loadBatches();
   }, [loadBatches]);
 
+  React.useEffect(() => {
+    if (!selectedBatch || confirmAction !== null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedBatch(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedBatch, confirmAction]);
+
   async function handleInspectBatch(batchId: string) {
     setError(null);
+    setInspectingBatchId(batchId);
     try {
       const detail = await fetchInvoiceBatchDetail(batchId);
       setSelectedBatch(detail);
@@ -88,6 +103,8 @@ export function InvoiceBatchesPage() {
           ? err.message
           : 'Failed to load invoice batch details.',
       );
+    } finally {
+      setInspectingBatchId(null);
     }
   }
 
@@ -126,7 +143,7 @@ export function InvoiceBatchesPage() {
         setSelectedBatch(null);
       }
       setNotice(
-        `Deleted pending batch ${batch.id.slice(0, 8)}… and removed ${String(res.removedJobsCount)} queued job(s).`,
+        `Deleted batch ${batch.id.slice(0, 8)}… (${batch.status}) and removed ${String(res.removedJobsCount)} job(s).`,
       );
       setQuotaRefreshKey((k) => k + 1);
       await loadBatches();
@@ -210,8 +227,14 @@ export function InvoiceBatchesPage() {
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between border-b border-[#F1F5F4] pb-3">
-          <CardTitle className="text-base">Statement Batches</CardTitle>
+        <CardHeader className="flex flex-col gap-2 border-b border-[#F1F5F4] pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base">Statement Batches</CardTitle>
+            <p className="mt-0.5 text-xs text-[#4A5D5B]">
+              Showing all non-completed batches plus up to 5 latest completed
+              batches (newest first)
+            </p>
+          </div>
           <select
             aria-label="Filter batches by status"
             className={SELECT_CLASSES}
@@ -292,10 +315,15 @@ export function InvoiceBatchesPage() {
                             type="button"
                             size="sm"
                             variant="outline"
+                            disabled={inspectingBatchId === batch.id}
                             onClick={() => void handleInspectBatch(batch.id)}
                           >
                             <Eye className="h-3.5 w-3.5" />
-                            <span>View Batch</span>
+                            <span>
+                              {inspectingBatchId === batch.id
+                                ? 'Loading…'
+                                : 'View Batch'}
+                            </span>
                           </Button>
                           {canRetry && batch.failedCount > 0 ? (
                             <Button
@@ -313,7 +341,7 @@ export function InvoiceBatchesPage() {
                               <span>Retry Failed</span>
                             </Button>
                           ) : null}
-                          {canGenerate && batch.status === 'PENDING' ? (
+                          {canGenerate && batch.status !== 'COMPLETED' ? (
                             <Button
                               type="button"
                               size="sm"
@@ -322,7 +350,7 @@ export function InvoiceBatchesPage() {
                               className="border-[#FCA5A5] text-[#991B1B] hover:bg-[#FEF2F2]"
                               onClick={() =>
                                 setConfirmAction({
-                                  label: `Delete pending batch ${batch.id.slice(0, 8)}… from queue`,
+                                  label: `Delete ${batch.status} batch ${batch.id.slice(0, 8)}… from queue`,
                                   run: () => void handleDeletePendingBatch(batch),
                                 })
                               }
@@ -343,68 +371,222 @@ export function InvoiceBatchesPage() {
       </Card>
 
       {selectedBatch ? (
-        <Card className="border-[#1E5F5B]/40">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-[#F1F5F4] pb-3">
-            <CardTitle className="text-base">
-              Batch Jobs — {selectedBatch.billingYearMonth || selectedBatch.batchType}{' '}
-              ({selectedBatch.jobs.length})
-            </CardTitle>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setSelectedBatch(null)}
-            >
-              Close
-            </Button>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] font-semibold uppercase tracking-wider text-[#4A5D5B]">
-                    <th className="px-4 py-2.5">Statement #</th>
-                    <th className="px-4 py-2.5">Patient</th>
-                    <th className="px-4 py-2.5">Job Status</th>
-                    <th className="px-4 py-2.5">Artifact</th>
-                    <th className="px-4 py-2.5 text-right">Attempts</th>
-                    <th className="px-4 py-2.5">Last Error</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F1F5F4]">
-                  {selectedBatch.jobs.map((job) => (
-                    <tr key={job.id}>
-                      <td className="px-4 py-2.5 font-mono font-semibold">
-                        {job.statementNumber} (v{job.versionNumber})
-                      </td>
-                      <td className="px-4 py-2.5">{job.patientName}</td>
-                      <td className="px-4 py-2.5">
-                        <Badge
-                          variant={
-                            job.status === 'COMPLETED'
-                              ? 'success'
-                              : job.status === 'FAILED'
-                                ? 'danger'
-                                : 'warning'
-                          }
-                        >
-                          {job.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5">{job.artifactStatus}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                        {job.attemptCount}/{job.maxAttempts}
-                      </td>
-                      <td className="px-4 py-2.5 text-[#991B1B]">
-                        {job.lastError || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="batch-detail-modal-title"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A2423]/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedBatch(null);
+            }
+          }}
+        >
+          <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#D8E3E1] bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[#F1F5F4] px-5 py-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="batch-detail-modal-title"
+                    className="text-base font-bold text-[#1A2423]"
+                  >
+                    Batch Details —{' '}
+                    {selectedBatch.billingYearMonth || selectedBatch.batchType}
+                  </h2>
+                  <Badge variant={batchStatusVariant(selectedBatch.status)}>
+                    {selectedBatch.status}
+                  </Badge>
+                </div>
+                <p className="font-mono text-[11px] text-[#4A5D5B]">
+                  ID: {selectedBatch.id} · {selectedBatch.batchType} ·{' '}
+                  {selectedBatch.triggerSource}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Close batch details"
+                onClick={() => setSelectedBatch(null)}
+              >
+                <X className="h-4 w-4" />
+                <span>Close</span>
+              </Button>
             </div>
-          </CardContent>
-        </Card>
+
+            <div className="overflow-y-auto p-5 space-y-4">
+              <div className="grid gap-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <div className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                    Period (IST)
+                  </div>
+                  <div className="mt-1 font-medium text-[#1A2423]">
+                    {formatIstDate(selectedBatch.periodStart)} →{' '}
+                    {formatIstDate(selectedBatch.periodEnd)}
+                  </div>
+                </div>
+                <div>
+                  <div className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                    Queue Progress
+                  </div>
+                  <div className="mt-1 font-mono text-[#1A2423] tabular-nums">
+                    Total {selectedBatch.totalPatients} · Done{' '}
+                    <span className="text-[#065F46]">
+                      {selectedBatch.completedCount}
+                    </span>{' '}
+                    · Failed{' '}
+                    <span className="text-[#991B1B]">
+                      {selectedBatch.failedCount}
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                    Created (IST)
+                  </div>
+                  <div className="mt-1 text-[#1A2423]">
+                    {formatIstDateTime(selectedBatch.createdAt)}
+                  </div>
+                </div>
+                <div>
+                  <div className="font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                    Completed (IST)
+                  </div>
+                  <div className="mt-1 text-[#1A2423]">
+                    {selectedBatch.completedAt
+                      ? formatIstDateTime(selectedBatch.completedAt)
+                      : 'Not completed yet'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-[#D8E3E1]">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                      <th className="px-4 py-2.5">Statement #</th>
+                      <th className="px-4 py-2.5">Patient</th>
+                      <th className="px-4 py-2.5">Job Status</th>
+                      <th className="px-4 py-2.5">Artifact</th>
+                      <th className="px-4 py-2.5 text-right">Attempts</th>
+                      <th className="px-4 py-2.5">Worker / Next Run</th>
+                      <th className="px-4 py-2.5">Last Error</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F4]">
+                    {selectedBatch.jobs.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="px-4 py-6 text-center text-[#4A5D5B]"
+                        >
+                          No invoice jobs are queued in this batch (for example,
+                          no eligible verified-guardian patients matched this
+                          period).
+                        </td>
+                      </tr>
+                    ) : (
+                      selectedBatch.jobs.map((job) => (
+                        <tr key={job.id}>
+                          <td className="px-4 py-2.5 font-mono font-semibold">
+                            {job.statementNumber} (v{job.versionNumber})
+                          </td>
+                          <td className="px-4 py-2.5">{job.patientName}</td>
+                          <td className="px-4 py-2.5">
+                            <Badge
+                              variant={
+                                job.status === 'COMPLETED'
+                                  ? 'success'
+                                  : job.status === 'FAILED'
+                                    ? 'danger'
+                                    : 'warning'
+                              }
+                            >
+                              {job.status}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5">{job.artifactStatus}</td>
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                            {job.attemptCount}/{job.maxAttempts}
+                          </td>
+                          <td className="px-4 py-2.5 text-[11px] text-[#4A5D5B]">
+                            {job.status === 'COMPLETED' && job.completedAt ? (
+                              <span>{formatIstDateTime(job.completedAt)}</span>
+                            ) : job.workerId ? (
+                              <div>
+                                <div className="font-mono text-[#1A2423]">
+                                  {job.workerId}
+                                </div>
+                                {job.lockExpiresAt ? (
+                                  <div>
+                                    Lock exp:{' '}
+                                    {formatIstDateTime(job.lockExpiresAt)}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <span>
+                                Next: {formatIstDateTime(job.nextRunAt)}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-[#991B1B]">
+                            {job.lastError || '—'}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#F1F5F4] px-5 py-3">
+              {canRetry && selectedBatch.failedCount > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    setConfirmAction({
+                      label: `Retry failed jobs in batch ${selectedBatch.id.slice(0, 8)}…`,
+                      run: () => void handleRetryFailed(selectedBatch.id),
+                    })
+                  }
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Retry Failed</span>
+                </Button>
+              ) : null}
+              {canGenerate && selectedBatch.status !== 'COMPLETED' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  className="border-[#FCA5A5] text-[#991B1B] hover:bg-[#FEF2F2]"
+                  onClick={() =>
+                    setConfirmAction({
+                      label: `Delete ${selectedBatch.status} batch ${selectedBatch.id.slice(0, 8)}… from queue`,
+                      run: () => void handleDeletePendingBatch(selectedBatch),
+                    })
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Batch</span>
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedBatch(null)}
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
       ) : null}
       <ExpensiveActionConfirmModal
         open={confirmAction !== null}

@@ -143,23 +143,66 @@ export class FinanceStatementsService {
   }
 
   async listBatches(query: ListBatchesQuery) {
-    const where: Prisma.InvoiceBatchWhereInput = query.status
-      ? { status: query.status }
-      : {};
     const skip = (query.page - 1) * query.limit;
 
-    const [items, total] = await Promise.all([
-      this.prisma.invoiceBatch.findMany({
-        where,
+    let pageItems: Array<{
+      id: string;
+      batchType: StatementBatchType;
+      billingYearMonth: string | null;
+      periodStart: Date;
+      periodEnd: Date;
+      triggerSource: TriggerSource;
+      status: StatementBatchStatus;
+      totalPatients: number;
+      completedCount: number;
+      failedCount: number;
+      createdAt: Date;
+      completedAt: Date | null;
+    }>;
+    let total: number;
+
+    if (query.status === StatementBatchStatus.COMPLETED) {
+      const completed = await this.prisma.invoiceBatch.findMany({
+        where: { status: StatementBatchStatus.COMPLETED },
         orderBy: { createdAt: 'desc' },
-        skip,
-        take: query.limit,
-      }),
-      this.prisma.invoiceBatch.count({ where }),
-    ]);
+        take: 5,
+      });
+      total = completed.length;
+      pageItems = completed.slice(skip, skip + query.limit);
+    } else if (query.status) {
+      const where: Prisma.InvoiceBatchWhereInput = { status: query.status };
+      const [items, count] = await Promise.all([
+        this.prisma.invoiceBatch.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: query.limit,
+        }),
+        this.prisma.invoiceBatch.count({ where }),
+      ]);
+      pageItems = items;
+      total = count;
+    } else {
+      const [nonCompleted, latestCompleted] = await Promise.all([
+        this.prisma.invoiceBatch.findMany({
+          where: { status: { not: StatementBatchStatus.COMPLETED } },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.invoiceBatch.findMany({
+          where: { status: StatementBatchStatus.COMPLETED },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }),
+      ]);
+      const combined = [...nonCompleted, ...latestCompleted].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      );
+      total = combined.length;
+      pageItems = combined.slice(skip, skip + query.limit);
+    }
 
     return {
-      items: items.map((b) => ({
+      items: pageItems.map((b) => ({
         id: b.id,
         batchType: b.batchType,
         billingYearMonth: b.billingYearMonth,
@@ -237,6 +280,9 @@ export class FinanceStatementsService {
         attemptCount: j.attemptCount,
         maxAttempts: j.maxAttempts,
         lastError: j.lastError,
+        workerId: j.workerId ?? null,
+        lockedAt: j.lockedAt?.toISOString() ?? null,
+        lockExpiresAt: j.lockExpiresAt?.toISOString() ?? null,
         nextRunAt: j.nextRunAt.toISOString(),
         completedAt: j.completedAt?.toISOString() ?? null,
       })),
@@ -869,25 +915,15 @@ export class FinanceStatementsService {
             statementVersionId: true,
           },
         },
-        emailCampaigns: { select: { id: true } },
       },
     });
     if (!batch) {
       throw new NotFoundException(`Invoice batch "${batchId}" was not found.`);
     }
 
-    const hasRunningOrCompletedJobs = batch.jobs.some(
-      (j) =>
-        j.status === JobQueueStatus.PROCESSING ||
-        j.status === JobQueueStatus.COMPLETED,
-    );
-    if (
-      batch.status !== StatementBatchStatus.PENDING ||
-      hasRunningOrCompletedJobs ||
-      batch.emailCampaigns.length > 0
-    ) {
+    if (batch.status === StatementBatchStatus.COMPLETED) {
       throw new BadRequestException(
-        'Only PENDING batches with no active/completed jobs or linked email campaigns can be deleted from the queue.',
+        'Completed invoice batches cannot be deleted.',
       );
     }
 
@@ -903,7 +939,7 @@ export class FinanceStatementsService {
         await tx.patientStatementVersion.deleteMany({
           where: {
             id: { in: versionIds },
-            artifactStatus: StatementArtifactStatus.PENDING,
+            artifactStatus: { not: StatementArtifactStatus.READY },
             invoiceJobs: { none: {} },
             emailDeliveries: { none: {} },
           },
@@ -929,6 +965,7 @@ export class FinanceStatementsService {
       resourceType: 'INVOICE_BATCH',
       resourceId: batchId,
       metadata: {
+        previousStatus: batch.status,
         billingYearMonth: batch.billingYearMonth,
         batchType: batch.batchType,
         removedJobsCount,
