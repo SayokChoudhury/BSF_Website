@@ -252,14 +252,16 @@ export function EnquiryForm({
           />
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           {/* Enquirer Name */}
           <div className="space-y-1.5">
             <label
               htmlFor="enquiry-name"
-              className="block text-sm font-semibold text-[#1A2423]"
+              className="block text-sm font-semibold leading-snug text-[#1A2423] sm:flex sm:min-h-[2.5rem] sm:items-end"
             >
-              Your Name <span aria-hidden="true">*</span>
+              <span>
+                Your Name <span aria-hidden="true">*</span>
+              </span>
             </label>
             <input
               id="enquiry-name"
@@ -288,10 +290,12 @@ export function EnquiryForm({
           <div className="space-y-1.5">
             <label
               htmlFor="enquiry-relationship"
-              className="block text-sm font-semibold text-[#1A2423]"
+              className="block text-sm font-semibold leading-snug text-[#1A2423] sm:flex sm:min-h-[2.5rem] sm:items-end"
             >
-              Relationship to Person Seeking Support{" "}
-              <span aria-hidden="true">*</span>
+              <span>
+                Relationship to Person Seeking Support{" "}
+                <span aria-hidden="true">*</span>
+              </span>
             </label>
             <input
               id="enquiry-relationship"

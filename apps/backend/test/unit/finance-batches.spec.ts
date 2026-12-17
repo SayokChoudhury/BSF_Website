@@ -837,4 +837,72 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
       }),
     });
   });
+
+  it('includes batchType, IST period dates, patientName and statementNumber in listCampaigns for unambiguous campaign naming', async () => {
+    const prismaMock = {
+      emailCampaign: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'camp-monthly-1',
+            batchId: 'batch-m1',
+            billingYearMonth: '2026-12',
+            triggerSource: TriggerSource.MANUAL,
+            status: EmailCampaignStatus.COMPLETED,
+            totalRecipients: 3,
+            verifiedRecipients: 3,
+            excludedRecipients: 0,
+            pendingCount: 0,
+            acceptedCount: 3,
+            deliveredCount: 3,
+            failedCount: 0,
+            bouncedCount: 0,
+            createdAt: new Date('2026-12-17T10:00:00.000Z'),
+            completedAt: new Date('2026-12-17T10:05:00.000Z'),
+            batch: {
+              batchType: StatementBatchType.MONTHLY_MANUAL,
+              periodStart: new Date('2026-12-01T00:00:00.000Z'),
+              periodEnd: new Date('2026-12-31T23:59:59.999Z'),
+              totalPatients: 3,
+              jobs: [
+                {
+                  statement: {
+                    patientName: 'Patient One',
+                    statementNumber: 'S1',
+                    periodType: StatementPeriodType.MONTHLY,
+                  },
+                },
+                {
+                  statement: {
+                    patientName: 'Patient Two',
+                    statementNumber: 'S2',
+                    periodType: StatementPeriodType.MONTHLY,
+                  },
+                },
+              ],
+            },
+            deliveries: [],
+          },
+        ]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+
+    const service = new FinanceEmailService(
+      prismaMock,
+      {} as AuditLogsService,
+      {} as GithubActionsDispatchService,
+    );
+
+    const listRes = await service.listCampaigns({ page: 1, limit: 5 });
+    expect(listRes.items[0]).toMatchObject({
+      id: 'camp-monthly-1',
+      batchType: StatementBatchType.MONTHLY_MANUAL,
+      periodStart: '2026-12-01T00:00:00.000Z',
+      periodEnd: '2026-12-31T23:59:59.999Z',
+      periodType: StatementPeriodType.MONTHLY,
+      patientName: null,
+      statementNumber: null,
+    });
+  });
 });

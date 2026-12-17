@@ -45,16 +45,49 @@ function campaignBadgeVariant(status: EmailCampaignStatus) {
   return 'neutral' as const;
 }
 
-function formatBatchOptionLabel(batch: InvoiceBatchSummaryView): string {
-  const scope =
-    batch.batchType === 'MONTHLY'
-      ? `Monthly ${batch.billingYearMonth ?? ''}`.trim()
-      : batch.periodType === 'DISCHARGE_FINAL' ||
-          batch.triggerSource === 'DISCHARGE'
-        ? 'Discharge Settlement'
-        : batch.periodType
-          ? `Single (${batch.periodType})`
-          : 'Single Patient';
+function formatBatchScopeLabel(input: {
+  batchType?: string | null;
+  billingYearMonth?: string | null;
+  periodType?: string | null;
+  triggerSource: 'CRON' | 'MANUAL' | 'DISCHARGE';
+}): string {
+  const ym = input.billingYearMonth ? ` (${input.billingYearMonth})` : '';
+  if (input.batchType === 'MONTHLY_SCHEDULED') {
+    return `Auto Monthly${ym}`;
+  }
+  if (input.batchType === 'MONTHLY_MANUAL') {
+    return `Manual Monthly${ym}`;
+  }
+  if (
+    input.batchType === 'DISCHARGE_SETTLEMENT' ||
+    input.periodType === 'DISCHARGE_FINAL' ||
+    input.triggerSource === 'DISCHARGE'
+  ) {
+    return 'Discharge Final';
+  }
+  const periodLabel =
+    input.periodType === 'CUSTOM'
+      ? 'Custom Range'
+      : input.periodType === 'OVERALL'
+        ? 'Overall'
+        : input.periodType === 'MONTHLY'
+          ? 'Monthly'
+          : input.periodType || 'Custom';
+  return `Individual (${periodLabel})${ym}`;
+}
+
+function formatBatchOptionLabel(
+  batch: InvoiceBatchSummaryView,
+  index: number,
+): string {
+  const latestPrefix = index === 0 ? '[Latest] ' : '';
+  const createdLabel = formatIstDateTime(batch.createdAt);
+  const scope = formatBatchScopeLabel({
+    batchType: batch.batchType,
+    billingYearMonth: batch.billingYearMonth,
+    periodType: batch.periodType,
+    triggerSource: batch.triggerSource,
+  });
 
   const dateRange = `${formatIstDate(batch.periodStart)} → ${formatIstDate(batch.periodEnd)}`;
   const targetParts = [
@@ -66,7 +99,20 @@ function formatBatchOptionLabel(batch: InvoiceBatchSummaryView): string {
     batch.statementNumber ?? null,
   ].filter(Boolean);
 
-  return `${scope} [${batch.triggerSource}] · ${targetParts.join(' · ')} · ${dateRange} · ${batch.status} (${String(batch.completedCount)}/${String(batch.totalPatients)} ready) · ${formatIstDateTime(batch.createdAt)} · #${batch.id.slice(0, 8)}`;
+  return `${latestPrefix}${createdLabel} · ${scope} · ${targetParts.join(' · ')} · ${dateRange} · ${batch.status} (${String(batch.completedCount)}/${String(batch.totalPatients)} ready) · #${batch.id.slice(0, 8)}`;
+}
+
+function formatCampaignTitle(camp: EmailCampaignSummaryView): string {
+  const scope = formatBatchScopeLabel({
+    batchType: camp.batchType,
+    billingYearMonth: camp.billingYearMonth,
+    periodType: camp.periodType,
+    triggerSource: camp.triggerSource,
+  });
+  if (camp.patientName) {
+    return `${scope} — ${camp.patientName}`;
+  }
+  return `${scope} — ${String(camp.totalRecipients)} Recipient(s)`;
 }
 
 export function EmailCampaignsPage() {
@@ -277,9 +323,9 @@ export function EmailCampaignsPage() {
               {batches.length === 0 ? (
                 <option value="">No invoice batches available</option>
               ) : (
-                batches.map((b) => (
+                batches.map((b, idx) => (
                   <option key={b.id} value={b.id}>
-                    {formatBatchOptionLabel(b)}
+                    {formatBatchOptionLabel(b, idx)}
                   </option>
                 ))
               )}
@@ -407,14 +453,28 @@ export function EmailCampaignsPage() {
                     </td>
                   </tr>
                 ) : (
-                  campaigns.map((camp) => (
+                  campaigns.map((camp, idx) => (
                     <tr key={camp.id} className="hover:bg-[#F8FAF9]">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[#1A2423]">
-                          {camp.billingYearMonth || 'Custom Campaign'}
+                        <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1A2423]">
+                          <span>{formatCampaignTitle(camp)}</span>
+                          {idx === 0 ? (
+                            <Badge variant="brand">Latest</Badge>
+                          ) : null}
                         </div>
-                        <div className="font-mono text-[11px] text-[#4A5D5B]">
-                          {camp.triggerSource} · {formatIstDate(camp.createdAt)}
+                        <div className="mt-0.5 text-[11px] text-[#4A5D5B]">
+                          Created {formatIstDateTime(camp.createdAt)} ·{' '}
+                          {camp.triggerSource}
+                          {camp.periodStart && camp.periodEnd
+                            ? ` · ${formatIstDate(camp.periodStart)} → ${formatIstDate(camp.periodEnd)}`
+                            : ''}
+                          {camp.statementNumber
+                            ? ` · ${camp.statementNumber}`
+                            : ''}
+                          {' · '}
+                          <span className="font-mono">
+                            #{camp.id.slice(0, 8)}
+                          </span>
                         </div>
                       </td>
                       <td className="px-4 py-3">

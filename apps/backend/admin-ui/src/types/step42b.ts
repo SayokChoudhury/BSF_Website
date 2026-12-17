@@ -325,7 +325,10 @@ export interface InvoiceBatchDetailView extends InvoiceBatchSummaryView {
 export interface EmailCampaignSummaryView {
   id: string;
   batchId: string | null;
+  batchType?: string | null;
   billingYearMonth: string | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
   triggerSource: 'CRON' | 'MANUAL' | 'DISCHARGE';
   status: EmailCampaignStatus;
   totalRecipients: number;

@@ -111,7 +111,7 @@ export function SiteHeader({
           {/* Desktop Navigation */}
           <nav
             aria-label="Primary navigation"
-            className="hidden items-center gap-1 lg:flex xl:gap-1.5"
+            className="hidden items-center gap-1 lg:flex xl:gap-2"
           >
             {PRIMARY_NAV_ITEMS.map((item) => {
               const active = isNavItemActive(pathname, item.href);
@@ -121,7 +121,7 @@ export function SiteHeader({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "whitespace-nowrap rounded-lg px-2.5 py-2 text-[15px] font-medium transition-colors xl:px-3 xl:text-base",
+                    "whitespace-nowrap rounded-lg px-2.5 py-2 text-base font-medium tracking-[-0.01em] transition-colors lg:px-3 xl:px-3.5 xl:text-[17px]",
                     active
                       ? "bg-[#EEF4F3] font-semibold text-[#144542]"
                       : "text-[#4A5D5B] hover:bg-[#EEF4F3]/70 hover:text-[#1A2423]",
@@ -147,7 +147,7 @@ export function SiteHeader({
 
             <Link
               href="/enquire"
-              className="hidden min-h-11 items-center gap-1.5 rounded-lg bg-[#1E5F5B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A7B76] sm:inline-flex"
+              className="hidden min-h-11 items-center gap-1.5 rounded-lg bg-[#1E5F5B] px-4 py-2 text-[15px] font-semibold text-white transition-colors hover:bg-[#2A7B76] sm:inline-flex"
             >
               <span>Enquire Now</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

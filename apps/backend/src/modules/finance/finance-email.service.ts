@@ -94,6 +94,42 @@ export class FinanceEmailService {
     const [items, total] = await Promise.all([
       this.prisma.emailCampaign.findMany({
         where,
+        include: {
+          batch: {
+            select: {
+              batchType: true,
+              periodStart: true,
+              periodEnd: true,
+              totalPatients: true,
+              jobs: {
+                take: 2,
+                orderBy: { createdAt: 'asc' },
+                select: {
+                  statement: {
+                    select: {
+                      patientName: true,
+                      statementNumber: true,
+                      periodType: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          deliveries: {
+            take: 2,
+            orderBy: { createdAt: 'asc' },
+            select: {
+              patientName: true,
+              statement: {
+                select: {
+                  statementNumber: true,
+                  periodType: true,
+                },
+              },
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take: query.limit,
@@ -102,23 +138,60 @@ export class FinanceEmailService {
     ]);
 
     return {
-      items: items.map((c) => ({
-        id: c.id,
-        batchId: c.batchId,
-        billingYearMonth: c.billingYearMonth,
-        triggerSource: c.triggerSource,
-        status: c.status,
-        totalRecipients: c.totalRecipients,
-        verifiedRecipients: c.verifiedRecipients,
-        excludedRecipients: c.excludedRecipients,
-        pendingCount: c.pendingCount,
-        acceptedCount: c.acceptedCount,
-        deliveredCount: c.deliveredCount,
-        failedCount: c.failedCount,
-        bouncedCount: c.bouncedCount,
-        createdAt: c.createdAt.toISOString(),
-        completedAt: c.completedAt?.toISOString() ?? null,
-      })),
+      items: items.map((c) => {
+        const jobPatients = [
+          ...new Set(
+            (c.batch?.jobs ?? [])
+              .map((j) => j.statement.patientName)
+              .filter(Boolean),
+          ),
+        ];
+        const delivPatients = [
+          ...new Set(
+            (c.deliveries ?? []).map((d) => d.patientName).filter(Boolean),
+          ),
+        ];
+        const singlePatientName =
+          jobPatients.length === 1 && (c.batch?.totalPatients ?? 0) <= 1
+            ? jobPatients[0]
+            : delivPatients.length === 1 && c.totalRecipients <= 1
+              ? delivPatients[0]
+              : null;
+
+        const singleStatementNumber =
+          (c.batch?.jobs?.length ?? 0) === 1
+            ? c.batch!.jobs[0].statement.statementNumber
+            : (c.deliveries?.length ?? 0) === 1
+              ? c.deliveries[0].statement.statementNumber
+              : null;
+
+        return {
+          id: c.id,
+          batchId: c.batchId,
+          batchType: c.batch?.batchType ?? null,
+          billingYearMonth: c.billingYearMonth,
+          periodStart: c.batch?.periodStart.toISOString() ?? null,
+          periodEnd: c.batch?.periodEnd.toISOString() ?? null,
+          periodType:
+            c.batch?.jobs?.[0]?.statement.periodType ??
+            c.deliveries?.[0]?.statement.periodType ??
+            null,
+          patientName: singlePatientName,
+          statementNumber: singleStatementNumber,
+          triggerSource: c.triggerSource,
+          status: c.status,
+          totalRecipients: c.totalRecipients,
+          verifiedRecipients: c.verifiedRecipients,
+          excludedRecipients: c.excludedRecipients,
+          pendingCount: c.pendingCount,
+          acceptedCount: c.acceptedCount,
+          deliveredCount: c.deliveredCount,
+          failedCount: c.failedCount,
+          bouncedCount: c.bouncedCount,
+          createdAt: c.createdAt.toISOString(),
+          completedAt: c.completedAt?.toISOString() ?? null,
+        };
+      }),
       meta: {
         page: query.page,
         limit: query.limit,

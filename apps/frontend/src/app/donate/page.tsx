@@ -195,10 +195,10 @@ async function DonateContent() {
 
               {showVerification ? (
                 showAuthorizedBankDetails && donation_info.bankDetails ? (
-                  <div className="rounded-xl border border-[#B9E9E4] bg-white p-6 space-y-4">
-                    <div className="flex items-center gap-2">
+                  <div className="space-y-4 rounded-xl border border-[#B9E9E4] bg-white p-6 text-center">
+                    <div className="flex items-center justify-center gap-2 border-b border-[#D8E3E1]/70 pb-3">
                       <Landmark
-                        className="h-5 w-5 text-[#1E5F5B]"
+                        className="h-5 w-5 shrink-0 text-[#1E5F5B]"
                         aria-hidden="true"
                       />
                       <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
@@ -206,17 +206,17 @@ async function DonateContent() {
                       </h2>
                     </div>
 
-                    <dl className="space-y-2.5 text-sm">
-                      <div>
-                        <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                    <dl className="space-y-3 text-center text-sm">
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
                           Account Name
                         </dt>
                         <dd className="font-semibold text-[#1A2423]">
                           {donation_info.bankDetails.accountName}
                         </dd>
                       </div>
-                      <div>
-                        <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
                           Bank Name
                         </dt>
                         <dd className="text-[#1A2423]">
@@ -226,16 +226,16 @@ async function DonateContent() {
                             : ""}
                         </dd>
                       </div>
-                      <div>
-                        <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
                           Account Number
                         </dt>
                         <dd className="font-mono font-semibold text-[#144542]">
                           {donation_info.bankDetails.accountNumber}
                         </dd>
                       </div>
-                      <div>
-                        <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
                           IFSC Code
                         </dt>
                         <dd className="font-mono font-semibold text-[#144542]">
@@ -243,38 +243,40 @@ async function DonateContent() {
                         </dd>
                       </div>
                       {upiId ? (
-                        <div>
-                          <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                        <div className="space-y-0.5">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
                             UPI ID
                           </dt>
                           <dd className="font-mono font-semibold text-[#144542]">
                             {upiId}
                           </dd>
                           {activeUpiQrSrc ? (
-                            <div className="mt-3 inline-flex flex-col items-center rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
-                              <Image
-                                src={activeUpiQrSrc}
-                                alt={`UPI QR code for ${donation_info.bankDetails.accountName}`}
-                                width={176}
-                                height={176}
-                                unoptimized
-                                className="h-44 w-44 rounded bg-white object-contain p-1"
-                              />
-                              <span className="mt-2 text-[11px] font-medium text-[#4A5D5B]">
-                                {uploadedUpiQrUrl
-                                  ? "Scan with any UPI app to donate"
-                                  : "Auto-generated UPI QR code"}
-                              </span>
-                            </div>
+                            <dd className="pt-2">
+                              <div className="mx-auto inline-flex flex-col items-center rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
+                                <Image
+                                  src={activeUpiQrSrc}
+                                  alt={`UPI QR code for ${donation_info.bankDetails.accountName}`}
+                                  width={176}
+                                  height={176}
+                                  unoptimized
+                                  className="h-44 w-44 rounded bg-white object-contain p-1"
+                                />
+                                <span className="mt-2 text-[11px] font-medium text-[#4A5D5B]">
+                                  {uploadedUpiQrUrl
+                                    ? "Scan with any UPI app to donate"
+                                    : "Auto-generated UPI QR code"}
+                                </span>
+                              </div>
+                            </dd>
                           ) : null}
                         </div>
                       ) : uploadedUpiQrUrl ? (
-                        <div>
-                          <dt className="text-xs font-semibold text-[#4A5D5B] uppercase">
+                        <div className="space-y-0.5">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
                             UPI QR Code
                           </dt>
-                          <dd className="mt-2">
-                            <div className="inline-flex flex-col items-center rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
+                          <dd className="pt-2">
+                            <div className="mx-auto inline-flex flex-col items-center rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
                               <Image
                                 src={uploadedUpiQrUrl}
                                 alt={`UPI QR code for ${donation_info.bankDetails.accountName}`}
