@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
@@ -786,9 +787,8 @@ export function UsersPage() {
               <Label htmlFor="create-user-password">
                 Temporary Password * (min 12 characters)
               </Label>
-              <Input
+              <PasswordInput
                 id="create-user-password"
-                type="password"
                 value={createPassword}
                 onChange={(e) => setCreatePassword(e.target.value)}
                 required

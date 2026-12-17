@@ -1117,15 +1117,6 @@ export function SettingsPage() {
                       />
                     </div>
                   </div>
-
-                  <MediaSlotField
-                    label="Banner Background Image (optional)"
-                    helperText="Displayed softly at mild transparency behind the announcement text across the public website. Text still displays cleanly when no image is chosen."
-                    mediaId={announcementBanner.backgroundImageMediaId ?? null}
-                    previewUrl={mediaPreviewUrls.backgroundImageMediaId}
-                    onPick={() => setPickerTarget('backgroundImageMediaId')}
-                    onClear={() => handleClearMedia('backgroundImageMediaId')}
-                  />
                 </div>
               ) : null}
 

@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import { ApiClientError, submitPasswordReset } from '@/lib/api-client';
 
 const resetFormSchema = z
@@ -131,12 +132,11 @@ export function ResetPasswordPage() {
             </Label>
             <div className="relative">
               <Lock
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4A5D5B]"
+                className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#4A5D5B]"
                 aria-hidden="true"
               />
-              <Input
+              <PasswordInput
                 id="new-password"
-                type="password"
                 autoComplete="new-password"
                 placeholder="At least 12 characters"
                 value={newPassword}
@@ -153,12 +153,11 @@ export function ResetPasswordPage() {
             </Label>
             <div className="relative">
               <Lock
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4A5D5B]"
+                className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#4A5D5B]"
                 aria-hidden="true"
               />
-              <Input
+              <PasswordInput
                 id="confirm-password"
-                type="password"
                 autoComplete="new-password"
                 placeholder="Re-enter new password"
                 value={confirmPassword}

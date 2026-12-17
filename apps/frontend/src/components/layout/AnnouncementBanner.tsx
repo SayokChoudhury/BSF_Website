@@ -42,11 +42,15 @@ export function AnnouncementBanner({ banner }: AnnouncementBannerProps) {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[#144542]/45"
+            className="pointer-events-none absolute inset-0 bg-[#144542]/25"
           />
         </>
       ) : null}
-      <div className="relative z-10 mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-10">
+      <div
+        className={`relative z-10 mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10 ${
+          bgImageUrl ? 'min-h-[84px] py-5 sm:min-h-[96px] sm:py-6' : 'py-2.5'
+        }`}
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2.5 text-sm leading-snug">
           <Megaphone
             className="h-4 w-4 shrink-0 text-[#B9E9E4]"

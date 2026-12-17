@@ -49,5 +49,9 @@ describe("AnnouncementBanner", () => {
     expect(bgImg).toBeInTheDocument();
     expect(bgImg).toHaveAttribute("src", "https://cdn.example/banner.webp");
     expect(bgImg).toHaveClass("opacity-25");
+    expect(bgImg?.parentElement?.querySelector("div.z-10")).toHaveClass(
+      "min-h-[84px]",
+      "py-5",
+    );
   });
 });

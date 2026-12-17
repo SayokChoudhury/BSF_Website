@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { AuthShell } from '@/components/auth/AuthShell';
@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useAuth } from '@/context/auth-context';
 import { ApiClientError } from '@/lib/api-client';
 
@@ -22,7 +23,6 @@ export function LoginPage() {
 
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
-  const [showPassword, setShowPassword] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -119,31 +119,18 @@ export function LoginPage() {
           </div>
           <div className="relative">
             <Lock
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4A5D5B]"
+              className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#4A5D5B]"
               aria-hidden="true"
             />
-            <Input
+            <PasswordInput
               id="login-password"
-              type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               placeholder="Enter password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="pl-9 pr-10"
+              className="pl-9"
               required
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#4A5D5B] hover:text-[#1A2423] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B]"
-            >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
           </div>
         </div>
 
