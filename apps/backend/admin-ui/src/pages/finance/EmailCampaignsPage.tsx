@@ -27,7 +27,7 @@ import {
   retryFailedEmailCampaign,
   sendEmailCampaign,
 } from '@/lib/api-client';
-import { formatIstDate } from '@/lib/ist-date';
+import { formatIstDate, formatIstDateTime } from '@/lib/ist-date';
 import type {
   BatchRecipientPreviewResponse,
   EmailCampaignStatus,
@@ -43,6 +43,30 @@ function campaignBadgeVariant(status: EmailCampaignStatus) {
   if (status === 'FAILED' || status === 'PARTIAL_FAILURE') return 'danger' as const;
   if (status === 'PROCESSING') return 'warning' as const;
   return 'neutral' as const;
+}
+
+function formatBatchOptionLabel(batch: InvoiceBatchSummaryView): string {
+  const scope =
+    batch.batchType === 'MONTHLY'
+      ? `Monthly ${batch.billingYearMonth ?? ''}`.trim()
+      : batch.periodType === 'DISCHARGE_FINAL' ||
+          batch.triggerSource === 'DISCHARGE'
+        ? 'Discharge Settlement'
+        : batch.periodType
+          ? `Single (${batch.periodType})`
+          : 'Single Patient';
+
+  const dateRange = `${formatIstDate(batch.periodStart)} → ${formatIstDate(batch.periodEnd)}`;
+  const targetParts = [
+    batch.patientName
+      ? batch.patientId
+        ? `${batch.patientName} (${batch.patientId})`
+        : batch.patientName
+      : `${String(batch.totalPatients)} patient(s)`,
+    batch.statementNumber ?? null,
+  ].filter(Boolean);
+
+  return `${scope} [${batch.triggerSource}] · ${targetParts.join(' · ')} · ${dateRange} · ${batch.status} (${String(batch.completedCount)}/${String(batch.totalPatients)} ready) · ${formatIstDateTime(batch.createdAt)} · #${batch.id.slice(0, 8)}`;
 }
 
 export function EmailCampaignsPage() {
@@ -240,7 +264,7 @@ export function EmailCampaignsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-3 pt-4">
-          <div className="min-w-[260px] flex-1">
+          <div className="min-w-[320px] flex-1">
             <select
               aria-label="Select invoice batch"
               className={SELECT_CLASSES}
@@ -255,8 +279,7 @@ export function EmailCampaignsPage() {
               ) : (
                 batches.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.billingYearMonth || b.batchType} · {b.status} (
-                    {b.completedCount}/{b.totalPatients} ready)
+                    {formatBatchOptionLabel(b)}
                   </option>
                 ))
               )}

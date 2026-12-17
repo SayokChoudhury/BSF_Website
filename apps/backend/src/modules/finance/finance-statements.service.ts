@@ -144,8 +144,24 @@ export class FinanceStatementsService {
 
   async listBatches(query: ListBatchesQuery) {
     const skip = (query.page - 1) * query.limit;
+    const batchJobsInclude = {
+      jobs: {
+        take: 3,
+        orderBy: { createdAt: 'asc' as const },
+        select: {
+          statement: {
+            select: {
+              patientName: true,
+              statementNumber: true,
+              periodType: true,
+              patient: { select: { patientId: true } },
+            },
+          },
+        },
+      },
+    };
 
-    let pageItems: Array<{
+    type BatchListRow = {
       id: string;
       batchType: StatementBatchType;
       billingYearMonth: string | null;
@@ -158,12 +174,23 @@ export class FinanceStatementsService {
       failedCount: number;
       createdAt: Date;
       completedAt: Date | null;
-    }>;
+      jobs?: Array<{
+        statement: {
+          patientName: string;
+          statementNumber: string;
+          periodType: string;
+          patient?: { patientId: string | null } | null;
+        };
+      }>;
+    };
+
+    let pageItems: BatchListRow[];
     let total: number;
 
     if (query.status === StatementBatchStatus.COMPLETED) {
       const completed = await this.prisma.invoiceBatch.findMany({
         where: { status: StatementBatchStatus.COMPLETED },
+        include: batchJobsInclude,
         orderBy: { createdAt: 'desc' },
         take: 5,
       });
@@ -174,6 +201,7 @@ export class FinanceStatementsService {
       const [items, count] = await Promise.all([
         this.prisma.invoiceBatch.findMany({
           where,
+          include: batchJobsInclude,
           orderBy: { createdAt: 'desc' },
           skip,
           take: query.limit,
@@ -186,10 +214,12 @@ export class FinanceStatementsService {
       const [nonCompleted, latestCompleted] = await Promise.all([
         this.prisma.invoiceBatch.findMany({
           where: { status: { not: StatementBatchStatus.COMPLETED } },
+          include: batchJobsInclude,
           orderBy: { createdAt: 'desc' },
         }),
         this.prisma.invoiceBatch.findMany({
           where: { status: StatementBatchStatus.COMPLETED },
+          include: batchJobsInclude,
           orderBy: { createdAt: 'desc' },
           take: 5,
         }),
@@ -202,20 +232,47 @@ export class FinanceStatementsService {
     }
 
     return {
-      items: pageItems.map((b) => ({
-        id: b.id,
-        batchType: b.batchType,
-        billingYearMonth: b.billingYearMonth,
-        periodStart: b.periodStart.toISOString(),
-        periodEnd: b.periodEnd.toISOString(),
-        triggerSource: b.triggerSource,
-        status: b.status,
-        totalPatients: b.totalPatients,
-        completedCount: b.completedCount,
-        failedCount: b.failedCount,
-        createdAt: b.createdAt.toISOString(),
-        completedAt: b.completedAt?.toISOString() ?? null,
-      })),
+      items: pageItems.map((b) => {
+        const jobs = b.jobs ?? [];
+        const uniquePatientNames = [
+          ...new Set(jobs.map((j) => j.statement.patientName).filter(Boolean)),
+        ];
+        const uniquePatientIds = [
+          ...new Set(
+            jobs
+              .map((j) => j.statement.patient?.patientId ?? null)
+              .filter((v): v is string => Boolean(v)),
+          ),
+        ];
+
+        return {
+          id: b.id,
+          batchType: b.batchType,
+          billingYearMonth: b.billingYearMonth,
+          periodStart: b.periodStart.toISOString(),
+          periodEnd: b.periodEnd.toISOString(),
+          triggerSource: b.triggerSource,
+          status: b.status,
+          totalPatients: b.totalPatients,
+          completedCount: b.completedCount,
+          failedCount: b.failedCount,
+          createdAt: b.createdAt.toISOString(),
+          completedAt: b.completedAt?.toISOString() ?? null,
+          patientName:
+            uniquePatientNames.length === 1 && b.totalPatients <= 1
+              ? uniquePatientNames[0]
+              : null,
+          patientId:
+            uniquePatientIds.length === 1 && b.totalPatients <= 1
+              ? uniquePatientIds[0]
+              : null,
+          statementNumber:
+            jobs.length === 1 && b.totalPatients <= 1
+              ? jobs[0].statement.statementNumber
+              : null,
+          periodType: jobs[0]?.statement.periodType ?? null,
+        };
+      }),
       meta: {
         page: query.page,
         limit: query.limit,

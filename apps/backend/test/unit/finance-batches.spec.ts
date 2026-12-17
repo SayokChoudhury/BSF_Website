@@ -18,23 +18,37 @@ function makeBatchRow(
   id: string,
   status: StatementBatchStatus,
   createdAtIso: string,
+  overrides?: {
+    batchType?: StatementBatchType;
+    totalPatients?: number;
+    jobs?: Array<{
+      statement: {
+        patientName: string;
+        statementNumber: string;
+        periodType: string;
+        patient?: { patientId: string | null } | null;
+      };
+    }>;
+  },
 ) {
+  const totalPatients = overrides?.totalPatients ?? 2;
   return {
     id,
-    batchType: StatementBatchType.MONTHLY,
+    batchType: overrides?.batchType ?? StatementBatchType.MONTHLY,
     billingYearMonth: '2026-11',
     periodStart: new Date('2026-11-01T00:00:00.000Z'),
     periodEnd: new Date('2026-11-30T23:59:59.999Z'),
     triggerSource: TriggerSource.MANUAL,
     status,
-    totalPatients: 2,
-    completedCount: status === StatementBatchStatus.COMPLETED ? 2 : 0,
-    failedCount: status === StatementBatchStatus.FAILED ? 2 : 0,
+    totalPatients,
+    completedCount: status === StatementBatchStatus.COMPLETED ? totalPatients : 0,
+    failedCount: status === StatementBatchStatus.FAILED ? totalPatients : 0,
     createdAt: new Date(createdAtIso),
     completedAt:
       status === StatementBatchStatus.COMPLETED
         ? new Date(createdAtIso)
         : null,
+    jobs: overrides?.jobs ?? [],
   };
 }
 
@@ -50,9 +64,22 @@ const actor: AuthenticatedUserView = {
 const clientInfo = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
 
 describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () => {
-  it('lists all non-COMPLETED batches plus the 5 latest COMPLETED batches sorted chronologically', async () => {
+  it('lists all non-COMPLETED batches plus the 5 latest COMPLETED batches sorted chronologically with patient context', async () => {
     const nonCompleted = [
-      makeBatchRow('proc-1', StatementBatchStatus.PROCESSING, '2026-12-17T08:00:00.000Z'),
+      makeBatchRow('proc-1', StatementBatchStatus.PROCESSING, '2026-12-17T08:00:00.000Z', {
+        batchType: StatementBatchType.INDIVIDUAL_MANUAL,
+        totalPatients: 1,
+        jobs: [
+          {
+            statement: {
+              patientName: 'Rohan Chatterjee',
+              statementNumber: 'BSF-STMT-202611-0001-9C14C7',
+              periodType: 'CUSTOM',
+              patient: { patientId: 'BSF-PAT-2026-0412' },
+            },
+          },
+        ],
+      }),
       makeBatchRow('pend-1', StatementBatchStatus.PENDING, '2026-12-15T08:00:00.000Z'),
     ];
     const latestFiveCompleted = [
@@ -77,15 +104,21 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
 
     const res = await service.listBatches({ page: 1, limit: 100 });
 
-    expect(findMany).toHaveBeenNthCalledWith(1, {
-      where: { status: { not: StatementBatchStatus.COMPLETED } },
-      orderBy: { createdAt: 'desc' },
-    });
-    expect(findMany).toHaveBeenNthCalledWith(2, {
-      where: { status: StatementBatchStatus.COMPLETED },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-    });
+    expect(findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: { status: { not: StatementBatchStatus.COMPLETED } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+    expect(findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { status: StatementBatchStatus.COMPLETED },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      }),
+    );
     expect(res.items.map((b) => b.id)).toEqual([
       'proc-1',
       'comp-1',
@@ -95,6 +128,17 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
       'comp-4',
       'comp-5',
     ]);
+    expect(res.items[0]).toMatchObject({
+      patientName: 'Rohan Chatterjee',
+      patientId: 'BSF-PAT-2026-0412',
+      statementNumber: 'BSF-STMT-202611-0001-9C14C7',
+      periodType: 'CUSTOM',
+    });
+    expect(res.items[1]).toMatchObject({
+      patientName: null,
+      patientId: null,
+      statementNumber: null,
+    });
     expect(res.meta.total).toBe(7);
   });
 

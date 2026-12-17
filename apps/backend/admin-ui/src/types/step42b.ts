@@ -293,6 +293,10 @@ export interface InvoiceBatchSummaryView {
   failedCount: number;
   createdAt: string;
   completedAt: string | null;
+  patientName?: string | null;
+  patientId?: string | null;
+  statementNumber?: string | null;
+  periodType?: string | null;
 }
 
 export interface InvoiceBatchDetailView extends InvoiceBatchSummaryView {
@@ -334,6 +338,10 @@ export interface EmailCampaignSummaryView {
   bouncedCount: number;
   createdAt: string;
   completedAt: string | null;
+  patientName?: string | null;
+  patientId?: string | null;
+  statementNumber?: string | null;
+  periodType?: string | null;
 }
 
 export interface BatchRecipientPreviewItem {

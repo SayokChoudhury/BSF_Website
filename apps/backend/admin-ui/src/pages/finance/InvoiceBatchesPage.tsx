@@ -289,10 +289,14 @@ export function InvoiceBatchesPage() {
                       <td className="px-4 py-3">
                         <div className="font-medium text-[#1A2423]">
                           {batch.billingYearMonth || 'Custom / Final'}
+                          {batch.patientName ? ` · ${batch.patientName}` : ''}
                         </div>
                         <div className="text-[11px] text-[#4A5D5B]">
                           {batch.batchType} · {formatIstDate(batch.periodStart)} →{' '}
                           {formatIstDate(batch.periodEnd)}
+                          {batch.statementNumber
+                            ? ` · ${batch.statementNumber}`
+                            : ''}
                         </div>
                       </td>
                       <td className="px-4 py-3">
