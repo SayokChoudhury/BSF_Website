@@ -822,14 +822,12 @@ Because the automatic GitHub crons only run on the **1st day of every month** (`
 
 1. **Pre-Test Checklist (Important Before Clicking Run):**
    - Confirm all 10 `BSF_*` secrets are populated in GitHub **Settings → Environments → `preprod`** *(for Phase 1)* or **`production`** *(for Phase 2)*, and Repository Variable `BSF_ACTIVE_TARGET_ENVIRONMENT` matches the environment you want scheduled (`preprod` or `production`).
-   - Check `/admin/finance/batches` and delete or verify there is **no existing non-`CANCELLED` `MONTHLY:<YYYY-MM>` batch** for the previous IST calendar month (if one already exists, `worker:monthly-reconcile` treats it as already created).
-   - **Test Data Requirement:** `worker:monthly-reconcile` generates statements for the **previous IST calendar month** (`periodEnd`) and includes only patients who:
-     - Have status `Admitted`, `Active`, or `Follow-Up` (or `Discharged` with unsettled cut-off activity),
-     - Were admitted on or before `periodEnd` of the previous month *(if no patient/transaction existed in the previous month, the scheduler still succeeds cleanly with `pendingInvoiceJobs=0` and does not dispatch the PDF worker)*,
-     - Have a non-empty `guardianEmail` and **`guardianEmailVerified = true`** (unverified guardians are intentionally excluded), and `statementEmailExcluded = false`.
+   - Check `/admin/finance/batches` to confirm what batches exist (note: re-running `worker:monthly-reconcile` automatically tops up any newly added or newly verified patients into that month's batch without duplicating already-generated statements).
+   - **Test Data Requirement:** By default, `worker:monthly-reconcile` bills the **previous IST calendar month** (`periodEnd`) and includes all eligible patients (`Admitted`, `Active`, or `Follow-Up`, plus `Discharged` with unsettled cut-off activity) who were admitted on or before `periodEnd`, have a non-empty `guardianEmail`, and have **`guardianEmailVerified = true`**.
+     - *Testing current-month admissions mid-month:* If your test patients were admitted in the **current** month (before the 1st of next month), enter `YYYY-MM` (for example `2026-12`) in the optional **`billing_month`** input on **both** workflows' `Run workflow` dialog! Leave **`billing_month`** blank to test standard previous-calendar-month cron behavior.
 2. **Step 1 — Manually Test the Financial Statement Scheduler (`financial-statement-scheduler.yml`):**
    - Open your GitHub repository → **Actions** tab → click **Financial Statement Monthly Scheduler (IST)**.
-   - Click **Run workflow** → choose `preprod` *(or `production`)* in **`Target GitHub Environment`** → click **Run workflow**.
+   - Click **Run workflow** → choose `preprod` *(or `production`)* in **`Target GitHub Environment`**, optionally enter `billing_month` (e.g. `2026-12` if testing current-month admissions, or leave blank for previous month) → click **Run workflow**.
    - Click into the running job and inspect the `worker:monthly-reconcile` output JSON:
      - Look for `batch` and `pendingInvoiceJobs`.
      - If `pendingInvoiceJobs` is `> 0`, confirm the final step (`pending_jobs != '0'`) **automatically triggers** **Financial Statement PDF Worker (Off-VPS CONCURRENCY=1)** (`financial-statement-worker.yml`).

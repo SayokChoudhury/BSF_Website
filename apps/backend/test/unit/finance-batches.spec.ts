@@ -1,18 +1,24 @@
 import { BadRequestException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  EmailCampaignStatus,
+  EmailDeliveryStatus,
   JobQueueStatus,
   StatementArtifactStatus,
   StatementBatchStatus,
   StatementBatchType,
+  StatementPeriodType,
   TriggerSource,
 } from '../../src/generated/prisma/client.js';
-import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 import type { ObjectStorageService } from '../../src/infrastructure/storage/object-storage.service.js';
 import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
 import { FinanceStatementsService } from '../../src/modules/finance/finance-statements.service.js';
 import type { GithubActionsDispatchService } from '../../src/modules/finance/github-actions-dispatch.service.js';
+import { ensureMonthlyBatchInDb } from '../../src/modules/finance/statement-queue.util.js';
+import { EmailCampaignProcessor } from '../../src/workers/email-campaign.processor.js';
+import type { WorkerPrismaService } from '../../src/workers/worker-prisma.service.js';
 
 function makeBatchRow(
   id: string,
@@ -295,5 +301,215 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
       lockExpiresAt: lockExpires.toISOString(),
       status: JobQueueStatus.PROCESSING,
     });
+  });
+
+  it('catches up newly verified patients on an existing monthly batch and supports billingYearMonth override', async () => {
+    const updateBatch = vi.fn().mockResolvedValue({
+      id: 'batch-2026-12',
+      status: StatementBatchStatus.PENDING,
+      totalPatients: 2,
+    });
+    const createStatement = vi.fn().mockResolvedValue({
+      id: 'stmt-new',
+      statementNumber: 'BSF-STMT-202612-0002-111111',
+    });
+    const createVersion = vi.fn().mockResolvedValue({ id: 'ver-new' });
+    const createJob = vi.fn().mockResolvedValue({ id: 'job-new' });
+
+    const prismaMock = {
+      invoiceBatch: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'batch-2026-12',
+          billingYearMonth: '2026-12',
+          status: StatementBatchStatus.COMPLETED,
+          totalPatients: 1,
+        }),
+        update: updateBatch,
+      },
+      patientAdmission: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            patientName: 'Already Billed Patient',
+            patientId: 'BSF-PAT-0001',
+            admissionDate: new Date('2026-12-05T00:00:00.000Z'),
+            admissionStatus: 'Active',
+            assignedRoomBedNo: 'A-1',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            guardianEmail: 'g1@example.com',
+          },
+          {
+            patientName: 'Newly Verified Patient',
+            patientId: 'BSF-PAT-0002',
+            admissionDate: new Date('2026-12-10T00:00:00.000Z'),
+            admissionStatus: 'Admitted',
+            assignedRoomBedNo: 'A-2',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            guardianEmail: 'g2@example.com',
+          },
+        ]),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      patientStatement: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({ id: 'stmt-existing' })
+          .mockResolvedValueOnce(null),
+      },
+      invoiceJob: {
+        count: vi.fn().mockResolvedValue(2),
+      },
+      $transaction: vi.fn(
+        async (
+          cb: (tx: {
+            patientStatement: { create: typeof createStatement };
+            patientStatementVersion: { create: typeof createVersion };
+            invoiceJob: { create: typeof createJob };
+          }) => Promise<unknown>,
+        ) =>
+          cb({
+            patientStatement: { create: createStatement },
+            patientStatementVersion: { create: createVersion },
+            invoiceJob: { create: createJob },
+          }),
+      ),
+    } as unknown as Parameters<typeof ensureMonthlyBatchInDb>[0];
+
+    const res = await ensureMonthlyBatchInDb(prismaMock, {
+      billingYearMonth: '2026-12',
+      triggerSource: TriggerSource.CRON,
+    });
+
+    expect(res.billingYearMonth).toBe('2026-12');
+    expect(res.created).toBe(false);
+    expect(res.newlyQueuedJobs).toBe(1);
+    expect(res.totalQueuedJobs).toBe(2);
+    expect(res.status).toBe(StatementBatchStatus.PENDING);
+    expect(createJob).toHaveBeenCalledTimes(1);
+    expect(updateBatch).toHaveBeenCalledWith({
+      where: { id: 'batch-2026-12' },
+      data: {
+        totalPatients: 2,
+        status: StatementBatchStatus.PENDING,
+        completedAt: null,
+      },
+    });
+  });
+
+  it('syncs newly ready statements onto an existing monthly email campaign without duplicating prior deliveries', async () => {
+    const createDelivery = vi.fn().mockResolvedValue({ id: 'edj-2' });
+    const updateCampaign = vi.fn().mockResolvedValue({
+      id: 'camp-1',
+      batchId: 'batch-1',
+      billingYearMonth: '2026-12',
+      totalRecipients: 2,
+      verifiedRecipients: 2,
+      excludedRecipients: 0,
+      status: EmailCampaignStatus.PENDING,
+    });
+
+    const prismaMock = {
+      invoiceBatch: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'batch-1' }]),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'batch-1',
+          billingYearMonth: '2026-12',
+        }),
+      },
+      emailCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'camp-1',
+          batchId: 'batch-1',
+          billingYearMonth: '2026-12',
+          totalRecipients: 1,
+          verifiedRecipients: 1,
+          excludedRecipients: 0,
+          status: EmailCampaignStatus.COMPLETED,
+          deliveries: [{ statementVersionId: 'ver-already' }],
+        }),
+        update: updateCampaign,
+      },
+      invoiceJob: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            statementId: 'stmt-1',
+            statementVersionId: 'ver-already',
+            statement: {
+              statementNumber: 'BSF-STMT-202612-0001-AAA111',
+              isFinalSettlement: false,
+              periodType: StatementPeriodType.MONTHLY,
+              patient: {
+                patientName: 'Patient One',
+                patientId: 'BSF-PAT-0001',
+                admissionStatus: 'Admitted',
+                guardianName: 'Guardian One',
+                guardianEmail: 'g1@example.com',
+                guardianEmailVerified: true,
+                guardianEmailVerifiedAt: new Date(),
+                statementEmailExcluded: false,
+              },
+            },
+            statementVersion: {
+              id: 'ver-already',
+              artifactStatus: StatementArtifactStatus.READY,
+              storageBucket: 'bsf-preprod-invoices',
+              storageKey: 'k1',
+              outstandingAmountInr: '100.00',
+            },
+          },
+          {
+            statementId: 'stmt-2',
+            statementVersionId: 'ver-new',
+            statement: {
+              statementNumber: 'BSF-STMT-202612-0002-BBB222',
+              isFinalSettlement: false,
+              periodType: StatementPeriodType.MONTHLY,
+              patient: {
+                patientName: 'Patient Two',
+                patientId: 'BSF-PAT-0002',
+                admissionStatus: 'Active',
+                guardianName: 'Guardian Two',
+                guardianEmail: 'g2@example.com',
+                guardianEmailVerified: true,
+                guardianEmailVerifiedAt: new Date(),
+                statementEmailExcluded: false,
+              },
+            },
+            statementVersion: {
+              id: 'ver-new',
+              artifactStatus: StatementArtifactStatus.READY,
+              storageBucket: 'bsf-preprod-invoices',
+              storageKey: 'k2',
+              outstandingAmountInr: '200.00',
+            },
+          },
+        ]),
+      },
+      emailDeliveryJob: {
+        create: createDelivery,
+        count: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2),
+      },
+    } as unknown as WorkerPrismaService;
+
+    const processor = new EmailCampaignProcessor(prismaMock);
+    const results = await processor.ensureCampaignsForReadyMonthlyBatches({
+      billingYearMonth: '2026-12',
+    });
+
+    expect(createDelivery).toHaveBeenCalledTimes(1);
+    expect(createDelivery).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        campaignId: 'camp-1',
+        statementVersionId: 'ver-new',
+        recipientEmailSnapshot: 'g2@example.com',
+        queueStatus: JobQueueStatus.PENDING,
+        deliveryStatus: EmailDeliveryStatus.PENDING,
+      }),
+    });
+    expect(updateCampaign).toHaveBeenCalled();
+    expect(results[0].status).toBe(EmailCampaignStatus.PENDING);
   });
 });

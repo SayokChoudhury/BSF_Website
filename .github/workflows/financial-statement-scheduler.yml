@@ -14,6 +14,11 @@ on:
         options:
           - preprod
           - production
+      billing_month:
+        description: "Optional override billing month YYYY-MM (leave blank for previous IST calendar month)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -72,11 +77,21 @@ jobs:
           NODE_ENV: production
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
           PG_POOL_MAX: "3"
+          BILLING_MONTH: ${{ inputs.billing_month }}
         run: |
-          summary=$(npm run --silent worker:monthly-reconcile)
+          extra_arg=""
+          if [ -n "${BILLING_MONTH}" ]; then
+            extra_arg="--billing-month=${BILLING_MONTH}"
+          fi
+          summary=$(npm run --silent worker:monthly-reconcile -- $extra_arg)
           echo "$summary"
           pending=$(node -e 'const lines = process.argv[1].split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("{")); if (lines.length === 0) { throw new Error("No JSON summary line found in worker output"); } const d = JSON.parse(lines[lines.length - 1]); process.stdout.write(String(d.pendingInvoiceJobs || 0));' "$summary")
           echo "pending_jobs=$pending" >> "$GITHUB_OUTPUT"
+
+      - name: Notice when no pending statement jobs need rendering
+        if: steps.check-secrets.outputs.ready == 'true' && steps.monthly-check.outputs.pending_jobs == '0'
+        run: |
+          echo "::notice::No PENDING/RETRY invoice jobs due for the target billing month (see worker:monthly-reconcile diagnostics above — if patients were admitted in the current month, pass billing_month=YYYY-MM on workflow_dispatch)."
 
       - name: Dispatch statement PDF worker workflow when jobs are queued
         if: steps.check-secrets.outputs.ready == 'true' && steps.monthly-check.outputs.pending_jobs != '0'

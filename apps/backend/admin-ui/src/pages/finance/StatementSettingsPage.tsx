@@ -106,9 +106,11 @@ export function StatementSettingsPage() {
               Monthly Statement Scheduler (GitHub Actions)
             </p>
             <p className="mt-1 text-[#4A5D5B]">
-              Runs daily at <strong>08:00 AM IST</strong> (02:30 UTC), creates
-              idempotent previous calendar month batches, and renders SF-REP-04
-              PDFs sequentially off-VPS (<code>CONCURRENCY=1</code>).
+              Runs monthly on the <strong>1st day of every month</strong> at{' '}
+              <strong>10:30 AM IST</strong> (05:00 UTC), creates idempotent
+              previous calendar month batches for verified-guardian patients,
+              and renders SF-REP-04 PDFs sequentially off-VPS (
+              <code>CONCURRENCY=1</code>).
             </p>
           </div>
           <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-3">
@@ -116,10 +118,10 @@ export function StatementSettingsPage() {
               Guardian Email Dispatcher &amp; Resend Quota
             </p>
             <p className="mt-1 text-[#4A5D5B]">
-              Runs daily at <strong>08:30 AM IST</strong> (03:00 UTC) using
-              existing Resend HTTPS integration capped at{' '}
-              <strong>90/day</strong> with automatic UTC rollover and direct PDF
-              attachments.
+              Runs monthly on the <strong>1st day of every month</strong> at{' '}
+              <strong>11:00 AM IST</strong> (05:30 UTC) using existing Resend
+              HTTPS integration capped at <strong>90/day</strong> with automatic
+              UTC rollover and direct PDF attachments.
             </p>
           </div>
         </CardContent>

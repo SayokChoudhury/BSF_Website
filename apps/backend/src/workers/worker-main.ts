@@ -24,6 +24,7 @@ interface ParsedWorkerArgs {
   processAfterEnsure: boolean;
   workerId: string;
   maxJobs?: number;
+  billingYearMonth?: string;
 }
 
 function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
@@ -36,13 +37,14 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     rawCmd !== 'reconcile'
   ) {
     throw new Error(
-      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile> [--process] [--worker-id=<id>] [--max-jobs=<n>]',
+      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile> [--process] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
     );
   }
 
   let processAfterEnsure = false;
   let workerId = `gha-${process.env.GITHUB_RUN_ID ?? 'local'}-${randomUUID().slice(0, 8)}`;
   let maxJobs: number | undefined;
+  let billingYearMonth: string | undefined;
 
   for (const arg of argv.slice(3)) {
     if (arg === '--process') {
@@ -57,6 +59,11 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
       if (Number.isInteger(parsed) && parsed > 0 && parsed <= 2000) {
         maxJobs = parsed;
       }
+    } else if (arg.startsWith('--billing-month=')) {
+      const value = arg.slice('--billing-month='.length).trim();
+      if (value.length > 0) {
+        billingYearMonth = value;
+      }
     }
   }
 
@@ -65,6 +72,7 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     processAfterEnsure,
     workerId,
     maxJobs,
+    billingYearMonth,
   };
 }
 
@@ -88,7 +96,9 @@ async function main(): Promise<void> {
 
     if (args.command === 'monthly-reconcile') {
       const locks = await reconciliation.recoverExpiredLocks();
-      const batch = await batchProcessor.ensureMonthlyBatchForPreviousMonth();
+      const batch = await batchProcessor.ensureMonthlyBatchForPreviousMonth({
+        billingYearMonth: args.billingYearMonth,
+      });
       const worker = args.processAfterEnsure
         ? await statementProcessor.runBatchLoop({
             workerId: args.workerId,
@@ -141,7 +151,9 @@ async function main(): Promise<void> {
     if (args.command === 'email-reconcile') {
       const locks = await reconciliation.recoverExpiredLocks();
       const ensuredCampaigns =
-        await campaignProcessor.ensureCampaignsForReadyMonthlyBatches();
+        await campaignProcessor.ensureCampaignsForReadyMonthlyBatches({
+          billingYearMonth: args.billingYearMonth,
+        });
       const reconciled = await reconciliation.reconcileAllActiveBatches();
       const pendingDueEmailJobs = await prisma.emailDeliveryJob.count({
         where: {
@@ -166,7 +178,9 @@ async function main(): Promise<void> {
     if (args.command === 'email-worker') {
       const locks = await reconciliation.recoverExpiredLocks();
       const ensuredCampaigns =
-        await campaignProcessor.ensureCampaignsForReadyMonthlyBatches();
+        await campaignProcessor.ensureCampaignsForReadyMonthlyBatches({
+          billingYearMonth: args.billingYearMonth,
+        });
       const emailWorker = await emailProcessor.runEmailLoop({
         workerId: args.workerId,
         maxJobs,

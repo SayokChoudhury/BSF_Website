@@ -108,6 +108,25 @@ export function getIstMonthBounds(
   };
 }
 
+export function getCalendarMonthPeriod(
+  billingYearMonth: string,
+): ResolvedStatementPeriod {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(billingYearMonth.trim());
+  if (!match) {
+    throw new Error(
+      `Invalid billing month "${billingYearMonth}". Expected YYYY-MM format (e.g. 2026-12).`,
+    );
+  }
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const bounds = getIstMonthBounds(year, month);
+  return {
+    preset: 'previous_month',
+    ...bounds,
+    pillLabel: 'Monthly Statement',
+  };
+}
+
 export function getPreviousCalendarMonthPeriod(
   referenceDate = new Date(),
 ): ResolvedStatementPeriod {

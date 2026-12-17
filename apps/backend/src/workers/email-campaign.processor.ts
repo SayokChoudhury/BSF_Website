@@ -162,8 +162,90 @@ export class EmailCampaignProcessor {
     const campaignIdempotencyKey = `EMAIL_BATCH:${batch.id}`;
     const existing = await this.prisma.emailCampaign.findUnique({
       where: { idempotencyKey: campaignIdempotencyKey },
+      include: {
+        deliveries: {
+          select: { statementVersionId: true },
+        },
+      },
     });
     if (existing) {
+      const existingVersionIds = new Set(
+        existing.deliveries.map((d) => d.statementVersionId),
+      );
+      const jobs = await this.prisma.invoiceJob.findMany({
+        where: { batchId: batch.id },
+        include: BATCH_JOB_ELIGIBILITY_INCLUDE,
+        orderBy: { createdAt: 'asc' },
+      });
+      const summary = evaluateBatchJobsEligibility(jobs);
+
+      let addedCount = 0;
+      for (const entry of summary.evaluated) {
+        if (!entry.decision.eligible) continue;
+        if (existingVersionIds.has(entry.statementVersionId)) continue;
+
+        const jobKey = `DELIVERY:${existing.id}:${entry.statementVersionId}:${entry.decision.recipientEmail}:resend0`;
+        try {
+          await this.prisma.emailDeliveryJob.create({
+            data: {
+              campaignId: existing.id,
+              statementId: entry.statementId,
+              statementVersionId: entry.statementVersionId,
+              patientName: entry.patientName,
+              recipientNameSnapshot: entry.decision.recipientName,
+              recipientEmailSnapshot: entry.decision.recipientEmail,
+              guardianVerifiedAtSnapshot: entry.decision.verifiedAt,
+              idempotencyKey: jobKey,
+              isResend: false,
+              resendSequence: 0,
+              queueStatus: JobQueueStatus.PENDING,
+              deliveryStatus: EmailDeliveryStatus.PENDING,
+              triggerSource,
+              initiatedById: createdById,
+            },
+          });
+          addedCount += 1;
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+        }
+      }
+
+      if (addedCount > 0) {
+        const pendingNow = await this.prisma.emailDeliveryJob.count({
+          where: {
+            campaignId: existing.id,
+            queueStatus: { in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY] },
+          },
+        });
+        const totalDeliveries = await this.prisma.emailDeliveryJob.count({
+          where: { campaignId: existing.id },
+        });
+        const updatedExisting = await this.prisma.emailCampaign.update({
+          where: { id: existing.id },
+          data: {
+            totalRecipients: summary.totalRecipients,
+            verifiedRecipients: totalDeliveries,
+            excludedRecipients: summary.excludedRecipients,
+            pendingCount: pendingNow,
+            status: EmailCampaignStatus.PENDING,
+            completedAt: null,
+          },
+        });
+        this.logger.log(
+          `Synced existing email campaignId=${updatedExisting.id} batchId=${batch.id} added=${String(addedCount)} pending=${String(pendingNow)}`,
+        );
+        return {
+          campaignId: updatedExisting.id,
+          batchId: updatedExisting.batchId,
+          billingYearMonth: updatedExisting.billingYearMonth,
+          created: false,
+          totalRecipients: updatedExisting.totalRecipients,
+          verifiedRecipients: updatedExisting.verifiedRecipients,
+          excludedRecipients: updatedExisting.excludedRecipients,
+          status: updatedExisting.status,
+        };
+      }
+
       return {
         campaignId: existing.id,
         batchId: existing.batchId,
@@ -277,13 +359,14 @@ export class EmailCampaignProcessor {
   }
 
   /**
-   * Scans completed monthly batches from recent scheduled/manual runs that do not yet
-   * have an automated EmailCampaign, creating campaigns idempotently.
+   * Scans completed monthly batches (or a specific billingYearMonth when supplied)
+   * and ensures an EmailCampaign + missing verified-guardian delivery jobs exist idempotently.
    */
-  async ensureCampaignsForReadyMonthlyBatches(): Promise<
-    EmailCampaignCreationResult[]
-  > {
+  async ensureCampaignsForReadyMonthlyBatches(input?: {
+    billingYearMonth?: string;
+  }): Promise<EmailCampaignCreationResult[]> {
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const trimmedMonth = input?.billingYearMonth?.trim();
     const readyBatches = await this.prisma.invoiceBatch.findMany({
       where: {
         batchType: {
@@ -298,8 +381,14 @@ export class EmailCampaignProcessor {
             StatementBatchStatus.PARTIAL_FAILURE,
           ],
         },
-        createdAt: { gte: sevenDaysAgo },
-        emailCampaigns: { none: {} },
+        ...(trimmedMonth
+          ? { billingYearMonth: trimmedMonth }
+          : {
+              OR: [
+                { createdAt: { gte: sevenDaysAgo } },
+                { completedAt: { gte: sevenDaysAgo } },
+              ],
+            }),
       },
       select: { id: true },
       orderBy: { createdAt: 'asc' },

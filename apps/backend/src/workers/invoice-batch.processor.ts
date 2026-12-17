@@ -32,12 +32,14 @@ export class InvoiceBatchProcessor {
 
   async ensureMonthlyBatchForPreviousMonth(input?: {
     referenceDate?: Date;
+    billingYearMonth?: string;
     triggerSource?: TriggerSource;
     triggeredById?: string | null;
   }): Promise<MonthlyBatchEnsureResult> {
     const result = await ensureMonthlyBatchInDb(this.prisma, input);
+    const diag = result.diagnostics;
     this.logger.log(
-      `Monthly batch ensured batchId=${result.batchId} month=${result.billingYearMonth} created=${String(result.created)} queued=${String(result.totalQueuedJobs)}`,
+      `Monthly batch ensured batchId=${result.batchId} month=${result.billingYearMonth} created=${String(result.created)} newlyQueued=${String(result.newlyQueuedJobs)} batchTotal=${String(result.totalQueuedJobs)} verifiedInDb=${String(diag?.verifiedPatientsInDb ?? 0)} postPeriodSkipped=${String(diag?.skippedPostPeriodAdmission ?? 0)} alreadyBilled=${String(diag?.skippedAlreadyStatemented ?? 0)}`,
     );
     return result;
   }

@@ -19,6 +19,7 @@ import {
 } from './financial-statement-calculator.util.js';
 import {
   formatIstYyyyMmDd,
+  getCalendarMonthPeriod,
   getPreviousCalendarMonthPeriod,
   resolveStatementPeriod,
   type ResolvedStatementPeriod,
@@ -30,7 +31,15 @@ export interface MonthlyBatchEnsureResult {
   billingYearMonth: string;
   created: boolean;
   totalQueuedJobs: number;
+  newlyQueuedJobs: number;
   status: StatementBatchStatus;
+  diagnostics?: {
+    verifiedPatientsInDb: number;
+    eligibleInPeriod: number;
+    skippedPostPeriodAdmission: number;
+    skippedAlreadyStatemented: number;
+    skippedIneligibleCohort: number;
+  };
 }
 
 export interface SingleStatementQueueResult {
@@ -304,6 +313,7 @@ export async function ensureMonthlyBatchInDb(
   prisma: PrismaClient,
   input?: {
     referenceDate?: Date;
+    billingYearMonth?: string;
     triggerSource?: TriggerSource;
     triggeredById?: string | null;
   },
@@ -311,7 +321,9 @@ export async function ensureMonthlyBatchInDb(
   const referenceDate = input?.referenceDate ?? new Date();
   const triggerSource = input?.triggerSource ?? TriggerSource.CRON;
   const triggeredById = input?.triggeredById ?? null;
-  const period = getPreviousCalendarMonthPeriod(referenceDate);
+  const period = input?.billingYearMonth?.trim()
+    ? getCalendarMonthPeriod(input.billingYearMonth.trim())
+    : getPreviousCalendarMonthPeriod(referenceDate);
   const billingYearMonth = period.billingYearMonth!;
   const batchIdempotencyKey = `MONTHLY:${billingYearMonth}`;
 
@@ -328,55 +340,49 @@ export async function ensureMonthlyBatchInDb(
     },
   });
 
-  if (existingBatch) {
-    return {
-      batchId: existingBatch.id,
-      billingYearMonth,
-      created: false,
-      totalQueuedJobs: existingBatch.totalPatients,
-      status: existingBatch.status,
-    };
-  }
+  let targetBatch = existingBatch;
+  let batchCreated = false;
 
-  let batch;
-  try {
-    batch = await prisma.invoiceBatch.create({
-      data: {
-        idempotencyKey: batchIdempotencyKey,
-        batchType:
-          triggerSource === TriggerSource.CRON
-            ? StatementBatchType.MONTHLY_SCHEDULED
-            : StatementBatchType.MONTHLY_MANUAL,
-        billingYearMonth,
-        periodStart: period.periodStart,
-        periodEnd: period.periodEnd,
-        triggerSource,
-        triggeredById,
-        status: StatementBatchStatus.PENDING,
-      },
-    });
-  } catch (error) {
-    if (isPrismaUniqueViolation(error)) {
-      const concurrent = await prisma.invoiceBatch.findFirstOrThrow({
-        where: {
+  if (!targetBatch) {
+    try {
+      targetBatch = await prisma.invoiceBatch.create({
+        data: {
+          idempotencyKey: batchIdempotencyKey,
+          batchType:
+            triggerSource === TriggerSource.CRON
+              ? StatementBatchType.MONTHLY_SCHEDULED
+              : StatementBatchType.MONTHLY_MANUAL,
           billingYearMonth,
-          status: { not: StatementBatchStatus.CANCELLED },
+          periodStart: period.periodStart,
+          periodEnd: period.periodEnd,
+          triggerSource,
+          triggeredById,
+          status: StatementBatchStatus.PENDING,
         },
       });
-      return {
-        batchId: concurrent.id,
-        billingYearMonth,
-        created: false,
-        totalQueuedJobs: concurrent.totalPatients,
-        status: concurrent.status,
-      };
+      batchCreated = true;
+    } catch (error) {
+      if (isPrismaUniqueViolation(error)) {
+        targetBatch = await prisma.invoiceBatch.findFirstOrThrow({
+          where: {
+            billingYearMonth,
+            batchType: {
+              in: [
+                StatementBatchType.MONTHLY_SCHEDULED,
+                StatementBatchType.MONTHLY_MANUAL,
+              ],
+            },
+            status: { not: StatementBatchStatus.CANCELLED },
+          },
+        });
+      } else {
+        throw error;
+      }
     }
-    throw error;
   }
 
-  const patients = await prisma.patientAdmission.findMany({
+  const verifiedPatients = await prisma.patientAdmission.findMany({
     where: {
-      admissionDate: { lte: period.periodEnd },
       guardianEmailVerified: true,
       guardianEmail: { not: null },
     },
@@ -393,12 +399,24 @@ export async function ensureMonthlyBatchInDb(
     orderBy: [{ patientId: 'asc' }],
   });
 
-  let queuedCount = 0;
+  let verifiedPatientsInDb = 0;
+  let skippedPostPeriodAdmission = 0;
+  let skippedIneligibleCohort = 0;
+  let skippedAlreadyStatemented = 0;
+  let eligibleInPeriod = 0;
+  let newlyQueuedCount = 0;
 
-  for (const patient of patients) {
+  for (const patient of verifiedPatients) {
     if (!patient.guardianEmail?.trim()) {
       continue;
     }
+    verifiedPatientsInDb += 1;
+
+    if (patient.admissionDate > period.periodEnd) {
+      skippedPostPeriodAdmission += 1;
+      continue;
+    }
+
     const transactions = await prisma.patientFinancialTransaction.findMany({
       where: { patientName: patient.patientName },
       orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
@@ -440,20 +458,25 @@ export async function ensureMonthlyBatchInDb(
       : snapshot.totals.outstandingAmountPaise > 0n || hasPostDischargeActivity;
 
     if (!shouldInclude) {
+      skippedIneligibleCohort += 1;
       continue;
     }
+
+    eligibleInPeriod += 1;
 
     const stmtIdempotencyKey = `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}`;
     const existingStatement = await prisma.patientStatement.findUnique({
       where: { idempotencyKey: stmtIdempotencyKey },
+      select: { id: true },
     });
     if (existingStatement) {
+      skippedAlreadyStatemented += 1;
       continue;
     }
 
     try {
       await persistStatementAndJob(prisma, {
-        batchId: batch.id,
+        batchId: targetBatch.id,
         jobType: 'GENERATE_STATEMENT',
         statementPeriodType: StatementPeriodType.MONTHLY,
         stmtIdempotencyKey,
@@ -461,34 +484,57 @@ export async function ensureMonthlyBatchInDb(
         triggerSource,
         generatedById: triggeredById,
       });
-      queuedCount += 1;
+      newlyQueuedCount += 1;
     } catch (err) {
       if (!isPrismaUniqueViolation(err)) {
         throw err;
       }
+      skippedAlreadyStatemented += 1;
     }
   }
 
-  const finalStatus =
-    queuedCount === 0
-      ? StatementBatchStatus.COMPLETED
-      : StatementBatchStatus.PENDING;
-
-  const updatedBatch = await prisma.invoiceBatch.update({
-    where: { id: batch.id },
-    data: {
-      totalPatients: queuedCount,
-      status: finalStatus,
-      ...(queuedCount === 0 ? { completedAt: new Date() } : {}),
-    },
-  });
+  let latestBatch = targetBatch;
+  if (batchCreated) {
+    const finalStatus =
+      newlyQueuedCount === 0
+        ? StatementBatchStatus.COMPLETED
+        : StatementBatchStatus.PENDING;
+    latestBatch = await prisma.invoiceBatch.update({
+      where: { id: targetBatch.id },
+      data: {
+        totalPatients: newlyQueuedCount,
+        status: finalStatus,
+        ...(newlyQueuedCount === 0 ? { completedAt: new Date() } : {}),
+      },
+    });
+  } else if (newlyQueuedCount > 0) {
+    const currentJobCount = await prisma.invoiceJob.count({
+      where: { batchId: targetBatch.id },
+    });
+    latestBatch = await prisma.invoiceBatch.update({
+      where: { id: targetBatch.id },
+      data: {
+        totalPatients: currentJobCount,
+        status: StatementBatchStatus.PENDING,
+        completedAt: null,
+      },
+    });
+  }
 
   return {
-    batchId: updatedBatch.id,
+    batchId: latestBatch.id,
     billingYearMonth,
-    created: true,
-    totalQueuedJobs: queuedCount,
-    status: updatedBatch.status,
+    created: batchCreated,
+    totalQueuedJobs: latestBatch.totalPatients,
+    newlyQueuedJobs: newlyQueuedCount,
+    status: latestBatch.status,
+    diagnostics: {
+      verifiedPatientsInDb,
+      eligibleInPeriod,
+      skippedPostPeriodAdmission,
+      skippedAlreadyStatemented,
+      skippedIneligibleCohort,
+    },
   };
 }
 
