@@ -57,8 +57,11 @@ export class StatementJobProcessor {
   private readonly storage: StatementArtifactStorage;
 
   constructor(
+    @Inject(WorkerPrismaService)
     private readonly prisma: WorkerPrismaService,
+    @Inject(PlaywrightPdfRendererService)
     private readonly pdfRenderer: PlaywrightPdfRendererService,
+    @Inject(ReconciliationProcessor)
     private readonly reconciliation: ReconciliationProcessor,
     @Optional()
     @Inject(STATEMENT_ARTIFACT_STORAGE)

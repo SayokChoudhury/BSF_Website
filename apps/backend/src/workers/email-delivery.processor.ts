@@ -184,7 +184,9 @@ export class EmailDeliveryProcessor {
   private lazyTransport: MailTransportProvider | null = null;
 
   constructor(
+    @Inject(WorkerPrismaService)
     private readonly prisma: WorkerPrismaService,
+    @Inject(ReconciliationProcessor)
     private readonly reconciliation: ReconciliationProcessor,
     @Inject(STATEMENT_ARTIFACT_STORAGE)
     private readonly storage: StatementArtifactStorage,

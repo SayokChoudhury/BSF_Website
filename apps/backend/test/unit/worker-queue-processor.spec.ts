@@ -1,3 +1,4 @@
+import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   JobQueueStatus,
@@ -7,6 +8,9 @@ import {
 import { calculatePatientStatementSnapshot } from '../../src/modules/finance/financial-statement-calculator.util.js';
 import type { PlaywrightPdfRendererService } from '../../src/modules/finance/playwright-pdf-renderer.service.js';
 import { resolveStatementPeriod } from '../../src/modules/finance/statement-period.util.js';
+import { EmailCampaignProcessor } from '../../src/workers/email-campaign.processor.js';
+import { EmailDeliveryProcessor } from '../../src/workers/email-delivery.processor.js';
+import { InvoiceBatchProcessor } from '../../src/workers/invoice-batch.processor.js';
 import {
   computeNextRetryAt,
   computeRetryBackoffMinutes,
@@ -22,7 +26,8 @@ import {
   deserializeStatementSnapshotJson,
   serializeStatementSnapshotJson,
 } from '../../src/workers/statement-snapshot-json.util.js';
-import type { WorkerPrismaService } from '../../src/workers/worker-prisma.service.js';
+import { WorkerModule } from '../../src/workers/worker.module.js';
+import { WorkerPrismaService } from '../../src/workers/worker-prisma.service.js';
 
 function createSyntheticSnapshot() {
   const period = resolveStatementPeriod({
@@ -496,5 +501,34 @@ describe('Step 64 Milestone 5 — Worker Queue Backoff, Snapshot Serialization &
       data: { status: JobQueueStatus };
     };
     expect(finalUpdateCall.data.status).toBe(JobQueueStatus.FAILED);
+  });
+
+  it('compiles WorkerModule cleanly under esbuild/tsx without emitDecoratorMetadata (all processors resolve)', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [WorkerModule],
+    })
+      .overrideProvider(WorkerPrismaService)
+      .useValue({ $connect: vi.fn(), $disconnect: vi.fn() })
+      .compile();
+
+    try {
+      expect(moduleRef.get(InvoiceBatchProcessor)).toBeInstanceOf(
+        InvoiceBatchProcessor,
+      );
+      expect(moduleRef.get(EmailCampaignProcessor)).toBeInstanceOf(
+        EmailCampaignProcessor,
+      );
+      expect(moduleRef.get(EmailDeliveryProcessor)).toBeInstanceOf(
+        EmailDeliveryProcessor,
+      );
+      expect(moduleRef.get(ReconciliationProcessor)).toBeInstanceOf(
+        ReconciliationProcessor,
+      );
+      expect(moduleRef.get(StatementJobProcessor)).toBeInstanceOf(
+        StatementJobProcessor,
+      );
+    } finally {
+      await moduleRef.close();
+    }
   });
 });

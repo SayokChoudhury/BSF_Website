@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   EmailCampaignStatus,
   EmailDeliveryStatus,
@@ -87,7 +87,10 @@ const BATCH_JOB_ELIGIBILITY_INCLUDE = {
 export class EmailCampaignProcessor {
   private readonly logger = new Logger(EmailCampaignProcessor.name);
 
-  constructor(private readonly prisma: WorkerPrismaService) {}
+  constructor(
+    @Inject(WorkerPrismaService)
+    private readonly prisma: WorkerPrismaService,
+  ) {}
 
   async previewRecipientsForBatch(
     batchId: string,

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   EmailCampaignStatus,
   EmailDeliveryStatus,
@@ -102,7 +102,10 @@ export function resolveEmailCampaignStatus(counts: {
 export class ReconciliationProcessor {
   private readonly logger = new Logger(ReconciliationProcessor.name);
 
-  constructor(private readonly prisma: WorkerPrismaService) {}
+  constructor(
+    @Inject(WorkerPrismaService)
+    private readonly prisma: WorkerPrismaService,
+  ) {}
 
   async recoverExpiredLocks(
     now = new Date(),

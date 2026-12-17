@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type {
   StatementBatchStatus,
   TriggerSource,
@@ -25,7 +25,10 @@ export type {
 export class InvoiceBatchProcessor {
   private readonly logger = new Logger(InvoiceBatchProcessor.name);
 
-  constructor(private readonly prisma: WorkerPrismaService) {}
+  constructor(
+    @Inject(WorkerPrismaService)
+    private readonly prisma: WorkerPrismaService,
+  ) {}
 
   async ensureMonthlyBatchForPreviousMonth(input?: {
     referenceDate?: Date;
