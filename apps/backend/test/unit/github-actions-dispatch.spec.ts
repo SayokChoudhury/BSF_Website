@@ -147,7 +147,7 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
       resolve(workflowsDir, 'financial-email-scheduler.yml'),
       'utf8',
     );
-    expect(emailSched).toContain('cron: "30 5 1 * *"');
+    expect(emailSched).toContain('cron: "30 6 1 * *"');
     expect(emailSched).toContain('worker:email-reconcile');
     expect(emailSched).toContain('.filter((l) => l.startsWith("{"))');
 

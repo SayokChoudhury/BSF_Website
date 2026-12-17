@@ -32,6 +32,7 @@ export interface MonthlyBatchEnsureResult {
   created: boolean;
   totalQueuedJobs: number;
   newlyQueuedJobs: number;
+  reissuedExistingStatements?: number;
   status: StatementBatchStatus;
   diagnostics?: {
     verifiedPatientsInDb: number;
@@ -39,6 +40,7 @@ export interface MonthlyBatchEnsureResult {
     skippedPostPeriodAdmission: number;
     skippedAlreadyStatemented: number;
     skippedIneligibleCohort: number;
+    reissuedExistingStatements: number;
   };
 }
 
@@ -314,6 +316,7 @@ export async function ensureMonthlyBatchInDb(
   input?: {
     referenceDate?: Date;
     billingYearMonth?: string;
+    reissueExisting?: boolean;
     triggerSource?: TriggerSource;
     triggeredById?: string | null;
   },
@@ -325,7 +328,10 @@ export async function ensureMonthlyBatchInDb(
     ? getCalendarMonthPeriod(input.billingYearMonth.trim())
     : getPreviousCalendarMonthPeriod(referenceDate);
   const billingYearMonth = period.billingYearMonth!;
-  const batchIdempotencyKey = `MONTHLY:${billingYearMonth}`;
+  const baseIdempotencyKey = `MONTHLY:${billingYearMonth}`;
+  const batchIdempotencyKey = input?.reissueExisting
+    ? `${baseIdempotencyKey}:${randomUUID().slice(0, 8)}`
+    : baseIdempotencyKey;
 
   const existingBatch = await prisma.invoiceBatch.findFirst({
     where: {
@@ -336,8 +342,11 @@ export async function ensureMonthlyBatchInDb(
           StatementBatchType.MONTHLY_MANUAL,
         ],
       },
-      status: { not: StatementBatchStatus.CANCELLED },
+      status: input?.reissueExisting
+        ? { in: [StatementBatchStatus.PENDING, StatementBatchStatus.PROCESSING] }
+        : { not: StatementBatchStatus.CANCELLED },
     },
+    orderBy: { createdAt: 'desc' },
   });
 
   let targetBatch = existingBatch;
@@ -363,7 +372,9 @@ export async function ensureMonthlyBatchInDb(
       batchCreated = true;
     } catch (error) {
       if (isPrismaUniqueViolation(error)) {
-        targetBatch = await prisma.invoiceBatch.findFirstOrThrow({
+        // Fallback when either a concurrent active batch beat us, idempotencyKey collided,
+        // or the database still carries the legacy status <> 'CANCELLED' unique index.
+        const concurrentOrLegacy = await prisma.invoiceBatch.findFirst({
           where: {
             billingYearMonth,
             batchType: {
@@ -374,7 +385,44 @@ export async function ensureMonthlyBatchInDb(
             },
             status: { not: StatementBatchStatus.CANCELLED },
           },
+          orderBy: { createdAt: 'desc' },
         });
+        if (concurrentOrLegacy && batchIdempotencyKey === baseIdempotencyKey) {
+          targetBatch = concurrentOrLegacy;
+        } else if (
+          concurrentOrLegacy &&
+          (concurrentOrLegacy.status === StatementBatchStatus.PENDING ||
+            concurrentOrLegacy.status === StatementBatchStatus.PROCESSING)
+        ) {
+          targetBatch = concurrentOrLegacy;
+        } else {
+          // Retrying with a fresh suffixed idempotencyKey in case baseIdempotencyKey collided
+          // with a historical terminal batch; if DB still has legacy active index, fall back cleanly.
+          try {
+            targetBatch = await prisma.invoiceBatch.create({
+              data: {
+                idempotencyKey: `${baseIdempotencyKey}:${randomUUID().slice(0, 8)}`,
+                batchType:
+                  triggerSource === TriggerSource.CRON
+                    ? StatementBatchType.MONTHLY_SCHEDULED
+                    : StatementBatchType.MONTHLY_MANUAL,
+                billingYearMonth,
+                periodStart: period.periodStart,
+                periodEnd: period.periodEnd,
+                triggerSource,
+                triggeredById,
+                status: StatementBatchStatus.PENDING,
+              },
+            });
+            batchCreated = true;
+          } catch (retryErr) {
+            if (isPrismaUniqueViolation(retryErr) && concurrentOrLegacy) {
+              targetBatch = concurrentOrLegacy;
+            } else {
+              throw retryErr;
+            }
+          }
+        }
       } else {
         throw error;
       }
@@ -405,6 +453,7 @@ export async function ensureMonthlyBatchInDb(
   let skippedAlreadyStatemented = 0;
   let eligibleInPeriod = 0;
   let newlyQueuedCount = 0;
+  let reissuedCount = 0;
 
   for (const patient of verifiedPatients) {
     if (!patient.guardianEmail?.trim()) {
@@ -467,10 +516,89 @@ export async function ensureMonthlyBatchInDb(
     const stmtIdempotencyKey = `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}`;
     const existingStatement = await prisma.patientStatement.findUnique({
       where: { idempotencyKey: stmtIdempotencyKey },
-      select: { id: true },
+      include: {
+        versions: {
+          orderBy: { versionNumber: 'desc' },
+          take: 1,
+          select: { versionNumber: true, artifactStatus: true },
+        },
+        invoiceJobs: {
+          where: {
+            status: {
+              in: [
+                JobQueueStatus.PENDING,
+                JobQueueStatus.PROCESSING,
+                JobQueueStatus.RETRY,
+              ],
+            },
+          },
+          take: 1,
+          select: { id: true },
+        },
+      },
     });
     if (existingStatement) {
-      skippedAlreadyStatemented += 1;
+      if (!input?.reissueExisting) {
+        skippedAlreadyStatemented += 1;
+        continue;
+      }
+
+      const latestVersion = existingStatement.versions?.[0];
+      const latestArtifact = latestVersion?.artifactStatus;
+      const hasInFlightJob =
+        (existingStatement.invoiceJobs?.length ?? 0) > 0 ||
+        latestArtifact === StatementArtifactStatus.PENDING ||
+        latestArtifact === StatementArtifactStatus.GENERATING ||
+        latestArtifact === StatementArtifactStatus.UPLOADING;
+
+      if (hasInFlightJob) {
+        skippedAlreadyStatemented += 1;
+        continue;
+      }
+
+      const nextVersionNumber =
+        (latestVersion?.versionNumber ?? existingStatement.currentVersion ?? 1) +
+        1;
+      const reissuedSnapshot = calculatePatientStatementSnapshot({
+        statementNumber: existingStatement.statementNumber,
+        versionNumber: nextVersionNumber,
+        generatedAt: referenceDate,
+        isFinalSettlement: false,
+        patient,
+        period,
+        transactions,
+      });
+
+      await prisma.$transaction(async (tx) => {
+        const newVersion = await tx.patientStatementVersion.create({
+          data: {
+            statementId: existingStatement.id,
+            versionNumber: nextVersionNumber,
+            regenerationReason: `Reissued monthly statement run (${billingYearMonth})`,
+            triggerSource,
+            generatedById: triggeredById,
+            ...buildStatementVersionDecimalFields(reissuedSnapshot),
+          },
+        });
+
+        await tx.patientStatement.update({
+          where: { id: existingStatement.id },
+          data: { currentVersion: nextVersionNumber },
+        });
+
+        await tx.invoiceJob.create({
+          data: {
+            jobType: 'GENERATE_STATEMENT',
+            batchId: targetBatch.id,
+            statementId: existingStatement.id,
+            statementVersionId: newVersion.id,
+            idempotencyKey: `JOB:STATEMENT:${newVersion.id}`,
+          },
+        });
+      });
+
+      newlyQueuedCount += 1;
+      reissuedCount += 1;
       continue;
     }
 
@@ -527,6 +655,7 @@ export async function ensureMonthlyBatchInDb(
     created: batchCreated,
     totalQueuedJobs: latestBatch.totalPatients,
     newlyQueuedJobs: newlyQueuedCount,
+    reissuedExistingStatements: reissuedCount,
     status: latestBatch.status,
     diagnostics: {
       verifiedPatientsInDb,
@@ -534,6 +663,7 @@ export async function ensureMonthlyBatchInDb(
       skippedPostPeriodAdmission,
       skippedAlreadyStatemented,
       skippedIneligibleCohort,
+      reissuedExistingStatements: reissuedCount,
     },
   };
 }

@@ -10,6 +10,7 @@ import {
 } from '../generated/prisma/client.js';
 import {
   evaluateBatchJobsEligibility,
+  selectLatestVersionJobsPerStatement,
   type EmailEligibilityExclusionCode,
 } from '../modules/finance/email-eligibility.util.js';
 import { WorkerPrismaService } from './worker-prisma.service.js';
@@ -75,6 +76,7 @@ const BATCH_JOB_ELIGIBILITY_INCLUDE = {
   statementVersion: {
     select: {
       id: true,
+      versionNumber: true,
       artifactStatus: true,
       storageBucket: true,
       storageKey: true,
@@ -103,11 +105,12 @@ export class EmailCampaignProcessor {
       throw new NotFoundException(`Invoice batch "${batchId}" was not found.`);
     }
 
-    const jobs = await this.prisma.invoiceJob.findMany({
+    const rawJobs = await this.prisma.invoiceJob.findMany({
       where: { batchId },
       include: BATCH_JOB_ELIGIBILITY_INCLUDE,
       orderBy: { createdAt: 'asc' },
     });
+    const jobs = selectLatestVersionJobsPerStatement(rawJobs);
 
     const summary = evaluateBatchJobsEligibility(jobs);
 
@@ -172,11 +175,12 @@ export class EmailCampaignProcessor {
       const existingVersionIds = new Set(
         existing.deliveries.map((d) => d.statementVersionId),
       );
-      const jobs = await this.prisma.invoiceJob.findMany({
+      const rawJobs = await this.prisma.invoiceJob.findMany({
         where: { batchId: batch.id },
         include: BATCH_JOB_ELIGIBILITY_INCLUDE,
         orderBy: { createdAt: 'asc' },
       });
+      const jobs = selectLatestVersionJobsPerStatement(rawJobs);
       const summary = evaluateBatchJobsEligibility(jobs);
 
       let addedCount = 0;
@@ -289,11 +293,12 @@ export class EmailCampaignProcessor {
       throw error;
     }
 
-    const jobs = await this.prisma.invoiceJob.findMany({
+    const rawJobs = await this.prisma.invoiceJob.findMany({
       where: { batchId: batch.id },
       include: BATCH_JOB_ELIGIBILITY_INCLUDE,
       orderBy: { createdAt: 'asc' },
     });
+    const jobs = selectLatestVersionJobsPerStatement(rawJobs);
     const summary = evaluateBatchJobsEligibility(jobs);
 
     let queuedCount = 0;

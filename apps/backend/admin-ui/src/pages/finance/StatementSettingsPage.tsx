@@ -103,25 +103,26 @@ export function StatementSettingsPage() {
         <CardContent className="grid gap-3 pt-4 text-xs sm:grid-cols-2">
           <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-3">
             <p className="font-semibold text-[#1A2423]">
-              Monthly Statement Scheduler (GitHub Actions)
+              Financial Statement Monthly Scheduler (IST)
             </p>
             <p className="mt-1 text-[#4A5D5B]">
               Runs monthly on the <strong>1st day of every month</strong> at{' '}
               <strong>10:30 AM IST</strong> (05:00 UTC), creates idempotent
               previous calendar month batches for verified-guardian patients,
               and renders SF-REP-04 PDFs sequentially off-VPS (
-              <code>CONCURRENCY=1</code>).
+              <code>CONCURRENCY=1</code>). Manual GitHub workflow runs can also
+              issue newer statement versions for updated balances.
             </p>
           </div>
           <div className="rounded-lg border border-[#F1F5F4] bg-[#F8FAF9] p-3">
             <p className="font-semibold text-[#1A2423]">
-              Guardian Email Dispatcher &amp; Resend Quota
+              Financial Email Monthly Dispatcher (IST) &amp; Resend Quota
             </p>
             <p className="mt-1 text-[#4A5D5B]">
               Runs monthly on the <strong>1st day of every month</strong> at{' '}
-              <strong>11:00 AM IST</strong> (05:30 UTC) using existing Resend
+              <strong>12:00 PM IST</strong> (06:30 UTC) using existing Resend
               HTTPS integration capped at <strong>90/day</strong> with automatic
-              UTC rollover and direct PDF attachments.
+              UTC rollover and direct latest-version PDF attachments.
             </p>
           </div>
         </CardContent>

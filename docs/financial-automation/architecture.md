@@ -22,7 +22,7 @@ flowchart TB
     Admin["Authorised Admin (/admin Finance Section)"]
     BE["NestJS API (GoDaddy 2GB VPS / Railway Pre-Prod)"]
     PG[("Managed PostgreSQL (Supabase Asia / Pre-Prod & Prod)")]
-    GHA_Sched["GitHub Actions 1st-of-Month Scheduler (10:30 / 11:00 AM IST)"]
+    GHA_Sched["GitHub Actions 1st-of-Month Scheduler (10:30 AM / 12:00 PM IST)"]
     GHA_Work["GitHub Actions Worker Runner (2 vCPU / 8 GB RAM, CONCURRENCY=1)"]
     PW["Playwright Chromium HTML-to-PDF (SF-REP-04 Template)"]
     S3[("Supabase Private S3 Bucket (bsf-*-invoices)")]
@@ -33,7 +33,7 @@ flowchart TB
     BE -->|"2. Create Idempotent Batch & Jobs / Mint Presigned URL"| PG
     BE -->|"3. Trigger workflow_dispatch (server-side GitHub PAT)"| GHA_Work
 
-    GHA_Sched -->|"1st of month (10:30 / 11:00 AM IST): Create prev-month batch & dispatch"| PG
+    GHA_Sched -->|"1st of month (10:30 AM / 12:00 PM IST): Create prev-month batch & dispatch"| PG
     GHA_Sched -->|"Dispatch worker"| GHA_Work
 
     GHA_Work -->|"4. Claim job: SELECT ... FOR UPDATE SKIP LOCKED"| PG

@@ -109,7 +109,7 @@ Tracks monthly/manual statement batches with strict idempotency.
 - `githubRunId` `VARCHAR(64)?`
 - `createdAt` / `updatedAt` / `completedAt` `TIMESTAMPTZ`
 - **Partial Unique Index (SQL migration):**
-  - `uq_monthly_invoice_batch_active` ON `invoice_batches(billing_year_month)` WHERE `batch_type IN ('MONTHLY_SCHEDULED', 'MONTHLY_MANUAL') AND status <> 'CANCELLED'` — guarantees at most **one** canonical monthly batch per billing month!
+  - `uq_monthly_invoice_batch_active` ON `invoice_batches(billing_year_month)` WHERE `batch_type IN ('MONTHLY_SCHEDULED', 'MONTHLY_MANUAL') AND status IN ('PENDING', 'PROCESSING')` — prevents concurrent duplicate monthly batches while in progress, while allowing manual **Run Previous Month Batch** re-runs to create a fresh batch once prior runs complete!
 
 ### 3.2 `PatientStatement` (`patient_statements`) & `PatientStatementVersion` (`patient_statement_versions`)
 Separates the logical billing statement (per patient + period + type) from immutable issued versions:

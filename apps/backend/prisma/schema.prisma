@@ -767,7 +767,7 @@ model PatientFinancialTransaction {
 model InvoiceBatch {
   id               String               @id @default(uuid()) @db.Uuid
   idempotencyKey   String               @unique @map("idempotency_key") @db.VarChar(120)
-  // Partial unique index uq_monthly_invoice_batch_active (billing_year_month WHERE batch_type IN ('MONTHLY_SCHEDULED', 'MONTHLY_MANUAL') AND status <> 'CANCELLED') added in migration SQL
+  // Partial unique index uq_monthly_invoice_batch_active (billing_year_month WHERE batch_type IN ('MONTHLY_SCHEDULED', 'MONTHLY_MANUAL') AND status IN ('PENDING', 'PROCESSING')) managed via migration SQL
   batchType        StatementBatchType   @map("batch_type")
   billingYearMonth String?              @map("billing_year_month") @db.VarChar(7)
   periodStart      DateTime             @map("period_start") @db.Timestamptz

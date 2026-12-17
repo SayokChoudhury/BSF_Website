@@ -218,3 +218,30 @@ export function evaluateBatchJobsEligibility(
     evaluated,
   };
 }
+
+/**
+ * When a batch or campaign holds multiple versions for the same statement,
+ * keeps only the highest versionNumber (tie-broken by latest list order) so
+ * email dispatch always sends the newest statement PDF without duplicating prior versions.
+ */
+export function selectLatestVersionJobsPerStatement<
+  T extends {
+    statementId: string;
+    statementVersion: { versionNumber?: number | null };
+  },
+>(jobs: T[]): T[] {
+  const byStatement = new Map<string, T>();
+  for (const job of jobs) {
+    const prev = byStatement.get(job.statementId);
+    if (!prev) {
+      byStatement.set(job.statementId, job);
+      continue;
+    }
+    const nextVer = job.statementVersion.versionNumber ?? 0;
+    const prevVer = prev.statementVersion.versionNumber ?? 0;
+    if (nextVer >= prevVer) {
+      byStatement.set(job.statementId, job);
+    }
+  }
+  return [...byStatement.values()];
+}

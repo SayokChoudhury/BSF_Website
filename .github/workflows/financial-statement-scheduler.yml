@@ -19,6 +19,11 @@ on:
         required: false
         type: string
         default: ""
+      reissue_existing:
+        description: "Issue newer PDF version (v2, v3, ...) when patients already have a monthly statement for the month"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -78,12 +83,17 @@ jobs:
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
           PG_POOL_MAX: "3"
           BILLING_MONTH: ${{ inputs.billing_month }}
+          EVENT_NAME: ${{ github.event_name }}
+          REISSUE_EXISTING: ${{ inputs.reissue_existing }}
         run: |
-          extra_arg=""
+          extra_args=""
           if [ -n "${BILLING_MONTH}" ]; then
-            extra_arg="--billing-month=${BILLING_MONTH}"
+            extra_args="${extra_args} --billing-month=${BILLING_MONTH}"
           fi
-          summary=$(npm run --silent worker:monthly-reconcile -- $extra_arg)
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${REISSUE_EXISTING}" != "false" ]; then
+            extra_args="${extra_args} --reissue-existing"
+          fi
+          summary=$(npm run --silent worker:monthly-reconcile -- $extra_args)
           echo "$summary"
           pending=$(node -e 'const lines = process.argv[1].split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("{")); if (lines.length === 0) { throw new Error("No JSON summary line found in worker output"); } const d = JSON.parse(lines[lines.length - 1]); process.stdout.write(String(d.pendingInvoiceJobs || 0));' "$summary")
           echo "pending_jobs=$pending" >> "$GITHUB_OUTPUT"

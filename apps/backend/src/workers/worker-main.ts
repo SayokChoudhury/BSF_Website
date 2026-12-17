@@ -22,6 +22,7 @@ type WorkerCommand =
 interface ParsedWorkerArgs {
   command: WorkerCommand;
   processAfterEnsure: boolean;
+  reissueExisting: boolean;
   workerId: string;
   maxJobs?: number;
   billingYearMonth?: string;
@@ -37,11 +38,12 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     rawCmd !== 'reconcile'
   ) {
     throw new Error(
-      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile> [--process] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
+      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile> [--process] [--reissue-existing] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
     );
   }
 
   let processAfterEnsure = false;
+  let reissueExisting = false;
   let workerId = `gha-${process.env.GITHUB_RUN_ID ?? 'local'}-${randomUUID().slice(0, 8)}`;
   let maxJobs: number | undefined;
   let billingYearMonth: string | undefined;
@@ -49,6 +51,8 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
   for (const arg of argv.slice(3)) {
     if (arg === '--process') {
       processAfterEnsure = true;
+    } else if (arg === '--reissue-existing') {
+      reissueExisting = true;
     } else if (arg.startsWith('--worker-id=')) {
       const value = arg.slice('--worker-id='.length).trim();
       if (value.length > 0) {
@@ -70,6 +74,7 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
   return {
     command: rawCmd,
     processAfterEnsure,
+    reissueExisting,
     workerId,
     maxJobs,
     billingYearMonth,
@@ -98,6 +103,7 @@ async function main(): Promise<void> {
       const locks = await reconciliation.recoverExpiredLocks();
       const batch = await batchProcessor.ensureMonthlyBatchForPreviousMonth({
         billingYearMonth: args.billingYearMonth,
+        reissueExisting: args.reissueExisting,
       });
       const worker = args.processAfterEnsure
         ? await statementProcessor.runBatchLoop({

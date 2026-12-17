@@ -357,6 +357,7 @@ export class FinanceStatementsService {
 
     const batchResult = await ensureMonthlyBatchInDb(this.prisma, {
       referenceDate,
+      reissueExisting: true,
       triggerSource: TriggerSource.MANUAL,
       triggeredById: actor.id,
     });

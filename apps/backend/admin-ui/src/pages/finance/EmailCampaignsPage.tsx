@@ -436,20 +436,28 @@ export function EmailCampaignsPage() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          {canSend && camp.pendingCount > 0 ? (
+                          {canSend &&
+                          (camp.pendingCount > 0 || camp.verifiedRecipients > 0) ? (
                             <Button
                               type="button"
                               size="sm"
                               disabled={busy}
                               onClick={() =>
                                 setConfirmAction({
-                                  label: `Send campaign (${camp.billingYearMonth || 'Custom'}) to ${String(camp.pendingCount)} guardian(s)`,
+                                  label:
+                                    camp.pendingCount > 0
+                                      ? `Send campaign (${camp.billingYearMonth || 'Custom'}) to ${String(camp.pendingCount)} guardian(s)`
+                                      : `Re-dispatch campaign (${camp.billingYearMonth || 'Custom'}) emails freshly to verified guardian(s)`,
                                   run: () => void handleSendCampaign(camp.id),
                                 })
                               }
                             >
                               <Send className="h-3.5 w-3.5" />
-                              <span>Send Campaign</span>
+                              <span>
+                                {camp.pendingCount > 0
+                                  ? 'Send Campaign'
+                                  : 'Send Again'}
+                              </span>
                             </Button>
                           ) : null}
                           {canRetry && camp.failedCount > 0 ? (

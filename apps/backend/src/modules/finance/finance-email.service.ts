@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -28,7 +29,10 @@ import type {
   ListEmailDeliveryLogsQuery,
   ResendEmailDeliveryInput,
 } from './dto/finance-email.dto.js';
-import { evaluateBatchJobsEligibility } from './email-eligibility.util.js';
+import {
+  evaluateBatchJobsEligibility,
+  selectLatestVersionJobsPerStatement,
+} from './email-eligibility.util.js';
 import { GithubActionsDispatchService } from './github-actions-dispatch.service.js';
 
 function isUniqueViolation(
@@ -63,6 +67,7 @@ const BATCH_JOB_INCLUDE = {
   statementVersion: {
     select: {
       id: true,
+      versionNumber: true,
       artifactStatus: true,
       storageBucket: true,
       storageKey: true,
@@ -159,11 +164,12 @@ export class FinanceEmailService {
       throw new NotFoundException(`Invoice batch "${batchId}" was not found.`);
     }
 
-    const jobs = await this.prisma.invoiceJob.findMany({
+    const rawJobs = await this.prisma.invoiceJob.findMany({
       where: { batchId: batch.id },
       include: BATCH_JOB_INCLUDE,
       orderBy: { createdAt: 'asc' },
     });
+    const jobs = selectLatestVersionJobsPerStatement(rawJobs);
     const summary = evaluateBatchJobsEligibility(jobs);
 
     return {
@@ -261,11 +267,16 @@ export class FinanceEmailService {
       }
     }
 
-    const campaignIdempotencyKey = `EMAIL_BATCH:${batch.id}`;
+    const baseKey = `EMAIL_BATCH:${batch.id}`;
     const existing = await this.prisma.emailCampaign.findUnique({
-      where: { idempotencyKey: campaignIdempotencyKey },
+      where: { idempotencyKey: baseKey },
     });
-    if (existing) {
+    if (
+      existing &&
+      (existing.status === EmailCampaignStatus.DRAFT ||
+        existing.status === EmailCampaignStatus.PENDING ||
+        existing.status === EmailCampaignStatus.PROCESSING)
+    ) {
       return {
         campaignId: existing.id,
         created: false,
@@ -274,6 +285,10 @@ export class FinanceEmailService {
         excludedRecipients: existing.excludedRecipients,
       };
     }
+
+    const campaignIdempotencyKey = existing
+      ? `${baseKey}:${randomUUID().slice(0, 8)}`
+      : baseKey;
 
     let campaign;
     try {
@@ -289,31 +304,45 @@ export class FinanceEmailService {
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        const concurrent = await this.prisma.emailCampaign.findUniqueOrThrow({
-          where: { idempotencyKey: campaignIdempotencyKey },
+        const retryKey = `${baseKey}:${randomUUID().slice(0, 8)}`;
+        campaign = await this.prisma.emailCampaign.create({
+          data: {
+            idempotencyKey: retryKey,
+            batchId: batch.id,
+            billingYearMonth: batch.billingYearMonth,
+            triggerSource: TriggerSource.MANUAL,
+            createdById: actor.id,
+            status: EmailCampaignStatus.PENDING,
+          },
         });
-        return {
-          campaignId: concurrent.id,
-          created: false,
-          status: concurrent.status,
-          verifiedRecipients: concurrent.verifiedRecipients,
-          excludedRecipients: concurrent.excludedRecipients,
-        };
+      } else {
+        throw error;
       }
-      throw error;
     }
 
-    const jobs = await this.prisma.invoiceJob.findMany({
+    const rawJobs = await this.prisma.invoiceJob.findMany({
       where: { batchId: batch.id },
       include: BATCH_JOB_INCLUDE,
       orderBy: { createdAt: 'asc' },
     });
+    const jobs = selectLatestVersionJobsPerStatement(rawJobs);
     const summary = evaluateBatchJobsEligibility(jobs);
 
     let verifiedCount = 0;
     for (const entry of summary.evaluated) {
       if (!entry.decision.eligible) continue;
-      const jobKey = `DELIVERY:${campaign.id}:${entry.statementVersionId}:${entry.decision.recipientEmail}:resend0`;
+
+      const maxSeqRow = await this.prisma.emailDeliveryJob.findFirst({
+        where: {
+          statementVersionId: entry.statementVersionId,
+          recipientEmailSnapshot: entry.decision.recipientEmail,
+        },
+        orderBy: { resendSequence: 'desc' },
+        select: { resendSequence: true },
+      });
+      const nextSequence = maxSeqRow ? maxSeqRow.resendSequence + 1 : 0;
+      const jobKey = `DELIVERY:${campaign.id}:${entry.statementVersionId}:${entry.decision.recipientEmail}:resend${String(nextSequence)}`;
+
       try {
         await this.prisma.emailDeliveryJob.create({
           data: {
@@ -325,8 +354,12 @@ export class FinanceEmailService {
             recipientEmailSnapshot: entry.decision.recipientEmail,
             guardianVerifiedAtSnapshot: entry.decision.verifiedAt,
             idempotencyKey: jobKey,
-            isResend: false,
-            resendSequence: 0,
+            isResend: nextSequence > 0,
+            resendSequence: nextSequence,
+            resendReason:
+              nextSequence > 0
+                ? 'Manual Admin Portal batch campaign dispatch'
+                : null,
             queueStatus: JobQueueStatus.PENDING,
             deliveryStatus: EmailDeliveryStatus.PENDING,
             triggerSource: TriggerSource.MANUAL,
@@ -511,13 +544,77 @@ export class FinanceEmailService {
       );
     }
 
-    const pendingCount = await this.prisma.emailDeliveryJob.count({
+    let pendingCount = await this.prisma.emailDeliveryJob.count({
       where: {
         campaignId,
         queueStatus: { in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY] },
         deliveryStatus: EmailDeliveryStatus.PENDING,
       },
     });
+
+    if (pendingCount === 0) {
+      const priorDeliveries = await this.prisma.emailDeliveryJob.findMany({
+        where: { campaignId },
+        include: BATCH_JOB_INCLUDE,
+        orderBy: { createdAt: 'asc' },
+      });
+      const latestCandidates =
+        selectLatestVersionJobsPerStatement(priorDeliveries);
+      const summary = evaluateBatchJobsEligibility(latestCandidates);
+
+      let queuedFreshCount = 0;
+      for (const entry of summary.evaluated) {
+        if (!entry.decision.eligible) continue;
+
+        const maxSeqRow = await this.prisma.emailDeliveryJob.findFirst({
+          where: {
+            statementVersionId: entry.statementVersionId,
+            recipientEmailSnapshot: entry.decision.recipientEmail,
+          },
+          orderBy: { resendSequence: 'desc' },
+          select: { resendSequence: true },
+        });
+        const nextSequence = maxSeqRow ? maxSeqRow.resendSequence + 1 : 1;
+        const jobKey = `DELIVERY:${campaignId}:${entry.statementVersionId}:${entry.decision.recipientEmail}:resend${String(nextSequence)}`;
+
+        try {
+          await this.prisma.emailDeliveryJob.create({
+            data: {
+              campaignId,
+              statementId: entry.statementId,
+              statementVersionId: entry.statementVersionId,
+              patientName: entry.patientName,
+              recipientNameSnapshot: entry.decision.recipientName,
+              recipientEmailSnapshot: entry.decision.recipientEmail,
+              guardianVerifiedAtSnapshot: entry.decision.verifiedAt,
+              idempotencyKey: jobKey,
+              isResend: true,
+              resendSequence: nextSequence,
+              resendReason: 'Manual Admin Portal Send Campaign re-dispatch',
+              queueStatus: JobQueueStatus.PENDING,
+              deliveryStatus: EmailDeliveryStatus.PENDING,
+              triggerSource: TriggerSource.MANUAL,
+              initiatedById: actor.id,
+            },
+          });
+          queuedFreshCount += 1;
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+        }
+      }
+
+      if (queuedFreshCount > 0) {
+        pendingCount = queuedFreshCount;
+        await this.prisma.emailCampaign.update({
+          where: { id: campaignId },
+          data: {
+            pendingCount: queuedFreshCount,
+            status: EmailCampaignStatus.PENDING,
+            completedAt: null,
+          },
+        });
+      }
+    }
 
     const dispatch =
       pendingCount > 0 ? await this.dispatch.dispatchEmailWorker() : null;
