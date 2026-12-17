@@ -75,7 +75,7 @@ jobs:
         run: |
           summary=$(npm run --silent worker:email-reconcile)
           echo "$summary"
-          pending=$(node -e "const d = JSON.parse(process.argv[1]); process.stdout.write(String(d.pendingDueEmailJobs || 0));" "$summary")
+          pending=$(node -e 'const lines = process.argv[1].split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("{")); if (lines.length === 0) { throw new Error("No JSON summary line found in worker output"); } const d = JSON.parse(lines[lines.length - 1]); process.stdout.write(String(d.pendingDueEmailJobs || 0));' "$summary")
           echo "pending_emails=$pending" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch email delivery worker workflow when verified jobs are due

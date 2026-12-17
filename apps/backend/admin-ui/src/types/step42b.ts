@@ -3,6 +3,9 @@ export interface AdmissionSuggestionView {
   patientId: string;
   admissionDate: string;
   admissionStatus: string;
+  guardianEmail?: string | null;
+  guardianEmailVerified?: boolean;
+  statementEmailExcluded?: boolean;
 }
 
 export interface PatientAdmissionListItemView {
@@ -185,6 +188,9 @@ export interface PatientFinanceDashboardResponse {
     admissionDate: string;
     admissionStatus: string;
     assignedRoomBedNo: string | null;
+    guardianEmail?: string | null;
+    guardianEmailVerified?: boolean;
+    statementEmailExcluded?: boolean;
   };
   summary: PatientFinanceSummaryView;
   transactions: FinanceTransactionView[];
@@ -259,6 +265,9 @@ export interface PatientStatementListItemView {
   patientName: string;
   patientId: string;
   admissionStatus: string;
+  guardianEmail?: string | null;
+  guardianEmailVerified?: boolean;
+  statementEmailExcluded?: boolean;
   periodType: 'MONTHLY' | 'CUSTOM' | 'OVERALL' | 'DISCHARGE_FINAL';
   billingYearMonth: string | null;
   periodStart: string;

@@ -12,6 +12,8 @@ export interface SiteIdentitySetting {
   establishedYear: number;
   logoMediaId: string | null;
   faviconMediaId: string | null;
+  chairmanName?: string | null;
+  chairmanSignatureMediaId?: string | null;
 }
 
 export interface ContactInfoSetting {
@@ -79,6 +81,9 @@ export interface PublicSettingsPayload {
   site_identity: SiteIdentitySetting & {
     logoUrl: string | null;
     faviconUrl: string | null;
+    chairmanName?: string | null;
+    chairmanSignatureMediaId?: string | null;
+    chairmanSignatureUrl?: string | null;
   };
   contact_info: ContactInfoSetting;
   social_links: SocialLinksSetting;

@@ -43,6 +43,109 @@ export interface SingleStatementQueueResult {
   alreadyPending?: boolean;
 }
 
+export interface StatementBrandingData {
+  faviconLogoDataUri: string | null;
+  chairmanName: string | null;
+  chairmanSignatureDataUri: string | null;
+}
+
+/**
+ * Shared site branding loader for both Playwright PDF rendering and Admin HTML preview.
+ * Reads `website_settings` (`site_identity`) for favicon/logo, chairmanName, and chairmanSignatureMediaId.
+ */
+export async function loadStatementBrandingData(
+  prisma: PrismaClient,
+  fetchMediaDataUri: (
+    storageKey: string | null,
+    publicUrl: string | null,
+  ) => Promise<string | null>,
+): Promise<StatementBrandingData> {
+  try {
+    const setting = await prisma.websiteSetting.findUnique({
+      where: { key: 'site_identity' },
+      select: { valueJson: true },
+    });
+    const value =
+      setting?.valueJson && typeof setting.valueJson === 'object'
+        ? (setting.valueJson as Record<string, unknown>)
+        : null;
+
+    const faviconId =
+      typeof value?.faviconMediaId === 'string' && value.faviconMediaId
+        ? value.faviconMediaId
+        : typeof value?.logoMediaId === 'string' && value.logoMediaId
+          ? value.logoMediaId
+          : null;
+
+    const chairmanName =
+      typeof value?.chairmanName === 'string' && value.chairmanName.trim()
+        ? value.chairmanName.trim()
+        : null;
+
+    const signatureId =
+      typeof value?.chairmanSignatureMediaId === 'string' &&
+      value.chairmanSignatureMediaId
+        ? value.chairmanSignatureMediaId
+        : null;
+
+    const mediaIds = [faviconId, signatureId].filter(
+      (id): id is string => Boolean(id),
+    );
+    const assetById = new Map<
+      string,
+      { storageKey: string; publicUrl: string }
+    >();
+    if (mediaIds.length > 0) {
+      const assets = await prisma.mediaAsset.findMany({
+        where: { id: { in: mediaIds }, deletedAt: null },
+        select: { id: true, storageKey: true, publicUrl: true },
+      });
+      for (const a of assets) {
+        assetById.set(a.id, {
+          storageKey: a.storageKey,
+          publicUrl: a.publicUrl,
+        });
+      }
+    }
+
+    const loadAsset = async (
+      id: string | null,
+      label: string,
+    ): Promise<string | null> => {
+      if (!id) return null;
+      const asset = assetById.get(id);
+      if (!asset) {
+        console.warn(
+          `[StatementBranding] Site identity ${label} media asset id="${id}" was not found or was deleted.`,
+        );
+        return null;
+      }
+      return fetchMediaDataUri(asset.storageKey, asset.publicUrl);
+    };
+
+    const [faviconLogoDataUri, chairmanSignatureDataUri] = await Promise.all([
+      loadAsset(faviconId, 'favicon/logo'),
+      loadAsset(signatureId, 'chairman signature'),
+    ]);
+
+    return {
+      faviconLogoDataUri,
+      chairmanName,
+      chairmanSignatureDataUri,
+    };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `[StatementBranding] Failed to load site branding settings: ${msg}`,
+    );
+    return {
+      faviconLogoDataUri: null,
+      chairmanName: null,
+      chairmanSignatureDataUri: null,
+    };
+  }
+}
+
 /**
  * Shared site favicon loader for both Playwright PDF rendering and Admin HTML preview.
  * Reads `website_settings` (`site_identity`) -> `faviconMediaId ?? logoMediaId` -> S3 media data URI.
@@ -54,42 +157,8 @@ export async function loadSiteFaviconDataUri(
     publicUrl: string | null,
   ) => Promise<string | null>,
 ): Promise<string | null> {
-  try {
-    const setting = await prisma.websiteSetting.findUnique({
-      where: { key: 'site_identity' },
-      select: { valueJson: true },
-    });
-    const value =
-      setting?.valueJson && typeof setting.valueJson === 'object'
-        ? (setting.valueJson as Record<string, unknown>)
-        : null;
-    const mediaId =
-      typeof value?.faviconMediaId === 'string' && value.faviconMediaId
-        ? value.faviconMediaId
-        : typeof value?.logoMediaId === 'string' && value.logoMediaId
-          ? value.logoMediaId
-          : null;
-    if (!mediaId) {
-      return null;
-    }
-    const asset = await prisma.mediaAsset.findFirst({
-      where: { id: mediaId, deletedAt: null },
-      select: { storageKey: true, publicUrl: true },
-    });
-    if (!asset) {
-      console.warn(
-        `[StatementFavicon] Site identity media asset id="${mediaId}" was not found or was deleted.`,
-      );
-      return null;
-    }
-    return await fetchMediaDataUri(asset.storageKey, asset.publicUrl);
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.warn(
-      `[StatementFavicon] Failed to load site favicon media asset: ${msg}`,
-    );
-    return null;
-  }
+  const branding = await loadStatementBrandingData(prisma, fetchMediaDataUri);
+  return branding.faviconLogoDataUri;
 }
 
 const ACTIVE_ELIGIBLE_STATUSES = ['Admitted', 'Active', 'Follow-Up'] as const;

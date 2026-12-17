@@ -25,7 +25,10 @@ export interface StatementArtifactStorage {
   buildStatementObjectKey(input: {
     environment: string;
     billingYearMonth: string | null;
+    periodEnd?: Date | string | null;
     statementId: string;
+    patientName?: string | null;
+    patientId?: string | null;
     versionNumber: number;
   }): string;
   headStatementObject(
@@ -53,13 +56,24 @@ export class DeferredStatementArtifactStorage
   buildStatementObjectKey(input: {
     environment: string;
     billingYearMonth: string | null;
+    periodEnd?: Date | string | null;
     statementId: string;
+    patientName?: string | null;
+    patientId?: string | null;
     versionNumber: number;
   }): string {
     const ymParts = input.billingYearMonth?.split('-') ?? [];
     const year = ymParts[0] || String(new Date().getUTCFullYear());
     const month =
       ymParts[1] || String(new Date().getUTCMonth() + 1).padStart(2, '0');
+    if (input.patientName && input.patientId) {
+      const safeName =
+        input.patientName.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9._-]/g, '_') ||
+        'Patient';
+      const safeId =
+        input.patientId.trim().replace(/[^A-Za-z0-9._-]/g, '_') || 'ID';
+      return `invoices/${input.environment}/${year}/${month}/${input.statementId}/${safeName}_${safeId}_${year}-${month}_v${String(input.versionNumber)}.pdf`;
+    }
     return `invoices/${input.environment}/${year}/${month}/${input.statementId}/version-${String(input.versionNumber)}.pdf`;
   }
 

@@ -3,8 +3,9 @@ import {
   JobQueueStatus,
   StatementArtifactStatus,
 } from '../generated/prisma/client.js';
+import { buildInvoiceStatementPdfFilename } from '../infrastructure/storage/invoice-s3.util.js';
 import { PlaywrightPdfRendererService } from '../modules/finance/playwright-pdf-renderer.service.js';
-import { loadSiteFaviconDataUri } from '../modules/finance/statement-queue.util.js';
+import { loadStatementBrandingData } from '../modules/finance/statement-queue.util.js';
 import {
   computeNextRetryAt,
   DEFAULT_LOCK_TTL_MINUTES,
@@ -128,6 +129,7 @@ export class StatementJobProcessor {
                 patient: {
                   select: {
                     patientName: true,
+                    patientId: true,
                     patientPhotoKey: true,
                     patientPhotoUrl: true,
                   },
@@ -147,7 +149,10 @@ export class StatementJobProcessor {
         this.storage.buildStatementObjectKey({
           environment: env.nodeEnv === 'production' ? 'prod' : 'preprod',
           billingYearMonth: version.statement.billingYearMonth,
+          periodEnd: version.statement.periodEnd,
           statementId: version.statementId,
+          patientName: version.statement.patient.patientName,
+          patientId: version.statement.patient.patientId,
           versionNumber: version.versionNumber,
         });
 
@@ -211,28 +216,48 @@ export class StatementJobProcessor {
       );
 
       let patientPhotoDataUri: string | null = null;
-      let faviconLogoDataUri: string | null = null;
+      let branding: {
+        faviconLogoDataUri: string | null;
+        chairmanName: string | null;
+        chairmanSignatureDataUri: string | null;
+      } = {
+        faviconLogoDataUri: null,
+        chairmanName: null,
+        chairmanSignatureDataUri: null,
+      };
       if (this.storage.fetchPatientPhotoDataUri) {
         const fetchPhoto = this.storage.fetchPatientPhotoDataUri.bind(
           this.storage,
         );
-        [patientPhotoDataUri, faviconLogoDataUri] = await Promise.all([
+        [patientPhotoDataUri, branding] = await Promise.all([
           fetchPhoto(
             version.statement.patient.patientPhotoKey,
             version.statement.patient.patientPhotoUrl,
           ).catch(() => null),
-          loadSiteFaviconDataUri(this.prisma, fetchPhoto),
+          loadStatementBrandingData(this.prisma, fetchPhoto),
         ]);
       }
 
       const artifact = await this.pdfRenderer.renderStatementPdfToTempFile({
         snapshot,
         patientPhotoDataUri,
-        faviconLogoDataUri,
+        faviconLogoDataUri: branding.faviconLogoDataUri,
+        chairmanName: branding.chairmanName,
+        chairmanSignatureDataUri: branding.chairmanSignatureDataUri,
       });
       cleanupPdf = artifact.cleanup;
 
-      const filename = `${version.statement.statementNumber}-v${String(version.versionNumber)}.pdf`;
+      const filename =
+        version.statement.patient.patientName &&
+        version.statement.patient.patientId
+          ? buildInvoiceStatementPdfFilename({
+              patientName: version.statement.patient.patientName,
+              patientId: version.statement.patient.patientId,
+              billingYearMonth: version.statement.billingYearMonth,
+              periodEnd: version.statement.periodEnd,
+              versionNumber: version.versionNumber,
+            })
+          : `${version.statement.statementNumber}-v${String(version.versionNumber)}.pdf`;
 
       await this.prisma.patientStatementVersion.update({
         where: { id: version.id },

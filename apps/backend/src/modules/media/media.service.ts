@@ -79,6 +79,7 @@ function settingsReferenceMedia(valueJson: unknown, mediaId: string): boolean {
   return (
     obj.logoMediaId === mediaId ||
     obj.faviconMediaId === mediaId ||
+    obj.chairmanSignatureMediaId === mediaId ||
     obj.ogImageMediaId === mediaId ||
     obj.backgroundImageMediaId === mediaId ||
     bank?.upiQrMediaId === mediaId

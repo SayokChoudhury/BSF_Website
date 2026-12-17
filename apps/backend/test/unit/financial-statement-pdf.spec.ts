@@ -318,6 +318,34 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
     expect(compiled.html).toContain('1,500.00');
     expect(compiled.html).toContain('Opening + Received − Charges − Refunded');
     expect(compiled.html).not.toContain('colspan="2"');
+    expect(compiled.html).not.toContain('sub-breakdown');
+    expect(compiled.html).not.toContain('Breakdown:');
+    expect(compiled.html).not.toContain('chairman-sign-block');
+
+    const withChairman = compileStatementHtml({
+      snapshot,
+      chairmanName: 'Dr. Anirban Sen',
+      chairmanSignatureDataUri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
+      mode: 'preview',
+    });
+    expect(withChairman.html).toContain('chairman-sign-block');
+    expect(withChairman.html).toContain('chairman-sig-img');
+    expect(withChairman.html).toContain('Dr. Anirban Sen');
+    expect(withChairman.html.indexOf('chairman-sig-img')).toBeLessThan(
+      withChairman.html.indexOf('Dr. Anirban Sen'),
+    );
+    expect(withChairman.html.indexOf('Dr. Anirban Sen')).toBeLessThan(
+      withChairman.html.indexOf('Authorised by'),
+    );
+
+    const onlyName = compileStatementHtml({
+      snapshot,
+      chairmanName: 'Dr. Anirban Sen',
+      chairmanSignatureDataUri: null,
+      mode: 'preview',
+    });
+    expect(onlyName.html).toContain('Dr. Anirban Sen');
+    expect(onlyName.html).not.toContain('chairman-sig-img');
   });
 
   it('serializes Playwright PDF generation (CONCURRENCY=1), enforces SSRF route abort & cleans temp files', async () => {

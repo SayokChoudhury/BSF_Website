@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertPrivateInvoiceBucket,
   buildInvoiceStatementObjectKey,
+  buildInvoiceStatementPdfFilename,
   clampInvoicePresignTtl,
   createPrivateInvoicePresignedUrl,
   headPrivateStatementObject,
@@ -61,6 +62,28 @@ describe('Step 64 Milestone 6 — Private Invoice S3 Helper, Presigned URL Bound
         versionNumber: 2,
       }),
     ).toBe('invoices/preprod/2027/01/stmt-abc-123/version-2.pdf');
+
+    expect(
+      buildInvoiceStatementPdfFilename({
+        patientName: 'Rohan Chatterjee',
+        patientId: 'BSF-PAT-2026-0412',
+        billingYearMonth: '2026-12',
+        versionNumber: 3,
+      }),
+    ).toBe('Rohan_Chatterjee_BSF-PAT-2026-0412_2026-12_v3.pdf');
+
+    expect(
+      buildInvoiceStatementObjectKey({
+        environment: 'preprod',
+        billingYearMonth: '2026-12',
+        statementId: 'stmt-abc-123',
+        patientName: 'Rohan Chatterjee',
+        patientId: 'BSF-PAT-2026-0412',
+        versionNumber: 3,
+      }),
+    ).toBe(
+      'invoices/preprod/2026/12/stmt-abc-123/Rohan_Chatterjee_BSF-PAT-2026-0412_2026-12_v3.pdf',
+    );
 
     expect(sanitizeDownloadFilename('../../weird\r\nname')).toBe(
       'weird__name.pdf',

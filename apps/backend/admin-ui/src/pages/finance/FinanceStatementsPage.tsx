@@ -35,6 +35,7 @@ import {
 } from '@/lib/api-client';
 import { formatIstDate } from '@/lib/ist-date';
 import type {
+  AdmissionSuggestionView,
   PatientStatementListItemView,
   StatementArtifactStatus,
   StatementPeriodPreset,
@@ -64,6 +65,8 @@ export function FinanceStatementsPage() {
   const [loading, setLoading] = React.useState(true);
 
   const [genPatientName, setGenPatientName] = React.useState('');
+  const [selectedGenPatient, setSelectedGenPatient] =
+    React.useState<AdmissionSuggestionView | null>(null);
   const [genPreset, setGenPreset] =
     React.useState<StatementPeriodPreset>('previous_month');
   const [genFromDate, setGenFromDate] = React.useState('');
@@ -463,7 +466,7 @@ export function FinanceStatementsPage() {
             Single-Patient Statement Preview &amp; Generation
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+        <CardContent className="grid items-start gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-12">
           <div
             className={`space-y-1.5 sm:col-span-2 ${
               genPreset === 'custom' ? 'lg:col-span-4' : 'lg:col-span-6'
@@ -473,10 +476,34 @@ export function FinanceStatementsPage() {
             <PatientNameAutocomplete
               id="stmt-gen-patient"
               value={genPatientName}
-              onChange={setGenPatientName}
-              onSelect={(item) => setGenPatientName(item.patientName)}
+              onChange={(val) => {
+                setGenPatientName(val);
+                if (selectedGenPatient && selectedGenPatient.patientName !== val) {
+                  setSelectedGenPatient(null);
+                }
+              }}
+              onSelect={(item) => {
+                setGenPatientName(item.patientName);
+                setSelectedGenPatient(item);
+              }}
               placeholder="Search patient..."
             />
+            {selectedGenPatient ? (
+              <div className="pt-1">
+                {selectedGenPatient.statementEmailExcluded ? (
+                  <Badge variant="danger">
+                    Guardian Emails Excluded (cannot email)
+                  </Badge>
+                ) : selectedGenPatient.guardianEmail?.trim() &&
+                  selectedGenPatient.guardianEmailVerified ? (
+                  <Badge variant="success">Guardian Email Verified</Badge>
+                ) : (
+                  <Badge variant="warning">
+                    Guardian Email Unverified — verify in Admission Dossier before queueing PDF/email
+                  </Badge>
+                )}
+              </div>
+            ) : null}
           </div>
           <div
             className={`space-y-1.5 ${
@@ -676,8 +703,16 @@ export function FinanceStatementsPage() {
                             <div className="font-medium text-[#1A2423]">
                               {stmt.patientName}
                             </div>
-                            <div className="font-mono text-[11px] text-[#4A5D5B]">
-                              {stmt.patientId}
+                            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#4A5D5B]">
+                              <span>{stmt.patientId}</span>
+                              {stmt.statementEmailExcluded ? (
+                                <Badge variant="danger">Excluded</Badge>
+                              ) : stmt.guardianEmailVerified === false ||
+                                !stmt.guardianEmail?.trim() ? (
+                                <Badge variant="warning">
+                                  Guardian Email Unverified
+                                </Badge>
+                              ) : null}
                             </div>
                           </td>
                           <td className="px-4 py-3 text-[#4A5D5B] tabular-nums">

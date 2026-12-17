@@ -133,6 +133,7 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
     );
     expect(stmtSched).toContain('cron: "0 5 1 * *"');
     expect(stmtSched).toContain('actions: write');
+    expect(stmtSched).toContain('.filter((l) => l.startsWith("{"))');
 
     const stmtWorker = readFileSync(
       resolve(workflowsDir, 'financial-statement-worker.yml'),
@@ -148,6 +149,7 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
     );
     expect(emailSched).toContain('cron: "30 5 1 * *"');
     expect(emailSched).toContain('worker:email-reconcile');
+    expect(emailSched).toContain('.filter((l) => l.startsWith("{"))');
 
     const emailWorker = readFileSync(
       resolve(workflowsDir, 'financial-email-worker.yml'),

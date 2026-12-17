@@ -23,7 +23,8 @@ export interface GuardianStatementEmailContentInput {
 export function buildGuardianStatementEmailContent(
   input: GuardianStatementEmailContentInput,
 ): { subject: string; text: string; html: string } {
-  const safeRecipient = escapeHtml(input.recipientName);
+  const guardianGreetingName = input.recipientName.trim() || 'Parent / Guardian';
+  const safeRecipient = escapeHtml(guardianGreetingName);
   const safeStmt = escapeHtml(input.statementNumber);
   const safePeriod = escapeHtml(input.periodLabel);
   const kindLabel = input.isFinalSettlement
@@ -32,9 +33,9 @@ export function buildGuardianStatementEmailContent(
 
   const subject = `${kindLabel} Available — Bolpur Shanti Foundation (Ref: ${input.statementNumber})`;
   const text = [
-    `Dear ${input.recipientName},`,
+    `Dear ${guardianGreetingName},`,
     '',
-    `Please find attached the ${kindLabel.toLowerCase()} from Bolpur Shanti Foundation for ${input.periodLabel}.`,
+    `Please find attached the ${kindLabel.toLowerCase()} for your ward's account at Bolpur Shanti Foundation covering ${input.periodLabel}.`,
     `Statement Reference: ${input.statementNumber}`,
     '',
     'For privacy and security, summary balances and itemized ledger lines are included solely inside the attached PDF document.',
@@ -49,7 +50,7 @@ export function buildGuardianStatementEmailContent(
       <h2 style="color: #1E5F5B; margin-bottom: 12px;">Bolpur Shanti Foundation</h2>
       <p>Dear ${safeRecipient},</p>
       <p>
-        Please find attached the <strong>${escapeHtml(kindLabel)}</strong> for the billing period
+        Please find attached the <strong>${escapeHtml(kindLabel)}</strong> for your ward's account covering the billing period
         <strong>${safePeriod}</strong>.
       </p>
       <p style="background: #F4F7F6; border-left: 4px solid #1E5F5B; padding: 10px 14px; border-radius: 4px;">

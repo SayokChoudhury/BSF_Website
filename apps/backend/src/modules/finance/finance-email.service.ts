@@ -602,7 +602,7 @@ export class FinanceEmailService {
     });
     const nextSequence = (latestSeqRow?.resendSequence ?? 0) + 1;
     const recipientNameSnapshot =
-      original.patient.guardianName?.trim() || original.patient.patientName;
+      original.patient.guardianName?.trim() || 'Parent / Guardian';
 
     const newJob = await this.prisma.$transaction(async (tx) => {
       const created = await tx.emailDeliveryJob.create({

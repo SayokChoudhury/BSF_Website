@@ -150,15 +150,32 @@ export function compileStatementHtml(input: {
   snapshot: CalculatedStatementSnapshot;
   patientPhotoDataUri?: string | null;
   faviconLogoDataUri?: string | null;
+  chairmanName?: string | null;
+  chairmanSignatureDataUri?: string | null;
   mode?: 'pdf' | 'preview';
 }): CompiledStatementTemplates {
-  const { snapshot, patientPhotoDataUri, faviconLogoDataUri, mode = 'pdf' } =
-    input;
+  const {
+    snapshot,
+    patientPhotoDataUri,
+    faviconLogoDataUri,
+    chairmanName,
+    chairmanSignatureDataUri,
+    mode = 'pdf',
+  } = input;
   const { totals, patient, period } = snapshot;
 
   const fontCss = getEmbeddedInterFontCss();
   const photo = resolveSafePhotoSrc(patientPhotoDataUri);
   const faviconSrc = resolveSafeFaviconSrc(faviconLogoDataUri);
+  const safeChairmanName =
+    typeof chairmanName === 'string' && chairmanName.trim().length > 0
+      ? chairmanName.trim()
+      : null;
+  const safeChairmanSig =
+    chairmanSignatureDataUri &&
+    SAFE_DATA_IMAGE_REGEX.test(chairmanSignatureDataUri)
+      ? chairmanSignatureDataUri
+      : null;
 
   const generatedMedium = formatIstDateMedium(new Date(snapshot.generatedAtIso));
   const titleText = snapshot.isFinalSettlement
@@ -436,9 +453,43 @@ export function compileStatementHtml(input: {
     .val-refund { color: #be123c; }
     .val-balance { color: #b45309; }
     .balance-hint { display: block; font-size: 8.5px; color: #92400e; margin-top: 2px; }
-    .sub-breakdown { font-size: 9px; color: #475569; padding: 5px 8px; background: #fffbeb; border: 1px solid #fcd34d; border-top: none; }
-    .footer-area { margin-top: 12px; break-inside: avoid; page-break-inside: avoid; }
-    .sign-divider { border: none; border-top: 1.5px solid #cbd5e1; margin-bottom: 12px; }
+    .footer-area { margin-top: 14px; break-inside: avoid; page-break-inside: avoid; }
+    .sign-divider { border: none; border-top: 1.5px solid #cbd5e1; margin-bottom: 12px; }${
+      safeChairmanSig || safeChairmanName
+        ? `
+    .chairman-sign-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-top: 18px;
+      margin-bottom: 10px;
+    }${
+      safeChairmanSig
+        ? `
+    .chairman-sig-img {
+      max-width: 170px;
+      max-height: 54px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      margin-bottom: 4px;
+    }`
+        : ''
+    }${
+      safeChairmanName
+        ? `
+    .chairman-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: 0.02em;
+    }`
+        : ''
+    }`
+        : ''
+    }
     .auth-block { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 10px; }
     .sig-role { font-size: 11px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px; }
     .org-address { font-size: 10.5px; font-weight: 600; color: #0f172a; }
@@ -583,19 +634,26 @@ export function compileStatementHtml(input: {
           </tr>
         </tbody>
       </table>
-      <div class="sub-breakdown">
-        <strong>Breakdown:</strong>
-        Payments ${escapeHtml(formatInrWithSymbol(totals.paymentsReceivedPaise))} &nbsp;|&nbsp;
-        Advances ${escapeHtml(formatInrWithSymbol(totals.advancesPaise))} &nbsp;|&nbsp;
-        Adjustments ${escapeHtml(formatInrWithSymbol(totals.adjustmentsPaise))} &nbsp;|&nbsp;
-        Bills ${escapeHtml(formatInrWithSymbol(totals.billsChargesPaise))} &nbsp;|&nbsp;
-        Expenses ${escapeHtml(formatInrWithSymbol(totals.expensesPaise))} &nbsp;|&nbsp;
-        Refunds ${escapeHtml(formatInrWithSymbol(totals.refundsPaise))}
-      </div>
     </section>
 
     <div class="footer-area">
-      <hr class="sign-divider">
+      <hr class="sign-divider">${
+        safeChairmanSig || safeChairmanName
+          ? `
+      <div class="chairman-sign-block">${
+        safeChairmanSig
+          ? `
+        <img class="chairman-sig-img" src="${safeChairmanSig}" alt="Chairman Signature">`
+          : ''
+      }${
+        safeChairmanName
+          ? `
+        <div class="chairman-name">${escapeHtml(safeChairmanName)}</div>`
+          : ''
+      }
+      </div>`
+          : ''
+      }
       <div class="auth-block">
         <div class="sig-role">Authorised by</div>
         <div class="org-address">Bolpur Shanti Foundation, Bolpur, Birbhum - 731204, West Bengal</div>

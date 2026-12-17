@@ -63,6 +63,8 @@ export class PlaywrightPdfRendererService {
     snapshot: CalculatedStatementSnapshot;
     patientPhotoDataUri?: string | null;
     faviconLogoDataUri?: string | null;
+    chairmanName?: string | null;
+    chairmanSignatureDataUri?: string | null;
   }): Promise<RenderedStatementPdfArtifact> {
     const task = this.serializeTail.then(() =>
       this.executeSingleRender(input),
@@ -78,11 +80,15 @@ export class PlaywrightPdfRendererService {
     snapshot: CalculatedStatementSnapshot;
     patientPhotoDataUri?: string | null;
     faviconLogoDataUri?: string | null;
+    chairmanName?: string | null;
+    chairmanSignatureDataUri?: string | null;
   }): Promise<RenderedStatementPdfArtifact> {
     const { html, headerTemplate, footerTemplate } = compileStatementHtml({
       snapshot: input.snapshot,
       patientPhotoDataUri: input.patientPhotoDataUri,
       faviconLogoDataUri: input.faviconLogoDataUri,
+      chairmanName: input.chairmanName,
+      chairmanSignatureDataUri: input.chairmanSignatureDataUri,
       mode: 'pdf',
     });
 

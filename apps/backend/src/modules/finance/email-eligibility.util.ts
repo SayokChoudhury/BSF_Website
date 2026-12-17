@@ -145,8 +145,12 @@ export function evaluateStatementEmailEligibility(
     };
   }
 
+  const trimmedGuardian = candidate.guardianName?.trim() ?? '';
   const recipientName =
-    candidate.guardianName?.trim() || candidate.patientName.trim();
+    trimmedGuardian &&
+    trimmedGuardian.toLowerCase() !== candidate.patientName.trim().toLowerCase()
+      ? trimmedGuardian
+      : trimmedGuardian || 'Parent / Guardian';
 
   return {
     eligible: true,

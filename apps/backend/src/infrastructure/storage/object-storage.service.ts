@@ -78,7 +78,10 @@ export class ObjectStorageService {
   buildInvoiceObjectKey(input: {
     environment: string;
     billingYearMonth: string | null;
+    periodEnd?: Date | string | null;
     statementId: string;
+    patientName?: string | null;
+    patientId?: string | null;
     versionNumber: number;
   }): string {
     return buildInvoiceStatementObjectKey(input);

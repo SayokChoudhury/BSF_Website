@@ -32,8 +32,11 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     establishedYear: 2018,
     logoMediaId: null,
     faviconMediaId: null,
+    chairmanName: null,
+    chairmanSignatureMediaId: null,
     logoUrl: null,
     faviconUrl: null,
+    chairmanSignatureUrl: null,
   },
   contact_info: {
     address:
@@ -93,6 +96,7 @@ function collectMediaIds(
   return [
     siteIdentity.logoMediaId,
     siteIdentity.faviconMediaId,
+    siteIdentity.chairmanSignatureMediaId ?? null,
     seoDefaults.ogImageMediaId,
     donationInfo.bankDetailsAuthorized
       ? (donationInfo.bankDetails?.upiQrMediaId ?? null)
@@ -193,11 +197,16 @@ export class SettingsService {
     return {
       site_identity: {
         ...siteIdentity,
+        chairmanName: siteIdentity.chairmanName ?? null,
+        chairmanSignatureMediaId: siteIdentity.chairmanSignatureMediaId ?? null,
         logoUrl: siteIdentity.logoMediaId
           ? (mediaUrlById.get(siteIdentity.logoMediaId) ?? null)
           : null,
         faviconUrl: siteIdentity.faviconMediaId
           ? (mediaUrlById.get(siteIdentity.faviconMediaId) ?? null)
+          : null,
+        chairmanSignatureUrl: siteIdentity.chairmanSignatureMediaId
+          ? (mediaUrlById.get(siteIdentity.chairmanSignatureMediaId) ?? null)
           : null,
       },
       contact_info: contactInfo,
@@ -339,6 +348,7 @@ export class SettingsService {
     const cleanedDefaults: Record<string, unknown> = { ...defaults };
     delete cleanedDefaults.logoUrl;
     delete cleanedDefaults.faviconUrl;
+    delete cleanedDefaults.chairmanSignatureUrl;
     delete cleanedDefaults.ogImageUrl;
     delete cleanedDefaults.backgroundImageUrl;
 
@@ -373,6 +383,7 @@ export class SettingsService {
         : [
             'logoMediaId',
             'faviconMediaId',
+            'chairmanSignatureMediaId',
             'ogImageMediaId',
             'backgroundImageMediaId',
           ]

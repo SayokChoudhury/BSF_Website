@@ -39,12 +39,23 @@ const safeHrefOrPathNullableSchema = z
   })
   .nullable();
 
+const nullableChairmanNameSchema = z.preprocess(
+  (val) => {
+    if (typeof val !== 'string') return val === undefined ? undefined : null;
+    const trimmed = val.trim();
+    return trimmed.length === 0 ? null : trimmed;
+  },
+  z.string().max(160).nullable().optional(),
+);
+
 export const siteIdentitySchema = z.object({
   name: z.string().trim().min(1).max(160),
   tagline: z.string().trim().min(1).max(240),
   establishedYear: z.coerce.number().int().min(1900).max(2100),
   logoMediaId: z.uuid().nullable(),
   faviconMediaId: z.uuid().nullable(),
+  chairmanName: nullableChairmanNameSchema,
+  chairmanSignatureMediaId: z.uuid().nullable().optional(),
 });
 
 export const contactInfoSchema = z.object({
@@ -150,6 +161,9 @@ export interface PublicSettingsPayload {
   site_identity: SiteIdentitySetting & {
     logoUrl: string | null;
     faviconUrl: string | null;
+    chairmanName?: string | null;
+    chairmanSignatureMediaId?: string | null;
+    chairmanSignatureUrl?: string | null;
   };
   contact_info: ContactInfoSetting;
   social_links: SocialLinksSetting;

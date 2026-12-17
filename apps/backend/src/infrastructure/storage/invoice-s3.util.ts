@@ -84,19 +84,85 @@ export function sanitizeDownloadFilename(filename: string): string {
   return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
 }
 
-export function buildInvoiceStatementObjectKey(input: {
-  environment: string;
+function resolveIstYearMonthParts(input: {
   billingYearMonth: string | null;
-  statementId: string;
+  periodEnd?: Date | string | null;
+}): { year: string; month: string } {
+  const ymParts = input.billingYearMonth?.split('-') ?? [];
+  if (ymParts[0] && ymParts[1]) {
+    return {
+      year: ymParts[0].replace(/[^0-9]/g, '').slice(0, 4) || String(new Date().getUTCFullYear()),
+      month: ymParts[1].replace(/[^0-9]/g, '').padStart(2, '0').slice(0, 2),
+    };
+  }
+  const baseDate =
+    input.periodEnd instanceof Date
+      ? input.periodEnd
+      : input.periodEnd
+        ? new Date(input.periodEnd)
+        : new Date();
+  const istMs =
+    (Number.isNaN(baseDate.getTime()) ? Date.now() : baseDate.getTime()) +
+    330 * 60 * 1000;
+  const istDate = new Date(istMs);
+  return {
+    year: String(istDate.getUTCFullYear()),
+    month: String(istDate.getUTCMonth() + 1).padStart(2, '0'),
+  };
+}
+
+function sanitizeKeySegment(raw: string, fallback: string, maxLen = 60): string {
+  const cleaned = raw
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Za-z0-9._-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^[._]+|[._]+$/g, '')
+    .slice(0, maxLen);
+  return cleaned || fallback;
+}
+
+export function buildInvoiceStatementPdfFilename(input: {
+  patientName?: string | null;
+  patientId?: string | null;
+  billingYearMonth: string | null;
+  periodEnd?: Date | string | null;
   versionNumber: number;
 }): string {
-  const ymParts = input.billingYearMonth?.split('-') ?? [];
-  const year = ymParts[0] || String(new Date().getUTCFullYear());
-  const month =
-    ymParts[1] || String(new Date().getUTCMonth() + 1).padStart(2, '0');
+  const { year, month } = resolveIstYearMonthParts(input);
+  const safeName = sanitizeKeySegment(input.patientName ?? '', 'Patient', 60);
+  const safeId = sanitizeKeySegment(input.patientId ?? '', 'ID', 40);
+  const raw = `${safeName}_${safeId}_${year}-${month}_v${String(input.versionNumber)}.pdf`;
+  return sanitizeDownloadFilename(raw);
+}
+
+export interface BuildInvoiceStatementObjectKeyInput {
+  environment: string;
+  billingYearMonth: string | null;
+  periodEnd?: Date | string | null;
+  statementId: string;
+  patientName?: string | null;
+  patientId?: string | null;
+  versionNumber: number;
+}
+
+export function buildInvoiceStatementObjectKey(
+  input: BuildInvoiceStatementObjectKeyInput,
+): string {
+  const { year, month } = resolveIstYearMonthParts(input);
   const envSegment = input.environment.replace(/[^a-zA-Z0-9_-]/g, '') || 'preprod';
   const stmtSegment = input.statementId.replace(/[^a-zA-Z0-9_-]/g, '');
-  return `invoices/${envSegment}/${year}/${month}/${stmtSegment}/version-${String(input.versionNumber)}.pdf`;
+  const filename =
+    input.patientName && input.patientId
+      ? buildInvoiceStatementPdfFilename({
+          patientName: input.patientName,
+          patientId: input.patientId,
+          billingYearMonth: input.billingYearMonth,
+          periodEnd: input.periodEnd,
+          versionNumber: input.versionNumber,
+        })
+      : `version-${String(input.versionNumber)}.pdf`;
+  return `invoices/${envSegment}/${year}/${month}/${stmtSegment}/${filename}`;
 }
 
 export function isS3NotFoundError(error: unknown): boolean {

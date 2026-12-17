@@ -356,6 +356,9 @@ export class AdmissionsService {
         patientId: true,
         admissionDate: true,
         admissionStatus: true,
+        guardianEmail: true,
+        guardianEmailVerified: true,
+        statementEmailExcluded: true,
       },
       orderBy: [{ patientName: 'asc' }],
       take: query.limit,
@@ -366,6 +369,9 @@ export class AdmissionsService {
       patientId: row.patientId,
       admissionDate: row.admissionDate.toISOString().slice(0, 10),
       admissionStatus: row.admissionStatus,
+      guardianEmail: row.guardianEmail,
+      guardianEmailVerified: row.guardianEmailVerified,
+      statementEmailExcluded: row.statementEmailExcluded,
     }));
   }
 

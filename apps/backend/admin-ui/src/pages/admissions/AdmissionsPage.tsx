@@ -1502,9 +1502,20 @@ export function AdmissionsPage() {
                                 {item.admissionDate}
                               </td>
                               <td className="px-4 py-3">
-                                <Badge variant={statusPillVariant(item.admissionStatus)}>
-                                  {item.admissionStatus || 'Admitted'}
-                                </Badge>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Badge variant={statusPillVariant(item.admissionStatus)}>
+                                    {item.admissionStatus || 'Admitted'}
+                                  </Badge>
+                                  {item.statementEmailExcluded ? (
+                                    <Badge variant="danger">Email Excluded</Badge>
+                                  ) : item.guardianEmailVerified ? (
+                                    <Badge variant="success">Guardian Verified</Badge>
+                                  ) : (
+                                    <Badge variant="warning">
+                                      Guardian Email Unverified
+                                    </Badge>
+                                  )}
+                                </div>
                               </td>
                               <td
                                 className="px-4 py-3 text-right"
@@ -1562,9 +1573,16 @@ export function AdmissionsPage() {
                               {item.patientId}
                             </p>
                           </div>
-                          <Badge variant={statusPillVariant(item.admissionStatus)}>
-                            {item.admissionStatus || 'Admitted'}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={statusPillVariant(item.admissionStatus)}>
+                              {item.admissionStatus || 'Admitted'}
+                            </Badge>
+                            {!item.guardianEmailVerified ? (
+                              <Badge variant="warning">
+                                Guardian Email Unverified
+                              </Badge>
+                            ) : null}
+                          </div>
                         </div>
                         <p className="text-xs text-[#4A5D5B] tabular-nums">
                           Admitted {item.admissionDate}

@@ -134,6 +134,9 @@ export class FinanceService {
       admissionDate: string;
       admissionStatus: string;
       assignedRoomBedNo: string | null;
+      guardianEmail: string | null;
+      guardianEmailVerified: boolean;
+      statementEmailExcluded: boolean;
     };
     summary: PatientFinanceSummaryView;
     transactions: FinanceTransactionView[];
@@ -152,6 +155,9 @@ export class FinanceService {
         admissionDate: patient.admissionDate.toISOString().slice(0, 10),
         admissionStatus: patient.admissionStatus,
         assignedRoomBedNo: patient.assignedRoomBedNo,
+        guardianEmail: patient.guardianEmail,
+        guardianEmailVerified: patient.guardianEmailVerified,
+        statementEmailExcluded: patient.statementEmailExcluded,
       },
       summary: computeFinanceSummary(transactions),
       transactions: transactions.map((row) =>
@@ -393,6 +399,9 @@ export class FinanceService {
         admissionDate: true,
         admissionStatus: true,
         assignedRoomBedNo: true,
+        guardianEmail: true,
+        guardianEmailVerified: true,
+        statementEmailExcluded: true,
       },
     });
     if (!patient) {

@@ -38,7 +38,7 @@ import {
   buildStatementVersionDecimalFields,
   createSinglePatientStatementJobInDb,
   ensureMonthlyBatchInDb,
-  loadSiteFaviconDataUri,
+  loadStatementBrandingData,
 } from './statement-queue.util.js';
 import { compileStatementHtml } from './statement-template.util.js';
 
@@ -71,6 +71,7 @@ export class FinanceStatementsService {
             select: {
               patientId: true,
               admissionStatus: true,
+              guardianEmail: true,
               guardianEmailVerified: true,
               statementEmailExcluded: true,
             },
@@ -106,6 +107,9 @@ export class FinanceStatementsService {
         patientName: s.patientName,
         patientId: s.patient.patientId,
         admissionStatus: s.patient.admissionStatus,
+        guardianEmail: s.patient.guardianEmail,
+        guardianEmailVerified: s.patient.guardianEmailVerified,
+        statementEmailExcluded: s.patient.statementEmailExcluded,
         periodType: s.periodType,
         billingYearMonth: s.billingYearMonth,
         periodStart: s.periodStart.toISOString(),
@@ -589,11 +593,11 @@ export class FinanceStatementsService {
     const snapshot = deserializeStatementSnapshotJson(
       latestVersion.snapshotPayloadJson,
     );
-    const [patientPhotoDataUri, faviconLogoDataUri] = await Promise.all([
+    const [patientPhotoDataUri, branding] = await Promise.all([
       this.storage.fetchMediaObjectAsDataUri(statement.patient.patientPhotoKey, {
         fallbackUrl: statement.patient.patientPhotoUrl,
       }),
-      loadSiteFaviconDataUri(this.prisma, (key, url) =>
+      loadStatementBrandingData(this.prisma, (key, url) =>
         this.storage.fetchMediaObjectAsDataUri(key, {
           allowIcon: true,
           fallbackUrl: url,
@@ -603,7 +607,9 @@ export class FinanceStatementsService {
     const { html } = compileStatementHtml({
       snapshot,
       patientPhotoDataUri,
-      faviconLogoDataUri,
+      faviconLogoDataUri: branding.faviconLogoDataUri,
+      chairmanName: branding.chairmanName,
+      chairmanSignatureDataUri: branding.chairmanSignatureDataUri,
     });
 
     return {
@@ -680,11 +686,11 @@ export class FinanceStatementsService {
       transactions,
     });
 
-    const [patientPhotoDataUri, faviconLogoDataUri] = await Promise.all([
+    const [patientPhotoDataUri, branding] = await Promise.all([
       this.storage.fetchMediaObjectAsDataUri(patient.patientPhotoKey, {
         fallbackUrl: patient.patientPhotoUrl,
       }),
-      loadSiteFaviconDataUri(this.prisma, (key, url) =>
+      loadStatementBrandingData(this.prisma, (key, url) =>
         this.storage.fetchMediaObjectAsDataUri(key, {
           allowIcon: true,
           fallbackUrl: url,
@@ -694,7 +700,9 @@ export class FinanceStatementsService {
     const { html } = compileStatementHtml({
       snapshot,
       patientPhotoDataUri,
-      faviconLogoDataUri,
+      faviconLogoDataUri: branding.faviconLogoDataUri,
+      chairmanName: branding.chairmanName,
+      chairmanSignatureDataUri: branding.chairmanSignatureDataUri,
     });
 
     await this.auditLogs.record({

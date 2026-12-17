@@ -256,6 +256,8 @@ export class EmailDeliveryProcessor {
         include: {
           patient: {
             select: {
+              patientName: true,
+              guardianName: true,
               guardianEmail: true,
               guardianEmailVerified: true,
               statementEmailExcluded: true,
@@ -385,9 +387,19 @@ export class EmailDeliveryProcessor {
         );
       }
 
+      const snapshotName = job.recipientNameSnapshot?.trim() ?? '';
+      const patientNameNormalized =
+        record.patient.patientName?.trim().toLowerCase() ?? '';
+      const resolvedGuardianName =
+        record.patient.guardianName?.trim() ||
+        (snapshotName &&
+        snapshotName.toLowerCase() !== patientNameNormalized
+          ? snapshotName
+          : 'Parent / Guardian');
+
       const periodLabel = `${formatIstDateDdMmYyyy(record.statement.periodStart)} – ${formatIstDateDdMmYyyy(record.statement.periodEnd)}`;
       const content = buildGuardianStatementEmailContent({
-        recipientName: job.recipientNameSnapshot,
+        recipientName: resolvedGuardianName,
         statementNumber: record.statement.statementNumber,
         periodLabel,
         isFinalSettlement: record.statement.isFinalSettlement,

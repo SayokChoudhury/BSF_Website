@@ -303,6 +303,10 @@ flowchart LR
   - **Encrypted Database Backup & Restore Drill:** Manually run `.github/workflows/db-backup.yml` → confirm encrypted `.dump.enc` + `.meta.json` appear in private Backblaze B2 bucket `bsf-db-backups-preprod`; then run `.github/workflows/db-restore-drill.yml` → confirm clean restore into ephemeral Postgres and `prisma migrate status`.
   - **Statement PDF Worker & Supabase Private Storage (`bsf-preprod-invoices`):** Add a synthetic test patient in `https://<railway-domain>/admin/admissions` with `guardianEmail` set to your **Resend account owner email** (required while using `onboarding@resend.dev`) and click **Verify Guardian Email**. Record a sample bill/advance in `/admin/finance`, trigger **Queue Archived PDF** in `/admin/finance/statements` → confirm `financial-statement-worker.yml` runs on GitHub Actions, PDF uploads to private `bsf-preprod-invoices`, and **PDF** download returns a `60–300s` presigned URL.
   - **Email Campaign Delivery:** In `/admin/finance/campaigns`, create & send a campaign from the completed Pre-Prod batch → confirm `financial-email-worker.yml` dispatches, your Resend owner inbox receives the attached PDF, and `/admin/finance/delivery-logs` updates cleanly.
+  - **Manual Monthly Scheduler Pipeline (`financial-statement-scheduler.yml` & `financial-email-scheduler.yml`):** Follow **§6.2.7 F** to verify end-to-end auto-chaining before Phase 1 Sign-Off:
+    1. Ensure `BSF_ACTIVE_TARGET_ENVIRONMENT=preprod` in GitHub Repository Variables, confirm your synthetic verified-guardian test patient has previous IST calendar month activity, and ensure no existing active `MONTHLY:<prevYearMonth>` batch exists in `/admin/finance/batches`.
+    2. In GitHub **Actions** → **Financial Statement Monthly Scheduler (IST)** (`financial-statement-scheduler.yml`) → **Run workflow** (`target_environment=preprod`) → confirm `worker:monthly-reconcile` creates the batch and automatically triggers `financial-statement-worker.yml` when `pending_jobs != '0'` (uploading `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v1.pdf` to `bsf-preprod-invoices`).
+    3. Once the batch is `COMPLETED`, run **Financial Email Monthly Dispatcher (IST)** (`financial-email-scheduler.yml`, `target_environment=preprod`) → confirm `worker:email-reconcile` auto-triggers `financial-email-worker.yml` when `pending_emails != '0'`, delivers the Guardian-addressed email to your Resend owner inbox, and clean up the synthetic batch/campaign from `/admin/finance/batches` & `/admin/finance/campaigns`.
 - [ ] **Stakeholder Content Review:**
   - Stakeholders reviewed layout, mobile responsiveness, calming design, ethical disclaimers, and placeholder vs verified foundation copy (`INF-01`–`INF-05`).
 
@@ -651,6 +655,7 @@ Log in as the `deploy` user on the VPS:
    - [ ] Trigger `.github/workflows/db-backup.yml` against the Production `BACKUP_DATABASE_URL` and verify `.dump.enc` + `.meta.json` upload to private Backblaze B2 `bsf-db-backups-prod` *(kept separate from `bsf-db-backups-preprod`)*.
    - [ ] Trigger `.github/workflows/db-restore-drill.yml` and confirm the encrypted Production snapshot restores cleanly into ephemeral `postgres:16-alpine` with `prisma migrate status` passing.
    - [ ] Create 1 synthetic verified-guardian test patient in `https://admin.<foundation-domain>/admin/admissions`, run **Queue Archived PDF** in `/admin/finance/statements` → confirm `financial-statement-worker.yml` (`environment: production`) uploads the PDF to private `bsf-prod-invoices` and **PDF** download mints a signed S3 URL, then run a verified external email campaign test via `/admin/finance/campaigns` (`financial-email-worker.yml`) using your verified domain (`MAIL_FROM` / `BSF_MAIL_FROM`), and clean up the synthetic test patient afterwards.
+   - [ ] Confirm `BSF_ACTIVE_TARGET_ENVIRONMENT=production` in GitHub Repository Variables and manually run both schedulers via GitHub **Actions** → **Run workflow** (`target_environment=production`): first **`Financial Statement Monthly Scheduler (IST)`** (`financial-statement-scheduler.yml`) and, once `COMPLETED`, **`Financial Email Monthly Dispatcher (IST)`** (`financial-email-scheduler.yml`) per **§6.2.7 F**; confirm auto-chaining cleanly executes or skips with `pendingInvoiceJobs=0` / `pendingDueEmailJobs=0`, and delete any synthetic test batch/campaign afterwards.
    - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload all`; note: keep database migrations forward-compatible / non-destructive).
 5. **Documentation & Step 42B Verification:**
    - [ ] Mark all core Phases complete in [context.md](file:///d:/BSF%20Website/docs/context.md) and update the status tables at the top of this file.
@@ -808,8 +813,35 @@ See [`docs/financial-automation/deployment-runbook.md`](file:///d:/BSF%20Website
 
 #### E. Admin Portal Operations (Finance Section)
 
-1. **Guardian Email Verification (`Admission Details` & `Finance`):** Only guardians verified manually by an authorised Admin (`guardian_email_verified = true`, `admission:guardian:verify`) and not opted out (`statement_email_excluded = false`) receive automated statement emails.
+1. **Guardian Email Verification (`Admission Details` & `Finance`):** Only guardians verified manually by an authorised Admin (`guardian_email_verified = true`, `admission:guardian:verify`) and not opted out (`statement_email_excluded = false`) receive automated statement emails. Unverified or missing guardian email warnings are displayed across Admission List rows, Patient Finance Ledger & New Entry views, and Statement pages.
 2. **Monthly Statements, Batches & Campaigns (`/admin/finance/*`):** Preview unstored `SF-REP-04` ad-hoc statements cleanly in-browser, trigger archived monthly/discharge statements, download archived PDFs via `60–300s` presigned S3 URLs, monitor batch progress/retries, send/resend verified guardian emails (direct `< 5 MB` PDF attachment), and inspect `ACCEPTED` / `SENT` / `DELIVERED` / `BOUNCED` delivery logs.
+
+#### F. Step-by-Step: How to Test Both Financial Schedulers Manually (`Pre-Prod` & `Production`)
+
+Because the automatic GitHub crons only run on the **1st day of every month** (`10:30 AM IST` and `11:00 AM IST`), you can verify both schedulers on **any day of the month** using GitHub Actions' **Run workflow** (`workflow_dispatch`) button:
+
+1. **Pre-Test Checklist (Important Before Clicking Run):**
+   - Confirm all 10 `BSF_*` secrets are populated in GitHub **Settings → Environments → `preprod`** *(for Phase 1)* or **`production`** *(for Phase 2)*, and Repository Variable `BSF_ACTIVE_TARGET_ENVIRONMENT` matches the environment you want scheduled (`preprod` or `production`).
+   - Check `/admin/finance/batches` and delete or verify there is **no existing non-`CANCELLED` `MONTHLY:<YYYY-MM>` batch** for the previous IST calendar month (if one already exists, `worker:monthly-reconcile` treats it as already created).
+   - **Test Data Requirement:** `worker:monthly-reconcile` generates statements for the **previous IST calendar month** (`periodEnd`) and includes only patients who:
+     - Have status `Admitted`, `Active`, or `Follow-Up` (or `Discharged` with unsettled cut-off activity),
+     - Were admitted on or before `periodEnd` of the previous month *(if no patient/transaction existed in the previous month, the scheduler still succeeds cleanly with `pendingInvoiceJobs=0` and does not dispatch the PDF worker)*,
+     - Have a non-empty `guardianEmail` and **`guardianEmailVerified = true`** (unverified guardians are intentionally excluded), and `statementEmailExcluded = false`.
+2. **Step 1 — Manually Test the Financial Statement Scheduler (`financial-statement-scheduler.yml`):**
+   - Open your GitHub repository → **Actions** tab → click **Financial Statement Monthly Scheduler (IST)**.
+   - Click **Run workflow** → choose `preprod` *(or `production`)* in **`Target GitHub Environment`** → click **Run workflow**.
+   - Click into the running job and inspect the `worker:monthly-reconcile` output JSON:
+     - Look for `batch` and `pendingInvoiceJobs`.
+     - If `pendingInvoiceJobs` is `> 0`, confirm the final step (`pending_jobs != '0'`) **automatically triggers** **Financial Statement PDF Worker (Off-VPS CONCURRENCY=1)** (`financial-statement-worker.yml`).
+     - Wait for the PDF worker to finish green, then verify the uploaded PDF (`<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v1.pdf`) in Supabase Storage (`bsf-preprod-invoices` / `bsf-prod-invoices`) and `/admin/finance/statements`.
+3. **Step 2 — Manually Test the Financial Email Scheduler (`financial-email-scheduler.yml`):**
+   - Wait until the `MONTHLY:<prevYearMonth>` batch created in Step 1 shows **`COMPLETED`** in `/admin/finance/batches`.
+   - Open GitHub **Actions** → **Financial Email Monthly Dispatcher (IST)** → click **Run workflow** → choose the same `preprod` *(or `production`)* environment → click **Run workflow**.
+   - Inspect the `worker:email-reconcile` output JSON (`ensuredCampaigns`, `pendingDueEmailJobs`):
+     - If `pendingDueEmailJobs` is `> 0`, confirm the workflow **automatically triggers** **Financial Statement Email Worker (Off-VPS Resend API)** (`financial-email-worker.yml`).
+     - Check your verified guardian test inbox (addressed to the **Guardian name**, never the patient name, with the statement PDF attached) and confirm `/admin/finance/campaigns` and `/admin/finance/delivery-logs` show `ACCEPTED` / `DELIVERED`.
+4. **Step 3 — Clean Up Synthetic Test Runs:**
+   - Open `/admin/finance/batches` and `/admin/finance/campaigns` and remove any synthetic `MONTHLY:<prevYearMonth>` test batch/campaign (and delete/archive any synthetic test patient if used on Pre-Prod/Prod) so the next real 1st-of-month schedule starts cleanly.
 
 ### 6.2.8 Routine Maintenance Calendar (5-Minute Weekly & Monthly Non-Expert Checklist)
 
@@ -863,3 +895,4 @@ You do **not** need Linux or DevOps experience to keep the platform healthy. Fol
 | `1.6` | `2026-12-16` | Sayok | Made [`deploymentPlan.md`](file:///d:/BSF%20Website/docs/deploymentPlan.md) a complete beginner-ready Pre-Prod, Production, Maintenance & Debugging handbook: added click-by-click Supabase S3 bucket/key setup (§4.2, §5.4), fine-grained GitHub PAT & Environment/Repository secret split (§4.4 Step 1.3b), Pre-Prod & Prod verification items (§4.5, §5.7), `GITHUB_TARGET_ENVIRONMENT` & `RESEND_WEBHOOK_SECRET` vars, emergency Backblaze B2 `db:restore` guide (§6.2.6), Supabase keepalive/`cron-job.org` & unpause steps (§6.2.5), **§6.2.8 Routine Maintenance Calendar**, and expanded **§6.3 Common Issues & Plain-English Debugging Guide**. |
 | `1.7` | `2026-12-16` | Sayok | Documented running `npx prisma migrate deploy` before `npx prisma db seed` (fixing `P2021: The table public.permissions does not exist` on fresh Supabase DBs), added Windows `railway.cmd` guidance in **§4.3** & **§6.3**, and clarified Supabase `.storage.supabase.co/storage/v1/s3` (`STORAGE_ENDPOINT`) vs `.supabase.co/storage/v1/object/public/...` (`STORAGE_PUBLIC_BASE_URL`) in **§4.2** & **§6.3**. |
 | `1.8` | `2026-12-16` | Sayok | Separated Backblaze B2 private backup buckets into **`bsf-db-backups-preprod`** (Phase 1 Pre-Production) and **`bsf-db-backups-prod`** (Phase 2 Production, isolated bucket + Application Key) across **§4.4–§4.5**, **§5.4**, **§5.7**, **§6.2.6**, **§6.2.8**, and **§6.3**. |
+| `1.9` | `2026-12-17` | Sayok | Added step-by-step manual testing instructions for **Financial Statement Monthly Scheduler (`financial-statement-scheduler.yml`)** and **Financial Email Monthly Dispatcher (`financial-email-scheduler.yml`)** in **§4.5** (Pre-Production checklist), **§5.7** (Production checklist), and **§6.2.7 F** (detailed non-expert `workflow_dispatch` guide), and noted `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v1.pdf` naming and UI guardian verification visibility. |

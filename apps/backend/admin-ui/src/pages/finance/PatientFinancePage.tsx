@@ -961,30 +961,65 @@ export function PatientFinancePage() {
                 </div>
 
                 {linkedPatientInfo || linkedPatientSummary ? (
-                  <div className="grid gap-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3.5 text-xs sm:grid-cols-3">
-                    <div>
-                      <span className="text-[#4A5D5B]">Linked Patient ID</span>
-                      <p className="mt-0.5 font-mono font-semibold text-[#1E5F5B] tabular-nums">
-                        {linkedPatientInfo?.patientId || 'Linked'}
-                      </p>
+                  <div className="space-y-3">
+                    <div className="grid gap-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3.5 text-xs sm:grid-cols-3">
+                      <div>
+                        <span className="text-[#4A5D5B]">Linked Patient ID</span>
+                        <p className="mt-0.5 font-mono font-semibold text-[#1E5F5B] tabular-nums">
+                          {linkedPatientInfo?.patientId || 'Linked'}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-[#4A5D5B]">Guardian / Mobile</span>
+                        <p className="mt-0.5 font-medium text-[#1A2423] tabular-nums">
+                          {linkedPatientInfo?.fatherName || '—'}
+                          {linkedPatientInfo?.mobileNumber
+                            ? ` (${linkedPatientInfo.mobileNumber})`
+                            : ''}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-[#4A5D5B]">Current Balance Due</span>
+                        <p className="mt-0.5 font-bold text-[#1E5F5B] tabular-nums">
+                          {linkedPatientSummary
+                            ? formatInr(linkedPatientSummary.balanceDueInr)
+                            : '—'}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-[#4A5D5B]">Guardian / Mobile</span>
-                      <p className="mt-0.5 font-medium text-[#1A2423] tabular-nums">
-                        {linkedPatientInfo?.fatherName || '—'}
-                        {linkedPatientInfo?.mobileNumber
-                          ? ` (${linkedPatientInfo.mobileNumber})`
-                          : ''}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[#4A5D5B]">Current Balance Due</span>
-                      <p className="mt-0.5 font-bold text-[#1E5F5B] tabular-nums">
-                        {linkedPatientSummary
-                          ? formatInr(linkedPatientSummary.balanceDueInr)
-                          : '—'}
-                      </p>
-                    </div>
+                    {linkedPatientInfo ? (
+                      linkedPatientInfo.statementEmailExcluded ? (
+                        <Alert variant="warning">
+                          Guardian statement email delivery is{' '}
+                          <strong>excluded</strong> for this patient. Update
+                          guardian preferences in the Admission Dossier before
+                          emailing statements.
+                        </Alert>
+                      ) : !linkedPatientInfo.guardianEmail?.trim() ||
+                        !linkedPatientInfo.guardianEmailVerified ? (
+                        <Alert variant="warning">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span>
+                              <strong>Guardian Email Unverified:</strong>{' '}
+                              {linkedPatientInfo.guardianEmail?.trim()
+                                ? 'The guardian email address is not verified yet.'
+                                : 'No guardian email address is recorded.'}{' '}
+                              Archived monthly/individual PDFs and email
+                              campaigns cannot be queued or sent until verified
+                              in the Admission Dossier.
+                            </span>
+                            {canViewAdmissions ? (
+                              <Link
+                                to={`/admissions/${encodeURIComponent(linkedPatientInfo.patientName)}`}
+                                className="font-semibold underline"
+                              >
+                                Open Admission Dossier
+                              </Link>
+                            ) : null}
+                          </div>
+                        </Alert>
+                      ) : null
+                    ) : null}
                   </div>
                 ) : null}
               </CardContent>
@@ -1595,28 +1630,75 @@ export function PatientFinancePage() {
 
           {/* Selected Patient Header Banner */}
           {dashboard ? (
-            <Card className="border-[#B9E9E4] bg-[#EEF4F3]/50">
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <IndianRupee className="h-4 w-4 text-[#1E5F5B]" />
-                  <span className="text-base font-bold text-[#1A2423]">
-                    {dashboard.patient.patientName}
+            <div className="space-y-3">
+              <Card className="border-[#B9E9E4] bg-[#EEF4F3]/50">
+                <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <IndianRupee className="h-4 w-4 text-[#1E5F5B]" />
+                    <span className="text-base font-bold text-[#1A2423]">
+                      {dashboard.patient.patientName}
+                    </span>
+                    <Badge variant="brand" className="font-mono tabular-nums">
+                      {dashboard.patient.patientId}
+                    </Badge>
+                    {dashboard.patient.statementEmailExcluded ? (
+                      <Badge variant="danger">
+                        Guardian Emails Excluded
+                      </Badge>
+                    ) : dashboard.patient.guardianEmail?.trim() &&
+                      dashboard.patient.guardianEmailVerified ? (
+                      <Badge variant="success">Guardian Email Verified</Badge>
+                    ) : (
+                      <Badge variant="warning">Guardian Email Unverified</Badge>
+                    )}
+                    <span className="text-xs text-[#4A5D5B] tabular-nums">
+                      Admitted {dashboard.patient.admissionDate}
+                      {dashboard.patient.assignedRoomBedNo
+                        ? ` · ${dashboard.patient.assignedRoomBedNo}`
+                        : ''}
+                    </span>
+                  </div>
+                  <span className="text-xs font-semibold text-[#1E5F5B] tabular-nums">
+                    {dashboard.summary.totalTransactions} transactions
                   </span>
-                  <Badge variant="brand" className="font-mono tabular-nums">
-                    {dashboard.patient.patientId}
-                  </Badge>
-                  <span className="text-xs text-[#4A5D5B] tabular-nums">
-                    Admitted {dashboard.patient.admissionDate}
-                    {dashboard.patient.assignedRoomBedNo
-                      ? ` · ${dashboard.patient.assignedRoomBedNo}`
-                      : ''}
-                  </span>
-                </div>
-                <span className="text-xs font-semibold text-[#1E5F5B] tabular-nums">
-                  {dashboard.summary.totalTransactions} transactions
-                </span>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+              {dashboard.patient.statementEmailExcluded ? (
+                <Alert variant="warning">
+                  Guardian email delivery is <strong>excluded</strong> for{' '}
+                  {dashboard.patient.patientName}. Statement emails will not be
+                  dispatched unless re-enabled in the Admission Dossier.
+                </Alert>
+              ) : !dashboard.patient.guardianEmail?.trim() ||
+                !dashboard.patient.guardianEmailVerified ? (
+                <Alert variant="warning">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong>Guardian Email Unverified:</strong>{' '}
+                      {dashboard.patient.guardianEmail?.trim()
+                        ? 'The guardian email address on file has not been verified by an Administrator.'
+                        : 'No guardian email address is recorded in the database.'}{' '}
+                      Archived PDF statements and automated/manual email
+                      campaigns cannot be queued or sent until verified.
+                    </span>
+                    {canViewAdmissions ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          navigate(
+                            `/admissions/${encodeURIComponent(dashboard.patient.patientName)}`,
+                          )
+                        }
+                      >
+                        Verify in Admission Dossier
+                      </Button>
+                    ) : null}
+                  </div>
+                </Alert>
+              ) : null}
+            </div>
           ) : null}
 
           {/* Simplified INR Summary Tiles */}

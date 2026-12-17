@@ -107,6 +107,7 @@ const SETTINGS_TABS: readonly TabDefinition[] = [
 type MediaTargetField =
   | 'logoMediaId'
   | 'faviconMediaId'
+  | 'chairmanSignatureMediaId'
   | 'ogImageMediaId'
   | 'upiQrMediaId'
   | 'backgroundImageMediaId';
@@ -177,6 +178,8 @@ export function SettingsPage() {
     establishedYear: 2018,
     logoMediaId: null,
     faviconMediaId: null,
+    chairmanName: null,
+    chairmanSignatureMediaId: null,
   });
   const [contactInfo, setContactInfo] = React.useState<ContactInfoSetting>({
     address: '',
@@ -224,6 +227,7 @@ export function SettingsPage() {
   >({
     logoMediaId: null,
     faviconMediaId: null,
+    chairmanSignatureMediaId: null,
     ogImageMediaId: null,
     upiQrMediaId: null,
     backgroundImageMediaId: null,
@@ -265,6 +269,13 @@ export function SettingsPage() {
         faviconMediaId: asNullableString(
           rawSite?.faviconMediaId ??
             publicSettings.site_identity.faviconMediaId,
+        ),
+        chairmanName: asNullableString(
+          rawSite?.chairmanName ?? publicSettings.site_identity.chairmanName,
+        ),
+        chairmanSignatureMediaId: asNullableString(
+          rawSite?.chairmanSignatureMediaId ??
+            publicSettings.site_identity.chairmanSignatureMediaId,
         ),
       });
 
@@ -394,6 +405,8 @@ export function SettingsPage() {
       setMediaPreviewUrls({
         logoMediaId: publicSettings.site_identity.logoUrl ?? null,
         faviconMediaId: publicSettings.site_identity.faviconUrl ?? null,
+        chairmanSignatureMediaId:
+          publicSettings.site_identity.chairmanSignatureUrl ?? null,
         ogImageMediaId: publicSettings.seo_defaults.ogImageUrl ?? null,
         upiQrMediaId:
           publicSettings.donation_info.bankDetails?.upiQrImageUrl ?? null,
@@ -417,6 +430,11 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, logoMediaId: asset.id }));
     } else if (pickerTarget === 'faviconMediaId') {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: asset.id }));
+    } else if (pickerTarget === 'chairmanSignatureMediaId') {
+      setSiteIdentity((prev) => ({
+        ...prev,
+        chairmanSignatureMediaId: asset.id,
+      }));
     } else if (pickerTarget === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: asset.id }));
     } else if (pickerTarget === 'upiQrMediaId') {
@@ -439,6 +457,8 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, logoMediaId: null }));
     } else if (field === 'faviconMediaId') {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: null }));
+    } else if (field === 'chairmanSignatureMediaId') {
+      setSiteIdentity((prev) => ({ ...prev, chairmanSignatureMediaId: null }));
     } else if (field === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: null }));
     } else if (field === 'upiQrMediaId') {
@@ -469,6 +489,9 @@ export function SettingsPage() {
             establishedYear: Number(siteIdentity.establishedYear),
             logoMediaId: siteIdentity.logoMediaId,
             faviconMediaId: siteIdentity.faviconMediaId,
+            chairmanName: siteIdentity.chairmanName?.trim() || null,
+            chairmanSignatureMediaId:
+              siteIdentity.chairmanSignatureMediaId ?? null,
           };
           break;
         }
@@ -754,6 +777,45 @@ export function SettingsPage() {
                       previewUrl={mediaPreviewUrls.faviconMediaId}
                       onPick={() => setPickerTarget('faviconMediaId')}
                       onClear={() => handleClearMedia('faviconMediaId')}
+                    />
+                  </div>
+
+                  <div className="space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1A2423]">
+                        Invoice Signatory (Chairman)
+                      </p>
+                      <p className="text-xs text-[#4A5D5B]">
+                        Printed above &ldquo;Authorised by&rdquo; on generated
+                        SF-REP-04 patient invoices when provided.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="site-chairman-name">
+                        Name of the Chairman
+                      </Label>
+                      <Input
+                        id="site-chairman-name"
+                        placeholder="e.g. Dr. Anirban Sen, Chairman"
+                        value={siteIdentity.chairmanName ?? ''}
+                        onChange={(e) =>
+                          setSiteIdentity((prev) => ({
+                            ...prev,
+                            chairmanName: e.target.value,
+                          }))
+                        }
+                        maxLength={160}
+                      />
+                    </div>
+                    <MediaSlotField
+                      label="Signature of the Chairman"
+                      helperText="Upload or pick a clean signature image (PNG/WebP/JPEG) from Media Library."
+                      mediaId={siteIdentity.chairmanSignatureMediaId ?? null}
+                      previewUrl={mediaPreviewUrls.chairmanSignatureMediaId}
+                      onPick={() => setPickerTarget('chairmanSignatureMediaId')}
+                      onClear={() =>
+                        handleClearMedia('chairmanSignatureMediaId')
+                      }
                     />
                   </div>
                 </div>

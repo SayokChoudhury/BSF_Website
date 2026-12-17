@@ -110,6 +110,18 @@ describe('Step 64 Milestone 7 — Guardian Eligibility, Attachments, Daily Cap D
       isFinalSettlement: true,
     });
     expect(finalSettlement.eligible).toBe(true);
+
+    // Blank/missing guardianName must never fall back to patientName
+    const missingGuardianName = evaluateStatementEmailEligibility({
+      ...base,
+      guardianName: null,
+    });
+    expect(missingGuardianName).toEqual({
+      eligible: true,
+      recipientName: 'Parent / Guardian',
+      recipientEmail: 'guardian@example.com',
+      verifiedAt: base.guardianEmailVerifiedAt,
+    });
   });
 
   it('builds privacy-safe email content and delivers PDF attachment within 5 MB cap via transport', async () => {
@@ -121,7 +133,8 @@ describe('Step 64 Milestone 7 — Guardian Eligibility, Attachments, Daily Cap D
     });
 
     expect(content.subject).toContain('BSF-STMT-202701-001');
-    expect(content.html).toContain('Guardian &lt;Test&gt;');
+    expect(content.html).toContain('Dear Guardian &lt;Test&gt;,');
+    expect(content.text).toContain("for your ward's account");
     expect(content.text).not.toContain('₹');
     expect(content.text).not.toContain('supabase');
 
