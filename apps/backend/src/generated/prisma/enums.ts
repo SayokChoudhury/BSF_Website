@@ -174,10 +174,23 @@ export const StatementArtifactStatus = {
   GENERATING: 'GENERATING',
   UPLOADING: 'UPLOADING',
   READY: 'READY',
-  FAILED: 'FAILED'
+  FAILED: 'FAILED',
+  PURGED: 'PURGED'
 } as const
 
 export type StatementArtifactStatus = (typeof StatementArtifactStatus)[keyof typeof StatementArtifactStatus]
+
+
+export const AdmissionArchiveStatus = {
+  PENDING: 'PENDING',
+  ARCHIVING: 'ARCHIVING',
+  ARCHIVED: 'ARCHIVED',
+  FAILED: 'FAILED',
+  RESTORE_PENDING: 'RESTORE_PENDING',
+  RESTORED: 'RESTORED'
+} as const
+
+export type AdmissionArchiveStatus = (typeof AdmissionArchiveStatus)[keyof typeof AdmissionArchiveStatus]
 
 
 export const EmailCampaignStatus = {

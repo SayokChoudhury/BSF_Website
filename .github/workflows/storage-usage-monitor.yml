@@ -1,0 +1,86 @@
+name: Daily Supabase DB & Storage Usage Monitor (IST)
+
+on:
+  schedule:
+    # Daily at 08:07 AM IST (02:37 UTC)
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target deployment environment secrets to inspect"
+        required: true
+        type: choice
+        default: preprod
+        options:
+          - preprod
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storage-usage-monitor-${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+  cancel-in-progress: false
+
+jobs:
+  monitor-supabase-quotas:
+    name: Measure Supabase Database & Object Storage Usage
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Check required database & Supabase S3 secrets
+        id: check-secrets
+        working-directory: ${{ github.workspace }}
+        env:
+          HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
+          HAS_S3: ${{ secrets.BSF_SUPABASE_S3_ENDPOINT != '' && secrets.BSF_SUPABASE_S3_REGION != '' && secrets.BSF_SUPABASE_S3_ACCESS_KEY_ID != '' && secrets.BSF_SUPABASE_S3_SECRET_ACCESS_KEY != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_S3" != "true" ]; then
+            echo "::notice::Storage monitor secrets (BSF_DATABASE_URL, BSF_SUPABASE_S3_*) are incomplete. Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install backend dependencies and generate Prisma Client
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
+        run: npm ci --no-audit --no-fund && npx prisma generate
+
+      - name: Run daily DB & Storage quota monitor (Zero-PII output)
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          NODE_ENV: production
+          TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
+          PG_POOL_MAX: "3"
+          BSF_SUPABASE_S3_ENDPOINT: ${{ secrets.BSF_SUPABASE_S3_ENDPOINT }}
+          BSF_SUPABASE_S3_REGION: ${{ secrets.BSF_SUPABASE_S3_REGION }}
+          BSF_SUPABASE_S3_ACCESS_KEY_ID: ${{ secrets.BSF_SUPABASE_S3_ACCESS_KEY_ID }}
+          BSF_SUPABASE_S3_SECRET_ACCESS_KEY: ${{ secrets.BSF_SUPABASE_S3_SECRET_ACCESS_KEY }}
+          BSF_SUPABASE_MEDIA_BUCKET: ${{ secrets.BSF_SUPABASE_MEDIA_BUCKET }}
+          BSF_SUPABASE_INVOICE_BUCKET: ${{ secrets.BSF_SUPABASE_INVOICE_BUCKET }}
+          BSF_RESEND_API_KEY: ${{ secrets.BSF_RESEND_API_KEY }}
+          BSF_MAIL_FROM: ${{ vars.BSF_MAIL_FROM || 'Bolpur Shanti Foundation <onboarding@resend.dev>' }}
+          DATABASE_STORAGE_LIMIT_MB: ${{ vars.DATABASE_STORAGE_LIMIT_MB || '500' }}
+          OBJECT_STORAGE_LIMIT_MB: ${{ vars.OBJECT_STORAGE_LIMIT_MB || '1000' }}
+          STORAGE_MONITOR_COOLDOWN_HOURS: ${{ vars.STORAGE_MONITOR_COOLDOWN_HOURS || '24' }}
+        run: npm run --silent worker:storage-monitor -- --confirm-env="$TARGET_ENV"

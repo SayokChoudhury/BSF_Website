@@ -128,6 +128,16 @@ enum StatementArtifactStatus {
   UPLOADING
   READY
   FAILED
+  PURGED
+}
+
+enum AdmissionArchiveStatus {
+  PENDING
+  ARCHIVING
+  ARCHIVED
+  FAILED
+  RESTORE_PENDING
+  RESTORED
 }
 
 enum EmailCampaignStatus {
@@ -197,6 +207,8 @@ model AdminUser {
   createdEmailCampaigns      EmailCampaign[]             @relation("CreatedEmailCampaigns")
   initiatedEmailDeliveries   EmailDeliveryJob[]          @relation("InitiatedEmailDeliveries")
   resentEmailDeliveries      EmailDeliveryJob[]          @relation("ResentEmailDeliveries")
+  archivedAdmissions         PatientArchiveIndex[]       @relation("ArchivedAdmissionsByAdmin")
+  restoredAdmissions         PatientArchiveIndex[]       @relation("RestoredAdmissionsByAdmin")
 
   @@index([email])
   @@map("admin_users")
@@ -715,22 +727,141 @@ model PatientAdmission {
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  createdBy               AdminUser?                    @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy               AdminUser?                    @relation("UpdatedAdmissions", fields: [updatedById], references: [id], onDelete: SetNull)
-  guardianEmailVerifiedBy AdminUser?                    @relation("VerifiedGuardianAdmissions", fields: [guardianEmailVerifiedById], references: [id], onDelete: SetNull)
-  transactions            PatientFinancialTransaction[]
-  statements              PatientStatement[]
-  emailDeliveries         EmailDeliveryJob[]
+  patientAccountId              String?   @map("patient_account_id") @db.Uuid
+  currentEpisodeId              String?   @map("current_episode_id") @db.Uuid
+  needsDateReview               Boolean   @default(false) @map("needs_date_review")
+  dateReviewNote                String?   @map("date_review_note") @db.VarChar(300)
+
+  createdBy               AdminUser?             @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy               AdminUser?             @relation("UpdatedAdmissions", fields: [updatedById], references: [id], onDelete: SetNull)
+  guardianEmailVerifiedBy AdminUser?             @relation("VerifiedGuardianAdmissions", fields: [guardianEmailVerifiedById], references: [id], onDelete: SetNull)
+  financeProfile          PatientFinanceProfile? @relation("FinanceProfileAdmissions", fields: [patientAccountId], references: [id], onDelete: SetNull)
 
   @@index([admissionDate(sort: Desc)])
   @@index([admissionStatus])
   @@index([guardianEmailVerified, statementEmailExcluded])
+  @@index([patientAccountId])
   @@map("patient_admissions")
+}
+
+// ============================================================================
+// PHASE B: DECOUPLED PATIENT FINANCE PROFILES, EPISODES, ARCHIVE INDEX & MONITORING
+// ============================================================================
+
+model PatientFinanceProfile {
+  id                            String    @id @default(uuid()) @db.Uuid
+  patientId                     String    @unique @map("patient_id") @db.VarChar(60)
+  patientName                   String    @unique @map("patient_name") @db.VarChar(160)
+  fatherName                    String?   @map("father_name") @db.VarChar(160)
+  guardianName                  String?   @map("guardian_name") @db.VarChar(160)
+  guardianPhoneNumber           String?   @map("guardian_phone_number") @db.VarChar(40)
+  guardianEmail                 String?   @map("guardian_email") @db.VarChar(255)
+  guardianEmailVerified         Boolean   @default(false) @map("guardian_email_verified")
+  guardianEmailVerifiedAt       DateTime? @map("guardian_email_verified_at") @db.Timestamptz
+  guardianEmailVerificationNote String?   @map("guardian_email_verification_note") @db.VarChar(300)
+  guardianEmailVerifiedById     String?   @map("guardian_email_verified_by") @db.Uuid
+  statementEmailExcluded        Boolean   @default(false) @map("statement_email_excluded")
+  statementEmailExclusionReason String?   @map("statement_email_exclusion_reason") @db.VarChar(300)
+  patientPhotoUrl               String?   @map("patient_photo_url") @db.Text
+  patientPhotoKey               String?   @map("patient_photo_key") @db.Text
+  admissionStatus               String    @default("Admitted") @map("admission_status") @db.VarChar(80)
+  admissionDate                 DateTime  @map("admission_date") @db.Date
+  dischargeDate                 DateTime? @map("discharge_date") @db.Date
+  lastSettledCutoffAt           DateTime? @map("last_settled_cutoff_at") @db.Timestamptz
+  fullAddress                   String?   @map("full_address") @db.Text
+  assignedRoomBedNo             String?   @map("assigned_room_bed_no") @db.VarChar(60)
+  createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  admissions      PatientAdmission[]            @relation("FinanceProfileAdmissions")
+  episodes        AdmissionEpisode[]
+  archives        PatientArchiveIndex[]
+  transactions    PatientFinancialTransaction[]
+  statements      PatientStatement[]
+  emailDeliveries EmailDeliveryJob[]
+
+  @@index([admissionStatus, dischargeDate])
+  @@index([guardianEmailVerified, statementEmailExcluded])
+  @@map("patient_finance_profiles")
+}
+
+model AdmissionEpisode {
+  id               String    @id @default(uuid()) @db.Uuid
+  patientAccountId String    @map("patient_account_id") @db.Uuid
+  patientId        String    @map("patient_id") @db.VarChar(60)
+  patientName      String    @map("patient_name") @db.VarChar(160)
+  admissionDate    DateTime  @map("admission_date") @db.Date
+  dischargeDate    DateTime? @map("discharge_date") @db.Date
+  admissionStatus  String    @default("Admitted") @map("admission_status") @db.VarChar(80)
+  episodeSequence  Int       @default(1) @map("episode_sequence")
+  isCurrentActive  Boolean   @default(true) @map("is_current_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  financeProfile PatientFinanceProfile @relation(fields: [patientAccountId], references: [id], onDelete: Cascade)
+  archiveRecord  PatientArchiveIndex?
+
+  @@unique([patientAccountId, episodeSequence])
+  @@index([patientId, admissionDate(sort: Desc)])
+  @@index([isCurrentActive])
+  @@map("admission_episodes")
+}
+
+model PatientArchiveIndex {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  patientAccountId      String?                @map("patient_account_id") @db.Uuid
+  episodeId             String?                @unique @map("episode_id") @db.Uuid
+  patientId             String                 @map("patient_id") @db.VarChar(60)
+  patientName           String                 @map("patient_name") @db.VarChar(160)
+  guardianName          String?                @map("guardian_name") @db.VarChar(160)
+  guardianPhoneNumber   String?                @map("guardian_phone_number") @db.VarChar(40)
+  admissionDate         DateTime               @map("admission_date") @db.Date
+  dischargeDate         DateTime               @map("discharge_date") @db.Date
+  archiveBucket         String                 @map("archive_bucket") @db.VarChar(120)
+  archiveKey            String                 @unique @map("archive_key") @db.Text
+  sidecarKey            String?                @map("sidecar_key") @db.Text
+  archiveStatus         AdmissionArchiveStatus @default(PENDING) @map("archive_status")
+  archiveChecksumSha256 String?                @map("archive_checksum_sha256") @db.VarChar(64)
+  sidecarChecksumSha256 String?                @map("sidecar_checksum_sha256") @db.VarChar(64)
+  archiveFormatVersion  String                 @default("v1") @map("archive_format_version") @db.VarChar(20)
+  encryptionKeyId       String                 @default("k1") @map("encryption_key_id") @db.VarChar(40)
+  errorMessage          String?                @map("error_message") @db.Text
+  archivedAt            DateTime?              @map("archived_at") @db.Timestamptz
+  restoredAt            DateTime?              @map("restored_at") @db.Timestamptz
+  archivedById          String?                @map("archived_by") @db.Uuid
+  restoredById          String?                @map("restored_by") @db.Uuid
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+
+  financeProfile PatientFinanceProfile? @relation(fields: [patientAccountId], references: [id], onDelete: SetNull)
+  episode        AdmissionEpisode?      @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  archivedBy     AdminUser?             @relation("ArchivedAdmissionsByAdmin", fields: [archivedById], references: [id], onDelete: SetNull)
+  restoredBy     AdminUser?             @relation("RestoredAdmissionsByAdmin", fields: [restoredById], references: [id], onDelete: SetNull)
+
+  @@index([patientId, dischargeDate(sort: Desc)])
+  @@index([patientName])
+  @@index([archiveStatus, updatedAt(sort: Desc)])
+  @@map("patient_archive_index")
+}
+
+model SystemStorageAlertState {
+  environment        String    @id @db.VarChar(32)
+  lastSeverity       String    @default("OK") @map("last_severity") @db.VarChar(20)
+  lastDbBytes        BigInt    @default(0) @map("last_db_bytes")
+  lastStorageBytes   BigInt    @default(0) @map("last_storage_bytes")
+  lastAlertSentAt    DateTime? @map("last_alert_sent_at") @db.Timestamptz
+  lastRecoverySentAt DateTime? @map("last_recovery_sent_at") @db.Timestamptz
+  lastCheckedAt      DateTime? @map("last_checked_at") @db.Timestamptz
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("system_storage_alert_states")
 }
 
 model PatientFinancialTransaction {
   id                    String                   @id @default(uuid()) @db.Uuid
   patientName           String                   @map("patient_name") @db.VarChar(160)
+  patientAccountId      String?                  @map("patient_account_id") @db.Uuid
   transactionType       FinanceTransactionType   @map("transaction_type")
   category              FinanceCategory          @default(TREATMENT_FEE)
   currency              String                   @default("INR") @db.VarChar(3)
@@ -750,11 +881,12 @@ model PatientFinancialTransaction {
   createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
 
-  patient   PatientAdmission @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
-  createdBy AdminUser?       @relation("CreatedFinanceTx", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy AdminUser?       @relation("UpdatedFinanceTx", fields: [updatedById], references: [id], onDelete: SetNull)
+  patient   PatientFinanceProfile @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  createdBy AdminUser?            @relation("CreatedFinanceTx", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy AdminUser?            @relation("UpdatedFinanceTx", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([patientName, transactionDate(sort: Desc)])
+  @@index([patientAccountId, transactionDate(sort: Desc)])
   @@index([status, transactionDate(sort: Desc)])
   @@index([transactionType])
   @@map("patient_financial_transactions")
@@ -796,6 +928,7 @@ model PatientStatement {
   id                   String              @id @default(uuid()) @db.Uuid
   statementNumber      String              @unique @map("statement_number") @db.VarChar(40)
   patientName          String              @map("patient_name") @db.VarChar(160)
+  patientAccountId     String?             @map("patient_account_id") @db.Uuid
   periodType           StatementPeriodType @map("period_type")
   billingYearMonth     String?             @map("billing_year_month") @db.VarChar(7)
   periodStart          DateTime            @map("period_start") @db.Timestamptz
@@ -807,12 +940,13 @@ model PatientStatement {
   createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz
 
-  patient         PatientAdmission          @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  patient         PatientFinanceProfile     @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
   versions        PatientStatementVersion[]
   invoiceJobs     InvoiceJob[]
   emailDeliveries EmailDeliveryJob[]
 
   @@index([patientName, periodStart(sort: Desc)])
+  @@index([patientAccountId])
   @@index([billingYearMonth, isFinalSettlement])
   @@map("patient_statements")
 }
@@ -925,6 +1059,7 @@ model EmailDeliveryJob {
   statementId                  String              @map("statement_id") @db.Uuid
   statementVersionId           String              @map("statement_version_id") @db.Uuid
   patientName                  String              @map("patient_name") @db.VarChar(160)
+  patientAccountId             String?             @map("patient_account_id") @db.Uuid
   recipientNameSnapshot        String              @map("recipient_name_snapshot") @db.VarChar(160)
   recipientEmailSnapshot       String              @map("recipient_email_snapshot") @db.VarChar(255)
   guardianVerifiedAtSnapshot   DateTime            @map("guardian_verified_at_snapshot") @db.Timestamptz
@@ -956,7 +1091,7 @@ model EmailDeliveryJob {
   campaign           EmailCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   statement          PatientStatement        @relation(fields: [statementId], references: [id], onDelete: Restrict)
   statementVersion   PatientStatementVersion @relation(fields: [statementVersionId], references: [id], onDelete: Restrict)
-  patient            PatientAdmission        @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  patient            PatientFinanceProfile   @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
   initiatedBy        AdminUser?              @relation("InitiatedEmailDeliveries", fields: [initiatedById], references: [id], onDelete: SetNull)
   resendAuthorizedBy AdminUser?              @relation("ResentEmailDeliveries", fields: [resendAuthorizedById], references: [id], onDelete: SetNull)
 

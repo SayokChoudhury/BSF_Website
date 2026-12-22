@@ -207,4 +207,76 @@ describe('MediaService', () => {
       service.deleteMedia(ASSET_ID, ACTOR, CLIENT_INFO),
     ).rejects.toThrow(ConflictException);
   });
+
+  it('rejects corrupted binary files carrying a PNG magic header and preserves aspect ratio for small WebP images', async () => {
+    const service = new MediaService(
+      {
+        mediaAsset: {
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+            id: ASSET_ID,
+            ...data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null,
+          })),
+        },
+      } as unknown as PrismaService,
+      {
+        uploadObject: vi.fn(async ({ key }: { key: string }) => ({
+          key,
+          publicUrl: `http://localhost:9000/bsf-media/${key}`,
+        })),
+      } as unknown as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const pngHeaderCorruptBody = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      0x49, 0x48, 0x44, 0x52, 0xff, 0xff,
+    ]);
+    await expect(
+      service.uploadMedia(
+        {
+          fieldname: 'file',
+          originalname: 'broken.png',
+          encoding: '7bit',
+          mimetype: 'image/png',
+          buffer: pngHeaderCorruptBody,
+          size: pngHeaderCorruptBody.byteLength,
+        },
+        { altText: 'Corrupt image', category: 'gallery', consentVerified: false },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(UnprocessableEntityException);
+
+    const smallPng = await sharp({
+      create: {
+        width: 400,
+        height: 200,
+        channels: 4,
+        background: { r: 20, g: 120, b: 100, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const uploaded = await service.uploadMedia(
+      {
+        fieldname: 'file',
+        originalname: 'banner-small.png',
+        encoding: '7bit',
+        mimetype: 'image/png',
+        buffer: smallPng,
+        size: smallPng.byteLength,
+      },
+      { altText: 'Small image', category: 'banners', consentVerified: false },
+      ACTOR,
+      CLIENT_INFO,
+    );
+
+    expect(uploaded.width).toBe(400);
+    expect(uploaded.height).toBe(200);
+    expect(uploaded.mimeType).toBe('image/webp');
+  });
 });

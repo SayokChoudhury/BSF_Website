@@ -28,6 +28,8 @@ export interface PatientAdmissionListItemView {
   assignedCounsellor: string | null;
   assignedRoomBedNo: string | null;
   reasonForAdmission: string | null;
+  needsDateReview?: boolean;
+  dateReviewNote?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -52,6 +54,8 @@ export interface PatientAdmissionDetailView {
   statementEmailExcluded: boolean;
   statementEmailExclusionReason: string | null;
   lastSettledCutoffAt: string | null;
+  needsDateReview?: boolean;
+  dateReviewNote?: string | null;
   patientPhotoUrl: string | null;
   admissionDate: string;
   admissionTime: string | null;
@@ -208,7 +212,8 @@ export type StatementArtifactStatus =
   | 'GENERATING'
   | 'UPLOADING'
   | 'READY'
-  | 'FAILED';
+  | 'FAILED'
+  | 'PURGED';
 
 export type StatementBatchStatus =
   | 'PENDING'
@@ -462,16 +467,63 @@ export interface PatientFinanceOverviewResponse {
     activeSettledCount: number;
     dischargedOutstandingCount: number;
     dischargedOutstandingTotalInr: number;
+    totalOutstandingCount?: number;
+    totalOutstandingInr?: number;
     totalPatientsCount: number;
   };
   activePatients: PatientFinanceOverviewRow[];
   dischargedOutstandingPatients: PatientFinanceOverviewRow[];
+  outstandingPatients?: PatientFinanceOverviewRow[];
 }
 
 export interface SuperAdminFinanceEmailResponse {
   sent: boolean;
+  duesOnly?: boolean;
   recipients: string[];
   provider: 'resend' | 'smtp';
   messageIds: string[];
   totalPatientsReported: number;
+}
+
+export interface AdmissionArchiveListItemView {
+  id: string;
+  patientId: string;
+  patientName: string;
+  guardianName: string | null;
+  guardianPhoneNumber: string | null;
+  admissionDate: string;
+  dischargeDate: string;
+  archiveStatus:
+    | 'PENDING'
+    | 'ARCHIVING'
+    | 'ARCHIVED'
+    | 'FAILED'
+    | 'RESTORE_PENDING'
+    | 'RESTORED';
+  archiveFormatVersion: string;
+  archivedAt: string | null;
+  restoredAt: string | null;
+  updatedAt: string;
+}
+
+export interface AdmissionArchiveDetailResponse {
+  archive: AdmissionArchiveListItemView;
+  readOnly: true;
+  source: 'B2_ENCRYPTED_SIDECAR' | 'RESTORED_ACTIVE_TABLE';
+  archivedAtIso?: string;
+  episode?: {
+    id: string;
+    episodeSequence: number;
+    admissionDate: string;
+    dischargeDate: string;
+  } | null;
+  financeSummary?: PatientFinanceSummaryView;
+  patient: Record<string, unknown>;
+}
+
+export interface AdmissionArchiveRestoreResponse {
+  restored: boolean;
+  alreadyRestored: boolean;
+  patientName: string;
+  patientId: string;
 }

@@ -1,13 +1,27 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
+import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { NestFactory } from '@nestjs/core';
+import nodemailer from 'nodemailer';
+import {
+  parseAdmissionArchiveEncryptionKey,
+} from '../infrastructure/backup/admission-archive-crypto.util.js';
+import { assertPrivateArchiveBucket } from '../infrastructure/backup/admission-archive-storage.service.js';
+import { listPrivateObjects } from '../infrastructure/storage/invoice-s3.util.js';
 
 import { EmailCampaignProcessor } from './email-campaign.processor.js';
 import { EmailDeliveryProcessor } from './email-delivery.processor.js';
+import { runFinanceRetentionCleanup } from './finance-retention-cleanup.util.js';
 import { InvoiceBatchProcessor } from './invoice-batch.processor.js';
+import { runInvoiceRetentionPurge } from './invoice-retention-purge.util.js';
 import { sanitizeWorkerError } from './queue-backoff.util.js';
 import { ReconciliationProcessor } from './reconciliation.processor.js';
+import { STATEMENT_ARTIFACT_STORAGE } from './statement-artifact-storage.interface.js';
 import { StatementJobProcessor } from './statement-job.processor.js';
+import {
+  runStorageUsageMonitor,
+  sendAlertViaResend,
+} from './storage-usage-monitor.util.js';
 import { loadWorkerEnv } from './worker-env.js';
 import { WorkerPrismaService } from './worker-prisma.service.js';
 import { WorkerModule } from './worker.module.js';
@@ -17,12 +31,18 @@ type WorkerCommand =
   | 'statement-worker'
   | 'email-reconcile'
   | 'email-worker'
-  | 'reconcile';
+  | 'reconcile'
+  | 'invoice-retention-purge'
+  | 'storage-usage-monitor'
+  | 'admission-archive-reconcile'
+  | 'finance-retention-cleanup';
 
 interface ParsedWorkerArgs {
   command: WorkerCommand;
   processAfterEnsure: boolean;
   reissueExisting: boolean;
+  dryRun: boolean;
+  confirmEnv?: 'preprod' | 'production';
   workerId: string;
   maxJobs?: number;
   billingYearMonth?: string;
@@ -35,15 +55,21 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     rawCmd !== 'statement-worker' &&
     rawCmd !== 'email-reconcile' &&
     rawCmd !== 'email-worker' &&
-    rawCmd !== 'reconcile'
+    rawCmd !== 'reconcile' &&
+    rawCmd !== 'invoice-retention-purge' &&
+    rawCmd !== 'storage-usage-monitor' &&
+    rawCmd !== 'admission-archive-reconcile' &&
+    rawCmd !== 'finance-retention-cleanup'
   ) {
     throw new Error(
-      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile> [--process] [--reissue-existing] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
+      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile|invoice-retention-purge|storage-usage-monitor|admission-archive-reconcile|finance-retention-cleanup> [--process] [--reissue-existing] [--dry-run|--execute] [--confirm-env=preprod|production] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
     );
   }
 
   let processAfterEnsure = false;
   let reissueExisting = false;
+  let dryRun = (process.env.DRY_RUN ?? 'true').toLowerCase() !== 'false';
+  let confirmEnv: 'preprod' | 'production' | undefined;
   let workerId = `gha-${process.env.GITHUB_RUN_ID ?? 'local'}-${randomUUID().slice(0, 8)}`;
   let maxJobs: number | undefined;
   let billingYearMonth: string | undefined;
@@ -53,6 +79,17 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
       processAfterEnsure = true;
     } else if (arg === '--reissue-existing') {
       reissueExisting = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--execute') {
+      dryRun = false;
+    } else if (arg.startsWith('--confirm-env=')) {
+      const val = arg.slice('--confirm-env='.length).trim();
+      if (val === 'preprod' || val === 'production') {
+        confirmEnv = val;
+      } else {
+        throw new Error(`Invalid --confirm-env value "${val}".`);
+      }
     } else if (arg.startsWith('--worker-id=')) {
       const value = arg.slice('--worker-id='.length).trim();
       if (value.length > 0) {
@@ -75,6 +112,8 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     command: rawCmd,
     processAfterEnsure,
     reissueExisting,
+    dryRun,
+    confirmEnv,
     workerId,
     maxJobs,
     billingYearMonth,
@@ -203,6 +242,357 @@ async function main(): Promise<void> {
           reconciled,
         }),
       );
+      return;
+    }
+
+    if (args.command === 'invoice-retention-purge') {
+      const storage = app.get(STATEMENT_ARTIFACT_STORAGE);
+      const bucket = storage.defaultInvoiceBucket;
+      const runtimeEnv: 'preprod' | 'production' =
+        args.confirmEnv ??
+        (bucket.includes('-prod-') ? 'production' : 'preprod');
+
+      if (
+        args.confirmEnv === 'production' &&
+        bucket.includes('preprod')
+      ) {
+        throw new Error(
+          `[Environment Guard Abort] confirmEnv=production cannot target bucket="${bucket}".`,
+        );
+      }
+      if (
+        args.confirmEnv === 'preprod' &&
+        bucket.includes('prod') &&
+        !bucket.includes('preprod')
+      ) {
+        throw new Error(
+          `[Environment Guard Abort] confirmEnv=preprod cannot target bucket="${bucket}".`,
+        );
+      }
+
+      const purgeSummary = await runInvoiceRetentionPurge(prisma, storage, {
+        dryRun: args.dryRun,
+        environment: runtimeEnv,
+      });
+
+      console.log(
+        JSON.stringify({
+          command: args.command,
+          summary: {
+            dryRun: purgeSummary.dryRun,
+            environment: purgeSummary.environment,
+            cutoffIso: purgeSummary.cutoffIso,
+            scannedExpiredCount: purgeSummary.scannedExpiredCount,
+            eligibleCount: purgeSummary.eligibleCount,
+            purgedCount: purgeSummary.purgedCount,
+            skippedActiveDependenciesCount:
+              purgeSummary.skippedActiveDependenciesCount,
+            dbOnlySupersededKeysCount: purgeSummary.dbOnlySupersededKeysCount,
+            orphansRequiringReviewCount:
+              purgeSummary.orphansRequiringReviewCount,
+            failedCount: purgeSummary.failedCount,
+          },
+        }),
+      );
+      if (purgeSummary.failedCount > 0) {
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    if (args.command === 'storage-usage-monitor') {
+      if (
+        !env.s3Endpoint ||
+        !env.s3Region ||
+        !env.s3AccessKeyId ||
+        !env.s3SecretAccessKey
+      ) {
+        throw new Error(
+          '[Storage Monitor Blocked] Missing S3 credentials (BSF_SUPABASE_S3_* / STORAGE_*).',
+        );
+      }
+
+      const runtimeEnv: 'preprod' | 'production' =
+        args.confirmEnv ??
+        (env.invoiceBucket?.includes('-prod-') ||
+        env.mediaBucket?.includes('-prod-')
+          ? 'production'
+          : 'preprod');
+
+      if (
+        args.confirmEnv === 'production' &&
+        (env.invoiceBucket?.includes('preprod') ||
+          env.mediaBucket?.includes('preprod'))
+      ) {
+        throw new Error(
+          '[Environment Guard Abort] confirmEnv=production cannot target preprod buckets.',
+        );
+      }
+
+      const s3 = new S3Client({
+        region: env.s3Region,
+        endpoint: env.s3Endpoint,
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: env.s3AccessKeyId,
+          secretAccessKey: env.s3SecretAccessKey,
+        },
+      });
+
+      const databaseLimitMb =
+        Number.parseInt(process.env.DATABASE_STORAGE_LIMIT_MB ?? '500', 10) ||
+        500;
+      const objectStorageLimitMb =
+        Number.parseInt(process.env.OBJECT_STORAGE_LIMIT_MB ?? '1000', 10) ||
+        1000;
+      const cooldownHours =
+        Number.parseInt(
+          process.env.STORAGE_MONITOR_COOLDOWN_HOURS ?? '24',
+          10,
+        ) || 24;
+      const fromAddress =
+        env.mailFrom ?? 'Bolpur Shanti Foundation <onboarding@resend.dev>';
+
+      const monitorResult = await runStorageUsageMonitor(
+        prisma,
+        {
+          mediaBucket: env.mediaBucket,
+          invoiceBucket: env.invoiceBucket,
+        },
+        {
+          environment: runtimeEnv,
+          databaseLimitMb,
+          objectStorageLimitMb,
+          cooldownHours,
+          mailFrom: fromAddress,
+          resendApiKey: env.resendApiKey,
+        },
+        {
+          listBucketObjects: async (bucket) => {
+            const items = await listPrivateObjects(s3, bucket, '');
+            return items.map((item) => ({
+              bucket,
+              key: item.key,
+              sizeBytes: item.sizeBytes ?? 0,
+            }));
+          },
+          sendEmail: async ({ to, subject, text, html }) => {
+            if (env.resendApiKey && env.mailProvider !== 'smtp') {
+              await sendAlertViaResend({
+                apiKey: env.resendApiKey,
+                from: fromAddress,
+                to,
+                subject,
+                text,
+                html,
+              });
+              return;
+            }
+            if (env.smtpHost) {
+              const transport = nodemailer.createTransport({
+                host: env.smtpHost,
+                port: env.smtpPort ?? 1025,
+                secure: (env.smtpPort ?? 1025) === 465,
+                ...(env.smtpUser && env.smtpPass
+                  ? { auth: { user: env.smtpUser, pass: env.smtpPass } }
+                  : {}),
+              });
+              for (const email of to) {
+                await transport.sendMail({
+                  from: fromAddress,
+                  to: email,
+                  subject,
+                  text,
+                  html,
+                });
+              }
+              return;
+            }
+            throw new Error(
+              'No alert email transport configured (set BSF_RESEND_API_KEY or SMTP_HOST).',
+            );
+          },
+        },
+      );
+
+      console.log(
+        JSON.stringify({
+          command: args.command,
+          monitorResult,
+        }),
+      );
+      return;
+    }
+
+    if (args.command === 'admission-archive-reconcile') {
+      const staleCutoff = new Date(Date.now() - 15 * 60 * 1000);
+      const staleArchiving = await prisma.patientArchiveIndex.findMany({
+        where: {
+          archiveStatus: { in: ['ARCHIVING', 'RESTORE_PENDING'] },
+          updatedAt: { lt: staleCutoff },
+        },
+        select: { id: true, archiveStatus: true },
+      });
+
+      let resetCount = 0;
+      if (!args.dryRun && staleArchiving.length > 0) {
+        const res = await prisma.patientArchiveIndex.updateMany({
+          where: { id: { in: staleArchiving.map((r) => r.id) } },
+          data: {
+            archiveStatus: 'FAILED',
+            errorMessage:
+              'Marked FAILED by admission-archive-reconcile after exceeding 15-minute lock timeout.',
+          },
+        });
+        resetCount = res.count;
+      }
+
+      console.log(
+        JSON.stringify({
+          command: args.command,
+          dryRun: args.dryRun,
+          environment: args.confirmEnv ?? env.nodeEnv,
+          staleArchivingFound: staleArchiving.length,
+          resetToFailedCount: resetCount,
+        }),
+      );
+      return;
+    }
+
+    if (args.command === 'finance-retention-cleanup') {
+      const runtimeEnv: 'preprod' | 'production' =
+        args.confirmEnv ??
+        (process.env.BSF_ACTIVE_TARGET_ENVIRONMENT === 'production' ||
+        process.env.ADMISSION_ARCHIVE_S3_BUCKET?.includes('-prod')
+          ? 'production'
+          : 'preprod');
+
+      const rawBucket = (
+        process.env.ADMISSION_ARCHIVE_S3_BUCKET ||
+        (runtimeEnv === 'production'
+          ? 'bsf-patient-admission-archive-prod'
+          : 'bsf-patient-admission-archive-preprod')
+      ).trim();
+      const bucket = assertPrivateArchiveBucket(
+        rawBucket,
+        env.mediaBucket,
+        env.invoiceBucket,
+      );
+
+      if (runtimeEnv === 'production' && bucket.includes('preprod')) {
+        throw new Error(
+          `[Environment Guard Abort] production cleanup cannot target bucket="${bucket}".`,
+        );
+      }
+
+      const b2Endpoint = (
+        process.env.ADMISSION_ARCHIVE_S3_ENDPOINT ||
+        process.env.BACKUP_S3_ENDPOINT ||
+        env.s3Endpoint ||
+        ''
+      ).trim();
+      const b2Region = (
+        process.env.ADMISSION_ARCHIVE_S3_REGION ||
+        process.env.BACKUP_S3_REGION ||
+        env.s3Region ||
+        'us-east-1'
+      ).trim();
+      const b2AccessKey = (
+        process.env.ADMISSION_ARCHIVE_S3_ACCESS_KEY ||
+        process.env.BACKUP_S3_ACCESS_KEY ||
+        env.s3AccessKeyId ||
+        ''
+      ).trim();
+      const b2SecretKey = (
+        process.env.ADMISSION_ARCHIVE_S3_SECRET_KEY ||
+        process.env.BACKUP_S3_SECRET_KEY ||
+        env.s3SecretAccessKey ||
+        ''
+      ).trim();
+      const rawEncKey = (
+        process.env.ADMISSION_ARCHIVE_ENCRYPTION_KEY ||
+        process.env.BACKUP_ENCRYPTION_KEY ||
+        ''
+      ).trim();
+
+      if (!b2Endpoint || !b2AccessKey || !b2SecretKey || !rawEncKey) {
+        throw new Error(
+          '[Finance Retention Cleanup Blocked] Missing private B2 archive S3 credentials or ADMISSION_ARCHIVE_ENCRYPTION_KEY.',
+        );
+      }
+
+      const b2Client = new S3Client({
+        region: b2Region,
+        endpoint: b2Endpoint,
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: b2AccessKey,
+          secretAccessKey: b2SecretKey,
+        },
+      });
+
+      const cleanupSummary = await runFinanceRetentionCleanup(
+        prisma,
+        {
+          bucket,
+          encryptionKey: parseAdmissionArchiveEncryptionKey(rawEncKey),
+          uploadAndVerifyArchive: async (target) => {
+            await b2Client.send(
+              new PutObjectCommand({
+                Bucket: target.bucket,
+                Key: target.key,
+                Body: target.encryptedBuffer,
+                ContentLength: target.encryptedBuffer.byteLength,
+                ContentType: 'application/octet-stream',
+                CacheControl: 'private, no-store',
+                Metadata: { sha256: target.encryptedSha256 },
+              }),
+            );
+            const head = await b2Client.send(
+              new HeadObjectCommand({
+                Bucket: target.bucket,
+                Key: target.key,
+              }),
+            );
+            if (
+              !head.ContentLength ||
+              head.ContentLength !== target.encryptedBuffer.byteLength
+            ) {
+              throw new Error(
+                `B2 archive upload verification failed for key="${target.key}".`,
+              );
+            }
+          },
+        },
+        {
+          dryRun: args.dryRun,
+          environment: runtimeEnv,
+        },
+      );
+
+      console.log(
+        JSON.stringify({
+          command: args.command,
+          summary: {
+            dryRun: cleanupSummary.dryRun,
+            environment: cleanupSummary.environment,
+            cutoffIso: cleanupSummary.cutoffIso,
+            scannedProfilesCount: cleanupSummary.scannedProfilesCount,
+            eligibleCount: cleanupSummary.eligibleCount,
+            cleanedCount: cleanupSummary.cleanedCount,
+            skippedActiveOrRecentCount:
+              cleanupSummary.skippedActiveOrRecentCount,
+            skippedUnsettledOrAdvanceCount:
+              cleanupSummary.skippedUnsettledOrAdvanceCount,
+            skippedActiveQueueOrPdfCount:
+              cleanupSummary.skippedActiveQueueOrPdfCount,
+            failedCount: cleanupSummary.failedCount,
+          },
+        }),
+      );
+      if (cleanupSummary.failedCount > 0) {
+        process.exitCode = 1;
+      }
       return;
     }
 

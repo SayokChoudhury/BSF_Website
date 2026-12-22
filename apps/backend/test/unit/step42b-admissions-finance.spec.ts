@@ -147,11 +147,11 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     expect(docx.toString('utf8')).toContain('word/document.xml');
   });
 
-  it('compresses patient photographs to WebP in S3 admissions/patients/ prefix without touching mediaAsset table', async () => {
+  it('compresses patient photographs to WebP in private STORAGE_INVOICE_BUCKET patient-photos/ prefix without touching mediaAsset table', async () => {
     const rawPng = await sharp({
       create: {
         width: 900,
-        height: 900,
+        height: 600,
         channels: 3,
         background: { r: 30, g: 95, b: 91 },
       },
@@ -159,11 +159,17 @@ describe('Step 42B Admissions DTO & Exporters', () => {
       .png()
       .toBuffer();
 
-    const uploadObject = vi.fn(async ({ key }: { key: string }) => ({
-      key,
-      publicUrl: `https://storage.example/${key}`,
+    const uploadPrivatePatientPhoto = vi.fn(
+      async ({ key }: { key: string }) => ({
+        bucket: 'bsf-preprod-invoices',
+        key,
+      }),
+    );
+    const deletePatientPhotoObject = vi.fn(async () => undefined);
+    const fetchPrivatePatientPhotoBuffer = vi.fn(async () => ({
+      buffer: Buffer.from('mock-webp'),
+      contentType: 'image/webp',
     }));
-    const deleteObject = vi.fn(async () => undefined);
     const mediaAssetCreate = vi.fn();
     const updateAdmission = vi.fn(async ({ data }: { data: { patientPhotoUrl: string; patientPhotoKey: string } }) => ({
       patientName: 'Aarav Sen',
@@ -259,7 +265,11 @@ describe('Step 42B Admissions DTO & Exporters', () => {
 
     const service = new AdmissionsService(
       prisma,
-      { uploadObject, deleteObject } as unknown as ObjectStorageService,
+      {
+        uploadPrivatePatientPhoto,
+        deletePatientPhotoObject,
+        fetchPrivatePatientPhotoBuffer,
+      } as unknown as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
     );
 
@@ -269,7 +279,7 @@ describe('Step 42B Admissions DTO & Exporters', () => {
       fullName: 'Admin User',
       lastLoginAt: null,
       roles: ['ADMIN'],
-      permissions: ['admission:write'],
+      permissions: ['admission:write', 'admission:read'],
     };
 
     const updated = await service.uploadPatientPhoto(
@@ -287,14 +297,35 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     );
 
     expect(mediaAssetCreate).not.toHaveBeenCalled();
-    expect(uploadObject).toHaveBeenCalledWith(
+    expect(uploadPrivatePatientPhoto).toHaveBeenCalledWith(
       expect.objectContaining({
         contentType: 'image/webp',
-        key: expect.stringMatching(/^admissions\/patients\/2026\/.+\.webp$/),
+        key: expect.stringMatching(/^patient-photos\/2026\/.+\.webp$/),
       }),
     );
+    const uploadedPayload = uploadPrivatePatientPhoto.mock.calls[0]?.[0] as {
+      body: Buffer;
+    };
+    const meta = await sharp(uploadedPayload.body).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.width).toBe(640);
+    expect(meta.height).toBe(427);
+    expect(meta.exif).toBeUndefined();
     expect(updated.patientPhotoUrl).toMatch(
-      /^https:\/\/storage\.example\/admissions\/patients\/2026\/.+\.webp$/,
+      /^\/api\/v1\/admin\/admissions\/Aarav%20Sen\/photo\?v=\d+$/,
+    );
+
+    prisma.patientAdmission.findUnique = vi.fn().mockResolvedValue({
+      patientName: 'Aarav Sen',
+      patientId: 'BSF-PAT-2026-0001',
+      patientPhotoKey: 'patient-photos/2026/mock.webp',
+      patientPhotoUrl: updated.patientPhotoUrl,
+    });
+    const streamed = await service.getPatientPhoto('Aarav Sen');
+    expect(streamed.contentType).toBe('image/webp');
+    expect(fetchPrivatePatientPhotoBuffer).toHaveBeenCalledWith(
+      'patient-photos/2026/mock.webp',
+      updated.patientPhotoUrl,
     );
   });
 });

@@ -74,6 +74,10 @@ export const ModelName = {
   FaqCategory: 'FaqCategory',
   Faq: 'Faq',
   PatientAdmission: 'PatientAdmission',
+  PatientFinanceProfile: 'PatientFinanceProfile',
+  AdmissionEpisode: 'AdmissionEpisode',
+  PatientArchiveIndex: 'PatientArchiveIndex',
+  SystemStorageAlertState: 'SystemStorageAlertState',
   PatientFinancialTransaction: 'PatientFinancialTransaction',
   InvoiceBatch: 'InvoiceBatch',
   PatientStatement: 'PatientStatement',
@@ -530,15 +534,111 @@ export const PatientAdmissionScalarFieldEnum = {
   createdById: 'createdById',
   updatedById: 'updatedById',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  patientAccountId: 'patientAccountId',
+  currentEpisodeId: 'currentEpisodeId',
+  needsDateReview: 'needsDateReview',
+  dateReviewNote: 'dateReviewNote'
 } as const
 
 export type PatientAdmissionScalarFieldEnum = (typeof PatientAdmissionScalarFieldEnum)[keyof typeof PatientAdmissionScalarFieldEnum]
 
 
+export const PatientFinanceProfileScalarFieldEnum = {
+  id: 'id',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  fatherName: 'fatherName',
+  guardianName: 'guardianName',
+  guardianPhoneNumber: 'guardianPhoneNumber',
+  guardianEmail: 'guardianEmail',
+  guardianEmailVerified: 'guardianEmailVerified',
+  guardianEmailVerifiedAt: 'guardianEmailVerifiedAt',
+  guardianEmailVerificationNote: 'guardianEmailVerificationNote',
+  guardianEmailVerifiedById: 'guardianEmailVerifiedById',
+  statementEmailExcluded: 'statementEmailExcluded',
+  statementEmailExclusionReason: 'statementEmailExclusionReason',
+  patientPhotoUrl: 'patientPhotoUrl',
+  patientPhotoKey: 'patientPhotoKey',
+  admissionStatus: 'admissionStatus',
+  admissionDate: 'admissionDate',
+  dischargeDate: 'dischargeDate',
+  lastSettledCutoffAt: 'lastSettledCutoffAt',
+  fullAddress: 'fullAddress',
+  assignedRoomBedNo: 'assignedRoomBedNo',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientFinanceProfileScalarFieldEnum = (typeof PatientFinanceProfileScalarFieldEnum)[keyof typeof PatientFinanceProfileScalarFieldEnum]
+
+
+export const AdmissionEpisodeScalarFieldEnum = {
+  id: 'id',
+  patientAccountId: 'patientAccountId',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  admissionDate: 'admissionDate',
+  dischargeDate: 'dischargeDate',
+  admissionStatus: 'admissionStatus',
+  episodeSequence: 'episodeSequence',
+  isCurrentActive: 'isCurrentActive',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AdmissionEpisodeScalarFieldEnum = (typeof AdmissionEpisodeScalarFieldEnum)[keyof typeof AdmissionEpisodeScalarFieldEnum]
+
+
+export const PatientArchiveIndexScalarFieldEnum = {
+  id: 'id',
+  patientAccountId: 'patientAccountId',
+  episodeId: 'episodeId',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  guardianName: 'guardianName',
+  guardianPhoneNumber: 'guardianPhoneNumber',
+  admissionDate: 'admissionDate',
+  dischargeDate: 'dischargeDate',
+  archiveBucket: 'archiveBucket',
+  archiveKey: 'archiveKey',
+  sidecarKey: 'sidecarKey',
+  archiveStatus: 'archiveStatus',
+  archiveChecksumSha256: 'archiveChecksumSha256',
+  sidecarChecksumSha256: 'sidecarChecksumSha256',
+  archiveFormatVersion: 'archiveFormatVersion',
+  encryptionKeyId: 'encryptionKeyId',
+  errorMessage: 'errorMessage',
+  archivedAt: 'archivedAt',
+  restoredAt: 'restoredAt',
+  archivedById: 'archivedById',
+  restoredById: 'restoredById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientArchiveIndexScalarFieldEnum = (typeof PatientArchiveIndexScalarFieldEnum)[keyof typeof PatientArchiveIndexScalarFieldEnum]
+
+
+export const SystemStorageAlertStateScalarFieldEnum = {
+  environment: 'environment',
+  lastSeverity: 'lastSeverity',
+  lastDbBytes: 'lastDbBytes',
+  lastStorageBytes: 'lastStorageBytes',
+  lastAlertSentAt: 'lastAlertSentAt',
+  lastRecoverySentAt: 'lastRecoverySentAt',
+  lastCheckedAt: 'lastCheckedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SystemStorageAlertStateScalarFieldEnum = (typeof SystemStorageAlertStateScalarFieldEnum)[keyof typeof SystemStorageAlertStateScalarFieldEnum]
+
+
 export const PatientFinancialTransactionScalarFieldEnum = {
   id: 'id',
   patientName: 'patientName',
+  patientAccountId: 'patientAccountId',
   transactionType: 'transactionType',
   category: 'category',
   currency: 'currency',
@@ -587,6 +687,7 @@ export const PatientStatementScalarFieldEnum = {
   id: 'id',
   statementNumber: 'statementNumber',
   patientName: 'patientName',
+  patientAccountId: 'patientAccountId',
   periodType: 'periodType',
   billingYearMonth: 'billingYearMonth',
   periodStart: 'periodStart',
@@ -692,6 +793,7 @@ export const EmailDeliveryJobScalarFieldEnum = {
   statementId: 'statementId',
   statementVersionId: 'statementVersionId',
   patientName: 'patientName',
+  patientAccountId: 'patientAccountId',
   recipientNameSnapshot: 'recipientNameSnapshot',
   recipientEmailSnapshot: 'recipientEmailSnapshot',
   guardianVerifiedAtSnapshot: 'guardianVerifiedAtSnapshot',

@@ -1,0 +1,91 @@
+name: Invoice Retention Purge (3-Calendar-Month IST)
+
+on:
+  schedule:
+    # Runs monthly at 02:45 AM IST (21:15 UTC on the 2nd of every month)
+    - cron: "15 21 2 * *"
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target deployment environment secrets to use"
+        required: true
+        type: choice
+        default: preprod
+        options:
+          - preprod
+          - production
+      dry_run:
+        description: "Dry run only (default true — set false to physically delete expired PDFs)"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: invoice-retention-purge-${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+  cancel-in-progress: false
+
+jobs:
+  purge-expired-invoices:
+    name: Monthly 3-Calendar-Month Invoice Retention Purge
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Check required database and Supabase S3 secrets
+        id: check-secrets
+        working-directory: ${{ github.workspace }}
+        env:
+          HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
+          HAS_S3: ${{ secrets.BSF_SUPABASE_S3_ENDPOINT != '' && secrets.BSF_SUPABASE_S3_REGION != '' && secrets.BSF_SUPABASE_S3_ACCESS_KEY_ID != '' && secrets.BSF_SUPABASE_S3_SECRET_ACCESS_KEY != '' && secrets.BSF_SUPABASE_INVOICE_BUCKET != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_S3" != "true" ]; then
+            echo "::notice::Invoice retention purge secrets are incomplete. Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install backend dependencies and generate Prisma Client
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
+        run: npm ci --no-audit --no-fund && npx prisma generate
+
+      - name: Run 3-calendar-month invoice retention purge (Zero-PII summary)
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          NODE_ENV: production
+          DRY_RUN: ${{ inputs.dry_run != false && 'true' || 'false' }}
+          TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
+          PG_POOL_MAX: "3"
+          BSF_SUPABASE_S3_ENDPOINT: ${{ secrets.BSF_SUPABASE_S3_ENDPOINT }}
+          BSF_SUPABASE_S3_REGION: ${{ secrets.BSF_SUPABASE_S3_REGION }}
+          BSF_SUPABASE_S3_ACCESS_KEY_ID: ${{ secrets.BSF_SUPABASE_S3_ACCESS_KEY_ID }}
+          BSF_SUPABASE_S3_SECRET_ACCESS_KEY: ${{ secrets.BSF_SUPABASE_S3_SECRET_ACCESS_KEY }}
+          BSF_SUPABASE_INVOICE_BUCKET: ${{ secrets.BSF_SUPABASE_INVOICE_BUCKET }}
+        run: |
+          if [ "$DRY_RUN" = "false" ]; then
+            npm run --silent worker:invoice-retention-purge -- --execute --confirm-env="$TARGET_ENV"
+          else
+            npm run --silent worker:invoice-retention-purge -- --dry-run --confirm-env="$TARGET_ENV"
+          fi

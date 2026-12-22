@@ -47,9 +47,9 @@ function formatIsoWeek(date: Date): string {
 export function selectBackupsToPrune<T extends BackupRetentionCandidate>(
   candidates: readonly T[],
   policy: BackupRetentionPolicy = {
-    keepDaily: 14,
-    keepWeekly: 4,
-    keepMonthly: 3,
+    keepDaily: 5,
+    keepWeekly: 0,
+    keepMonthly: 1,
   },
 ): BackupRetentionPlan<T> {
   if (candidates.length === 0) {
@@ -64,6 +64,7 @@ export function selectBackupsToPrune<T extends BackupRetentionCandidate>(
   const keptDays = new Set<string>();
   const keptWeeks = new Set<string>();
   const keptMonths = new Set<string>();
+  const dailyBucketMonths = new Set<string>();
 
   // Always retain the most recent valid backup
   keepKeys.add(sortedDesc[0].dumpKey);
@@ -73,30 +74,35 @@ export function selectBackupsToPrune<T extends BackupRetentionCandidate>(
     const weekKey = formatIsoWeek(item.createdAt);
     const monthKey = formatUtcMonth(item.createdAt);
 
-    let retained = false;
+    let retainedByDaily = false;
+    let retainedByArchive = false;
 
     if (!keptDays.has(dayKey) && keptDays.size < Math.max(0, policy.keepDaily)) {
       keptDays.add(dayKey);
-      retained = true;
+      dailyBucketMonths.add(monthKey);
+      retainedByDaily = true;
     }
 
     if (
+      !retainedByDaily &&
       !keptWeeks.has(weekKey) &&
       keptWeeks.size < Math.max(0, policy.keepWeekly)
     ) {
       keptWeeks.add(weekKey);
-      retained = true;
+      retainedByArchive = true;
     }
 
     if (
+      !retainedByDaily &&
+      !dailyBucketMonths.has(monthKey) &&
       !keptMonths.has(monthKey) &&
       keptMonths.size < Math.max(0, policy.keepMonthly)
     ) {
       keptMonths.add(monthKey);
-      retained = true;
+      retainedByArchive = true;
     }
 
-    if (retained) {
+    if (retainedByDaily || retainedByArchive) {
       keepKeys.add(item.dumpKey);
     }
   }

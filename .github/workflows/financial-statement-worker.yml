@@ -75,9 +75,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('apps/backend/package-lock.json') }}
 
-      - name: Install Playwright Chromium & system libs
+      - name: Install Playwright Chromium & qpdf PDF optimizer
         if: steps.check-secrets.outputs.ready == 'true'
-        run: npx playwright install chromium --with-deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qpdf
+          npx playwright install chromium --with-deps
 
       - name: Execute sequential CONCURRENCY=1 PDF queue processor (Zero-PII logs)
         if: steps.check-secrets.outputs.ready == 'true'

@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { AnnouncementBanner } from "@/components/layout/AnnouncementBanner";
 
 describe("AnnouncementBanner", () => {
-  it("renders banner text and CTA cleanly without a background image", () => {
+  it("renders banner text and CTA cleanly without an announcement thumbnail", () => {
     render(
       <AnnouncementBanner
         banner={{
@@ -24,11 +24,11 @@ describe("AnnouncementBanner", () => {
       "/announcements",
     );
     expect(
-      document.querySelector('img[aria-hidden="true"]'),
+      screen.queryByAltText("Announcement notice thumbnail"),
     ).not.toBeInTheDocument();
   });
 
-  it("renders a mildly transparent background image layer beneath the announcement text when configured", () => {
+  it("renders a crisp right-aligned object-cover thumbnail and falls back cleanly on image load error", () => {
     render(
       <AnnouncementBanner
         banner={{
@@ -45,13 +45,15 @@ describe("AnnouncementBanner", () => {
     expect(
       screen.getByText("Admissions Desk Open 9 AM - 6 PM"),
     ).toBeInTheDocument();
-    const bgImg = document.querySelector('img[aria-hidden="true"]');
-    expect(bgImg).toBeInTheDocument();
-    expect(bgImg).toHaveAttribute("src", "https://cdn.example/banner.webp");
-    expect(bgImg).toHaveClass("opacity-25");
-    expect(bgImg?.parentElement?.querySelector("div.z-10")).toHaveClass(
-      "min-h-[84px]",
-      "py-5",
-    );
+    const thumbnail = screen.getByAltText("Announcement notice thumbnail");
+    expect(thumbnail).toBeInTheDocument();
+    expect(thumbnail).toHaveAttribute("src", "https://cdn.example/banner.webp");
+    expect(thumbnail).toHaveClass("object-cover");
+    expect(thumbnail).not.toHaveClass("opacity-25");
+
+    fireEvent.error(thumbnail);
+    expect(
+      screen.queryByAltText("Announcement notice thumbnail"),
+    ).not.toBeInTheDocument();
   });
 });

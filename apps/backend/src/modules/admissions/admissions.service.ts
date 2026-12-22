@@ -4,10 +4,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
-import { fileTypeFromBuffer } from 'file-type';
-import sharp, { type OutputInfo } from 'sharp';
 import { z } from 'zod';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
 import type { PatientAdmission } from '../../generated/prisma/client.js';
@@ -16,17 +13,14 @@ import {
   JobQueueStatus,
   Prisma,
 } from '../../generated/prisma/client.js';
+import { validateAndOptimizeImageToWebp } from '../../infrastructure/media/image-optimization.util.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { ObjectStorageService } from '../../infrastructure/storage/object-storage.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { computeFinanceSummary } from '../finance/finance-summary.util.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
-import {
-  ALLOWED_MEDIA_MIME_TYPES,
-  MAX_MEDIA_UPLOAD_BYTES,
-  type UploadedImageFile,
-} from '../media/media.schemas.js';
+import { type UploadedImageFile } from '../media/media.schemas.js';
 import {
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
@@ -94,6 +88,38 @@ function sanitizeFilenamePart(
   return cleaned || fallback;
 }
 
+function buildProtectedPatientPhotoUrl(
+  patientName: string,
+  versionStamp?: Date | number | string | null,
+): string {
+  const base = `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/photo`;
+  if (versionStamp instanceof Date) {
+    return `${base}?v=${String(versionStamp.getTime())}`;
+  }
+  if (typeof versionStamp === 'number' || typeof versionStamp === 'string') {
+    return `${base}?v=${encodeURIComponent(String(versionStamp))}`;
+  }
+  return base;
+}
+
+function resolveDisplayedPatientPhotoUrl(row: {
+  patientName: string;
+  patientPhotoKey?: string | null;
+  patientPhotoUrl: string | null;
+  updatedAt?: Date;
+}): string | null {
+  if (!row.patientPhotoUrl && !row.patientPhotoKey) {
+    return null;
+  }
+  if (row.patientPhotoUrl?.startsWith('/api/v1/admin/admissions/')) {
+    return row.patientPhotoUrl;
+  }
+  return buildProtectedPatientPhotoUrl(
+    row.patientName,
+    row.updatedAt ?? Date.now(),
+  );
+}
+
 function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
   return {
     patientName: row.patientName,
@@ -115,7 +141,9 @@ function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
     statementEmailExcluded: row.statementEmailExcluded,
     statementEmailExclusionReason: row.statementEmailExclusionReason,
     lastSettledCutoffAt: row.lastSettledCutoffAt?.toISOString() ?? null,
-    patientPhotoUrl: row.patientPhotoUrl,
+    needsDateReview: row.needsDateReview ?? false,
+    dateReviewNote: row.dateReviewNote ?? null,
+    patientPhotoUrl: resolveDisplayedPatientPhotoUrl(row),
     admissionDate: row.admissionDate.toISOString().slice(0, 10),
     admissionTime: row.admissionTime,
     referredBy: row.referredBy,
@@ -470,6 +498,7 @@ export class AdmissionsService {
           guardianEmail: true,
           guardianEmailVerified: true,
           statementEmailExcluded: true,
+          patientPhotoKey: true,
           patientPhotoUrl: true,
           admissionType: true,
           admissionStatus: true,
@@ -477,6 +506,8 @@ export class AdmissionsService {
           assignedCounsellor: true,
           assignedRoomBedNo: true,
           reasonForAdmission: true,
+          needsDateReview: true,
+          dateReviewNote: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -501,13 +532,15 @@ export class AdmissionsService {
         guardianEmail: row.guardianEmail,
         guardianEmailVerified: row.guardianEmailVerified,
         statementEmailExcluded: row.statementEmailExcluded,
-        patientPhotoUrl: row.patientPhotoUrl,
+        patientPhotoUrl: resolveDisplayedPatientPhotoUrl(row),
         admissionType: row.admissionType,
         admissionStatus: row.admissionStatus,
         mainAddiction: row.mainAddiction,
         assignedCounsellor: row.assignedCounsellor,
         assignedRoomBedNo: row.assignedRoomBedNo,
         reasonForAdmission: row.reasonForAdmission,
+        needsDateReview: row.needsDateReview ?? false,
+        dateReviewNote: row.dateReviewNote ?? null,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
       })),
@@ -529,6 +562,21 @@ export class AdmissionsService {
     const year = new Date(`${input.admissionDate}T00:00:00.000Z`).getUTCFullYear();
     const commonData = buildAdmissionDataPayload(input);
     const admissionDate = new Date(`${input.admissionDate}T00:00:00.000Z`);
+    const dischargeDate = parseDateOnlyInput(input.dischargeDate);
+
+    if (
+      input.admissionStatus.trim().toLowerCase() === 'discharged' &&
+      !dischargeDate
+    ) {
+      throw new BadRequestException(
+        'Discharge Date is required when Admission Status is marked Discharged.',
+      );
+    }
+    if (dischargeDate && dischargeDate.getTime() < admissionDate.getTime()) {
+      throw new BadRequestException(
+        'Discharge Date cannot be earlier than Admission Date.',
+      );
+    }
 
     let created: PatientAdmission | null = null;
     for (let attempt = 0; attempt < MAX_ID_RETRIES; attempt++) {
@@ -626,6 +674,35 @@ export class AdmissionsService {
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
     const existing = await this.findByPatientNameOrThrow(patientName);
+    const effectiveStatus = (
+      input.admissionStatus ?? existing.admissionStatus
+    ).trim();
+    const effectiveAdmissionDate =
+      input.admissionDate !== undefined
+        ? new Date(`${input.admissionDate}T00:00:00.000Z`)
+        : existing.admissionDate;
+    const effectiveDischargeDate =
+      input.dischargeDate !== undefined
+        ? parseDateOnlyInput(input.dischargeDate)
+        : existing.dischargeDate;
+
+    if (
+      effectiveStatus.toLowerCase() === 'discharged' &&
+      !effectiveDischargeDate
+    ) {
+      throw new BadRequestException(
+        'Discharge Date is required when Admission Status is marked Discharged.',
+      );
+    }
+    if (
+      effectiveDischargeDate &&
+      effectiveDischargeDate.getTime() < effectiveAdmissionDate.getTime()
+    ) {
+      throw new BadRequestException(
+        'Discharge Date cannot be earlier than Admission Date.',
+      );
+    }
+
     if (input.admissionStatus?.trim().toLowerCase() === 'discharged') {
       const transactions =
         await this.prisma.patientFinancialTransaction.findMany({
@@ -673,6 +750,11 @@ export class AdmissionsService {
               ? { admissionStatus: input.admissionStatus }
               : {}),
             ...commonData,
+            ...(input.admissionDate !== undefined ||
+            input.dischargeDate !== undefined ||
+            input.admissionStatus !== undefined
+              ? { needsDateReview: false, dateReviewNote: null }
+              : {}),
             ...(didGuardianEmailChange
               ? {
                   guardianEmailVerified: false,
@@ -778,8 +860,8 @@ export class AdmissionsService {
 
   /**
    * Optimizes and compresses a patient photograph (EXIF-stripped WebP <= 640px)
-   * directly into S3 object storage under `admissions/patients/` without adding
-   * a row to the public CMS `media_assets` table.
+   * directly into private S3 object storage (`STORAGE_INVOICE_BUCKET` under `patient-photos/`)
+   * without adding a row to the public CMS `media_assets` table (#5).
    */
   async uploadPatientPhoto(
     patientName: string,
@@ -787,72 +869,46 @@ export class AdmissionsService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
-    if (!file || !file.buffer || file.buffer.byteLength === 0) {
-      throw new BadRequestException('A patient photograph file is required.');
-    }
-
-    if (file.buffer.byteLength > MAX_MEDIA_UPLOAD_BYTES) {
-      throw new BadRequestException(
-        'Patient photograph exceeds the maximum allowed size of 5 MB.',
-      );
-    }
-
-    const detectedType = await fileTypeFromBuffer(file.buffer);
-    if (!detectedType || !ALLOWED_MEDIA_MIME_TYPES.has(detectedType.mime)) {
-      throw new UnprocessableEntityException({
-        code: 'UNSUPPORTED_MEDIA_TYPE',
-        message:
-          'Invalid file contents. Only JPEG, PNG, and WebP images are accepted.',
-      });
-    }
+    const processed = await validateAndOptimizeImageToWebp(file, {
+      maxWidth: MAX_PATIENT_PHOTO_DIMENSION_PX,
+      maxHeight: MAX_PATIENT_PHOTO_DIMENSION_PX,
+      fit: 'inside',
+      quality: 80,
+      effort: 4,
+      label: 'patient photograph',
+    });
 
     const existing = await this.findByPatientNameOrThrow(patientName);
 
-    let processed: { data: Buffer; info: OutputInfo };
-    try {
-      // Auto-orient, strip EXIF/GPS metadata, cap portrait bounds, and compress to WebP.
-      processed = await sharp(file.buffer, { failOn: 'error' })
-        .rotate()
-        .resize({
-          width: MAX_PATIENT_PHOTO_DIMENSION_PX,
-          height: MAX_PATIENT_PHOTO_DIMENSION_PX,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .webp({ quality: 80, effort: 4 })
-        .toBuffer({ resolveWithObject: true });
-    } catch {
-      throw new UnprocessableEntityException({
-        code: 'INVALID_IMAGE_DATA',
-        message: 'Uploaded patient photograph is corrupted or cannot be processed.',
-      });
-    }
-
     const year = String(existing.admissionDate.getUTCFullYear());
-    const storageKey = `admissions/patients/${year}/${randomUUID()}.webp`;
-    const uploaded = await this.storage.uploadObject({
+    const storageKey = `patient-photos/${year}/${randomUUID()}.webp`;
+    const uploaded = await this.storage.uploadPrivatePatientPhoto({
       key: storageKey,
-      body: processed.data,
+      body: processed.buffer,
       contentType: 'image/webp',
     });
+    const protectedUrl = buildProtectedPatientPhotoUrl(
+      existing.patientName,
+      Date.now(),
+    );
 
     let updated: PatientAdmission;
     try {
       updated = await this.prisma.patientAdmission.update({
         where: { patientName: existing.patientName },
         data: {
-          patientPhotoUrl: uploaded.publicUrl,
+          patientPhotoUrl: protectedUrl,
           patientPhotoKey: uploaded.key,
           updatedById: actor.id,
         },
       });
     } catch (error) {
-      await this.storage.deleteObject(uploaded.key);
+      await this.storage.deletePatientPhotoObject(uploaded.key);
       throw error;
     }
 
     if (existing.patientPhotoKey && existing.patientPhotoKey !== uploaded.key) {
-      await this.storage.deleteObject(existing.patientPhotoKey);
+      await this.storage.deletePatientPhotoObject(existing.patientPhotoKey);
     }
 
     await this.auditLogs.record({
@@ -867,12 +923,34 @@ export class AdmissionsService {
         sizeBytes: processed.info.size,
         width: processed.info.width,
         height: processed.info.height,
+        privateStorage: true,
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
     });
 
     return mapDetail(updated);
+  }
+
+  async getPatientPhoto(
+    patientName: string,
+  ): Promise<{ buffer: Buffer; contentType: string }> {
+    const existing = await this.findByPatientNameOrThrow(patientName);
+    if (!existing.patientPhotoKey && !existing.patientPhotoUrl) {
+      throw new NotFoundException(
+        `No photograph is stored for patient "${patientName}".`,
+      );
+    }
+    const fetched = await this.storage.fetchPrivatePatientPhotoBuffer(
+      existing.patientPhotoKey,
+      existing.patientPhotoUrl,
+    );
+    if (!fetched) {
+      throw new NotFoundException(
+        `Photograph asset for patient "${patientName}" could not be retrieved.`,
+      );
+    }
+    return fetched;
   }
 
   async deletePatientPhoto(
@@ -891,7 +969,7 @@ export class AdmissionsService {
     });
 
     if (existing.patientPhotoKey) {
-      await this.storage.deleteObject(existing.patientPhotoKey);
+      await this.storage.deletePatientPhotoObject(existing.patientPhotoKey);
     }
 
     await this.auditLogs.record({

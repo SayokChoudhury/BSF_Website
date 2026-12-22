@@ -3,6 +3,7 @@ import { RequirePermission } from '@/components/auth/RequirePermission';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AuthProvider } from '@/context/auth-context';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { AdmissionArchivesPage } from '@/pages/admissions/AdmissionArchivesPage';
 import { AdmissionsPage } from '@/pages/admissions/AdmissionsPage';
 import { AnnouncementsAdminPage } from '@/pages/announcements/AnnouncementsAdminPage';
 import { AuditLogsPage } from '@/pages/audit-logs/AuditLogsPage';
@@ -85,6 +86,14 @@ export function App() {
               element={
                 <RequirePermission anyOf={['admission:write']}>
                   <AdmissionsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/admissions/archives"
+              element={
+                <RequirePermission anyOf={['admission:archive:read']}>
+                  <AdmissionArchivesPage />
                 </RequirePermission>
               }
             />

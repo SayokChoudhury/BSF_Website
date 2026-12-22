@@ -127,6 +127,17 @@ export const financeIdParamSchema = z
   .string()
   .uuid('Invalid transaction UUID.');
 
+export const emailFinanceOverviewSchema = z
+  .object({
+    duesOnly: z.boolean().optional().default(false),
+  })
+  .optional()
+  .default({ duesOnly: false });
+
+export type EmailFinanceOverviewInput = z.infer<
+  typeof emailFinanceOverviewSchema
+>;
+
 export interface FinanceTransactionView {
   id: string;
   patientName: string;

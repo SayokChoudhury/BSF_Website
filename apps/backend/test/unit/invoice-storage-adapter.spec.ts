@@ -82,7 +82,21 @@ describe('Step 64 Milestone 6 — Private Invoice S3 Helper, Presigned URL Bound
         versionNumber: 3,
       }),
     ).toBe(
-      'invoices/preprod/2026/12/stmt-abc-123/Rohan_Chatterjee_BSF-PAT-2026-0412_2026-12_v3.pdf',
+      'invoices/preprod/2026/12/Rohan_Chatterjee_BSF-PAT-2026-0412/monthly-statement.pdf',
+    );
+
+    expect(
+      buildInvoiceStatementObjectKey({
+        environment: 'production',
+        billingYearMonth: '2026-12',
+        statementId: 'stmt-abc-123',
+        patientName: 'Rohan Chatterjee',
+        patientId: 'BSF-PAT-2026-0412',
+        versionNumber: 1,
+        isFinalSettlement: true,
+      }),
+    ).toBe(
+      'invoices/production/2026/12/Rohan_Chatterjee_BSF-PAT-2026-0412/discharge-settlement.pdf',
     );
 
     expect(sanitizeDownloadFilename('../../weird\r\nname')).toBe(
@@ -284,5 +298,25 @@ describe('Step 64 Milestone 6 — Private Invoice S3 Helper, Presigned URL Bound
       null,
     );
     expect(uri).toMatch(/^data:image\/png;base64,/);
+
+    // Private patient-photos/ keys must resolve against private invoiceBucket
+    const sendSpy = vi.spyOn(s3Mod.S3Client.prototype, 'send').mockResolvedValueOnce({
+      Body: {
+        transformToByteArray: async () => new Uint8Array(pngBytes),
+      },
+    } as never);
+    const privateUri = await adapter.fetchPatientPhotoDataUri(
+      'patient-photos/2026/private-photo.webp',
+      '/api/v1/admin/admissions/Test/photo?v=123',
+    );
+    expect(privateUri).toMatch(/^data:image\/png;base64,/);
+    expect(sendSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          Bucket: 'bsf-preprod-invoices',
+          Key: 'patient-photos/2026/private-photo.webp',
+        }),
+      }),
+    );
   });
 });

@@ -27,11 +27,16 @@
     "db:backup": "node ./node_modules/tsx/dist/cli.mjs src/scripts/db-backup.ts",
     "db:restore": "node ./node_modules/tsx/dist/cli.mjs src/scripts/db-restore.ts",
     "db:backups:list": "node ./node_modules/tsx/dist/cli.mjs src/scripts/db-backups-list.ts",
+    "migrate:patient-photos": "node ./node_modules/tsx/dist/cli.mjs src/scripts/migrate-patient-photos.ts",
     "worker:statements": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts statement-worker",
     "worker:emails": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts email-worker",
     "worker:email-reconcile": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts email-reconcile",
     "worker:monthly-reconcile": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts monthly-reconcile",
-    "worker:reconcile": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts reconcile"
+    "worker:reconcile": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts reconcile",
+    "worker:invoice-retention-purge": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts invoice-retention-purge",
+    "worker:storage-monitor": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts storage-usage-monitor",
+    "worker:admission-archive-reconcile": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts admission-archive-reconcile",
+    "worker:finance-retention-cleanup": "node ./node_modules/tsx/dist/cli.mjs src/workers/worker-main.ts finance-retention-cleanup"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1182.0",

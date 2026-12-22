@@ -260,6 +260,7 @@ export class MailerService {
     recipients: string[];
     generatedAtIst: string;
     rows: readonly SuperAdminFinanceOverviewRow[];
+    duesOnly?: boolean;
     summary: {
       activeCount: number;
       activeDueCount: number;
@@ -267,6 +268,8 @@ export class MailerService {
       activeAdvanceTotalInr: number;
       dischargedOutstandingCount: number;
       dischargedOutstandingTotalInr: number;
+      totalOutstandingCount?: number;
+      totalOutstandingInr?: number;
     };
   }): Promise<{
     recipients: string[];
@@ -305,12 +308,28 @@ export class MailerService {
       return '₹0.00 (Settled)';
     };
 
-    const subject = `Patient Finance & Outstanding Settlements Report — ${input.generatedAtIst} (Bolpur Shanti Foundation)`;
+    const duesOnly = input.duesOnly === true;
+    const totalOutstandingCount =
+      input.summary.totalOutstandingCount ??
+      input.summary.activeDueCount + input.summary.dischargedOutstandingCount;
+    const totalOutstandingInr =
+      input.summary.totalOutstandingInr ??
+      Math.round(
+        (input.summary.activeDueTotalInr +
+          input.summary.dischargedOutstandingTotalInr) *
+          100,
+      ) / 100;
+
+    const reportHeading = duesOnly
+      ? 'Outstanding Financial Dues Report (> ₹0)'
+      : 'Patient Finance & Outstanding Settlements Report';
+    const subject = `${reportHeading} — ${input.generatedAtIst} (Bolpur Shanti Foundation)`;
 
     const textLines = [
-      'Bolpur Shanti Foundation — Patient Finance & Outstanding Settlements Report',
+      `Bolpur Shanti Foundation — ${reportHeading}`,
       `Generated (IST): ${input.generatedAtIst}`,
-      `Active Patients: ${String(input.summary.activeCount)} (${String(input.summary.activeDueCount)} with pending dues totaling ${fmtInr(input.summary.activeDueTotalInr)}, active advance total ${fmtInr(input.summary.activeAdvanceTotalInr)})`,
+      `Total Outstanding Dues: ${String(totalOutstandingCount)} patient(s) totaling ${fmtInr(totalOutstandingInr)}`,
+      `Active Patients w/ Dues: ${String(input.summary.activeDueCount)} (${fmtInr(input.summary.activeDueTotalInr)}) | Total Active Patients: ${String(input.summary.activeCount)} | Active Advance Credit: ${fmtInr(input.summary.activeAdvanceTotalInr)}`,
       `Discharged w/ Pending Settlements: ${String(input.summary.dischargedOutstandingCount)} (${fmtInr(input.summary.dischargedOutstandingTotalInr)})`,
       '',
       'Patient Name | Admission Status | Guardian Name | Guardian Phone | Outstanding Amount',
@@ -321,9 +340,13 @@ export class MailerService {
       ),
     ];
 
+    const emptyMessage = duesOnly
+      ? 'No patients currently have outstanding dues greater than ₹0.00.'
+      : 'No patient records found.';
+
     const tableRowsHtml =
       input.rows.length === 0
-        ? `<tr><td colspan="5" style="padding:14px;text-align:center;color:#4A5D5B;">No patient records found.</td></tr>`
+        ? `<tr><td colspan="5" style="padding:14px;text-align:center;color:#4A5D5B;">${emptyMessage}</td></tr>`
         : input.rows
             .map((r) => {
               const dueStyle =
@@ -349,12 +372,13 @@ export class MailerService {
 
     const html = `
       <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.5;color:#1A2423;max-width:780px;">
-        <h2 style="color:#1E5F5B;margin:0 0 6px 0;">Bolpur Shanti Foundation — Patient Outstanding &amp; Settlement Report</h2>
+        <h2 style="color:#1E5F5B;margin:0 0 6px 0;">Bolpur Shanti Foundation — ${escapeHtml(reportHeading)}</h2>
         <p style="margin:0 0 14px 0;font-size:13px;color:#4A5D5B;">
-          Generated on ${escapeHtml(input.generatedAtIst)} IST · Total Patients Listed: <strong>${String(input.rows.length)}</strong>
+          Generated on ${escapeHtml(input.generatedAtIst)} IST · Patients Reported: <strong>${String(input.rows.length)}</strong>
         </p>
         <div style="background:#F4F7F6;border:1px solid #D8E3E1;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:13px;">
-          <div><strong>Active Patients:</strong> ${String(input.summary.activeCount)} &nbsp;|&nbsp; <strong>Active Pending Dues:</strong> ${String(input.summary.activeDueCount)} (${escapeHtml(fmtInr(input.summary.activeDueTotalInr))}) &nbsp;|&nbsp; <strong>Active Advances:</strong> ${escapeHtml(fmtInr(input.summary.activeAdvanceTotalInr))}</div>
+          <div><strong>Consolidated Outstanding Dues:</strong> <span style="color:#BA1A1A;font-weight:700;">${escapeHtml(fmtInr(totalOutstandingInr))}</span> (${String(totalOutstandingCount)} patient(s))</div>
+          <div style="margin-top:4px;"><strong>Active Pending Dues:</strong> ${String(input.summary.activeDueCount)} (${escapeHtml(fmtInr(input.summary.activeDueTotalInr))}) &nbsp;|&nbsp; <strong>Total Active:</strong> ${String(input.summary.activeCount)} &nbsp;|&nbsp; <strong>Active Advances:</strong> ${escapeHtml(fmtInr(input.summary.activeAdvanceTotalInr))}</div>
           <div style="margin-top:4px;"><strong>Discharged with Pending Settlements:</strong> ${String(input.summary.dischargedOutstandingCount)} (${escapeHtml(fmtInr(input.summary.dischargedOutstandingTotalInr))})</div>
         </div>
         <table style="width:100%;border-collapse:collapse;border:1px solid #D8E3E1;font-size:13px;">

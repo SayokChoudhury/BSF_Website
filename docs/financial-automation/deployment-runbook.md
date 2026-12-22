@@ -35,27 +35,30 @@
 5. Run `npx prisma migrate deploy` and `npx prisma db seed` (to seed new RBAC permissions idempotently onto `SUPER_ADMIN` and `ADMIN`).
 6. Verify `/admin/finance/statements` loads cleanly in Pre-Production Admin UI.
 
-### 2.3 GitHub Environments & Secrets Configuration (`CURRENTLY IMPLEMENTED` + `PROPOSED`)
+### 2.3 GitHub Environments & Secrets Configuration (`CURRENTLY IMPLEMENTED`)
 Create two GitHub Environments under **Settings -> Environments**: `preprod` and `production` (enable **Required reviewers** on `production`!). Never store real values in docs; populate:
-- **Currently Active (`BSF_*`):** `BSF_DATABASE_URL` (IPv4 Session Pooler `:5432`), `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION`, `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET` (`bsf-preprod-invoices` / `bsf-prod-invoices`), `BSF_SUPABASE_MEDIA_BUCKET` (`bsf-preprod-media` / `bsf-prod-media`), `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM`.
-- **Proposed Future Expansion (`Phases E–J` — Decisions `#1–#11` Locked `2026-12-22`, Awaiting Implementation):** `ARCHIVE_S3_ENDPOINT`, `ARCHIVE_S3_REGION`, `ARCHIVE_S3_BUCKET` (`bsf-patient-admission-archive-preprod` / `-prod`), `ARCHIVE_S3_ACCESS_KEY`, `ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`, `DATABASE_STORAGE_LIMIT_MB`, `DB_ARCHIVE_*_PERCENT`, `OBJECT_STORAGE_LIMIT_MB`, `S3_ARCHIVE_*_PERCENT`, `DRY_RUN=true`, and Phase G Repository backup vars `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1`.
+- **Implemented (`Phases B–J` — `Phase K` Pre-Prod Verification & `Phase L` Prod Rollout Remaining):**
+  - `BSF_DATABASE_URL`, `BSF_SUPABASE_S3_*`, `BSF_SUPABASE_INVOICE_BUCKET` (`bsf-preprod-invoices` / `bsf-prod-invoices`), `BSF_SUPABASE_MEDIA_BUCKET` (`bsf-preprod-media` / `bsf-prod-media`), `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM`.
+  - `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET` (`bsf-patient-admission-archive-preprod` / `-prod`), `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`.
+  - `DATABASE_STORAGE_LIMIT_MB` (`500`), `OBJECT_STORAGE_LIMIT_MB` (`1000`), `STORAGE_MONITOR_COOLDOWN_HOURS` (`24`).
+  - Repository backup retention (`db-backup.yml`, `Phase G`): `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` (`5 daily + 1 monthly`, max `6` snapshots).
 
-And on **Backend VPS / Railway `.env`** ONLY:
-- `STORAGE_INVOICE_BUCKET`, `GITHUB_ACTIONS_DISPATCH_TOKEN` *(fine-grained PAT: single repo, Actions read/write only)*, `GITHUB_REPOSITORY_OWNER`, `GITHUB_REPOSITORY_NAME`, `GITHUB_TARGET_ENVIRONMENT` (`preprod` / `production`), `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90` *(plus future `ARCHIVE_S3_*` / `ADMISSION_ARCHIVE_ENCRYPTION_KEY` in Phases H–I)*.
+And on **Backend VPS / Railway `.env`**:
+- `STORAGE_INVOICE_BUCKET`, `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET`, `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`, `GITHUB_ACTIONS_DISPATCH_TOKEN` *(fine-grained PAT: single repo, Actions read/write only)*, `GITHUB_REPOSITORY_OWNER`, `GITHUB_REPOSITORY_NAME`, `GITHUB_TARGET_ENVIRONMENT` (`preprod` / `production`), `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90`.
 
 ---
 
 ## 3. Free-Tier Consumption & Suspension Monitoring
-- **Daily Automated Monitor *(PROPOSED — Phase F)*:** `storage-usage-monitor.yml` (`37 2 * * *` / `08:07 AM IST`) will alert `SUPER_ADMIN` automatically if PostgreSQL reaches `70/80/90%` of `500 MB` or deduplicated S3 reaches `60/70/80%` of `1000 MB`.
+- **Daily Automated Monitor (`Phase F` — `CURRENTLY IMPLEMENTED`):** `storage-usage-monitor.yml` (`37 2 * * *` / `08:07 AM IST`) alerts `SUPER_ADMIN` automatically if PostgreSQL reaches `70/80/90%` of `DATABASE_STORAGE_LIMIT_MB` (`500 MB`) or deduplicated S3 reaches `60/70/80%` of `OBJECT_STORAGE_LIMIT_MB` (`1000 MB`).
 - **Monthly Manual Review Check (1st–3rd of Month):**
   - Check **GitHub Actions** runs & **Resend Dashboard -> Usage & Logs** (`< 100/day`, `< 3,000/month`).
-  - Check **Supabase Dashboard -> Database & Storage** (`< 500 MB` DB, `< 1 GB` S3) & **Backblaze B2** (`<= 5` daily DB backups once Phase G ships).
+  - Check **Supabase Dashboard -> Database & Storage** (`< 500 MB` DB, `< 1 GB` S3) & **Backblaze B2** (`<= 6` backup snapshots under `5/0/1` retention).
   - Check **Admin Portal -> `/admin/finance/batches` & `/admin/finance/delivery-logs`**: confirm `COMPLETED` batches and retry any `FAILED` deliveries cleanly.
 
 ---
 
-## 4. Future Expansion Rollout & Rollback Safeguards (`Phases B–L` — `PROPOSED`)
-1. **Expand-and-Contract DB Rule:** Run encrypted Pre-Prod backup before migration -> deploy additive tables (`patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED`) -> deploy backend + Admin UI -> verify backfill counts (existing `patient_mobile_number` / `guardian_phone_number` columns stay intact per `#11`) -> drop deprecated FKs only after backfill verification.
-2. **Storage Key Migration Rollback:** Preserve existing `{statementId}` S3 objects while transitioning new writes to `<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` (`Phase E`); download URL minting reads DB `storageKey` verbatim so zero old invoices break.
+## 4. Rollout & Rollback Safeguards (`Phases B–L`)
+1. **Expand-and-Contract DB Rule (`20261223000000_phase_b_finance_profile_and_archive_schema`):** Run encrypted Pre-Prod backup before migration -> run `npx prisma migrate deploy` (creates `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED`, and sync trigger while keeping `patient_mobile_number` / `guardian_phone_number` intact per `#11`) -> run `npm run migrate:patient-photos` -> run `npx prisma db seed` -> deploy backend + Admin UI.
+2. **Storage Key Migration Rollback:** Legacy `{statementId}` S3 objects remain readable alongside `<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` (`Phase E`) because presigned URLs read DB `storageKey` verbatim.
 3. **`DRY_RUN=true` Gate:** Always execute `invoice-retention-purge.yml`, `finance-retention-cleanup.yml`, and `admission-archive-reconcile.yml` with `DRY_RUN=true` and verify `target_environment` (`preprod` vs `production`) before enabling live cleanup.
 4. **Archive & Backup Recovery:** If admission restore or schema migration fails cleanly, PostgreSQL keeps un-archived rows untouched and B2 retains `.sql.zst.enc` / `.dump.enc` intact until explicit verified restoration completes.

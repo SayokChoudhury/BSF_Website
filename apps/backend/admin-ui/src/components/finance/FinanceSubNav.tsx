@@ -22,7 +22,7 @@ const FINANCE_TABS = [
   },
   {
     id: 'overview',
-    label: 'Patient Balances',
+    label: 'Outstanding Dues & Balances',
     to: '/finance/overview',
     icon: Wallet,
     permission: 'finance:read',

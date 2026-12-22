@@ -393,16 +393,35 @@ export class BackupService {
   async pruneExpiredBackups(): Promise<number> {
     const objects = await this.storage.listObjects(`${this.config.keyPrefix}/`);
     const objectKeysSet = new Set(objects.map((o) => o.key));
-    const candidates: BackupRetentionCandidate[] = objects
-      .filter((o) => o.key.endsWith('.dump.enc'))
-      .map((o) => {
-        const metaKey = buildMetaKey(o.key);
-        return {
-          dumpKey: o.key,
-          metaKey: objectKeysSet.has(metaKey) ? metaKey : null,
-          createdAt: o.lastModified,
-        };
-      });
+    const candidates: BackupRetentionCandidate[] = [];
+    const incompleteDumpKeys: string[] = [];
+
+    for (const obj of objects) {
+      if (!obj.key.endsWith('.dump.enc')) continue;
+      const metaKey = buildMetaKey(obj.key);
+      if (objectKeysSet.has(metaKey)) {
+        candidates.push({
+          dumpKey: obj.key,
+          metaKey,
+          createdAt: obj.lastModified,
+        });
+      } else {
+        incompleteDumpKeys.push(obj.key);
+      }
+    }
+
+    // If only unverified incomplete dumps exist, fall back cleanly rather than deleting everything.
+    if (candidates.length === 0 && incompleteDumpKeys.length > 0) {
+      for (const obj of objects) {
+        if (obj.key.endsWith('.dump.enc')) {
+          candidates.push({
+            dumpKey: obj.key,
+            metaKey: null,
+            createdAt: obj.lastModified,
+          });
+        }
+      }
+    }
 
     const plan = selectBackupsToPrune(candidates, {
       keepDaily: this.config.retentionDays,
@@ -410,11 +429,30 @@ export class BackupService {
       keepMonthly: this.config.retentionMonths,
     });
 
+    const keptDumpSet = new Set(plan.keep.map((k) => k.dumpKey));
     const keysToDelete: string[] = [];
     for (const item of plan.prune) {
-      keysToDelete.push(item.dumpKey);
+      // Delete companion manifest alongside or ahead of dump so --latest never sees a dangling manifest.
       if (item.metaKey) {
         keysToDelete.push(item.metaKey);
+      }
+      keysToDelete.push(item.dumpKey);
+    }
+
+    // Remove orphan .meta.json manifests whose .dump.enc does not exist and orphan incomplete dumps older than latest kept backup.
+    if (candidates.length > 0) {
+      for (const key of incompleteDumpKeys) {
+        if (!keptDumpSet.has(key)) {
+          keysToDelete.push(key);
+        }
+      }
+    }
+    for (const obj of objects) {
+      if (obj.key.endsWith('.meta.json')) {
+        const expectedDumpKey = `${obj.key.slice(0, -'.meta.json'.length)}.dump.enc`;
+        if (!objectKeysSet.has(expectedDumpKey)) {
+          keysToDelete.push(obj.key);
+        }
       }
     }
 
@@ -430,6 +468,7 @@ export class BackupService {
     }
 
     let dumpKey = input.key?.trim();
+    let preloadedManifest: BackupMetadataManifest | null = null;
     if (!dumpKey && input.latest) {
       const backups = await this.listBackups();
       if (backups.length === 0) {
@@ -437,7 +476,27 @@ export class BackupService {
           `No encrypted backup objects found under "${this.config.keyPrefix}/" in bucket "${this.config.s3Bucket}".`,
         );
       }
-      dumpKey = backups[0].dumpKey;
+
+      for (const candidate of backups) {
+        const candidateMetaRaw = await this.storage.downloadText(
+          candidate.metaKey,
+        );
+        const parsed = parseMetaManifest(candidateMetaRaw);
+        if (parsed) {
+          dumpKey = candidate.dumpKey;
+          preloadedManifest = parsed;
+          break;
+        }
+        console.warn(
+          `[db:restore] Skipping unverified backup "${candidate.dumpKey}" (missing or invalid companion manifest "${candidate.metaKey}").`,
+        );
+      }
+
+      if (!dumpKey) {
+        throw new Error(
+          `No verified backup with a valid companion .meta.json manifest found under "${this.config.keyPrefix}/" in bucket "${this.config.s3Bucket}".`,
+        );
+      }
     }
 
     if (!dumpKey) {
@@ -450,8 +509,9 @@ export class BackupService {
     const localDecryptedPath = join(workDir, 'restore.dump');
 
     try {
-      const manifestRaw = await this.storage.downloadText(metaKey);
-      const manifest = parseMetaManifest(manifestRaw);
+      const manifest =
+        preloadedManifest ??
+        parseMetaManifest(await this.storage.downloadText(metaKey));
       if (!manifest) {
         throw new Error(
           `Missing or invalid companion metadata manifest "${metaKey}". Refusing unverified restore.`,

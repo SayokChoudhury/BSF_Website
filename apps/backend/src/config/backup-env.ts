@@ -52,9 +52,9 @@ const backupEnvSchema = z.object({
     .min(1)
     .default('backups/postgres')
     .transform((val) => val.replace(/^\/+|\/+$/g, '')),
-  BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(14),
-  BACKUP_RETENTION_WEEKS: z.coerce.number().int().min(0).max(52).default(4),
-  BACKUP_RETENTION_MONTHS: z.coerce.number().int().min(0).max(60).default(3),
+  BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(5),
+  BACKUP_RETENTION_WEEKS: z.coerce.number().int().min(0).max(52).default(0),
+  BACKUP_RETENTION_MONTHS: z.coerce.number().int().min(0).max(60).default(1),
   PG_DUMP_BIN: z.string().trim().min(1).default('pg_dump'),
   PG_RESTORE_BIN: z.string().trim().min(1).default('pg_restore'),
 });

@@ -115,6 +115,10 @@ export type PatientAdmissionMinAggregateOutputType = {
   updatedById: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  patientAccountId: string | null
+  currentEpisodeId: string | null
+  needsDateReview: boolean | null
+  dateReviewNote: string | null
 }
 
 export type PatientAdmissionMaxAggregateOutputType = {
@@ -194,6 +198,10 @@ export type PatientAdmissionMaxAggregateOutputType = {
   updatedById: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  patientAccountId: string | null
+  currentEpisodeId: string | null
+  needsDateReview: boolean | null
+  dateReviewNote: string | null
 }
 
 export type PatientAdmissionCountAggregateOutputType = {
@@ -273,6 +281,10 @@ export type PatientAdmissionCountAggregateOutputType = {
   updatedById: number
   createdAt: number
   updatedAt: number
+  patientAccountId: number
+  currentEpisodeId: number
+  needsDateReview: number
+  dateReviewNote: number
   _all: number
 }
 
@@ -366,6 +378,10 @@ export type PatientAdmissionMinAggregateInputType = {
   updatedById?: true
   createdAt?: true
   updatedAt?: true
+  patientAccountId?: true
+  currentEpisodeId?: true
+  needsDateReview?: true
+  dateReviewNote?: true
 }
 
 export type PatientAdmissionMaxAggregateInputType = {
@@ -445,6 +461,10 @@ export type PatientAdmissionMaxAggregateInputType = {
   updatedById?: true
   createdAt?: true
   updatedAt?: true
+  patientAccountId?: true
+  currentEpisodeId?: true
+  needsDateReview?: true
+  dateReviewNote?: true
 }
 
 export type PatientAdmissionCountAggregateInputType = {
@@ -524,6 +544,10 @@ export type PatientAdmissionCountAggregateInputType = {
   updatedById?: true
   createdAt?: true
   updatedAt?: true
+  patientAccountId?: true
+  currentEpisodeId?: true
+  needsDateReview?: true
+  dateReviewNote?: true
   _all?: true
 }
 
@@ -690,6 +714,10 @@ export type PatientAdmissionGroupByOutputType = {
   updatedById: string | null
   createdAt: Date
   updatedAt: Date
+  patientAccountId: string | null
+  currentEpisodeId: string | null
+  needsDateReview: boolean
+  dateReviewNote: string | null
   _count: PatientAdmissionCountAggregateOutputType | null
   _avg: PatientAdmissionAvgAggregateOutputType | null
   _sum: PatientAdmissionSumAggregateOutputType | null
@@ -792,12 +820,14 @@ export type PatientAdmissionWhereInput = {
   updatedById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
+  patientAccountId?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
+  currentEpisodeId?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
+  needsDateReview?: Prisma.BoolFilter<"PatientAdmission"> | boolean
+  dateReviewNote?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   createdBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   updatedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   guardianEmailVerifiedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
-  transactions?: Prisma.PatientFinancialTransactionListRelationFilter
-  statements?: Prisma.PatientStatementListRelationFilter
-  emailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
+  financeProfile?: Prisma.XOR<Prisma.PatientFinanceProfileNullableScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput> | null
 }
 
 export type PatientAdmissionOrderByWithRelationInput = {
@@ -877,12 +907,14 @@ export type PatientAdmissionOrderByWithRelationInput = {
   updatedById?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
+  currentEpisodeId?: Prisma.SortOrderInput | Prisma.SortOrder
+  needsDateReview?: Prisma.SortOrder
+  dateReviewNote?: Prisma.SortOrderInput | Prisma.SortOrder
   createdBy?: Prisma.AdminUserOrderByWithRelationInput
   updatedBy?: Prisma.AdminUserOrderByWithRelationInput
   guardianEmailVerifiedBy?: Prisma.AdminUserOrderByWithRelationInput
-  transactions?: Prisma.PatientFinancialTransactionOrderByRelationAggregateInput
-  statements?: Prisma.PatientStatementOrderByRelationAggregateInput
-  emailDeliveries?: Prisma.EmailDeliveryJobOrderByRelationAggregateInput
+  financeProfile?: Prisma.PatientFinanceProfileOrderByWithRelationInput
 }
 
 export type PatientAdmissionWhereUniqueInput = Prisma.AtLeast<{
@@ -965,12 +997,14 @@ export type PatientAdmissionWhereUniqueInput = Prisma.AtLeast<{
   updatedById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
+  patientAccountId?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
+  currentEpisodeId?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
+  needsDateReview?: Prisma.BoolFilter<"PatientAdmission"> | boolean
+  dateReviewNote?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   createdBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   updatedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   guardianEmailVerifiedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
-  transactions?: Prisma.PatientFinancialTransactionListRelationFilter
-  statements?: Prisma.PatientStatementListRelationFilter
-  emailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
+  financeProfile?: Prisma.XOR<Prisma.PatientFinanceProfileNullableScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput> | null
 }, "patientName" | "patientId">
 
 export type PatientAdmissionOrderByWithAggregationInput = {
@@ -1050,6 +1084,10 @@ export type PatientAdmissionOrderByWithAggregationInput = {
   updatedById?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
+  currentEpisodeId?: Prisma.SortOrderInput | Prisma.SortOrder
+  needsDateReview?: Prisma.SortOrder
+  dateReviewNote?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.PatientAdmissionCountOrderByAggregateInput
   _avg?: Prisma.PatientAdmissionAvgOrderByAggregateInput
   _max?: Prisma.PatientAdmissionMaxOrderByAggregateInput
@@ -1137,6 +1175,10 @@ export type PatientAdmissionScalarWhereWithAggregatesInput = {
   updatedById?: Prisma.UuidNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"PatientAdmission"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"PatientAdmission"> | Date | string
+  patientAccountId?: Prisma.UuidNullableWithAggregatesFilter<"PatientAdmission"> | string | null
+  currentEpisodeId?: Prisma.UuidNullableWithAggregatesFilter<"PatientAdmission"> | string | null
+  needsDateReview?: Prisma.BoolWithAggregatesFilter<"PatientAdmission"> | boolean
+  dateReviewNote?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
 }
 
 export type PatientAdmissionCreateInput = {
@@ -1213,12 +1255,13 @@ export type PatientAdmissionCreateInput = {
   familyHandoverDetails?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
   createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedAdmissionsInput
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedAdmissionsInput
   guardianEmailVerifiedBy?: Prisma.AdminUserCreateNestedOneWithoutVerifiedGuardianAdmissionsInput
-  transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
+  financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutAdmissionsInput
 }
 
 export type PatientAdmissionUncheckedCreateInput = {
@@ -1298,9 +1341,10 @@ export type PatientAdmissionUncheckedCreateInput = {
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionUpdateInput = {
@@ -1377,12 +1421,13 @@ export type PatientAdmissionUpdateInput = {
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput
   updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput
   guardianEmailVerifiedBy?: Prisma.AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput
-  transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
+  financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutAdmissionsNestedInput
 }
 
 export type PatientAdmissionUncheckedUpdateInput = {
@@ -1462,9 +1507,10 @@ export type PatientAdmissionUncheckedUpdateInput = {
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionCreateManyInput = {
@@ -1544,6 +1590,10 @@ export type PatientAdmissionCreateManyInput = {
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionUpdateManyMutationInput = {
@@ -1620,6 +1670,9 @@ export type PatientAdmissionUpdateManyMutationInput = {
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionUncheckedUpdateManyInput = {
@@ -1699,6 +1752,10 @@ export type PatientAdmissionUncheckedUpdateManyInput = {
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionListRelationFilter = {
@@ -1788,6 +1845,10 @@ export type PatientAdmissionCountOrderByAggregateInput = {
   updatedById?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
+  currentEpisodeId?: Prisma.SortOrder
+  needsDateReview?: Prisma.SortOrder
+  dateReviewNote?: Prisma.SortOrder
 }
 
 export type PatientAdmissionAvgOrderByAggregateInput = {
@@ -1873,6 +1934,10 @@ export type PatientAdmissionMaxOrderByAggregateInput = {
   updatedById?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
+  currentEpisodeId?: Prisma.SortOrder
+  needsDateReview?: Prisma.SortOrder
+  dateReviewNote?: Prisma.SortOrder
 }
 
 export type PatientAdmissionMinOrderByAggregateInput = {
@@ -1952,17 +2017,16 @@ export type PatientAdmissionMinOrderByAggregateInput = {
   updatedById?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
+  currentEpisodeId?: Prisma.SortOrder
+  needsDateReview?: Prisma.SortOrder
+  dateReviewNote?: Prisma.SortOrder
 }
 
 export type PatientAdmissionSumOrderByAggregateInput = {
   age?: Prisma.SortOrder
   ageAtFirstUse?: Prisma.SortOrder
   totalTreatmentDays?: Prisma.SortOrder
-}
-
-export type PatientAdmissionScalarRelationFilter = {
-  is?: Prisma.PatientAdmissionWhereInput
-  isNot?: Prisma.PatientAdmissionWhereInput
 }
 
 export type PatientAdmissionCreateNestedManyWithoutCreatedByInput = {
@@ -2091,46 +2155,46 @@ export type PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNes
   deleteMany?: Prisma.PatientAdmissionScalarWhereInput | Prisma.PatientAdmissionScalarWhereInput[]
 }
 
-export type PatientAdmissionCreateNestedOneWithoutTransactionsInput = {
-  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutTransactionsInput, Prisma.PatientAdmissionUncheckedCreateWithoutTransactionsInput>
-  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutTransactionsInput
-  connect?: Prisma.PatientAdmissionWhereUniqueInput
+export type PatientAdmissionCreateNestedManyWithoutFinanceProfileInput = {
+  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput> | Prisma.PatientAdmissionCreateWithoutFinanceProfileInput[] | Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput[]
+  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput | Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput[]
+  createMany?: Prisma.PatientAdmissionCreateManyFinanceProfileInputEnvelope
+  connect?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
 }
 
-export type PatientAdmissionUpdateOneRequiredWithoutTransactionsNestedInput = {
-  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutTransactionsInput, Prisma.PatientAdmissionUncheckedCreateWithoutTransactionsInput>
-  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutTransactionsInput
-  upsert?: Prisma.PatientAdmissionUpsertWithoutTransactionsInput
-  connect?: Prisma.PatientAdmissionWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.PatientAdmissionUpdateToOneWithWhereWithoutTransactionsInput, Prisma.PatientAdmissionUpdateWithoutTransactionsInput>, Prisma.PatientAdmissionUncheckedUpdateWithoutTransactionsInput>
+export type PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput = {
+  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput> | Prisma.PatientAdmissionCreateWithoutFinanceProfileInput[] | Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput[]
+  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput | Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput[]
+  createMany?: Prisma.PatientAdmissionCreateManyFinanceProfileInputEnvelope
+  connect?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
 }
 
-export type PatientAdmissionCreateNestedOneWithoutStatementsInput = {
-  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutStatementsInput, Prisma.PatientAdmissionUncheckedCreateWithoutStatementsInput>
-  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutStatementsInput
-  connect?: Prisma.PatientAdmissionWhereUniqueInput
+export type PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput = {
+  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput> | Prisma.PatientAdmissionCreateWithoutFinanceProfileInput[] | Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput[]
+  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput | Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput[]
+  upsert?: Prisma.PatientAdmissionUpsertWithWhereUniqueWithoutFinanceProfileInput | Prisma.PatientAdmissionUpsertWithWhereUniqueWithoutFinanceProfileInput[]
+  createMany?: Prisma.PatientAdmissionCreateManyFinanceProfileInputEnvelope
+  set?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  disconnect?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  delete?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  connect?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  update?: Prisma.PatientAdmissionUpdateWithWhereUniqueWithoutFinanceProfileInput | Prisma.PatientAdmissionUpdateWithWhereUniqueWithoutFinanceProfileInput[]
+  updateMany?: Prisma.PatientAdmissionUpdateManyWithWhereWithoutFinanceProfileInput | Prisma.PatientAdmissionUpdateManyWithWhereWithoutFinanceProfileInput[]
+  deleteMany?: Prisma.PatientAdmissionScalarWhereInput | Prisma.PatientAdmissionScalarWhereInput[]
 }
 
-export type PatientAdmissionUpdateOneRequiredWithoutStatementsNestedInput = {
-  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutStatementsInput, Prisma.PatientAdmissionUncheckedCreateWithoutStatementsInput>
-  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutStatementsInput
-  upsert?: Prisma.PatientAdmissionUpsertWithoutStatementsInput
-  connect?: Prisma.PatientAdmissionWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.PatientAdmissionUpdateToOneWithWhereWithoutStatementsInput, Prisma.PatientAdmissionUpdateWithoutStatementsInput>, Prisma.PatientAdmissionUncheckedUpdateWithoutStatementsInput>
-}
-
-export type PatientAdmissionCreateNestedOneWithoutEmailDeliveriesInput = {
-  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutEmailDeliveriesInput, Prisma.PatientAdmissionUncheckedCreateWithoutEmailDeliveriesInput>
-  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutEmailDeliveriesInput
-  connect?: Prisma.PatientAdmissionWhereUniqueInput
-}
-
-export type PatientAdmissionUpdateOneRequiredWithoutEmailDeliveriesNestedInput = {
-  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutEmailDeliveriesInput, Prisma.PatientAdmissionUncheckedCreateWithoutEmailDeliveriesInput>
-  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutEmailDeliveriesInput
-  upsert?: Prisma.PatientAdmissionUpsertWithoutEmailDeliveriesInput
-  connect?: Prisma.PatientAdmissionWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.PatientAdmissionUpdateToOneWithWhereWithoutEmailDeliveriesInput, Prisma.PatientAdmissionUpdateWithoutEmailDeliveriesInput>, Prisma.PatientAdmissionUncheckedUpdateWithoutEmailDeliveriesInput>
+export type PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput = {
+  create?: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput> | Prisma.PatientAdmissionCreateWithoutFinanceProfileInput[] | Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput[]
+  connectOrCreate?: Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput | Prisma.PatientAdmissionCreateOrConnectWithoutFinanceProfileInput[]
+  upsert?: Prisma.PatientAdmissionUpsertWithWhereUniqueWithoutFinanceProfileInput | Prisma.PatientAdmissionUpsertWithWhereUniqueWithoutFinanceProfileInput[]
+  createMany?: Prisma.PatientAdmissionCreateManyFinanceProfileInputEnvelope
+  set?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  disconnect?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  delete?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  connect?: Prisma.PatientAdmissionWhereUniqueInput | Prisma.PatientAdmissionWhereUniqueInput[]
+  update?: Prisma.PatientAdmissionUpdateWithWhereUniqueWithoutFinanceProfileInput | Prisma.PatientAdmissionUpdateWithWhereUniqueWithoutFinanceProfileInput[]
+  updateMany?: Prisma.PatientAdmissionUpdateManyWithWhereWithoutFinanceProfileInput | Prisma.PatientAdmissionUpdateManyWithWhereWithoutFinanceProfileInput[]
+  deleteMany?: Prisma.PatientAdmissionScalarWhereInput | Prisma.PatientAdmissionScalarWhereInput[]
 }
 
 export type PatientAdmissionCreateWithoutCreatedByInput = {
@@ -2207,11 +2271,12 @@ export type PatientAdmissionCreateWithoutCreatedByInput = {
   familyHandoverDetails?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedAdmissionsInput
   guardianEmailVerifiedBy?: Prisma.AdminUserCreateNestedOneWithoutVerifiedGuardianAdmissionsInput
-  transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
+  financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutAdmissionsInput
 }
 
 export type PatientAdmissionUncheckedCreateWithoutCreatedByInput = {
@@ -2290,9 +2355,10 @@ export type PatientAdmissionUncheckedCreateWithoutCreatedByInput = {
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionCreateOrConnectWithoutCreatedByInput = {
@@ -2379,11 +2445,12 @@ export type PatientAdmissionCreateWithoutUpdatedByInput = {
   familyHandoverDetails?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
   createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedAdmissionsInput
   guardianEmailVerifiedBy?: Prisma.AdminUserCreateNestedOneWithoutVerifiedGuardianAdmissionsInput
-  transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
+  financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutAdmissionsInput
 }
 
 export type PatientAdmissionUncheckedCreateWithoutUpdatedByInput = {
@@ -2462,9 +2529,10 @@ export type PatientAdmissionUncheckedCreateWithoutUpdatedByInput = {
   createdById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionCreateOrConnectWithoutUpdatedByInput = {
@@ -2551,11 +2619,12 @@ export type PatientAdmissionCreateWithoutGuardianEmailVerifiedByInput = {
   familyHandoverDetails?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
   createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedAdmissionsInput
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedAdmissionsInput
-  transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
+  financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutAdmissionsInput
 }
 
 export type PatientAdmissionUncheckedCreateWithoutGuardianEmailVerifiedByInput = {
@@ -2634,9 +2703,10 @@ export type PatientAdmissionUncheckedCreateWithoutGuardianEmailVerifiedByInput =
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionCreateOrConnectWithoutGuardianEmailVerifiedByInput = {
@@ -2745,6 +2815,10 @@ export type PatientAdmissionScalarWhereInput = {
   updatedById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
+  patientAccountId?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
+  currentEpisodeId?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
+  needsDateReview?: Prisma.BoolFilter<"PatientAdmission"> | boolean
+  dateReviewNote?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
 }
 
 export type PatientAdmissionUpsertWithWhereUniqueWithoutUpdatedByInput = {
@@ -2779,7 +2853,7 @@ export type PatientAdmissionUpdateManyWithWhereWithoutGuardianEmailVerifiedByInp
   data: Prisma.XOR<Prisma.PatientAdmissionUpdateManyMutationInput, Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByInput>
 }
 
-export type PatientAdmissionCreateWithoutTransactionsInput = {
+export type PatientAdmissionCreateWithoutFinanceProfileInput = {
   patientName: string
   patientId: string
   fatherName?: string | null
@@ -2853,14 +2927,15 @@ export type PatientAdmissionCreateWithoutTransactionsInput = {
   familyHandoverDetails?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
   createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedAdmissionsInput
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedAdmissionsInput
   guardianEmailVerifiedBy?: Prisma.AdminUserCreateNestedOneWithoutVerifiedGuardianAdmissionsInput
-  statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
 }
 
-export type PatientAdmissionUncheckedCreateWithoutTransactionsInput = {
+export type PatientAdmissionUncheckedCreateWithoutFinanceProfileInput = {
   patientName: string
   patientId: string
   fatherName?: string | null
@@ -2937,866 +3012,35 @@ export type PatientAdmissionUncheckedCreateWithoutTransactionsInput = {
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
-export type PatientAdmissionCreateOrConnectWithoutTransactionsInput = {
+export type PatientAdmissionCreateOrConnectWithoutFinanceProfileInput = {
   where: Prisma.PatientAdmissionWhereUniqueInput
-  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutTransactionsInput, Prisma.PatientAdmissionUncheckedCreateWithoutTransactionsInput>
+  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput>
 }
 
-export type PatientAdmissionUpsertWithoutTransactionsInput = {
-  update: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutTransactionsInput, Prisma.PatientAdmissionUncheckedUpdateWithoutTransactionsInput>
-  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutTransactionsInput, Prisma.PatientAdmissionUncheckedCreateWithoutTransactionsInput>
-  where?: Prisma.PatientAdmissionWhereInput
+export type PatientAdmissionCreateManyFinanceProfileInputEnvelope = {
+  data: Prisma.PatientAdmissionCreateManyFinanceProfileInput | Prisma.PatientAdmissionCreateManyFinanceProfileInput[]
+  skipDuplicates?: boolean
 }
 
-export type PatientAdmissionUpdateToOneWithWhereWithoutTransactionsInput = {
-  where?: Prisma.PatientAdmissionWhereInput
-  data: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutTransactionsInput, Prisma.PatientAdmissionUncheckedUpdateWithoutTransactionsInput>
-}
-
-export type PatientAdmissionUpdateWithoutTransactionsInput = {
-  patientName?: Prisma.StringFieldUpdateOperationsInput | string
-  patientId?: Prisma.StringFieldUpdateOperationsInput | string
-  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
-  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput
-  updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput
-  guardianEmailVerifiedBy?: Prisma.AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput
-  statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
-}
-
-export type PatientAdmissionUncheckedUpdateWithoutTransactionsInput = {
-  patientName?: Prisma.StringFieldUpdateOperationsInput | string
-  patientId?: Prisma.StringFieldUpdateOperationsInput | string
-  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerifiedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
-  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
-}
-
-export type PatientAdmissionCreateWithoutStatementsInput = {
-  patientName: string
-  patientId: string
-  fatherName?: string | null
-  age?: number | null
-  gender?: string | null
-  dateOfBirth?: Date | string | null
-  patientMobileNumber?: string | null
-  fullAddress?: string | null
-  occupation?: string | null
-  maritalStatus?: string | null
-  guardianName?: string | null
-  guardianPhoneNumber?: string | null
-  guardianEmail?: string | null
-  guardianEmailVerified?: boolean
-  guardianEmailVerifiedAt?: Date | string | null
-  guardianEmailVerificationNote?: string | null
-  statementEmailExcluded?: boolean
-  statementEmailExclusionReason?: string | null
-  lastSettledCutoffAt?: Date | string | null
-  patientPhotoUrl?: string | null
-  patientPhotoKey?: string | null
-  admissionDate: Date | string
-  admissionTime?: string | null
-  referredBy?: string | null
-  admissionType?: string | null
-  admissionStatus?: string
-  mainAddiction?: string | null
-  durationOfAddiction?: string | null
-  previousRehabHistory?: string | null
-  reasonForAdmission?: string | null
-  assignedCounsellor?: string | null
-  assignedRoomBedNo?: string | null
-  alcoholConsumptionHistory?: string | null
-  drugConsumptionHistory?: string | null
-  substanceType?: string | null
-  dailyConsumptionQuantity?: string | null
-  consumptionFrequency?: string | null
-  ageAtFirstUse?: number | null
-  lastConsumptionDate?: Date | string | null
-  withdrawalSymptoms?: string | null
-  previousRelapseHistory?: string | null
-  familyAddictionHistory?: string | null
-  previousMedicalIllness?: string | null
-  currentMedicalProblems?: string | null
-  previousSurgery?: string | null
-  currentMedications?: string | null
-  allergies?: string | null
-  psychiatricHistory?: string | null
-  sleepPattern?: string | null
-  appetite?: string | null
-  mentalHealthAssessment?: string | null
-  doctorObservations?: string | null
-  emergencyMedicalNotes?: string | null
-  initialAssessmentDate?: Date | string | null
-  individualCounsellingSessions?: string | null
-  familyCounsellingSessions?: string | null
-  psychiatristConsultation?: string | null
-  generalPhysicianConsultation?: string | null
-  dailyProgressReport?: string | null
-  behaviouralObservations?: string | null
-  treatmentPlan?: string | null
-  medicationRecords?: string | null
-  recoveryProgress?: string | null
-  dischargeDate?: Date | string | null
-  totalTreatmentDays?: number | null
-  reasonForDischarge?: string | null
-  counsellorFinalRemarks?: string | null
-  doctorFinalRemarks?: string | null
-  followUpAppointmentDate?: Date | string | null
-  aftercarePlan?: string | null
-  familyHandoverDetails?: string | null
-  createdAt?: Date | string
-  updatedAt?: Date | string
-  createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedAdmissionsInput
-  updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedAdmissionsInput
-  guardianEmailVerifiedBy?: Prisma.AdminUserCreateNestedOneWithoutVerifiedGuardianAdmissionsInput
-  transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
-}
-
-export type PatientAdmissionUncheckedCreateWithoutStatementsInput = {
-  patientName: string
-  patientId: string
-  fatherName?: string | null
-  age?: number | null
-  gender?: string | null
-  dateOfBirth?: Date | string | null
-  patientMobileNumber?: string | null
-  fullAddress?: string | null
-  occupation?: string | null
-  maritalStatus?: string | null
-  guardianName?: string | null
-  guardianPhoneNumber?: string | null
-  guardianEmail?: string | null
-  guardianEmailVerified?: boolean
-  guardianEmailVerifiedAt?: Date | string | null
-  guardianEmailVerificationNote?: string | null
-  guardianEmailVerifiedById?: string | null
-  statementEmailExcluded?: boolean
-  statementEmailExclusionReason?: string | null
-  lastSettledCutoffAt?: Date | string | null
-  patientPhotoUrl?: string | null
-  patientPhotoKey?: string | null
-  admissionDate: Date | string
-  admissionTime?: string | null
-  referredBy?: string | null
-  admissionType?: string | null
-  admissionStatus?: string
-  mainAddiction?: string | null
-  durationOfAddiction?: string | null
-  previousRehabHistory?: string | null
-  reasonForAdmission?: string | null
-  assignedCounsellor?: string | null
-  assignedRoomBedNo?: string | null
-  alcoholConsumptionHistory?: string | null
-  drugConsumptionHistory?: string | null
-  substanceType?: string | null
-  dailyConsumptionQuantity?: string | null
-  consumptionFrequency?: string | null
-  ageAtFirstUse?: number | null
-  lastConsumptionDate?: Date | string | null
-  withdrawalSymptoms?: string | null
-  previousRelapseHistory?: string | null
-  familyAddictionHistory?: string | null
-  previousMedicalIllness?: string | null
-  currentMedicalProblems?: string | null
-  previousSurgery?: string | null
-  currentMedications?: string | null
-  allergies?: string | null
-  psychiatricHistory?: string | null
-  sleepPattern?: string | null
-  appetite?: string | null
-  mentalHealthAssessment?: string | null
-  doctorObservations?: string | null
-  emergencyMedicalNotes?: string | null
-  initialAssessmentDate?: Date | string | null
-  individualCounsellingSessions?: string | null
-  familyCounsellingSessions?: string | null
-  psychiatristConsultation?: string | null
-  generalPhysicianConsultation?: string | null
-  dailyProgressReport?: string | null
-  behaviouralObservations?: string | null
-  treatmentPlan?: string | null
-  medicationRecords?: string | null
-  recoveryProgress?: string | null
-  dischargeDate?: Date | string | null
-  totalTreatmentDays?: number | null
-  reasonForDischarge?: string | null
-  counsellorFinalRemarks?: string | null
-  doctorFinalRemarks?: string | null
-  followUpAppointmentDate?: Date | string | null
-  aftercarePlan?: string | null
-  familyHandoverDetails?: string | null
-  createdById?: string | null
-  updatedById?: string | null
-  createdAt?: Date | string
-  updatedAt?: Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
-}
-
-export type PatientAdmissionCreateOrConnectWithoutStatementsInput = {
+export type PatientAdmissionUpsertWithWhereUniqueWithoutFinanceProfileInput = {
   where: Prisma.PatientAdmissionWhereUniqueInput
-  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutStatementsInput, Prisma.PatientAdmissionUncheckedCreateWithoutStatementsInput>
+  update: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedUpdateWithoutFinanceProfileInput>
+  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedCreateWithoutFinanceProfileInput>
 }
 
-export type PatientAdmissionUpsertWithoutStatementsInput = {
-  update: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutStatementsInput, Prisma.PatientAdmissionUncheckedUpdateWithoutStatementsInput>
-  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutStatementsInput, Prisma.PatientAdmissionUncheckedCreateWithoutStatementsInput>
-  where?: Prisma.PatientAdmissionWhereInput
-}
-
-export type PatientAdmissionUpdateToOneWithWhereWithoutStatementsInput = {
-  where?: Prisma.PatientAdmissionWhereInput
-  data: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutStatementsInput, Prisma.PatientAdmissionUncheckedUpdateWithoutStatementsInput>
-}
-
-export type PatientAdmissionUpdateWithoutStatementsInput = {
-  patientName?: Prisma.StringFieldUpdateOperationsInput | string
-  patientId?: Prisma.StringFieldUpdateOperationsInput | string
-  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
-  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput
-  updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput
-  guardianEmailVerifiedBy?: Prisma.AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput
-  transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
-}
-
-export type PatientAdmissionUncheckedUpdateWithoutStatementsInput = {
-  patientName?: Prisma.StringFieldUpdateOperationsInput | string
-  patientId?: Prisma.StringFieldUpdateOperationsInput | string
-  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerifiedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
-  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
-}
-
-export type PatientAdmissionCreateWithoutEmailDeliveriesInput = {
-  patientName: string
-  patientId: string
-  fatherName?: string | null
-  age?: number | null
-  gender?: string | null
-  dateOfBirth?: Date | string | null
-  patientMobileNumber?: string | null
-  fullAddress?: string | null
-  occupation?: string | null
-  maritalStatus?: string | null
-  guardianName?: string | null
-  guardianPhoneNumber?: string | null
-  guardianEmail?: string | null
-  guardianEmailVerified?: boolean
-  guardianEmailVerifiedAt?: Date | string | null
-  guardianEmailVerificationNote?: string | null
-  statementEmailExcluded?: boolean
-  statementEmailExclusionReason?: string | null
-  lastSettledCutoffAt?: Date | string | null
-  patientPhotoUrl?: string | null
-  patientPhotoKey?: string | null
-  admissionDate: Date | string
-  admissionTime?: string | null
-  referredBy?: string | null
-  admissionType?: string | null
-  admissionStatus?: string
-  mainAddiction?: string | null
-  durationOfAddiction?: string | null
-  previousRehabHistory?: string | null
-  reasonForAdmission?: string | null
-  assignedCounsellor?: string | null
-  assignedRoomBedNo?: string | null
-  alcoholConsumptionHistory?: string | null
-  drugConsumptionHistory?: string | null
-  substanceType?: string | null
-  dailyConsumptionQuantity?: string | null
-  consumptionFrequency?: string | null
-  ageAtFirstUse?: number | null
-  lastConsumptionDate?: Date | string | null
-  withdrawalSymptoms?: string | null
-  previousRelapseHistory?: string | null
-  familyAddictionHistory?: string | null
-  previousMedicalIllness?: string | null
-  currentMedicalProblems?: string | null
-  previousSurgery?: string | null
-  currentMedications?: string | null
-  allergies?: string | null
-  psychiatricHistory?: string | null
-  sleepPattern?: string | null
-  appetite?: string | null
-  mentalHealthAssessment?: string | null
-  doctorObservations?: string | null
-  emergencyMedicalNotes?: string | null
-  initialAssessmentDate?: Date | string | null
-  individualCounsellingSessions?: string | null
-  familyCounsellingSessions?: string | null
-  psychiatristConsultation?: string | null
-  generalPhysicianConsultation?: string | null
-  dailyProgressReport?: string | null
-  behaviouralObservations?: string | null
-  treatmentPlan?: string | null
-  medicationRecords?: string | null
-  recoveryProgress?: string | null
-  dischargeDate?: Date | string | null
-  totalTreatmentDays?: number | null
-  reasonForDischarge?: string | null
-  counsellorFinalRemarks?: string | null
-  doctorFinalRemarks?: string | null
-  followUpAppointmentDate?: Date | string | null
-  aftercarePlan?: string | null
-  familyHandoverDetails?: string | null
-  createdAt?: Date | string
-  updatedAt?: Date | string
-  createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedAdmissionsInput
-  updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedAdmissionsInput
-  guardianEmailVerifiedBy?: Prisma.AdminUserCreateNestedOneWithoutVerifiedGuardianAdmissionsInput
-  transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
-}
-
-export type PatientAdmissionUncheckedCreateWithoutEmailDeliveriesInput = {
-  patientName: string
-  patientId: string
-  fatherName?: string | null
-  age?: number | null
-  gender?: string | null
-  dateOfBirth?: Date | string | null
-  patientMobileNumber?: string | null
-  fullAddress?: string | null
-  occupation?: string | null
-  maritalStatus?: string | null
-  guardianName?: string | null
-  guardianPhoneNumber?: string | null
-  guardianEmail?: string | null
-  guardianEmailVerified?: boolean
-  guardianEmailVerifiedAt?: Date | string | null
-  guardianEmailVerificationNote?: string | null
-  guardianEmailVerifiedById?: string | null
-  statementEmailExcluded?: boolean
-  statementEmailExclusionReason?: string | null
-  lastSettledCutoffAt?: Date | string | null
-  patientPhotoUrl?: string | null
-  patientPhotoKey?: string | null
-  admissionDate: Date | string
-  admissionTime?: string | null
-  referredBy?: string | null
-  admissionType?: string | null
-  admissionStatus?: string
-  mainAddiction?: string | null
-  durationOfAddiction?: string | null
-  previousRehabHistory?: string | null
-  reasonForAdmission?: string | null
-  assignedCounsellor?: string | null
-  assignedRoomBedNo?: string | null
-  alcoholConsumptionHistory?: string | null
-  drugConsumptionHistory?: string | null
-  substanceType?: string | null
-  dailyConsumptionQuantity?: string | null
-  consumptionFrequency?: string | null
-  ageAtFirstUse?: number | null
-  lastConsumptionDate?: Date | string | null
-  withdrawalSymptoms?: string | null
-  previousRelapseHistory?: string | null
-  familyAddictionHistory?: string | null
-  previousMedicalIllness?: string | null
-  currentMedicalProblems?: string | null
-  previousSurgery?: string | null
-  currentMedications?: string | null
-  allergies?: string | null
-  psychiatricHistory?: string | null
-  sleepPattern?: string | null
-  appetite?: string | null
-  mentalHealthAssessment?: string | null
-  doctorObservations?: string | null
-  emergencyMedicalNotes?: string | null
-  initialAssessmentDate?: Date | string | null
-  individualCounsellingSessions?: string | null
-  familyCounsellingSessions?: string | null
-  psychiatristConsultation?: string | null
-  generalPhysicianConsultation?: string | null
-  dailyProgressReport?: string | null
-  behaviouralObservations?: string | null
-  treatmentPlan?: string | null
-  medicationRecords?: string | null
-  recoveryProgress?: string | null
-  dischargeDate?: Date | string | null
-  totalTreatmentDays?: number | null
-  reasonForDischarge?: string | null
-  counsellorFinalRemarks?: string | null
-  doctorFinalRemarks?: string | null
-  followUpAppointmentDate?: Date | string | null
-  aftercarePlan?: string | null
-  familyHandoverDetails?: string | null
-  createdById?: string | null
-  updatedById?: string | null
-  createdAt?: Date | string
-  updatedAt?: Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
-  statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
-}
-
-export type PatientAdmissionCreateOrConnectWithoutEmailDeliveriesInput = {
+export type PatientAdmissionUpdateWithWhereUniqueWithoutFinanceProfileInput = {
   where: Prisma.PatientAdmissionWhereUniqueInput
-  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutEmailDeliveriesInput, Prisma.PatientAdmissionUncheckedCreateWithoutEmailDeliveriesInput>
+  data: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutFinanceProfileInput, Prisma.PatientAdmissionUncheckedUpdateWithoutFinanceProfileInput>
 }
 
-export type PatientAdmissionUpsertWithoutEmailDeliveriesInput = {
-  update: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutEmailDeliveriesInput, Prisma.PatientAdmissionUncheckedUpdateWithoutEmailDeliveriesInput>
-  create: Prisma.XOR<Prisma.PatientAdmissionCreateWithoutEmailDeliveriesInput, Prisma.PatientAdmissionUncheckedCreateWithoutEmailDeliveriesInput>
-  where?: Prisma.PatientAdmissionWhereInput
-}
-
-export type PatientAdmissionUpdateToOneWithWhereWithoutEmailDeliveriesInput = {
-  where?: Prisma.PatientAdmissionWhereInput
-  data: Prisma.XOR<Prisma.PatientAdmissionUpdateWithoutEmailDeliveriesInput, Prisma.PatientAdmissionUncheckedUpdateWithoutEmailDeliveriesInput>
-}
-
-export type PatientAdmissionUpdateWithoutEmailDeliveriesInput = {
-  patientName?: Prisma.StringFieldUpdateOperationsInput | string
-  patientId?: Prisma.StringFieldUpdateOperationsInput | string
-  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
-  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput
-  updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput
-  guardianEmailVerifiedBy?: Prisma.AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput
-  transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
-}
-
-export type PatientAdmissionUncheckedUpdateWithoutEmailDeliveriesInput = {
-  patientName?: Prisma.StringFieldUpdateOperationsInput | string
-  patientId?: Prisma.StringFieldUpdateOperationsInput | string
-  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  guardianEmailVerifiedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
-  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
+export type PatientAdmissionUpdateManyWithWhereWithoutFinanceProfileInput = {
+  where: Prisma.PatientAdmissionScalarWhereInput
+  data: Prisma.XOR<Prisma.PatientAdmissionUpdateManyMutationInput, Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileInput>
 }
 
 export type PatientAdmissionCreateManyCreatedByInput = {
@@ -3875,6 +3119,10 @@ export type PatientAdmissionCreateManyCreatedByInput = {
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionCreateManyUpdatedByInput = {
@@ -3953,6 +3201,10 @@ export type PatientAdmissionCreateManyUpdatedByInput = {
   createdById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionCreateManyGuardianEmailVerifiedByInput = {
@@ -4031,6 +3283,10 @@ export type PatientAdmissionCreateManyGuardianEmailVerifiedByInput = {
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  patientAccountId?: string | null
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
 export type PatientAdmissionUpdateWithoutCreatedByInput = {
@@ -4107,11 +3363,12 @@ export type PatientAdmissionUpdateWithoutCreatedByInput = {
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput
   guardianEmailVerifiedBy?: Prisma.AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput
-  transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
+  financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutAdmissionsNestedInput
 }
 
 export type PatientAdmissionUncheckedUpdateWithoutCreatedByInput = {
@@ -4190,9 +3447,10 @@ export type PatientAdmissionUncheckedUpdateWithoutCreatedByInput = {
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionUncheckedUpdateManyWithoutCreatedByInput = {
@@ -4271,6 +3529,10 @@ export type PatientAdmissionUncheckedUpdateManyWithoutCreatedByInput = {
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionUpdateWithoutUpdatedByInput = {
@@ -4347,11 +3609,12 @@ export type PatientAdmissionUpdateWithoutUpdatedByInput = {
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput
   guardianEmailVerifiedBy?: Prisma.AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput
-  transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
+  financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutAdmissionsNestedInput
 }
 
 export type PatientAdmissionUncheckedUpdateWithoutUpdatedByInput = {
@@ -4430,9 +3693,10 @@ export type PatientAdmissionUncheckedUpdateWithoutUpdatedByInput = {
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionUncheckedUpdateManyWithoutUpdatedByInput = {
@@ -4511,6 +3775,10 @@ export type PatientAdmissionUncheckedUpdateManyWithoutUpdatedByInput = {
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionUpdateWithoutGuardianEmailVerifiedByInput = {
@@ -4587,11 +3855,12 @@ export type PatientAdmissionUpdateWithoutGuardianEmailVerifiedByInput = {
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput
   updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput
-  transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
+  financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutAdmissionsNestedInput
 }
 
 export type PatientAdmissionUncheckedUpdateWithoutGuardianEmailVerifiedByInput = {
@@ -4670,9 +3939,10 @@ export type PatientAdmissionUncheckedUpdateWithoutGuardianEmailVerifiedByInput =
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
-  statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
-  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByInput = {
@@ -4751,55 +4021,340 @@ export type PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByInp
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
-
-/**
- * Count Type PatientAdmissionCountOutputType
- */
-
-export type PatientAdmissionCountOutputType = {
-  transactions: number
-  statements: number
-  emailDeliveries: number
+export type PatientAdmissionCreateManyFinanceProfileInput = {
+  patientName: string
+  patientId: string
+  fatherName?: string | null
+  age?: number | null
+  gender?: string | null
+  dateOfBirth?: Date | string | null
+  patientMobileNumber?: string | null
+  fullAddress?: string | null
+  occupation?: string | null
+  maritalStatus?: string | null
+  guardianName?: string | null
+  guardianPhoneNumber?: string | null
+  guardianEmail?: string | null
+  guardianEmailVerified?: boolean
+  guardianEmailVerifiedAt?: Date | string | null
+  guardianEmailVerificationNote?: string | null
+  guardianEmailVerifiedById?: string | null
+  statementEmailExcluded?: boolean
+  statementEmailExclusionReason?: string | null
+  lastSettledCutoffAt?: Date | string | null
+  patientPhotoUrl?: string | null
+  patientPhotoKey?: string | null
+  admissionDate: Date | string
+  admissionTime?: string | null
+  referredBy?: string | null
+  admissionType?: string | null
+  admissionStatus?: string
+  mainAddiction?: string | null
+  durationOfAddiction?: string | null
+  previousRehabHistory?: string | null
+  reasonForAdmission?: string | null
+  assignedCounsellor?: string | null
+  assignedRoomBedNo?: string | null
+  alcoholConsumptionHistory?: string | null
+  drugConsumptionHistory?: string | null
+  substanceType?: string | null
+  dailyConsumptionQuantity?: string | null
+  consumptionFrequency?: string | null
+  ageAtFirstUse?: number | null
+  lastConsumptionDate?: Date | string | null
+  withdrawalSymptoms?: string | null
+  previousRelapseHistory?: string | null
+  familyAddictionHistory?: string | null
+  previousMedicalIllness?: string | null
+  currentMedicalProblems?: string | null
+  previousSurgery?: string | null
+  currentMedications?: string | null
+  allergies?: string | null
+  psychiatricHistory?: string | null
+  sleepPattern?: string | null
+  appetite?: string | null
+  mentalHealthAssessment?: string | null
+  doctorObservations?: string | null
+  emergencyMedicalNotes?: string | null
+  initialAssessmentDate?: Date | string | null
+  individualCounsellingSessions?: string | null
+  familyCounsellingSessions?: string | null
+  psychiatristConsultation?: string | null
+  generalPhysicianConsultation?: string | null
+  dailyProgressReport?: string | null
+  behaviouralObservations?: string | null
+  treatmentPlan?: string | null
+  medicationRecords?: string | null
+  recoveryProgress?: string | null
+  dischargeDate?: Date | string | null
+  totalTreatmentDays?: number | null
+  reasonForDischarge?: string | null
+  counsellorFinalRemarks?: string | null
+  doctorFinalRemarks?: string | null
+  followUpAppointmentDate?: Date | string | null
+  aftercarePlan?: string | null
+  familyHandoverDetails?: string | null
+  createdById?: string | null
+  updatedById?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  currentEpisodeId?: string | null
+  needsDateReview?: boolean
+  dateReviewNote?: string | null
 }
 
-export type PatientAdmissionCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  transactions?: boolean | PatientAdmissionCountOutputTypeCountTransactionsArgs
-  statements?: boolean | PatientAdmissionCountOutputTypeCountStatementsArgs
-  emailDeliveries?: boolean | PatientAdmissionCountOutputTypeCountEmailDeliveriesArgs
+export type PatientAdmissionUpdateWithoutFinanceProfileInput = {
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientId?: Prisma.StringFieldUpdateOperationsInput | string
+  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedAdmissionsNestedInput
+  updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedAdmissionsNestedInput
+  guardianEmailVerifiedBy?: Prisma.AdminUserUpdateOneWithoutVerifiedGuardianAdmissionsNestedInput
 }
 
-/**
- * PatientAdmissionCountOutputType without action
- */
-export type PatientAdmissionCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  /**
-   * Select specific fields to fetch from the PatientAdmissionCountOutputType
-   */
-  select?: Prisma.PatientAdmissionCountOutputTypeSelect<ExtArgs> | null
+export type PatientAdmissionUncheckedUpdateWithoutFinanceProfileInput = {
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientId?: Prisma.StringFieldUpdateOperationsInput | string
+  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerifiedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
-/**
- * PatientAdmissionCountOutputType without action
- */
-export type PatientAdmissionCountOutputTypeCountTransactionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  where?: Prisma.PatientFinancialTransactionWhereInput
+export type PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileInput = {
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientId?: Prisma.StringFieldUpdateOperationsInput | string
+  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerifiedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  admissionTime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  referredBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  mainAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  durationOfAddiction?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRehabHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reasonForAdmission?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedCounsellor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alcoholConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  drugConsumptionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  substanceType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dailyConsumptionQuantity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  consumptionFrequency?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  ageAtFirstUse?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  lastConsumptionDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  withdrawalSymptoms?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRelapseHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyAddictionHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousMedicalIllness?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentMedicalProblems?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousSurgery?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  currentMedications?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allergies?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  psychiatricHistory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sleepPattern?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  appetite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  mentalHealthAssessment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  doctorObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emergencyMedicalNotes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  initialAssessmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  individualCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyCounsellingSessions?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  psychiatristConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  generalPhysicianConsultation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dailyProgressReport?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  behaviouralObservations?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  treatmentPlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  medicationRecords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  recoveryProgress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  totalTreatmentDays?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  reasonForDischarge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  counsellorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  doctorFinalRemarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  needsDateReview?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dateReviewNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
-/**
- * PatientAdmissionCountOutputType without action
- */
-export type PatientAdmissionCountOutputTypeCountStatementsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  where?: Prisma.PatientStatementWhereInput
-}
-
-/**
- * PatientAdmissionCountOutputType without action
- */
-export type PatientAdmissionCountOutputTypeCountEmailDeliveriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  where?: Prisma.EmailDeliveryJobWhereInput
-}
 
 
 export type PatientAdmissionSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -4879,13 +4434,14 @@ export type PatientAdmissionSelect<ExtArgs extends runtime.Types.Extensions.Inte
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  patientAccountId?: boolean
+  currentEpisodeId?: boolean
+  needsDateReview?: boolean
+  dateReviewNote?: boolean
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
   guardianEmailVerifiedBy?: boolean | Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs>
-  transactions?: boolean | Prisma.PatientAdmission$transactionsArgs<ExtArgs>
-  statements?: boolean | Prisma.PatientAdmission$statementsArgs<ExtArgs>
-  emailDeliveries?: boolean | Prisma.PatientAdmission$emailDeliveriesArgs<ExtArgs>
-  _count?: boolean | Prisma.PatientAdmissionCountOutputTypeDefaultArgs<ExtArgs>
+  financeProfile?: boolean | Prisma.PatientAdmission$financeProfileArgs<ExtArgs>
 }, ExtArgs["result"]["patientAdmission"]>
 
 export type PatientAdmissionSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -4965,9 +4521,14 @@ export type PatientAdmissionSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  patientAccountId?: boolean
+  currentEpisodeId?: boolean
+  needsDateReview?: boolean
+  dateReviewNote?: boolean
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
   guardianEmailVerifiedBy?: boolean | Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs>
+  financeProfile?: boolean | Prisma.PatientAdmission$financeProfileArgs<ExtArgs>
 }, ExtArgs["result"]["patientAdmission"]>
 
 export type PatientAdmissionSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -5047,9 +4608,14 @@ export type PatientAdmissionSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  patientAccountId?: boolean
+  currentEpisodeId?: boolean
+  needsDateReview?: boolean
+  dateReviewNote?: boolean
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
   guardianEmailVerifiedBy?: boolean | Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs>
+  financeProfile?: boolean | Prisma.PatientAdmission$financeProfileArgs<ExtArgs>
 }, ExtArgs["result"]["patientAdmission"]>
 
 export type PatientAdmissionSelectScalar = {
@@ -5129,27 +4695,30 @@ export type PatientAdmissionSelectScalar = {
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  patientAccountId?: boolean
+  currentEpisodeId?: boolean
+  needsDateReview?: boolean
+  dateReviewNote?: boolean
 }
 
-export type PatientAdmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"patientName" | "patientId" | "fatherName" | "age" | "gender" | "dateOfBirth" | "patientMobileNumber" | "fullAddress" | "occupation" | "maritalStatus" | "guardianName" | "guardianPhoneNumber" | "guardianEmail" | "guardianEmailVerified" | "guardianEmailVerifiedAt" | "guardianEmailVerificationNote" | "guardianEmailVerifiedById" | "statementEmailExcluded" | "statementEmailExclusionReason" | "lastSettledCutoffAt" | "patientPhotoUrl" | "patientPhotoKey" | "admissionDate" | "admissionTime" | "referredBy" | "admissionType" | "admissionStatus" | "mainAddiction" | "durationOfAddiction" | "previousRehabHistory" | "reasonForAdmission" | "assignedCounsellor" | "assignedRoomBedNo" | "alcoholConsumptionHistory" | "drugConsumptionHistory" | "substanceType" | "dailyConsumptionQuantity" | "consumptionFrequency" | "ageAtFirstUse" | "lastConsumptionDate" | "withdrawalSymptoms" | "previousRelapseHistory" | "familyAddictionHistory" | "previousMedicalIllness" | "currentMedicalProblems" | "previousSurgery" | "currentMedications" | "allergies" | "psychiatricHistory" | "sleepPattern" | "appetite" | "mentalHealthAssessment" | "doctorObservations" | "emergencyMedicalNotes" | "initialAssessmentDate" | "individualCounsellingSessions" | "familyCounsellingSessions" | "psychiatristConsultation" | "generalPhysicianConsultation" | "dailyProgressReport" | "behaviouralObservations" | "treatmentPlan" | "medicationRecords" | "recoveryProgress" | "dischargeDate" | "totalTreatmentDays" | "reasonForDischarge" | "counsellorFinalRemarks" | "doctorFinalRemarks" | "followUpAppointmentDate" | "aftercarePlan" | "familyHandoverDetails" | "createdById" | "updatedById" | "createdAt" | "updatedAt", ExtArgs["result"]["patientAdmission"]>
+export type PatientAdmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"patientName" | "patientId" | "fatherName" | "age" | "gender" | "dateOfBirth" | "patientMobileNumber" | "fullAddress" | "occupation" | "maritalStatus" | "guardianName" | "guardianPhoneNumber" | "guardianEmail" | "guardianEmailVerified" | "guardianEmailVerifiedAt" | "guardianEmailVerificationNote" | "guardianEmailVerifiedById" | "statementEmailExcluded" | "statementEmailExclusionReason" | "lastSettledCutoffAt" | "patientPhotoUrl" | "patientPhotoKey" | "admissionDate" | "admissionTime" | "referredBy" | "admissionType" | "admissionStatus" | "mainAddiction" | "durationOfAddiction" | "previousRehabHistory" | "reasonForAdmission" | "assignedCounsellor" | "assignedRoomBedNo" | "alcoholConsumptionHistory" | "drugConsumptionHistory" | "substanceType" | "dailyConsumptionQuantity" | "consumptionFrequency" | "ageAtFirstUse" | "lastConsumptionDate" | "withdrawalSymptoms" | "previousRelapseHistory" | "familyAddictionHistory" | "previousMedicalIllness" | "currentMedicalProblems" | "previousSurgery" | "currentMedications" | "allergies" | "psychiatricHistory" | "sleepPattern" | "appetite" | "mentalHealthAssessment" | "doctorObservations" | "emergencyMedicalNotes" | "initialAssessmentDate" | "individualCounsellingSessions" | "familyCounsellingSessions" | "psychiatristConsultation" | "generalPhysicianConsultation" | "dailyProgressReport" | "behaviouralObservations" | "treatmentPlan" | "medicationRecords" | "recoveryProgress" | "dischargeDate" | "totalTreatmentDays" | "reasonForDischarge" | "counsellorFinalRemarks" | "doctorFinalRemarks" | "followUpAppointmentDate" | "aftercarePlan" | "familyHandoverDetails" | "createdById" | "updatedById" | "createdAt" | "updatedAt" | "patientAccountId" | "currentEpisodeId" | "needsDateReview" | "dateReviewNote", ExtArgs["result"]["patientAdmission"]>
 export type PatientAdmissionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
   guardianEmailVerifiedBy?: boolean | Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs>
-  transactions?: boolean | Prisma.PatientAdmission$transactionsArgs<ExtArgs>
-  statements?: boolean | Prisma.PatientAdmission$statementsArgs<ExtArgs>
-  emailDeliveries?: boolean | Prisma.PatientAdmission$emailDeliveriesArgs<ExtArgs>
-  _count?: boolean | Prisma.PatientAdmissionCountOutputTypeDefaultArgs<ExtArgs>
+  financeProfile?: boolean | Prisma.PatientAdmission$financeProfileArgs<ExtArgs>
 }
 export type PatientAdmissionIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
   guardianEmailVerifiedBy?: boolean | Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs>
+  financeProfile?: boolean | Prisma.PatientAdmission$financeProfileArgs<ExtArgs>
 }
 export type PatientAdmissionIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
   guardianEmailVerifiedBy?: boolean | Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs>
+  financeProfile?: boolean | Prisma.PatientAdmission$financeProfileArgs<ExtArgs>
 }
 
 export type $PatientAdmissionPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -5158,9 +4727,7 @@ export type $PatientAdmissionPayload<ExtArgs extends runtime.Types.Extensions.In
     createdBy: Prisma.$AdminUserPayload<ExtArgs> | null
     updatedBy: Prisma.$AdminUserPayload<ExtArgs> | null
     guardianEmailVerifiedBy: Prisma.$AdminUserPayload<ExtArgs> | null
-    transactions: Prisma.$PatientFinancialTransactionPayload<ExtArgs>[]
-    statements: Prisma.$PatientStatementPayload<ExtArgs>[]
-    emailDeliveries: Prisma.$EmailDeliveryJobPayload<ExtArgs>[]
+    financeProfile: Prisma.$PatientFinanceProfilePayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     patientName: string
@@ -5239,6 +4806,10 @@ export type $PatientAdmissionPayload<ExtArgs extends runtime.Types.Extensions.In
     updatedById: string | null
     createdAt: Date
     updatedAt: Date
+    patientAccountId: string | null
+    currentEpisodeId: string | null
+    needsDateReview: boolean
+    dateReviewNote: string | null
   }, ExtArgs["result"]["patientAdmission"]>
   composites: {}
 }
@@ -5636,9 +5207,7 @@ export interface Prisma__PatientAdmissionClient<T, Null = never, ExtArgs extends
   createdBy<T extends Prisma.PatientAdmission$createdByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmission$createdByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   updatedBy<T extends Prisma.PatientAdmission$updatedByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmission$updatedByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   guardianEmailVerifiedBy<T extends Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
-  transactions<T extends Prisma.PatientAdmission$transactionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmission$transactionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientFinancialTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
-  statements<T extends Prisma.PatientAdmission$statementsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmission$statementsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientStatementPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
-  emailDeliveries<T extends Prisma.PatientAdmission$emailDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmission$emailDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EmailDeliveryJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  financeProfile<T extends Prisma.PatientAdmission$financeProfileArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmission$financeProfileArgs<ExtArgs>>): Prisma.Prisma__PatientFinanceProfileClient<runtime.Types.Result.GetResult<Prisma.$PatientFinanceProfilePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -5744,6 +5313,10 @@ export interface PatientAdmissionFieldRefs {
   readonly updatedById: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly createdAt: Prisma.FieldRef<"PatientAdmission", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"PatientAdmission", 'DateTime'>
+  readonly patientAccountId: Prisma.FieldRef<"PatientAdmission", 'String'>
+  readonly currentEpisodeId: Prisma.FieldRef<"PatientAdmission", 'String'>
+  readonly needsDateReview: Prisma.FieldRef<"PatientAdmission", 'Boolean'>
+  readonly dateReviewNote: Prisma.FieldRef<"PatientAdmission", 'String'>
 }
     
 
@@ -6202,75 +5775,22 @@ export type PatientAdmission$guardianEmailVerifiedByArgs<ExtArgs extends runtime
 }
 
 /**
- * PatientAdmission.transactions
+ * PatientAdmission.financeProfile
  */
-export type PatientAdmission$transactionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+export type PatientAdmission$financeProfileArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   /**
-   * Select specific fields to fetch from the PatientFinancialTransaction
+   * Select specific fields to fetch from the PatientFinanceProfile
    */
-  select?: Prisma.PatientFinancialTransactionSelect<ExtArgs> | null
+  select?: Prisma.PatientFinanceProfileSelect<ExtArgs> | null
   /**
-   * Omit specific fields from the PatientFinancialTransaction
+   * Omit specific fields from the PatientFinanceProfile
    */
-  omit?: Prisma.PatientFinancialTransactionOmit<ExtArgs> | null
+  omit?: Prisma.PatientFinanceProfileOmit<ExtArgs> | null
   /**
    * Choose, which related nodes to fetch as well
    */
-  include?: Prisma.PatientFinancialTransactionInclude<ExtArgs> | null
-  where?: Prisma.PatientFinancialTransactionWhereInput
-  orderBy?: Prisma.PatientFinancialTransactionOrderByWithRelationInput | Prisma.PatientFinancialTransactionOrderByWithRelationInput[]
-  cursor?: Prisma.PatientFinancialTransactionWhereUniqueInput
-  take?: number
-  skip?: number
-  distinct?: Prisma.PatientFinancialTransactionScalarFieldEnum | Prisma.PatientFinancialTransactionScalarFieldEnum[]
-}
-
-/**
- * PatientAdmission.statements
- */
-export type PatientAdmission$statementsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  /**
-   * Select specific fields to fetch from the PatientStatement
-   */
-  select?: Prisma.PatientStatementSelect<ExtArgs> | null
-  /**
-   * Omit specific fields from the PatientStatement
-   */
-  omit?: Prisma.PatientStatementOmit<ExtArgs> | null
-  /**
-   * Choose, which related nodes to fetch as well
-   */
-  include?: Prisma.PatientStatementInclude<ExtArgs> | null
-  where?: Prisma.PatientStatementWhereInput
-  orderBy?: Prisma.PatientStatementOrderByWithRelationInput | Prisma.PatientStatementOrderByWithRelationInput[]
-  cursor?: Prisma.PatientStatementWhereUniqueInput
-  take?: number
-  skip?: number
-  distinct?: Prisma.PatientStatementScalarFieldEnum | Prisma.PatientStatementScalarFieldEnum[]
-}
-
-/**
- * PatientAdmission.emailDeliveries
- */
-export type PatientAdmission$emailDeliveriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  /**
-   * Select specific fields to fetch from the EmailDeliveryJob
-   */
-  select?: Prisma.EmailDeliveryJobSelect<ExtArgs> | null
-  /**
-   * Omit specific fields from the EmailDeliveryJob
-   */
-  omit?: Prisma.EmailDeliveryJobOmit<ExtArgs> | null
-  /**
-   * Choose, which related nodes to fetch as well
-   */
-  include?: Prisma.EmailDeliveryJobInclude<ExtArgs> | null
-  where?: Prisma.EmailDeliveryJobWhereInput
-  orderBy?: Prisma.EmailDeliveryJobOrderByWithRelationInput | Prisma.EmailDeliveryJobOrderByWithRelationInput[]
-  cursor?: Prisma.EmailDeliveryJobWhereUniqueInput
-  take?: number
-  skip?: number
-  distinct?: Prisma.EmailDeliveryJobScalarFieldEnum | Prisma.EmailDeliveryJobScalarFieldEnum[]
+  include?: Prisma.PatientFinanceProfileInclude<ExtArgs> | null
+  where?: Prisma.PatientFinanceProfileWhereInput
 }
 
 /**

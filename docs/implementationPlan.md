@@ -3,9 +3,9 @@
 
 | Document Info | Details |
 | :--- | :--- |
-| **Version** | 1.11 |
+| **Version** | 1.12 |
 | **Based On** | [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md), [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt) |
-| **Total Steps** | 64 Core Steps (`Stages 0–9` + `Steps 62–64`) + **Step 42B** (`Implemented`) + **Expansion Roadmap (`Phases A–L`, Proposed / Pending Approval)** |
+| **Total Steps** | 64 Core Steps (`Stages 0–9` + `Steps 62–64`) + **Step 42B** (`Implemented`) + **Expansion Roadmap (`Phases B–J` Implemented & Locally Verified; `Phase K` Active; `Phase L` Pending Pre-Prod Sign-Off)** |
 | **Audience** | Written in plain English so someone new to coding can understand, track, or execute one small step at a time |
 | **Important Rule** | Complete **Stage 0 (Steps 01–03)** before writing application code. Never fabricate foundation details, staff qualifications, or patient photos—use clearly labelled placeholders until verified. |
 
@@ -873,70 +873,70 @@
 
 # EXPANSION ROADMAP: PHASES A–L (ARCHITECTURE SYNC, DATA LIFECYCLE, OPTIMISATION & MONITORING)
 
-> **Execution Gate (`PHASE A LOCKED 2026-12-22 — AWAITING BUILD AUTHORISATION`):** All 11 decisions (`#1–#11`) in [`architecturePlan.md` §13.3](file:///d:/BSF%20Website/docs/architecturePlan.md#L734) are now **approved by Sayok**. Do not begin code/schema/workflow implementation for `Phases B–L` until explicit implementation authorisation is given. **VPS public media migration is DEFERRED (`DEC-08`) and excluded.**
+> **Execution Status (`PHASES B–J IMPLEMENTED & LOCALLY VERIFIED — PHASE K IN PROGRESS`):** `Phases A–J` code, schema (`20261223000000_phase_b_finance_profile_and_archive_schema`), Admin UI, frontend banner, and GitHub Actions workflows are implemented and verified locally (`36/36` backend unit files / `196` tests, `26/26` backend E2E files / `111` tests, `7/7` frontend unit files / `24` tests, `oxlint`, `tsc`, and production builds). Pre-Production `DRY_RUN=true` rollout (`Phase K`) and VPS Production sign-off (`Phase L`) remain pending. **VPS public media migration stays DEFERRED (`DEC-08`).**
 
 ### Phase A — Architecture and Data-Model Decisions *(COMPLETE — Locked `2026-12-22`)*
 - **Status:** Complete (`DEC-08`, `DEC-09`, `#1–#11`).
 - **Confirmed Contracts:** Keep `patientMobileNumber` + `guardianPhoneNumber` (`#11`, Emergency Contact retired); keep sibling `monthly-statement.pdf` & `discharge-settlement.pdf` (`#1`); Approach A Zstd `.sql.zst` (`#2`) + dedicated `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (`#3`) + paired encrypted JSON sidecar (`#4`); move patient photos to private `STORAGE_INVOICE_BUCKET` `patient-photos/` (`#5`); export & encrypt settled ledgers to B2 before 3-month DB cleanup (`#6`); validate new dates & flag legacy anomalies `NEEDS_REVIEW` (`#7`); keep `5 daily + 1 monthly` backups (`#8`); use `500 MB` / `1000 MB` configurable limits (`#9`); permit `SUPER_ADMIN` & `ADMIN` (`finance:read` / assignable permission) for `Outstanding Dues` email (`#10`).
 
-### Phase B — Additive Database Changes (Expand-and-Contract)
-- **Depends On:** Owner implementation go-ahead.
-- **Files Touched (Future):** `apps/backend/prisma/schema.prisma`, additive SQL migrations, `apps/backend/prisma/seed.ts`.
+### Phase B — Additive Database Changes (Expand-and-Contract) *(COMPLETE — Implemented `2026-12-22`)*
+- **Depends On:** Phase A (`#1–#11`).
+- **Files Touched:** `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/migrations/20261223000000_phase_b_finance_profile_and_archive_schema/migration.sql`, `apps/backend/prisma/seed.ts` (`33` permissions including `admission:archive:read`, `admission:archive:restore`).
 - **Tasks:**
   1. Introduce `patient_finance_profiles` (`patientAccountId`, `patientId`, `patientName`, mirrored `admissionStatus`, `admissionDate`, `dischargeDate`, `guardianName`, verified guardian email/phone, `lastSettledCutoffAt`) and `admission_episodes` / `patient_archive_index` tables via additive expand migrations (preserving `patient_financial_transactions` & `patient_statements`).
   2. Backfill `patient_finance_profiles` from existing `patient_admissions`, then re-point FKs (`patient_financial_transactions`, `patient_statements`, `email_delivery_jobs`) away from active `patient_admissions(patient_name)` so active admission archival/deletion never hits `ON DELETE RESTRICT`.
   3. Add `StatementArtifactStatus.PURGED` and `system_storage_alert_states` table. *(Note: no phone column rename needed per `#11`.)*
-- **Rollback:** Expand migrations remain forward/backward compatible with previous backend release; drop newly added unused tables/columns only before backfill cutover; restore pre-migration encrypted B2 snapshot if needed.
+- **Rollback:** Expand migrations remain forward/backward compatible with previous backend release; restore pre-migration encrypted B2 snapshot if needed.
 
-### Phase C — Outstanding Dues Report & Export/Label Consistency
+### Phase C — Outstanding Dues Report & Export/Label Consistency *(COMPLETE — Implemented `2026-12-22`)*
 - **Depends On:** Phase B (`patient_finance_profiles` & existing `guardianPhoneNumber` retained per `#11`).
-- **Files Touched (Future Scope):**
+- **Files Touched:**
   - *Backend:* `apps/backend/src/modules/finance/finance.controller.ts`, `finance.service.ts`, `apps/backend/src/modules/admissions/admission-export.util.ts`.
   - *Admin UI:* `apps/backend/admin-ui/src/pages/finance/PatientFinanceOverviewPage.tsx`, `PatientFinancePage.tsx`.
   - *Tests:* `patient-discharge-overview.spec.ts`, `step42b-admissions-finance.spec.ts`, `admissions-finance.e2e-spec.ts`.
-- **Tasks:** Refine `/admin/finance/overview` into strict **`Outstanding Dues`** (`outstandingAmount > 0` using `finance-summary.util.ts` paise math, zero double-counting, independent of active admission row via `PatientFinanceProfile`, active + discharged counts, patient drilldown, empty/error states, displaying `guardianPhoneNumber` cleanly); retain `SUPER_ADMIN` & `ADMIN` (`finance:read` or assignable permission per `#10`) authorisation on `POST /admin/finance/overview/email-super-admin` while adding live DB-computed `due > 0` HTML table formatting, duplicate-send cooldown, and audit logging.
+- **Tasks:** Refined `/admin/finance/overview` into strict **`Outstanding Dues`** (`outstandingAmount > 0` using `finance-summary.util.ts` paise math, zero double-counting, independent of active admission row via `PatientFinanceProfile`, active + discharged counts, patient drilldown, empty/error states, displaying `guardianPhoneNumber` cleanly); retained `SUPER_ADMIN` & `ADMIN` (`finance:read` or assignable permission per `#10`) authorisation on `POST /admin/finance/overview/email-super-admin` with live DB-computed `due > 0` HTML table formatting, duplicate-send cooldown, and audit logging.
 
-### Phase D — Announcement Banner Redesign & Image/PDF Optimisation
-- **Depends On:** Phase A (`#5` optional for photo boundary; UI banner & PDF optimisation can start right after Phase A).
-- **Files Touched (Future):** `apps/frontend/src/components/layout/AnnouncementBanner.tsx`, `apps/backend/src/modules/media/`, `admissions.service.ts`, `apps/backend/src/modules/finance/playwright-pdf-renderer.service.ts`, `apps/backend/test/`.
+### Phase D — Announcement Banner Redesign & Image/PDF Optimisation *(COMPLETE — Implemented `2026-12-22`)*
+- **Depends On:** Phase A (`#5`).
+- **Files Touched:** `apps/frontend/src/components/layout/AnnouncementBanner.tsx`, `apps/frontend/tests/e2e/announcement-banner.spec.ts`, `apps/backend/src/modules/admissions/admissions.service.ts`, `admissions.controller.ts`, `apps/backend/src/scripts/migrate-patient-photos.ts`, `apps/backend/src/modules/finance/playwright-pdf-renderer.service.ts`, `apps/backend/test/`.
 - **Tasks:**
-  1. Redesign `AnnouncementBanner.tsx` from obscure `opacity-25` full-bleed background into a compact responsive strip with left/centre badge + copy + CTA and a clear right-side `object-cover` thumbnail (scaling cleanly on mobile with fallback).
-  2. Standardize upload validation/optimisation across all backend upload paths (`file-type`, `.rotate()`, resize, EXIF strip, WebP) and close upload test gaps; evaluate & implement `#5` private patient photo boundary if approved.
-  3. Extend `PlaywrightPdfRendererService` pipeline (`Temp PDF -> qpdf/Ghostscript non-rasterised optimisation -> PDF structural validation -> final SHA-256 & byte size -> S3 upload -> HeadObject verify -> READY`) strictly off-VPS with `/tmp` cleanup.
+  1. Redesigned `AnnouncementBanner.tsx` into a compact responsive strip with left/centre badge + copy + CTA and a clear right-side `object-cover` thumbnail (scaling cleanly on mobile with fallback).
+  2. Separated patient photos into private `STORAGE_INVOICE_BUCKET` (`patient-photos/`), added RBAC `GET /api/v1/admin/admissions/:patientName/photo` proxy + `npm run migrate:patient-photos` backfill script (`#5`).
+  3. Extended `PlaywrightPdfRendererService` pipeline (`Temp PDF -> qpdf non-rasterised optimisation -> PDF structural validation -> final SHA-256 & byte size -> S3 upload -> HeadObject verify -> READY`) strictly off-VPS with `/tmp` cleanup.
 
-### Phase E — Invoice Storage Lifecycle (`3-Calendar-Month` Purge & 1 PDF/Patient/Month)
+### Phase E — Invoice Storage Lifecycle (`3-Calendar-Month` Purge & 1 PDF/Patient/Month) *(COMPLETE — Implemented `2026-12-22`)*
 - **Depends On:** Phase B (`PURGED` enum), Phase A (`#1`).
-- **Files Touched (Future):** `apps/backend/src/infrastructure/storage/invoice-s3.util.ts`, `apps/backend/src/workers/`, `apps/backend/src/modules/finance/`, new `.github/workflows/invoice-retention-purge.yml`.
-- **Tasks:** Adopt `invoices/<env>/<YYYY>/<MM>/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` (plus coexistence rule `#1`) with backwards-compatible reads for existing S3 keys during transition; implement post-verify single-version pruning (`Upload New -> Verify -> Mark Old PURGED -> Delete Old`); build monthly `DRY_RUN=true`-default retention workflow purging objects with `generatedAt` older than 3 calendar months (IST) via Supabase Storage API (never direct SQL) while skipping active uploads/retries and keeping DB audit snapshots (`PURGED` UI badge, disabled download URL).
+- **Files Touched:** `apps/backend/src/infrastructure/storage/invoice-s3.util.ts`, `apps/backend/src/workers/`, `apps/backend/src/modules/finance/`, `.github/workflows/invoice-retention-purge.yml`.
+- **Tasks:** Adopted `invoices/<env>/<YYYY>/<MM>/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` (plus coexistence rule `#1` for `discharge-settlement.pdf`) with backwards-compatible reads for existing S3 keys; implemented post-verify single-version pruning (`Upload New -> Verify -> Mark Old PURGED -> Delete Old`); built monthly `DRY_RUN=true`-default retention workflow (`npm run worker:invoice-retention-purge`) purging objects with `generatedAt` older than 3 calendar months (IST) via Supabase Storage API while keeping DB audit snapshots (`PURGED` UI badge, disabled download URL).
 
-### Phase F — Daily Supabase DB & Storage Monitoring
+### Phase F — Daily Supabase DB & Storage Monitoring *(COMPLETE — Implemented `2026-12-22`)*
 - **Depends On:** Phase B (`system_storage_alert_states`), Phase A (`#9`).
-- **Files Touched (Future):** `apps/backend/src/workers/` / `src/scripts/`, `.github/workflows/storage-usage-monitor.yml`.
-- **Tasks:** Scheduled at **`37 2 * * *`** (`08:07 AM IST`) + `workflow_dispatch`; measure `pg_database_size(current_database())` (DB limit default `500 MB`, `70/80/90%`) and read-only deduplicated Supabase Storage totals by category (`Public Media`, `Patient Photographs`, `Invoices`, `Other Documents`, `Total`; default `1000 MB`, `60/70/80%`); email `SUPER_ADMIN` via Resend; persist alert severity & cooldown/recovery state in PostgreSQL; fail loudly (never report `0 MB`) on DB/S3 errors.
+- **Files Touched:** `apps/backend/src/workers/storage-usage-monitor.processor.ts`, `.github/workflows/storage-usage-monitor.yml`.
+- **Tasks:** Scheduled at **`37 2 * * *`** (`08:07 AM IST`) + `workflow_dispatch`; measures `pg_database_size(current_database())` (`DATABASE_STORAGE_LIMIT_MB=500`, `70/80/90%`) and read-only deduplicated Supabase Storage totals by category (`Public Media`, `Patient Photographs`, `Invoices`, `Other Documents`, `Total`; `OBJECT_STORAGE_LIMIT_MB=1000`, `60/70/80%`); emails `SUPER_ADMIN` via Resend; persists alert severity & cooldown (`STORAGE_MONITOR_COOLDOWN_HOURS=24`) + recovery state in PostgreSQL; fails loudly on DB/S3 errors.
 
-### Phase G — Backup Retention Update (5 Daily + 1 Monthly Snapshot)
-- **Depends On:** Ready (`#8` locked).
-- **Files Touched (Future):** `.github/workflows/db-backup.yml`, `apps/backend/src/infrastructure/backup/backup-retention.util.ts`, `backup.service.ts`, `test/unit/backup-crypto-retention.spec.ts`.
-- **Tasks:** Set `BACKUP_RETENTION_DAYS=5`, `WEEKS=0`, `MONTHS=1`; verify `selectBackupsToPrune` retains max `5` newest verified daily backups plus `1` monthly snapshot (`<= 6` objects max) and deletes paired `.meta.json` objects; harden `db:restore -- --latest` to verify manifest completeness before selecting newest candidate and retain `--key` emergency fallback.
+### Phase G — Backup Retention Update (5 Daily + 1 Monthly Snapshot) *(COMPLETE — Implemented `2026-12-22`)*
+- **Depends On:** Phase A (`#8`).
+- **Files Touched:** `.github/workflows/db-backup.yml`, `apps/backend/src/infrastructure/backup/backup-retention.util.ts`, `backup.service.ts`, `test/unit/backup-crypto-retention.spec.ts`.
+- **Tasks:** Set `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1`; verified `selectBackupsToPrune` retains max `5` newest verified daily backups plus `1` monthly snapshot (`<= 6` objects max) and deletes paired `.meta.json` objects; hardened `db:restore -- --latest` to verify manifest completeness before selecting newest candidate while retaining `--key` emergency fallback.
 
-### Phase H — Automatic Patient Admission Archiving (Private Backblaze B2)
+### Phase H — Automatic Patient Admission Archiving (Private Backblaze B2) *(COMPLETE — Implemented `2026-12-22`)*
 - **Depends On:** Phases B (`patient_finance_profiles` FK decoupling + `patient_archive_index`), A (`#2`, `#3`, `#7`).
-- **Files Touched (Future):** `apps/backend/src/modules/admissions/`, `apps/backend/src/infrastructure/backup/`, `apps/backend/admin-ui/src/pages/admissions/`, `.github/workflows/admission-archive-reconcile.yml`.
-- **Tasks:** Dedicated **Discharged confirmation modal** in UI -> validate discharge rules (including historical/previous discharge routing & `Asia/Kolkata` date checks `#7`) -> settle finance/discharge statement & sync `PatientFinanceProfile` -> generate patient-scoped `.sql.zst.enc` (+ encrypted JSON sidecar if `#4` Option A) -> upload to `bsf-patient-admission-archive-preprod` / `-prod` -> verify checksum & `patient_archive_index` (`ARCHIVED`) -> delete active `patient_admissions` row **only after verification** -> reconciliation workflow for failed/stuck `ARCHIVING` states.
+- **Files Touched:** `apps/backend/src/modules/admissions/`, `apps/backend/src/workers/admission-archive-reconcile.processor.ts`, `apps/backend/admin-ui/src/pages/admissions/`, `.github/workflows/admission-archive-reconcile.yml`.
+- **Tasks:** Implemented **Discharged confirmation modal** in UI -> validated discharge rules & `Asia/Kolkata` date checks (`#7` + `NEEDS_REVIEW`) -> settled finance/discharge statement & synced `PatientFinanceProfile` -> generated patient-scoped `.sql.zst.enc` + encrypted JSON sidecar -> uploaded to `bsf-patient-admission-archive-preprod` / `-prod` (`ADMISSION_ARCHIVE_S3_*`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`) -> verified checksum & `patient_archive_index` (`ARCHIVED`) -> deleted active `patient_admissions` row **only after verification** -> added weekly `admission-archive-reconcile.yml` (`0 22 * * 6`).
 
-### Phase I — Read-Only Admission Archive Viewer & Verified Restore
+### Phase I — Read-Only Admission Archive Viewer & Verified Restore *(COMPLETE — Implemented `2026-12-22`)*
 - **Depends On:** Phase H.
-- **Files Touched (Future):** `apps/backend/src/modules/admissions/` (or new `ArchivesModule`), `apps/backend/admin-ui/src/pages/admissions/AdmissionArchivePage.tsx`, `navigation.ts`.
-- **Tasks:** Admin UI `Admission Archive` page searchable by Patient Name/ID (`patient_archive_index`); decrypt & display full dossier **read-only without inserting into `patient_admissions`** (`#4`, audit-logged, zero public APIs); implement idempotent `Restore` workflow (confirm -> download B2 -> verify SHA-256 & GCM auth tag -> decrypt/decompress -> validate patient identity & non-duplicate active row -> insert into DB -> verify -> mark `RESTORED` -> delete B2 archive only after DB verify; log cleanup failure safely).
+- **Files Touched:** `apps/backend/src/modules/admissions/`, `apps/backend/admin-ui/src/pages/admissions/AdmissionArchivesPage.tsx`, `navigation.ts`.
+- **Tasks:** Implemented `/admin/admissions/archives` searchable by Patient Name/ID (`patient_archive_index`); decrypts paired JSON sidecar **read-only without inserting into `patient_admissions`** (`#4`, audit-logged, zero public APIs); implemented idempotent `Restore` workflow (confirm -> download B2 -> verify SHA-256 & GCM auth tag -> decrypt/decompress -> validate patient identity & non-duplicate active row -> insert into DB -> verify -> mark `RESTORED` -> delete B2 archive only after DB verify; `admission:archive:read` / `admission:archive:restore`).
 
-### Phase J — Post-Discharge Financial Retention & Cleanup
-- **Depends On:** Phases B, E, H (`#6` Locked: B2 Encrypted Export First).
-- **Files Touched (Future):** `apps/backend/src/workers/`, `.github/workflows/finance-retention-cleanup.yml`.
-- **Tasks:** Monthly GHA (`DRY_RUN=true` default, strict environment verification) targeting `admissionStatus = DISCHARGED`, `dischargeDate >= 3 calendar months ago (IST)`, `outstandingBalance = 0`, zero pending transactions, zero active statement/email jobs (respecting advance-credit policy); exports & encrypts each eligible patient's settled finance ledger to private Backblaze B2 **first**, then cleans PostgreSQL ledger rows transactionally while preserving immutable `audit_logs` and generating eligibility report before any live run.
+### Phase J — Post-Discharge Financial Retention & Cleanup *(COMPLETE — Implemented `2026-12-22`)*
+- **Depends On:** Phases B, E, H (`#6`).
+- **Files Touched:** `apps/backend/src/workers/finance-retention-cleanup.processor.ts`, `.github/workflows/finance-retention-cleanup.yml`.
+- **Tasks:** Monthly GHA (`45 21 2 * *`, `DRY_RUN=true` default, strict environment verification) targeting `admissionStatus = DISCHARGED`, `dischargeDate >= 3 calendar months ago (IST)`, `outstandingBalance = 0`, zero pending transactions, zero active statement/email jobs; exports & encrypts each eligible patient's settled finance ledger to private Backblaze B2 **first**, then cleans PostgreSQL ledger rows transactionally while preserving immutable `audit_logs`.
 
-### Phase K — Full Regression & Pre-Production Validation
-- **Depends On:** Phases C–J deployed on isolated Pre-Production (`Vercel + Railway + ap-northeast-1 Supabase + bsf-*-preprod`).
-- **Scope:** Re-run full existing public website + Admin Portal + Finance + Worker regression suites (`§23.1`), execute all new automated unit/integration/E2E feature tests (`§23.2`), run `DRY_RUN=true` dry-run checks across all destructive workflows, test migration rollbacks, B2 restore drills, and archive round-trip recovery without touching Prod data.
+### Phase K — Full Regression & Pre-Production Validation *(IN PROGRESS — Codebase & Local Backend E2E Verified)*
+- **Depends On:** Phases B–J deployed on isolated Pre-Production (`Vercel + Railway + ap-northeast-1 Supabase + bsf-*-preprod`).
+- **Scope:** Local verification passed (`apps/backend`: `36/36` unit files / `196` tests, `26/26` E2E files / `111` tests, `oxlint`, `nest build` + `admin-ui`; `apps/frontend`: `7/7` unit files / `24` tests, `tsc`, `eslint`, `next build`). Remaining Pre-Prod steps: apply migration `20261223000000_phase_b_finance_profile_and_archive_schema`, run `npm run migrate:patient-photos`, run Playwright suite in `apps/frontend`, execute `DRY_RUN=true` dry-run checks across retention/cleanup/reconcile workflows, and verify B2 restore drills & archive round-trip recovery.
 
 ### Phase L — Production Release Readiness & Sign-Off
 - **Depends On:** Phase K green on Pre-Production + signed checklist.

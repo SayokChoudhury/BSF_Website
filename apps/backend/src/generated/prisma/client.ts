@@ -157,6 +157,26 @@ export type Faq = Prisma.FaqModel
  */
 export type PatientAdmission = Prisma.PatientAdmissionModel
 /**
+ * Model PatientFinanceProfile
+ * 
+ */
+export type PatientFinanceProfile = Prisma.PatientFinanceProfileModel
+/**
+ * Model AdmissionEpisode
+ * 
+ */
+export type AdmissionEpisode = Prisma.AdmissionEpisodeModel
+/**
+ * Model PatientArchiveIndex
+ * 
+ */
+export type PatientArchiveIndex = Prisma.PatientArchiveIndexModel
+/**
+ * Model SystemStorageAlertState
+ * 
+ */
+export type SystemStorageAlertState = Prisma.SystemStorageAlertStateModel
+/**
  * Model PatientFinancialTransaction
  * 
  */

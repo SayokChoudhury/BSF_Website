@@ -6,6 +6,7 @@ import {
   useParams,
 } from 'react-router-dom';
 import {
+  Archive,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -34,6 +35,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
+  archivePatientAdmission,
   createAdminAdmission,
   deleteAdmissionPatientPhoto,
   exportAdmissionDocument,
@@ -106,6 +108,7 @@ export function AdmissionsPage() {
   const canViewFinance = hasPermission('finance:read');
   const canVerifyGuardian = hasPermission('admission:guardian:verify');
   const canGenerateStatements = hasPermission('finance:statements:generate');
+  const canArchiveRead = hasPermission('admission:archive:read');
 
   // Search / filter state matching search mock
   const [autocompleteValue, setAutocompleteValue] = React.useState(
@@ -161,6 +164,9 @@ export function AdmissionsPage() {
   const [dischargeDateInput, setDischargeDateInput] = React.useState('');
   const [guardianBusy, setGuardianBusy] = React.useState(false);
   const [confirmDischargeOpen, setConfirmDischargeOpen] = React.useState(false);
+  const [confirmSaveDischargedOpen, setConfirmSaveDischargedOpen] =
+    React.useState(false);
+  const [confirmArchiveOpen, setConfirmArchiveOpen] = React.useState(false);
   const preserveNoticeOnNextRouteRef = React.useRef(false);
 
   const isFormView = isCreateRoute || editingFromDossier;
@@ -400,10 +406,27 @@ export function AdmissionsPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    const isMarkingDischarged =
+      formValues.admissionStatus.trim().toLowerCase() === 'discharged';
+    if (isMarkingDischarged && !formValues.dischargeDate.trim()) {
+      setError(
+        'Discharge Date is required when Admission Status is marked Discharged.',
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (
+      formValues.dischargeDate.trim() &&
+      formValues.dischargeDate.trim() < formValues.admissionDate.trim()
+    ) {
+      setError('Discharge Date cannot be earlier than Admission Date.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (
       editingFromDossier &&
       selectedRecord &&
-      formValues.admissionStatus.trim().toLowerCase() === 'discharged' &&
+      isMarkingDischarged &&
       linkedFinanceSummary &&
       linkedFinanceSummary.balanceDueInr > 0
     ) {
@@ -422,6 +445,20 @@ export function AdmissionsPage() {
       return;
     }
 
+    const transitioningToDischarged =
+      isMarkingDischarged &&
+      (!selectedRecord ||
+        selectedRecord.admissionStatus.trim().toLowerCase() !== 'discharged');
+    if (transitioningToDischarged && !confirmSaveDischargedOpen) {
+      setConfirmSaveDischargedOpen(true);
+      return;
+    }
+
+    await executeFormSave();
+  }
+
+  async function executeFormSave() {
+    setConfirmSaveDischargedOpen(false);
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -630,23 +667,41 @@ export function AdmissionsPage() {
                 </Button>
               ) : null}
             </React.Fragment>
-          ) : canWrite ? (
+          ) : (
             <React.Fragment key="adm-list-actions">
-              <Button
-                key="adm-btn-new"
-                type="button"
-                onClick={() => navigate('/admissions/new')}
-              >
-                <UserPlus className="h-4 w-4" />
-                <span>+ New Admission</span>
-              </Button>
+              {canArchiveRead ? (
+                <Link
+                  to="/admissions/archives"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#D8E3E1] bg-white px-3.5 text-sm font-medium text-[#1A2423] hover:bg-[#F8FAF9]"
+                >
+                  <Archive className="h-4 w-4 text-[#1E5F5B]" />
+                  <span>Admission Archive</span>
+                </Link>
+              ) : null}
+              {canWrite ? (
+                <Button
+                  key="adm-btn-new"
+                  type="button"
+                  onClick={() => navigate('/admissions/new')}
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>+ New Admission</span>
+                </Button>
+              ) : null}
             </React.Fragment>
-          ) : null}
+          )}
         </div>
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
+      {selectedRecord?.needsDateReview ? (
+        <Alert variant="warning">
+          <strong>NEEDS_REVIEW:</strong>{' '}
+          {selectedRecord.dateReviewNote ||
+            'Legacy admission/discharge dates require clinical verification. Open Edit Dossier to confirm valid dates.'}
+        </Alert>
+      ) : null}
 
       {/* ================================================================= */}
       {/* VIEW 1: 2-COLUMN 6-SECTION INTAKE / EDIT FORM (/admissions/new)   */}
@@ -1136,6 +1191,20 @@ export function AdmissionsPage() {
                     }}
                   >
                     <span>Final Discharge Settlement</span>
+                  </Button>
+                ) : null}
+                {canWrite &&
+                selectedRecord.admissionStatus.trim().toLowerCase() ===
+                  'discharged' ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={guardianBusy}
+                    onClick={() => setConfirmArchiveOpen(true)}
+                  >
+                    <Archive className="h-3.5 w-3.5 text-[#1E5F5B]" />
+                    <span>Archive Dossier to B2</span>
                   </Button>
                 ) : null}
               </div>
@@ -1986,6 +2055,53 @@ export function AdmissionsPage() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             } finally {
               setConfirmDischargeOpen(false);
+              setGuardianBusy(false);
+            }
+          })();
+        }}
+      />
+      <ExpensiveActionConfirmModal
+        open={confirmSaveDischargedOpen}
+        actionLabel={`Confirm marking "${formValues.patientName}" Discharged (validates dues, sets discharge date, and enables encrypted B2 admission archival while preserving finance ledger)`}
+        onCancel={() => setConfirmSaveDischargedOpen(false)}
+        onConfirm={() => void executeFormSave()}
+      />
+      <ExpensiveActionConfirmModal
+        open={confirmArchiveOpen}
+        actionLabel={
+          selectedRecord
+            ? `Archive "${selectedRecord.patientName}" (${selectedRecord.patientId}) to private Backblaze B2 (.sql.zst.enc + sidecar) and remove active admission row (all finance & statements remain intact)`
+            : undefined
+        }
+        onCancel={() => setConfirmArchiveOpen(false)}
+        onConfirm={() => {
+          if (!selectedRecord) return;
+          void (async () => {
+            setGuardianBusy(true);
+            setError(null);
+            try {
+              const archived = await archivePatientAdmission(
+                selectedRecord.patientName,
+                {
+                  dischargeDate: selectedRecord.dischargeDate ?? undefined,
+                },
+              );
+              setConfirmArchiveOpen(false);
+              preserveNoticeOnNextRouteRef.current = true;
+              setNotice(
+                `Archived "${archived.patientName}" (${archived.patientId}) to encrypted private Backblaze B2 storage.`,
+              );
+              void loadStats();
+              navigate(canArchiveRead ? '/admissions/archives' : '/admissions');
+            } catch (err) {
+              setConfirmArchiveOpen(false);
+              setError(
+                err instanceof ApiClientError
+                  ? err.message
+                  : 'Failed to archive patient admission to B2.',
+              );
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            } finally {
               setGuardianBusy(false);
             }
           })();

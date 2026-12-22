@@ -1,0 +1,99 @@
+name: Settled Finance Retention Cleanup (B2 Export + 3-Calendar-Month IST)
+
+on:
+  schedule:
+    # Monthly at 03:15 AM IST on the 3rd of each month (21:45 UTC on the 2nd)
+    - cron: "45 21 2 * *"
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target deployment environment secrets"
+        required: true
+        type: choice
+        default: preprod
+        options:
+          - preprod
+          - production
+      dry_run:
+        description: "Dry run only (default true — set false to export to B2 and clean eligible PostgreSQL finance rows)"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finance-retention-cleanup-${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup-settled-finance:
+    name: Export Settled Finance Ledgers to B2 & Clean >=3-Month Discharged Rows
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Check required database & B2 archive secrets
+        id: check-secrets
+        working-directory: ${{ github.workspace }}
+        env:
+          HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
+          HAS_KEY: ${{ secrets.ADMISSION_ARCHIVE_ENCRYPTION_KEY != '' || secrets.BACKUP_ENCRYPTION_KEY != '' }}
+          HAS_B2: ${{ (secrets.ADMISSION_ARCHIVE_S3_BUCKET != '' || secrets.BACKUP_S3_BUCKET != '') && (secrets.ADMISSION_ARCHIVE_S3_ACCESS_KEY != '' || secrets.BACKUP_S3_ACCESS_KEY != '') }}
+        run: |
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ] || [ "$HAS_B2" != "true" ]; then
+            echo "::notice::Finance retention cleanup secrets are incomplete. Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install backend dependencies and generate Prisma Client
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
+        run: npm ci --no-audit --no-fund && npx prisma generate
+
+      - name: Run B2-backed finance retention cleanup (Zero-PII output)
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          NODE_ENV: production
+          DRY_RUN: ${{ inputs.dry_run != false && 'true' || 'false' }}
+          TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
+          PG_POOL_MAX: "3"
+          ADMISSION_ARCHIVE_ENCRYPTION_KEY: ${{ secrets.ADMISSION_ARCHIVE_ENCRYPTION_KEY }}
+          ADMISSION_ARCHIVE_S3_ENDPOINT: ${{ secrets.ADMISSION_ARCHIVE_S3_ENDPOINT }}
+          ADMISSION_ARCHIVE_S3_REGION: ${{ secrets.ADMISSION_ARCHIVE_S3_REGION }}
+          ADMISSION_ARCHIVE_S3_BUCKET: ${{ secrets.ADMISSION_ARCHIVE_S3_BUCKET }}
+          ADMISSION_ARCHIVE_S3_ACCESS_KEY: ${{ secrets.ADMISSION_ARCHIVE_S3_ACCESS_KEY }}
+          ADMISSION_ARCHIVE_S3_SECRET_KEY: ${{ secrets.ADMISSION_ARCHIVE_S3_SECRET_KEY }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY: ${{ secrets.BACKUP_S3_ACCESS_KEY }}
+          BACKUP_S3_SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_KEY }}
+        run: |
+          if [ "$DRY_RUN" = "false" ]; then
+            npm run --silent worker:finance-retention-cleanup -- --execute --confirm-env="$TARGET_ENV"
+          else
+            npm run --silent worker:finance-retention-cleanup -- --dry-run --confirm-env="$TARGET_ENV"
+          fi

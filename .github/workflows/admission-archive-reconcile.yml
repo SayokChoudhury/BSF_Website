@@ -1,0 +1,85 @@
+name: Admission Archive Reconcile & Verification
+
+on:
+  schedule:
+    # Weekly Sunday at 03:30 AM IST (Saturday 22:00 UTC)
+    - cron: "0 22 * * 6"
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target deployment environment secrets"
+        required: true
+        type: choice
+        default: preprod
+        options:
+          - preprod
+          - production
+      dry_run:
+        description: "Dry run only (default true — set false to reset stale ARCHIVING rows)"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admission-archive-reconcile-${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+  cancel-in-progress: false
+
+jobs:
+  reconcile-admission-archives:
+    name: Reconcile Stale Admission Archive Jobs
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Check required database secrets
+        id: check-secrets
+        working-directory: ${{ github.workspace }}
+        env:
+          HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ]; then
+            echo "::notice::BSF_DATABASE_URL is not configured. Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install backend dependencies and generate Prisma Client
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
+        run: npm ci --no-audit --no-fund && npx prisma generate
+
+      - name: Reconcile admission archive index state (Zero-PII output)
+        if: steps.check-secrets.outputs.ready == 'true'
+        env:
+          NODE_ENV: production
+          DRY_RUN: ${{ inputs.dry_run != false && 'true' || 'false' }}
+          TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
+          PG_POOL_MAX: "3"
+        run: |
+          if [ "$DRY_RUN" = "false" ]; then
+            npm run --silent worker:admission-archive-reconcile -- --execute --confirm-env="$TARGET_ENV"
+          else
+            npm run --silent worker:admission-archive-reconcile -- --dry-run --confirm-env="$TARGET_ENV"
+          fi

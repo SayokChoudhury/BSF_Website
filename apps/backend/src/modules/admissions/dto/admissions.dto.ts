@@ -255,6 +255,8 @@ export interface PatientAdmissionListItemView {
   assignedCounsellor: string | null;
   assignedRoomBedNo: string | null;
   reasonForAdmission: string | null;
+  needsDateReview: boolean;
+  dateReviewNote: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -279,6 +281,8 @@ export interface PatientAdmissionDetailView {
   statementEmailExcluded: boolean;
   statementEmailExclusionReason: string | null;
   lastSettledCutoffAt: string | null;
+  needsDateReview: boolean;
+  dateReviewNote: string | null;
   patientPhotoUrl: string | null;
   admissionDate: string;
   admissionTime: string | null;
@@ -373,3 +377,49 @@ export const updateGuardianEmailPreferencesSchema = z
 export type UpdateGuardianEmailPreferencesInput = z.infer<
   typeof updateGuardianEmailPreferencesSchema
 >;
+
+export const archiveUuidParamSchema = z.uuid({
+  message: 'Valid archive UUID identifier is required.',
+});
+
+export const archiveAdmissionSchema = z.object({
+  dischargeDate: optionalDateOnly(),
+  note: z.string().trim().max(300).optional(),
+});
+
+export type ArchiveAdmissionInput = z.infer<typeof archiveAdmissionSchema>;
+
+export const listAdmissionArchivesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(160).optional(),
+  archiveStatus: z
+    .enum([
+      'PENDING',
+      'ARCHIVING',
+      'ARCHIVED',
+      'FAILED',
+      'RESTORE_PENDING',
+      'RESTORED',
+    ])
+    .optional(),
+});
+
+export type ListAdmissionArchivesQuery = z.infer<
+  typeof listAdmissionArchivesQuerySchema
+>;
+
+export interface AdmissionArchiveListItemView {
+  id: string;
+  patientId: string;
+  patientName: string;
+  guardianName: string | null;
+  guardianPhoneNumber: string | null;
+  admissionDate: string;
+  dischargeDate: string;
+  archiveStatus: string;
+  archiveFormatVersion: string;
+  archivedAt: string | null;
+  restoredAt: string | null;
+  updatedAt: string;
+}

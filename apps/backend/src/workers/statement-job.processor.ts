@@ -147,13 +147,14 @@ export class StatementJobProcessor {
       const targetKey =
         version.storageKey ??
         this.storage.buildStatementObjectKey({
-          environment: env.nodeEnv === 'production' ? 'prod' : 'preprod',
+          environment: env.nodeEnv === 'production' ? 'production' : 'preprod',
           billingYearMonth: version.statement.billingYearMonth,
           periodEnd: version.statement.periodEnd,
           statementId: version.statementId,
           patientName: version.statement.patient.patientName,
           patientId: version.statement.patient.patientId,
           versionNumber: version.versionNumber,
+          isFinalSettlement: version.statement.isFinalSettlement,
         });
 
       // Partial failure recovery: if previous attempt already uploaded the exact PDF cleanly,
@@ -182,6 +183,7 @@ export class StatementJobProcessor {
             statementId: version.statementId,
             statementVersionId: version.id,
             isFinalSettlement: version.statement.isFinalSettlement,
+            billingYearMonth: version.statement.billingYearMonth,
             patientName: version.statement.patient.patientName,
             periodEnd: version.statement.periodEnd,
             storageBucket: version.storageBucket,
@@ -284,6 +286,7 @@ export class StatementJobProcessor {
         statementId: version.statementId,
         statementVersionId: version.id,
         isFinalSettlement: version.statement.isFinalSettlement,
+        billingYearMonth: version.statement.billingYearMonth,
         patientName: version.statement.patient.patientName,
         periodEnd: version.statement.periodEnd,
         storageBucket: targetBucket,
@@ -398,6 +401,7 @@ export class StatementJobProcessor {
       statementId: string;
       statementVersionId: string;
       isFinalSettlement: boolean;
+      billingYearMonth?: string | null;
       patientName: string;
       periodEnd: Date;
       storageBucket: string;
@@ -408,6 +412,8 @@ export class StatementJobProcessor {
     },
   ): Promise<void> {
     const now = new Date();
+    const supersededToDelete: Array<{ bucket: string; key: string }> = [];
+
     await this.prisma.$transaction(async (tx) => {
       await tx.patientStatementVersion.update({
         where: { id: meta.statementVersionId },
@@ -428,6 +434,92 @@ export class StatementJobProcessor {
         data: { latestReadyVersionId: meta.statementVersionId },
       });
 
+      // Prune prior READY PDFs for the same patient + period + statement kind (#1: never
+      // purge a valid discharge-settlement PDF when regenerating a monthly statement).
+      if (typeof tx.patientStatementVersion.findMany === 'function') {
+        const priorReady = await tx.patientStatementVersion.findMany({
+          where: {
+            id: { not: meta.statementVersionId },
+            artifactStatus: StatementArtifactStatus.READY,
+            OR: [
+              { statementId: meta.statementId },
+              ...(meta.billingYearMonth
+                ? [
+                    {
+                      statement: {
+                        patientName: meta.patientName,
+                        billingYearMonth: meta.billingYearMonth,
+                        isFinalSettlement: meta.isFinalSettlement,
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          },
+          select: {
+            id: true,
+            statementId: true,
+            storageBucket: true,
+            storageKey: true,
+          },
+        });
+
+        if (priorReady.length > 0) {
+          const activeEmailVersionIds = new Set<string>();
+          if (typeof tx.emailDeliveryJob?.findMany === 'function') {
+            const activeEmails = await tx.emailDeliveryJob.findMany({
+              where: {
+                statementVersionId: { in: priorReady.map((v) => v.id) },
+                OR: [
+                  {
+                    queueStatus: {
+                      in: [
+                        JobQueueStatus.PENDING,
+                        JobQueueStatus.PROCESSING,
+                        JobQueueStatus.RETRY,
+                      ],
+                    },
+                  },
+                  {
+                    deliveryStatus: {
+                      in: ['PENDING', 'PROCESSING'],
+                    },
+                  },
+                ],
+              },
+              select: { statementVersionId: true },
+            });
+            for (const item of activeEmails) {
+              if (item.statementVersionId) {
+                activeEmailVersionIds.add(item.statementVersionId);
+              }
+            }
+          }
+
+          const prunable = priorReady.filter(
+            (v) => !activeEmailVersionIds.has(v.id),
+          );
+          if (prunable.length > 0) {
+            await tx.patientStatementVersion.updateMany({
+              where: { id: { in: prunable.map((v) => v.id) } },
+              data: { artifactStatus: StatementArtifactStatus.PURGED },
+            });
+            for (const oldVer of prunable) {
+              if (
+                oldVer.storageBucket &&
+                oldVer.storageKey &&
+                oldVer.storageKey !== meta.storageKey
+              ) {
+                supersededToDelete.push({
+                  bucket: oldVer.storageBucket,
+                  key: oldVer.storageKey,
+                });
+              }
+            }
+          }
+        }
+      }
+
       if (meta.isFinalSettlement) {
         await tx.patientAdmission.update({
           where: { patientName: meta.patientName },
@@ -446,5 +538,28 @@ export class StatementJobProcessor {
         },
       });
     });
+
+    // Only delete obsolete physical objects AFTER DB transaction commits & new HeadObject passed.
+    if (
+      supersededToDelete.length > 0 &&
+      typeof this.storage.deleteStatementObject === 'function'
+    ) {
+      for (const obsolete of supersededToDelete) {
+        try {
+          await this.storage.deleteStatementObject(
+            obsolete.bucket,
+            obsolete.key,
+          );
+          this.logger.log(
+            `Pruned superseded invoice PDF key=${obsolete.key} after new version READY`,
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          this.logger.warn(
+            `Failed to prune superseded invoice object key=${obsolete.key}: ${msg}`,
+          );
+        }
+      }
+    }
   }
 }

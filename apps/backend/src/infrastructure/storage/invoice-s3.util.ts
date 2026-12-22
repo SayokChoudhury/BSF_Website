@@ -2,9 +2,11 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -16,6 +18,14 @@ export const MAX_INVOICE_PRESIGN_TTL_SECONDS = 300;
 export const DEFAULT_INVOICE_PRESIGN_TTL_SECONDS = 180;
 export const MAX_STATEMENT_PDF_BYTES = 15 * 1024 * 1024;
 export const MAX_PATIENT_PHOTO_FETCH_BYTES = 2 * 1024 * 1024;
+export const PRIVATE_PATIENT_PHOTO_PREFIX = 'patient-photos/';
+
+export function isPrivatePatientPhotoKey(
+  key: string | null | undefined,
+): boolean {
+  if (!key || !key.trim()) return false;
+  return key.trim().replace(/^\/+/, '').startsWith(PRIVATE_PATIENT_PHOTO_PREFIX);
+}
 
 const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const ALLOWED_ICON_MIMES = new Set([
@@ -144,6 +154,7 @@ export interface BuildInvoiceStatementObjectKeyInput {
   patientName?: string | null;
   patientId?: string | null;
   versionNumber: number;
+  isFinalSettlement?: boolean;
 }
 
 export function buildInvoiceStatementObjectKey(
@@ -151,18 +162,68 @@ export function buildInvoiceStatementObjectKey(
 ): string {
   const { year, month } = resolveIstYearMonthParts(input);
   const envSegment = input.environment.replace(/[^a-zA-Z0-9_-]/g, '') || 'preprod';
+
+  if (input.patientName && input.patientId) {
+    const safeName = sanitizeKeySegment(input.patientName, 'Patient', 60);
+    const safeId = sanitizeKeySegment(input.patientId, 'ID', 40);
+    const leaf = input.isFinalSettlement
+      ? 'discharge-settlement.pdf'
+      : 'monthly-statement.pdf';
+    return `invoices/${envSegment}/${year}/${month}/${safeName}_${safeId}/${leaf}`;
+  }
+
   const stmtSegment = input.statementId.replace(/[^a-zA-Z0-9_-]/g, '');
-  const filename =
-    input.patientName && input.patientId
-      ? buildInvoiceStatementPdfFilename({
-          patientName: input.patientName,
-          patientId: input.patientId,
-          billingYearMonth: input.billingYearMonth,
-          periodEnd: input.periodEnd,
-          versionNumber: input.versionNumber,
-        })
-      : `version-${String(input.versionNumber)}.pdf`;
-  return `invoices/${envSegment}/${year}/${month}/${stmtSegment}/${filename}`;
+  return `invoices/${envSegment}/${year}/${month}/${stmtSegment}/version-${String(input.versionNumber)}.pdf`;
+}
+
+export interface ListedS3Object {
+  key: string;
+  lastModified?: Date;
+  sizeBytes?: number;
+}
+
+export async function listPrivateObjects(
+  client: S3Client,
+  bucket: string,
+  prefix: string,
+): Promise<ListedS3Object[]> {
+  const results: ListedS3Object[] = [];
+  let continuationToken: string | undefined;
+
+  do {
+    const resp = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: normalizeObjectKey(prefix),
+        ContinuationToken: continuationToken,
+      }),
+    );
+    for (const item of resp.Contents ?? []) {
+      if (item.Key) {
+        results.push({
+          key: item.Key,
+          lastModified: item.LastModified,
+          sizeBytes: item.Size,
+        });
+      }
+    }
+    continuationToken = resp.IsTruncated ? resp.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  return results;
+}
+
+export async function deletePrivateObject(
+  client: S3Client,
+  bucket: string,
+  key: string,
+): Promise<void> {
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: bucket,
+      Key: normalizeObjectKey(key),
+    }),
+  );
 }
 
 export function isS3NotFoundError(error: unknown): boolean {

@@ -3,8 +3,8 @@
 
 | Metadata | Details |
 | :--- | :--- |
-| **Document Status** | Active Reference Specification (`Sections 1–8` Implemented/Baseline; `Sections 9–17` Expansion Specifications) |
-| **Version** | `2.0` |
+| **Document Status** | Active Reference Specification (`Sections 1–17` `CURRENTLY IMPLEMENTED` & Locally Verified; `Phase K` Pre-Prod Dry-Run Rollout Active) |
+| **Version** | `2.1` |
 | **Date** | `2026-12-22` |
 | **Source Specifications** | [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md) |
 | **Scope** | End-to-End Platform Edge Cases (`apps/frontend`, `apps/backend`, PostgreSQL, Object Storage, Resend Email API / Optional SMTP, CI/CD & Deployment) |
@@ -220,7 +220,7 @@ This document catalogs potential failures, boundary conditions, abuse vectors, a
 
 ## 13. INVOICE RETENTION, DIRECTORY & VERSION PRUNING EDGE CASES (`INV-01`–`INV-14`)
 
-> **Status:** Target specification for `Phases A, E` (`architecturePlan.md` §4.5, `context.md` §9.2 `#1`).
+> **Status:** Implemented specification for `Phases A, E` (`architecturePlan.md` §4.5, `context.md` §9.2 `#1`, `.github/workflows/invoice-retention-purge.yml`).
 
 | ID | Scenario & Trigger | Risk | Expected Behaviour | Recovery Strategy & Audit | Spec Ref |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -243,7 +243,7 @@ This document catalogs potential failures, boundary conditions, abuse vectors, a
 
 ## 14. PATIENT ADMISSION ARCHIVE & RESTORE EDGE CASES (`ARC-01`–`ARC-19`)
 
-> **Status:** Target specification for `Phases B, H, I` (`architecturePlan.md` §4.5, `context.md` §9.2 `#2–#4`, `#7`).
+> **Status:** Implemented specification for `Phases B, H, I` (`architecturePlan.md` §4.5, `context.md` §9.2 `#2–#4`, `#7`; `phase-h-i-j-archive-cleanup.e2e-spec.ts` & `.github/workflows/admission-archive-reconcile.yml`).
 
 | ID | Scenario & Trigger | Risk | Expected Behaviour | Recovery Strategy & Audit | Spec Ref |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -271,7 +271,7 @@ This document catalogs potential failures, boundary conditions, abuse vectors, a
 
 ## 15. PATIENT FINANCE RETENTION & CLEANUP EDGE CASES (`FCL-01`–`FCL-11`)
 
-> **Status:** Target specification for `Phase J` (gated behind legal/trustee approval `#6`).
+> **Status:** Implemented specification for `Phase J` (`finance-retention-cleanup.yml`, `DRY_RUN=true` default, gated behind Pre-Prod sign-off `#6`).
 
 | ID | Scenario & Trigger | Risk | Expected Behaviour | Recovery Strategy & Audit | Spec Ref |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -291,7 +291,7 @@ This document catalogs potential failures, boundary conditions, abuse vectors, a
 
 ## 16. DAILY STORAGE & USAGE MONITORING EDGE CASES (`MON-01`–`MON-11`)
 
-> **Status:** Target specification for `Phase F` (`storage-usage-monitor.yml`).
+> **Status:** Implemented specification for `Phase F` (`storage-usage-monitor.yml`, `npm run worker:storage-monitor`).
 
 | ID | Scenario & Trigger | Risk | Expected Behaviour | Recovery Strategy & Audit | Spec Ref |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -311,7 +311,7 @@ This document catalogs potential failures, boundary conditions, abuse vectors, a
 
 ## 17. DATABASE BACKUP RETENTION (MAX 5) & RESTORE EDGE CASES (`BKP-01`–`BKP-10`)
 
-> **Status:** `db-backup.yml` & `db-restore-drill.yml` are `CURRENTLY IMPLEMENTED` (GFS `14/4/3`); 5-backup cap & verified `--latest` manifest hardening are planned in **`Phase G`**.
+> **Status:** `db-backup.yml` (`BACKUP_RETENTION_DAYS=5`, `WEEKS=0`, `MONTHS=1` — max `6` objects) & `db-restore-drill.yml` (`--latest` manifest verification) are `CURRENTLY IMPLEMENTED` (`Phase G`).
 
 | ID | Scenario & Trigger | Risk | Expected Behaviour | Recovery Strategy & Audit | Spec Ref |
 | :--- | :--- | :--- | :--- | :--- | :--- |

@@ -26,7 +26,7 @@ import type {
   PatientFinanceOverviewRow,
 } from '@/types/step42b';
 
-type ActiveBalanceFilter = 'ALL' | 'DUE' | 'ADVANCE' | 'SETTLED';
+type ActiveBalanceFilter = 'OUTSTANDING' | 'ALL' | 'DUE' | 'ADVANCE' | 'SETTLED';
 
 function formatInr(amount: number): string {
   return `₹${amount.toLocaleString('en-IN', {
@@ -74,7 +74,8 @@ export function PatientFinanceOverviewPage() {
   const [loading, setLoading] = React.useState(true);
   const [sendingEmail, setSendingEmail] = React.useState(false);
   const [activeFilter, setActiveFilter] =
-    React.useState<ActiveBalanceFilter>('ALL');
+    React.useState<ActiveBalanceFilter>('OUTSTANDING');
+  const [includeAllInEmail, setIncludeAllInEmail] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -105,9 +106,9 @@ export function PatientFinanceOverviewPage() {
     setError(null);
     setNotice(null);
     try {
-      const res = await emailSuperAdminFinanceOverview();
+      const res = await emailSuperAdminFinanceOverview(!includeAllInEmail);
       setNotice(
-        `Sent tabular finance overview (${res.totalPatientsReported} patient(s)) to SUPER_ADMIN recipient(s): ${res.recipients.join(', ')}.`,
+        `Sent ${res.duesOnly ? 'Outstanding Dues (> ₹0)' : 'Full Balance'} report (${res.totalPatientsReported} patient(s)) to SUPER_ADMIN recipient(s): ${res.recipients.join(', ')}.`,
       );
     } catch (err) {
       setError(
@@ -124,10 +125,16 @@ export function PatientFinanceOverviewPage() {
 
   const filteredActive = React.useMemo(() => {
     if (!data) return [];
-    return data.activePatients.filter((row) => {
-      if (activeFilter !== 'ALL' && row.balanceState !== activeFilter) {
-        return false;
-      }
+    const base =
+      activeFilter === 'OUTSTANDING'
+        ? data.outstandingPatients ?? [
+            ...data.activePatients.filter((r) => r.balanceState === 'DUE'),
+            ...data.dischargedOutstandingPatients,
+          ]
+        : data.activePatients.filter((row) =>
+            activeFilter === 'ALL' ? true : row.balanceState === activeFilter,
+          );
+    return base.filter((row) => {
       if (!normalizedQuery) return true;
       return (
         row.patientName.toLowerCase().includes(normalizedQuery) ||
@@ -173,15 +180,25 @@ export function PatientFinanceOverviewPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-[#191C1C]">
             <Wallet className="h-6 w-6 text-[#1E5F5B]" aria-hidden="true" />
-            <span>Patient Financial Balances &amp; Pending Settlements</span>
+            <span>Outstanding Dues &amp; Patient Financial Balances</span>
           </h1>
           <p className="mt-1 text-sm text-[#4A5D5B]">
-            Monitor active patient advances, pending dues, and settled accounts
-            alongside discharged patients with unsettled balances.
+            Consolidated report of active and discharged patients with
+            outstanding dues (&gt; ₹0), plus active advances and settled
+            resident balances.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#4A5D5B]">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 rounded border-[#D8E3E1] text-[#1E5F5B]"
+              checked={includeAllInEmail}
+              onChange={(e) => setIncludeAllInEmail(e.target.checked)}
+            />
+            <span>Include Advance &amp; Settled in Email</span>
+          </label>
           <Button
             type="button"
             variant="outline"
@@ -200,7 +217,9 @@ export function PatientFinanceOverviewPage() {
             <span>
               {sendingEmail
                 ? 'Sending Report...'
-                : 'Email Report to Super Admin'}
+                : includeAllInEmail
+                  ? 'Email Full Balance Report'
+                  : 'Email Outstanding Dues'}
             </span>
           </Button>
         </div>
@@ -213,7 +232,28 @@ export function PatientFinanceOverviewPage() {
 
       {/* Summary KPIs */}
       {data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <Card className="border-[#BA1A1A]/40 bg-[#FEF2F2]/60">
+            <CardContent className="p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#BA1A1A]">
+                Total Outstanding (&gt; ₹0)
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-[#BA1A1A] tabular-nums">
+                {formatInr(
+                  data.summary.totalOutstandingInr ??
+                    data.summary.activeDueTotalInr +
+                      data.summary.dischargedOutstandingTotalInr,
+                )}
+              </p>
+              <p className="mt-1 text-xs text-[#4A5D5B]">
+                {data.summary.totalOutstandingCount ??
+                  data.summary.activeDueCount +
+                    data.summary.dischargedOutstandingCount}{' '}
+                patient(s) total
+              </p>
+            </CardContent>
+          </Card>
+
           <Card className="border-[#D8E3E1]">
             <CardContent className="p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
@@ -278,8 +318,12 @@ export function PatientFinanceOverviewPage() {
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
+                {
+                  id: 'OUTSTANDING',
+                  label: `All Outstanding Dues (> ₹0) (${data?.summary.totalOutstandingCount ?? (data?.summary.activeDueCount ?? 0) + (data?.summary.dischargedOutstandingCount ?? 0)})`,
+                },
                 { id: 'ALL', label: `All Active (${data?.summary.activeCount ?? 0})` },
-                { id: 'DUE', label: `Pending Dues (${data?.summary.activeDueCount ?? 0})` },
+                { id: 'DUE', label: `Active Dues (${data?.summary.activeDueCount ?? 0})` },
                 { id: 'ADVANCE', label: `Advance (${data?.summary.activeAdvanceCount ?? 0})` },
                 { id: 'SETTLED', label: `Settled (${data?.summary.activeSettledCount ?? 0})` },
               ] as const
@@ -316,7 +360,11 @@ export function PatientFinanceOverviewPage() {
       <Card>
         <CardHeader className="border-b border-[#F1F5F4] pb-3">
           <CardTitle className="flex items-center justify-between text-base text-[#191C1C]">
-            <span>Active Patient Finances (Admitted, Active &amp; Follow-Up)</span>
+            <span>
+              {activeFilter === 'OUTSTANDING'
+                ? 'All Patients with Outstanding Dues (> ₹0)'
+                : 'Active Patient Finances (Admitted, Active & Follow-Up)'}
+            </span>
             <span className="text-xs font-normal text-[#4A5D5B] tabular-nums">
               {filteredActive.length} patient(s)
             </span>
@@ -329,7 +377,9 @@ export function PatientFinanceOverviewPage() {
             </div>
           ) : filteredActive.length === 0 ? (
             <div className="p-8 text-center text-sm text-[#4A5D5B]">
-              No active patients match this filter.
+              {activeFilter === 'OUTSTANDING'
+                ? 'No active or discharged patients currently have outstanding dues (> ₹0).'
+                : 'No active patients match this filter.'}
             </div>
           ) : (
             <div className="overflow-x-auto">

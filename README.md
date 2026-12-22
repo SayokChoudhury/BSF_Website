@@ -59,8 +59,9 @@ flowchart LR
     API --> Mail["Resend HTTPS Email API (<= 90/day) / Local Mailpit"]
     API -->|"workflow_dispatch (No PAT in UI)"| GHWorkers["GitHub Actions Off-VPS Workers & Backups"]
     GHWorkers -->|"SF-REP-04 PDFs (CONCURRENCY=1)"| InvoiceS3
-    GHWorkers -->|"Encrypted AES-256-GCM pg_dump"| B2["Private Backblaze B2 Bucket (bsf-db-backups-*)"]
-    GHWorkers -->|"Monthly Email Campaigns / Rollover"| Mail
+    GHWorkers -->|"Encrypted AES-256-GCM pg_dump (5+1)"| B2["Private Backblaze B2 (bsf-db-backups-*)"]
+    GHWorkers -->|"Admission Archives & Settled Ledgers"| B2Archive["Private B2 Archives (bsf-patient-admission-archive-*)"]
+    GHWorkers -->|"Monthly Email Campaigns & Storage Alerts"| Mail
 ```
 
 ### 3.2 Strict Application Boundaries
@@ -111,9 +112,9 @@ flowchart LR
 - **Operations Dashboard:** Live database-derived metrics for enquiries, content status summaries, and recent administrative activity scoped to the caller's permissions.
 - **Enquiry Management:** Searchable, filterable enquiry inbox, assignment workflow, status lifecycle tracking, chronological internal follow-up notes, and permission-gated CSV export.
 - **Content Management System (CMS):** Full authoring and publishing workflows for Website Pages/Sections, Services, Staff Profiles, Gallery Items, Testimonials, Announcements, Blog Articles, and FAQs.
-- **Media & Global Settings:** Centralised asset library (`bsf-*-media` retained on Supabase Storage per `DEC-08`; VPS media migration deferred) with consent tagging and global configuration for foundation identity (including Logo, Favicon, Chairman Name & Signature), Bolpur contact details, social channels, SEO defaults, donation disclosure state, and site-wide announcement banners (`Phase D` right-thumbnail redesign planned).
-- **Internal Admissions & Patient Finance (`/admin/admissions`, `/admin/finance`):** Role-gated (`SUPER_ADMIN`, `ADMIN`) 6-section patient admission dossier (`PATIENT_NAME` PK, S3 portrait, `.txt`/`.docx`/`.csv` export, guardian email verification & opt-out) paired with a 5-type active / 6-type history INR finance ledger (`BILL`, `PAYMENT`, `ADVANCE`, `ADJUSTMENT`, `REFUND` + legacy `EXPENSE` history), `/admin/finance/overview` balance tracking *(partially implemented; `Phase C` tightens `Outstanding Dues > 0` & `SUPER_ADMIN` email governance)*, and `.xlsx` export.
-- **Automated Monthly Statements & Email Campaigns (`/admin/finance/statements`, `/batches`, `/campaigns`, `/deliveries`):** Unstored ad-hoc `SF-REP-04` HTML print previews, immutable versioned S3 PDF generation (`CONCURRENCY=1` off-VPS Playwright, `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v<VERSION>.pdf`, `60–300s` presigned downloads), Chairman signature branding, queue/batch deletion & inspection modals, Resend `90/day` email campaigns (`reissue_existing` + `Send Again` resends), and Svix-verified Resend delivery webhook logs. *(Planned **`Phases B, D–J`**: `qpdf`/Ghostscript PDF optimisation, 3-calendar-month S3 invoice purge w/ `PURGED` DB state, `PatientFinanceProfile` decoupling, private Backblaze B2 patient admission archives & read-only/restore tools, daily Supabase usage monitoring, max-5 DB backup cap, and 3-mo post-discharge finance cleanup.)*
+- **Media & Global Settings:** Centralised asset library (`bsf-*-media` retained on Supabase Storage per `DEC-08`; VPS media migration deferred) with consent tagging, private `patient-photos/` separation (`#5`), and global configuration for foundation identity (including Logo, Favicon, Chairman Name & Signature), Bolpur contact details, social channels, SEO defaults, donation disclosure state, and compact right-thumbnail site-wide announcement banners (`Phase D`).
+- **Internal Admissions, Archives & Patient Finance (`/admin/admissions`, `/admin/admissions/archives`, `/admin/finance`):** Role-gated (`SUPER_ADMIN`, `ADMIN`) 6-section patient admission dossier (`PATIENT_NAME` PK, private `patient-photos/` WebP portrait proxy, `.txt`/`.docx`/`.csv` export, guardian email verification & opt-out, Discharged confirmation modal -> B2 encrypted archive `.sql.zst.enc`, read-only sidecar viewer & verified Restore) paired with `PatientFinanceProfile`-decoupled INR ledger (`BILL`, `PAYMENT`, `ADVANCE`, `ADJUSTMENT`, `REFUND` + legacy `EXPENSE` history), strict `/admin/finance/overview` **Outstanding Dues (`> 0`)** report + `SUPER_ADMIN` email dispatch (`#10`), and `.xlsx` export.
+- **Automated Monthly Statements & Email Campaigns (`/admin/finance/statements`, `/batches`, `/campaigns`, `/deliveries`):** Unstored ad-hoc `SF-REP-04` HTML print previews, immutable versioned S3 PDF generation (`CONCURRENCY=1` off-VPS Playwright + `qpdf` optimisation, patient-scoped `<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` & sibling `discharge-settlement.pdf`, `60–300s` presigned downloads, `3-calendar-month` IST purge -> `PURGED` DB status), Chairman signature branding, queue/batch deletion & inspection modals, Resend `90/day` email campaigns (`reissue_existing` + `Send Again` resends), and Svix-verified Resend delivery webhook logs. Also includes daily automated Supabase DB (`500 MB`) & Storage (`1000 MB`) monitoring (`37 2 * * *` / `08:07 AM IST`), `5 daily + 1 monthly` DB backup retention (`Phase G`), and B2-backed 3-month post-discharge settled finance cleanup (`Phase J`).
 - **Governance:** Admin user lifecycle management (with password visibility toggles across login/users/reset screens), role/permission assignment, and searchable audit log inspection.
 
 ### 5.3 Role-Based Access Control (RBAC)
@@ -125,12 +126,12 @@ Access is enforced strictly on the backend server via granular permissions mappe
 - **Planned Expansion (`STAFF` & Custom Roles):** Extensible RBAC matrix supporting `STAFF` and custom super-admin-assigned permissions for upcoming internal operational modules.
 
 ### 5.4 Logical Data Domains
-The PostgreSQL data model is organised into five cohesive domains (`apps/backend/prisma/schema.prisma`, consolidated into squashed baseline `20261222000000_init_schema`):
+The PostgreSQL data model is organised into five cohesive domains (`apps/backend/prisma/schema.prisma`, baseline `20261222000000_init_schema` + `20261223000000_phase_b_finance_profile_and_archive_schema`):
 1. **Identity, Sessions & Access Control:** Admin users, roles, granular permissions (including Step 42B & Step 64 permissions), assignments, revocable server-side sessions, and single-use password reset tokens.
 2. **Enquiries & Follow-Up Tracking:** Public enquiry submissions (with consent timestamps and retention tracking) and internal staff follow-up timelines.
 3. **CMS & Public Information:** Website pages and structured sections (with `publishedSnapshotJson` snapshots), services, staff members, gallery items, testimonials, announcements, blog articles, and FAQ categories/entries.
 4. **Media, Settings & Governance:** Object-storage media asset records, global website configuration entries, and append-only audit logs.
-5. **Admissions, Patient Finance & Statement Automation:** Patient admission dossiers (`patient_admissions` w/ guardian verification & exclusion state), 6-type INR financial ledger (`patient_financial_transactions`), idempotent statement batches (`invoice_batches`), versioned `SF-REP-04` statement metadata (`patient_statements`, `patient_statement_versions`), `FOR UPDATE SKIP LOCKED` job queues (`invoice_jobs`), and audited email delivery campaigns (`email_campaigns`, `email_delivery_jobs`).
+5. **Admissions, Archives, Patient Finance & Statement Automation:** Patient admission dossiers (`patient_admissions` w/ guardian verification & exclusion state), decoupled `patient_finance_profiles`, `admission_episodes`, and `patient_archive_index`, 6-type INR financial ledger (`patient_financial_transactions`), idempotent statement batches (`invoice_batches`), versioned `SF-REP-04` statement metadata (`patient_statements`, `patient_statement_versions` w/ `PURGED` lifecycle), `FOR UPDATE SKIP LOCKED` job queues (`invoice_jobs`), audited email delivery campaigns (`email_campaigns`, `email_delivery_jobs`), and `system_storage_alert_states`.
 
 ---
 
@@ -154,7 +155,7 @@ BSF Website/
 │       └── src/workers/   # Standalone off-VPS financial PDF & email worker CLI
 ├── docs/                  # Living architecture, implementation, deployment, context & financial specs
 │   └── financial-automation/ # 12-document Step 64 financial automation architecture pack
-├── .github/workflows/     # 9 pipelines: CI (frontend/backend), DB keepalive/backup/restore-drill, financial schedulers & workers
+├── .github/workflows/     # CI (frontend/backend), DB keepalive/backup(5+1)/restore-drill, financial schedulers & workers, storage monitor, retention & archive workflows
 ├── .gitattributes         # Cross-platform LF normalization (Windows/Linux/macOS consistent Git diffs)
 ├── .editorconfig          # Consistent editor indentation & LF defaults
 ├── ecosystem.config.cjs   # GoDaddy VPS PM2 process definitions (bsf-frontend + bsf-backend)
@@ -167,17 +168,16 @@ BSF Website/
 
 The platform follows a staged, phase-gated engineering roadmap:
 
-- **Completed (`Stages 0–8`, `Step 57`, `Step 42B`, `Step 62`, `Step 63`, `Step 64 Milestones 1–10`):**
+- **Completed (`Stages 0–8`, `Step 57`, `Step 42B`, `Step 62`, `Step 63`, `Step 64 Milestones 1–10`, and `Phases B–J` Implementation):**
   - **Architecture & Local Infrastructure:** Architectural decisions, project skeletons, strict environment validation, cross-platform LF `.gitattributes`/`.editorconfig`, and local containerised backing services.
-  - **Database & Security Foundation:** Full PostgreSQL/Prisma schema (`20261222000000_init_schema`), constraints, idempotent seed data, security middleware, audit logging, Resend HTTPS email + Svix webhook verification, session authentication, and RBAC guards.
-  - **Backend APIs & Admin Portal:** Complete REST API coverage across all public and administrative modules, plus the responsive React/Vite Admin SPA (`/admin`).
-  - **Public Website & SEO:** Complete public Next.js website covering all institutional, awareness, donation, enquiry, preview, revalidation, and SEO routes.
-  - **Admissions, Finance & Automated Statement Pipeline (`Step 42B` + `Step 64`):** Internal 6-section admission dossier, 6-type INR finance ledger, off-VPS Playwright `SF-REP-04` PDF worker (`CONCURRENCY=1`), private Supabase S3 archive storage, monthly IST schedulers (`10:30 AM` statement batcher & `12:00 PM` email dispatcher), and Chairman signatory branding.
-  - **Ops Resilience & QA Suites (`Steps 54–57`, `62–63`):** Automated unit, integration, Playwright E2E, Axe WCAG 2.2 AA suites, path-filtered CI pipelines, DB keepalive workflow, and AES-256-GCM Backblaze B2 encrypted backup & ephemeral restore drill workflows (`bsf-db-backups-preprod` / `bsf-db-backups-prod`).
-- **Next / Launch & Expansion Track (`Steps 58–61`, `Step 64 Milestones 11–12` & Proposed `Phases A–L`):**
-  - **Phase 1 Pre-Production Verification (Active):** `apps/frontend` (`https://bsf-website-woad.vercel.app/`) + `apps/backend` (`https://bsf-api-preprod.up.railway.app/`) + Pre-Prod Supabase Postgres (`ap-northeast-1`) + Backblaze B2 (`bsf-db-backups-preprod`) + GitHub `preprod` environment workflows (`Milestone 11`).
-  - **Architecture & Lifecycle Expansion (`Phases B–L` — Decisions `#1–#11` Locked `2026-12-22`; Awaiting Build Go-Ahead):** Strict `Outstanding Dues` & duplicate-send cooldown (`SUPER_ADMIN` + `ADMIN` `#10`), right-thumbnail Announcement Banner, PDF optimisation, private `patient-photos/` move (`#5`), `3-calendar-month` S3 invoice purge (`PURGED`) & sibling monthly/discharge PDFs (`#1`), daily Supabase DB/S3 monitoring (`37 2 * * *`), `5 daily + 1 monthly` DB backup retention (`#8`), `PatientFinanceProfile` decoupling, encrypted B2 patient admission archiving + sidecar read-only viewer + restore, and B2-backed 3-month post-discharge finance cleanup (`#6`). *(Existing `patientMobileNumber` + `guardianPhoneNumber` Pre-Prod schema retained per `#11`.)*
-  - **Phase 2 Production Go-Live (Sign-Off Gated):** Provision & harden the GoDaddy VPS (`apps/frontend` + `apps/backend` via PM2 & Nginx SSL), switch to Production Supabase Postgres & `bsf-db-backups-prod`, replace `[PLACEHOLDER]` copy with verified foundation records, and run production launch checks (`Milestone 12`).
+  - **Database & Security Foundation:** Full PostgreSQL/Prisma schema (`20261222000000_init_schema` + `20261223000000_phase_b_finance_profile_and_archive_schema`), `PatientFinanceProfile` decoupling trigger, `33` RBAC permissions, idempotent seed data, security middleware, audit logging, Resend HTTPS email + Svix webhook verification, session authentication, and RBAC guards.
+  - **Backend APIs & Admin Portal:** Complete REST API coverage across all public and administrative modules, plus the responsive React/Vite Admin SPA (`/admin`, `/admin/admissions/archives`, `/admin/finance/overview`).
+  - **Public Website & SEO:** Complete public Next.js website covering all institutional, awareness, donation, enquiry, preview, revalidation, SEO routes, and compact right-thumbnail `AnnouncementBanner`.
+  - **Admissions, Archives, Finance & Automated Statement Pipeline (`Step 42B` + `Step 64` + `Phases B–J`):** Internal 6-section admission dossier, private `patient-photos/` storage boundary (`#5`), B2 encrypted admission archiving (`bsf-patient-admission-archive-*`) with read-only sidecar viewer & verified Restore, 6-type INR finance ledger, strict `Outstanding Dues > 0` overview + `SUPER_ADMIN` email, off-VPS Playwright `SF-REP-04` + `qpdf` PDF worker (`CONCURRENCY=1`), patient-scoped private Supabase S3 archive storage (`monthly-statement.pdf` / `discharge-settlement.pdf`) + 3-month `PURGED` lifecycle, monthly IST schedulers (`10:30 AM` statement batcher & `12:00 PM` email dispatcher), daily Supabase DB/S3 storage monitor (`08:07 AM IST`), and 3-month post-discharge B2-backed finance cleanup (`#6`).
+  - **Ops Resilience & Local QA Suites (`Steps 54–57`, `62–63`, `Phase K` Local):** Automated unit (`36/36` backend, `7/7` frontend), integration E2E (`26/26` backend, `111` tests), Playwright/Axe accessibility baseline, path-filtered CI pipelines, DB keepalive workflow, and AES-256-GCM Backblaze B2 encrypted backup (`5 daily + 1 monthly` retention) & ephemeral restore drill workflows (`bsf-db-backups-preprod` / `bsf-db-backups-prod`).
+- **Next / Launch & Rollout Track (`Steps 58–61`, `Step 64 Milestones 11–12`, `Phases K–L`):**
+  - **Phase 1 Pre-Production Verification (`Phase K` Active):** `apps/frontend` (`https://bsf-website-woad.vercel.app/`) + `apps/backend` (`https://bsf-api-preprod.up.railway.app/`) + Pre-Prod Supabase Postgres (`ap-northeast-1`) + Backblaze B2 (`bsf-db-backups-preprod` & `bsf-patient-admission-archive-preprod`) + GitHub `preprod` environment workflows (apply `20261223000000` migration, run `migrate:patient-photos`, execute `DRY_RUN=true` checks, and run `apps/frontend` Playwright checks).
+  - **Phase 2 Production Go-Live (`Phase L`, Sign-Off Gated):** Provision & harden the GoDaddy VPS (`apps/frontend` + `apps/backend` via PM2 & Nginx SSL), switch to Production Supabase Postgres & `bsf-*-prod` buckets, verify live Supabase usage thresholds (`#9`), replace `[PLACEHOLDER]` copy with verified foundation records, and run production launch checks (`Milestone 12`).
 - **Future Expansion Hooks (Phase 2+):**
   - Designed to cleanly accommodate bilingual (Bengali/English) CMS content, WhatsApp Business API notifications, volunteer/appointment workflows, and verified donation payment integration.
 
@@ -188,7 +188,7 @@ The platform follows a staged, phase-gated engineering roadmap:
 Detailed specifications and planning records are maintained in the `docs/` directory:
 
 - [Problem Statement](docs/problemStatement.txt) — Domain background, objectives, user roles, functional/non-functional requirements, and ethical guardrails.
-- [Project Context](docs/context.md) — Living record of confirmed architectural decisions (`DEC-01`–`DEC-09`), locked expansion decisions (`#1–#11`), placeholder rules (`INF-01`–`INF-05`), and progress log (`v1.72`).
+- [Project Context](docs/context.md) — Living record of confirmed architectural decisions (`DEC-01`–`DEC-09`), locked expansion decisions (`#1–#11`), placeholder rules (`INF-01`–`INF-05`), and progress log (`v1.73`).
 - [Architecture Plan](docs/architecturePlan.md) — Detailed system design, database architecture, API conventions, security matrix, and testing/operations blueprint.
 - [Implementation Plan](docs/implementationPlan.md) — Staged, step-by-step build tracker across all 10 stages (including Step 42B).
 - [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production Frontend + Backend on GoDaddy VPS + external Free Asia PostgreSQL + Backblaze B2 backups).

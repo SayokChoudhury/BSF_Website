@@ -183,7 +183,7 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
       ),
     ).rejects.toThrow(BadRequestException);
 
-    // 2. Replace with Advance = 1500 (no due) -> MUST succeed
+    // 2. Discharged without dischargeDate MUST reject (#7)
     txRows = [
       {
         transactionType: 'ADVANCE',
@@ -191,14 +191,34 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
         status: 'COMPLETED',
       },
     ];
+    await expect(
+      service.updateAdmissionByName(
+        'Rohan Das',
+        { admissionStatus: 'Discharged' },
+        actor,
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(/Discharge Date is required/);
 
+    // 3. Discharged with dischargeDate < admissionDate MUST reject (#7)
+    await expect(
+      service.updateAdmissionByName(
+        'Rohan Das',
+        { admissionStatus: 'Discharged', dischargeDate: '2026-11-15' },
+        actor,
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(/Discharge Date cannot be earlier/);
+
+    // 4. Advance = 1500 (no due) + valid dischargeDate -> MUST succeed
     const updated = await service.updateAdmissionByName(
       'Rohan Das',
-      { admissionStatus: 'Discharged' },
+      { admissionStatus: 'Discharged', dischargeDate: '2026-12-20' },
       actor,
       { ipAddress: '127.0.0.1', userAgent: 'vitest' },
     );
     expect(updated.admissionStatus).toBe('Discharged');
+    expect(updated.dischargeDate).toBe('2026-12-20');
   });
 
   it('rejects single-patient batch queuing if admissionDate is after the selected statement month/period end', async () => {
@@ -307,11 +327,14 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     const auditMock = { record: vi.fn() } as unknown as AuditLogsService;
 
     const prismaMock = {
-      patientAdmission: {
+      patientFinanceProfile: {
         findMany: vi.fn().mockResolvedValue(patients),
       },
       adminUser: {
         findMany: vi.fn().mockResolvedValue([{ email: 'owner@bsf.local' }]),
+      },
+      auditLog: {
+        findFirst: vi.fn().mockResolvedValue(null),
       },
     } as unknown as PrismaService;
 
@@ -327,6 +350,9 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     expect(overview.summary.activeAdvanceTotalInr).toBe(2500);
     expect(overview.summary.dischargedOutstandingCount).toBe(1);
     expect(overview.summary.dischargedOutstandingTotalInr).toBe(1800);
+    expect(overview.summary.totalOutstandingCount).toBe(2);
+    expect(overview.summary.totalOutstandingInr).toBe(5800);
+    expect(overview.outstandingPatients).toHaveLength(2);
     expect(overview.dischargedOutstandingPatients[0]?.patientName).toBe(
       'Patient Discharged Unsettled',
     );
@@ -342,6 +368,26 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     expect(emailRes.recipients).toEqual(['owner@bsf.local']);
     expect(mailerSendMock).toHaveBeenCalledTimes(1);
     expect(mailerSendMock.mock.calls[0]?.[0].rows).toHaveLength(4);
+
+    const duesOnlyRes = await service.emailSuperAdminFinanceOverview(
+      actor,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      { duesOnly: true },
+    );
+    expect(duesOnlyRes.duesOnly).toBe(true);
+    expect(duesOnlyRes.totalPatientsReported).toBe(2);
+    expect(mailerSendMock.mock.calls[1]?.[0].rows).toHaveLength(2);
+
+    // Duplicate-send cooldown guard
+    (
+      prismaMock.auditLog.findFirst as ReturnType<typeof vi.fn>
+    ).mockResolvedValueOnce({ createdAt: new Date() });
+    await expect(
+      service.emailSuperAdminFinanceOverview(actor, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      }),
+    ).rejects.toThrow(/already emailed recently/i);
   });
 
   it('permits single-patient archived statement queueing even when guardian email is unverified', async () => {

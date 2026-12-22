@@ -3,10 +3,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   assertPrivateInvoiceBucket,
   buildInvoiceStatementObjectKey,
+  deletePrivateObject,
   downloadPrivateObjectBuffer,
   ensurePrivateBucketExists,
   fetchMediaObjectAsDataUri,
   headPrivateStatementObject,
+  isPrivatePatientPhotoKey,
+  listPrivateObjects,
   resolveMediaKeyFromUrlOrKey,
   uploadPrivateStatementPdfFile,
 } from '../infrastructure/storage/invoice-s3.util.js';
@@ -49,8 +52,21 @@ export class SupabaseStatementArtifactStorage
     patientName?: string | null;
     patientId?: string | null;
     versionNumber: number;
+    isFinalSettlement?: boolean;
   }): string {
     return buildInvoiceStatementObjectKey(input);
+  }
+
+  async deleteStatementObject(bucket: string, key: string): Promise<void> {
+    const { client, env } = this.getClient();
+    const safeBucket = assertPrivateInvoiceBucket(bucket, env.mediaBucket);
+    await deletePrivateObject(client, safeBucket, key);
+  }
+
+  async listStatementObjects(bucket: string, prefix: string) {
+    const { client, env } = this.getClient();
+    const safeBucket = assertPrivateInvoiceBucket(bucket, env.mediaBucket);
+    return listPrivateObjects(client, safeBucket, prefix);
   }
 
   async headStatementObject(
@@ -106,13 +122,6 @@ export class SupabaseStatementArtifactStorage
     let bucketName = 'unconfigured';
     try {
       const { client, env } = this.getClient();
-      if (!env.mediaBucket) {
-        this.logger.warn(
-          'Skipping worker S3 media fetch: BSF_SUPABASE_MEDIA_BUCKET / STORAGE_BUCKET is not set.',
-        );
-        return null;
-      }
-      bucketName = env.mediaBucket;
       resolvedKey = resolveMediaKeyFromUrlOrKey(
         patientPhotoKey,
         patientPhotoUrl,
@@ -121,16 +130,29 @@ export class SupabaseStatementArtifactStorage
       if (!resolvedKey) {
         if (patientPhotoKey || patientPhotoUrl) {
           this.logger.warn(
-            `Unable to resolve worker media object key for bucket="${bucketName}"`,
+            `Unable to resolve worker media object key for bucket="${env.mediaBucket ?? 'unconfigured'}"`,
           );
         }
         return null;
       }
+
+      const usePrivateBucket = isPrivatePatientPhotoKey(resolvedKey);
+      const targetBucket = usePrivateBucket
+        ? this.defaultInvoiceBucket
+        : env.mediaBucket;
+      if (!targetBucket) {
+        this.logger.warn(
+          'Skipping worker S3 media fetch: BSF_SUPABASE_MEDIA_BUCKET / STORAGE_BUCKET is not set.',
+        );
+        return null;
+      }
+      bucketName = targetBucket;
+
       const dataUri = await fetchMediaObjectAsDataUri(
         client,
-        env.mediaBucket,
+        targetBucket,
         resolvedKey,
-        { allowIcon: true },
+        { allowIcon: !usePrivateBucket },
       );
       if (!dataUri) {
         this.logger.warn(

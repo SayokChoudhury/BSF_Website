@@ -45,14 +45,20 @@ import {
   MAX_MEDIA_UPLOAD_BYTES,
   type UploadedImageFile,
 } from '../media/media.schemas.js';
+import { AdmissionArchiveService } from './admission-archive.service.js';
 import { AdmissionsService } from './admissions.service.js';
 import {
+  type ArchiveAdmissionInput,
+  archiveAdmissionSchema,
+  archiveUuidParamSchema,
   type AdmissionExportQuery,
   admissionExportQuerySchema,
   type AdmissionSuggestionsQuery,
   admissionSuggestionsQuerySchema,
   type CreateAdmissionInput,
   createAdmissionSchema,
+  type ListAdmissionArchivesQuery,
+  listAdmissionArchivesQuerySchema,
   type ListAdmissionsQuery,
   listAdmissionsQuerySchema,
   patientNameParamSchema,
@@ -72,6 +78,7 @@ export class AdmissionsController {
   constructor(
     private readonly admissionsService: AdmissionsService,
     private readonly financeStatementsService: FinanceStatementsService,
+    private readonly admissionArchiveService: AdmissionArchiveService,
   ) {}
 
   // Declared before `:patientName` so `/suggestions` is matched explicitly.
@@ -96,6 +103,79 @@ export class AdmissionsController {
   })
   async getAdmissionStats() {
     return this.admissionsService.getAdmissionStats();
+  }
+
+  // Declared before `:patientName` so `/archives` routes are never captured as a patient name.
+  @Get('archives')
+  @RequirePermissions('admission:archive:read')
+  @ApiOperation({
+    summary: 'List archived patient admissions indexed from private B2 storage',
+  })
+  async listArchives(
+    @Query(new ZodValidationPipe(listAdmissionArchivesQuerySchema))
+    query: ListAdmissionArchivesQuery,
+  ) {
+    return this.admissionArchiveService.listArchives(query);
+  }
+
+  @Get('archives/:archiveId')
+  @RequirePermissions('admission:archive:read')
+  @ApiOperation({
+    summary:
+      'Decrypt and view a read-only archived patient dossier in memory without modifying PostgreSQL',
+  })
+  async viewArchiveDossier(
+    @Param('archiveId', new ZodValidationPipe(archiveUuidParamSchema))
+    archiveId: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionArchiveService.viewArchiveDossier(
+      archiveId,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Post('archives/:archiveId/restore')
+  @RequirePermissions('admission:archive:restore')
+  @ApiOperation({
+    summary:
+      'Verify SHA-256 + AES-GCM archive, restore dossier to PostgreSQL, and clean up private B2 archive after verification',
+  })
+  async restoreArchive(
+    @Param('archiveId', new ZodValidationPipe(archiveUuidParamSchema))
+    archiveId: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionArchiveService.restoreArchiveById(
+      archiveId,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Post(':patientName/archive')
+  @RequirePermissions('admission:write')
+  @ApiOperation({
+    summary:
+      'Export Discharged patient dossier as encrypted .sql.zst.enc + JSON sidecar to private B2 and remove active row',
+  })
+  async archiveAdmission(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @Body(new ZodValidationPipe(archiveAdmissionSchema))
+    body: ArchiveAdmissionInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionArchiveService.archivePatientByName(
+      patientName,
+      body,
+      actor,
+      extractRequestClientInfo(request),
+    );
   }
 
   @Get()
@@ -154,6 +234,27 @@ export class AdmissionsController {
     return new StreamableFile(buffer, {
       type: contentType,
       disposition: `attachment; filename="${filename}"`,
+    });
+  }
+
+  @Get(':patientName/photo')
+  @RequirePermissions('admission:read')
+  @ApiProduces('image/webp', 'image/jpeg', 'image/png')
+  @ApiOperation({
+    summary:
+      'Stream a private patient photograph strictly behind RBAC authentication',
+  })
+  async getPatientPhoto(
+    @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
+    patientName: string,
+    @Req() request: Request,
+  ): Promise<StreamableFile> {
+    const { buffer, contentType } =
+      await this.admissionsService.getPatientPhoto(patientName);
+    request.res?.setHeader('Cache-Control', 'private, no-store');
+    return new StreamableFile(buffer, {
+      type: contentType,
+      disposition: 'inline',
     });
   }
 

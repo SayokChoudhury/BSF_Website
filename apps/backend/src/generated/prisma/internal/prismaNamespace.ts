@@ -420,6 +420,10 @@ export const ModelName = {
   FaqCategory: 'FaqCategory',
   Faq: 'Faq',
   PatientAdmission: 'PatientAdmission',
+  PatientFinanceProfile: 'PatientFinanceProfile',
+  AdmissionEpisode: 'AdmissionEpisode',
+  PatientArchiveIndex: 'PatientArchiveIndex',
+  SystemStorageAlertState: 'SystemStorageAlertState',
   PatientFinancialTransaction: 'PatientFinancialTransaction',
   InvoiceBatch: 'InvoiceBatch',
   PatientStatement: 'PatientStatement',
@@ -442,7 +446,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinancialTransaction" | "invoiceBatch" | "patientStatement" | "patientStatementVersion" | "invoiceJob" | "emailCampaign" | "emailDeliveryJob"
+    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinanceProfile" | "admissionEpisode" | "patientArchiveIndex" | "systemStorageAlertState" | "patientFinancialTransaction" | "invoiceBatch" | "patientStatement" | "patientStatementVersion" | "invoiceJob" | "emailCampaign" | "emailDeliveryJob"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2148,6 +2152,302 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    PatientFinanceProfile: {
+      payload: Prisma.$PatientFinanceProfilePayload<ExtArgs>
+      fields: Prisma.PatientFinanceProfileFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PatientFinanceProfileFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PatientFinanceProfileFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>
+        }
+        findFirst: {
+          args: Prisma.PatientFinanceProfileFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PatientFinanceProfileFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>
+        }
+        findMany: {
+          args: Prisma.PatientFinanceProfileFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>[]
+        }
+        create: {
+          args: Prisma.PatientFinanceProfileCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>
+        }
+        createMany: {
+          args: Prisma.PatientFinanceProfileCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PatientFinanceProfileCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>[]
+        }
+        delete: {
+          args: Prisma.PatientFinanceProfileDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>
+        }
+        update: {
+          args: Prisma.PatientFinanceProfileUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>
+        }
+        deleteMany: {
+          args: Prisma.PatientFinanceProfileDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PatientFinanceProfileUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PatientFinanceProfileUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>[]
+        }
+        upsert: {
+          args: Prisma.PatientFinanceProfileUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientFinanceProfilePayload>
+        }
+        aggregate: {
+          args: Prisma.PatientFinanceProfileAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePatientFinanceProfile>
+        }
+        groupBy: {
+          args: Prisma.PatientFinanceProfileGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientFinanceProfileGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PatientFinanceProfileCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientFinanceProfileCountAggregateOutputType> | number
+        }
+      }
+    }
+    AdmissionEpisode: {
+      payload: Prisma.$AdmissionEpisodePayload<ExtArgs>
+      fields: Prisma.AdmissionEpisodeFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AdmissionEpisodeFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AdmissionEpisodeFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>
+        }
+        findFirst: {
+          args: Prisma.AdmissionEpisodeFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AdmissionEpisodeFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>
+        }
+        findMany: {
+          args: Prisma.AdmissionEpisodeFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>[]
+        }
+        create: {
+          args: Prisma.AdmissionEpisodeCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>
+        }
+        createMany: {
+          args: Prisma.AdmissionEpisodeCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AdmissionEpisodeCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>[]
+        }
+        delete: {
+          args: Prisma.AdmissionEpisodeDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>
+        }
+        update: {
+          args: Prisma.AdmissionEpisodeUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>
+        }
+        deleteMany: {
+          args: Prisma.AdmissionEpisodeDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AdmissionEpisodeUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AdmissionEpisodeUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>[]
+        }
+        upsert: {
+          args: Prisma.AdmissionEpisodeUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionEpisodePayload>
+        }
+        aggregate: {
+          args: Prisma.AdmissionEpisodeAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAdmissionEpisode>
+        }
+        groupBy: {
+          args: Prisma.AdmissionEpisodeGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AdmissionEpisodeGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AdmissionEpisodeCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AdmissionEpisodeCountAggregateOutputType> | number
+        }
+      }
+    }
+    PatientArchiveIndex: {
+      payload: Prisma.$PatientArchiveIndexPayload<ExtArgs>
+      fields: Prisma.PatientArchiveIndexFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PatientArchiveIndexFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PatientArchiveIndexFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>
+        }
+        findFirst: {
+          args: Prisma.PatientArchiveIndexFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PatientArchiveIndexFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>
+        }
+        findMany: {
+          args: Prisma.PatientArchiveIndexFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>[]
+        }
+        create: {
+          args: Prisma.PatientArchiveIndexCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>
+        }
+        createMany: {
+          args: Prisma.PatientArchiveIndexCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PatientArchiveIndexCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>[]
+        }
+        delete: {
+          args: Prisma.PatientArchiveIndexDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>
+        }
+        update: {
+          args: Prisma.PatientArchiveIndexUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>
+        }
+        deleteMany: {
+          args: Prisma.PatientArchiveIndexDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PatientArchiveIndexUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PatientArchiveIndexUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>[]
+        }
+        upsert: {
+          args: Prisma.PatientArchiveIndexUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PatientArchiveIndexPayload>
+        }
+        aggregate: {
+          args: Prisma.PatientArchiveIndexAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePatientArchiveIndex>
+        }
+        groupBy: {
+          args: Prisma.PatientArchiveIndexGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientArchiveIndexGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PatientArchiveIndexCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PatientArchiveIndexCountAggregateOutputType> | number
+        }
+      }
+    }
+    SystemStorageAlertState: {
+      payload: Prisma.$SystemStorageAlertStatePayload<ExtArgs>
+      fields: Prisma.SystemStorageAlertStateFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.SystemStorageAlertStateFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.SystemStorageAlertStateFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>
+        }
+        findFirst: {
+          args: Prisma.SystemStorageAlertStateFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.SystemStorageAlertStateFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>
+        }
+        findMany: {
+          args: Prisma.SystemStorageAlertStateFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>[]
+        }
+        create: {
+          args: Prisma.SystemStorageAlertStateCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>
+        }
+        createMany: {
+          args: Prisma.SystemStorageAlertStateCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.SystemStorageAlertStateCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>[]
+        }
+        delete: {
+          args: Prisma.SystemStorageAlertStateDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>
+        }
+        update: {
+          args: Prisma.SystemStorageAlertStateUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>
+        }
+        deleteMany: {
+          args: Prisma.SystemStorageAlertStateDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.SystemStorageAlertStateUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.SystemStorageAlertStateUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>[]
+        }
+        upsert: {
+          args: Prisma.SystemStorageAlertStateUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SystemStorageAlertStatePayload>
+        }
+        aggregate: {
+          args: Prisma.SystemStorageAlertStateAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateSystemStorageAlertState>
+        }
+        groupBy: {
+          args: Prisma.SystemStorageAlertStateGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SystemStorageAlertStateGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.SystemStorageAlertStateCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SystemStorageAlertStateCountAggregateOutputType> | number
+        }
+      }
+    }
     PatientFinancialTransaction: {
       payload: Prisma.$PatientFinancialTransactionPayload<ExtArgs>
       fields: Prisma.PatientFinancialTransactionFieldRefs
@@ -3136,15 +3436,111 @@ export const PatientAdmissionScalarFieldEnum = {
   createdById: 'createdById',
   updatedById: 'updatedById',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  patientAccountId: 'patientAccountId',
+  currentEpisodeId: 'currentEpisodeId',
+  needsDateReview: 'needsDateReview',
+  dateReviewNote: 'dateReviewNote'
 } as const
 
 export type PatientAdmissionScalarFieldEnum = (typeof PatientAdmissionScalarFieldEnum)[keyof typeof PatientAdmissionScalarFieldEnum]
 
 
+export const PatientFinanceProfileScalarFieldEnum = {
+  id: 'id',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  fatherName: 'fatherName',
+  guardianName: 'guardianName',
+  guardianPhoneNumber: 'guardianPhoneNumber',
+  guardianEmail: 'guardianEmail',
+  guardianEmailVerified: 'guardianEmailVerified',
+  guardianEmailVerifiedAt: 'guardianEmailVerifiedAt',
+  guardianEmailVerificationNote: 'guardianEmailVerificationNote',
+  guardianEmailVerifiedById: 'guardianEmailVerifiedById',
+  statementEmailExcluded: 'statementEmailExcluded',
+  statementEmailExclusionReason: 'statementEmailExclusionReason',
+  patientPhotoUrl: 'patientPhotoUrl',
+  patientPhotoKey: 'patientPhotoKey',
+  admissionStatus: 'admissionStatus',
+  admissionDate: 'admissionDate',
+  dischargeDate: 'dischargeDate',
+  lastSettledCutoffAt: 'lastSettledCutoffAt',
+  fullAddress: 'fullAddress',
+  assignedRoomBedNo: 'assignedRoomBedNo',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientFinanceProfileScalarFieldEnum = (typeof PatientFinanceProfileScalarFieldEnum)[keyof typeof PatientFinanceProfileScalarFieldEnum]
+
+
+export const AdmissionEpisodeScalarFieldEnum = {
+  id: 'id',
+  patientAccountId: 'patientAccountId',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  admissionDate: 'admissionDate',
+  dischargeDate: 'dischargeDate',
+  admissionStatus: 'admissionStatus',
+  episodeSequence: 'episodeSequence',
+  isCurrentActive: 'isCurrentActive',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AdmissionEpisodeScalarFieldEnum = (typeof AdmissionEpisodeScalarFieldEnum)[keyof typeof AdmissionEpisodeScalarFieldEnum]
+
+
+export const PatientArchiveIndexScalarFieldEnum = {
+  id: 'id',
+  patientAccountId: 'patientAccountId',
+  episodeId: 'episodeId',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  guardianName: 'guardianName',
+  guardianPhoneNumber: 'guardianPhoneNumber',
+  admissionDate: 'admissionDate',
+  dischargeDate: 'dischargeDate',
+  archiveBucket: 'archiveBucket',
+  archiveKey: 'archiveKey',
+  sidecarKey: 'sidecarKey',
+  archiveStatus: 'archiveStatus',
+  archiveChecksumSha256: 'archiveChecksumSha256',
+  sidecarChecksumSha256: 'sidecarChecksumSha256',
+  archiveFormatVersion: 'archiveFormatVersion',
+  encryptionKeyId: 'encryptionKeyId',
+  errorMessage: 'errorMessage',
+  archivedAt: 'archivedAt',
+  restoredAt: 'restoredAt',
+  archivedById: 'archivedById',
+  restoredById: 'restoredById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type PatientArchiveIndexScalarFieldEnum = (typeof PatientArchiveIndexScalarFieldEnum)[keyof typeof PatientArchiveIndexScalarFieldEnum]
+
+
+export const SystemStorageAlertStateScalarFieldEnum = {
+  environment: 'environment',
+  lastSeverity: 'lastSeverity',
+  lastDbBytes: 'lastDbBytes',
+  lastStorageBytes: 'lastStorageBytes',
+  lastAlertSentAt: 'lastAlertSentAt',
+  lastRecoverySentAt: 'lastRecoverySentAt',
+  lastCheckedAt: 'lastCheckedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SystemStorageAlertStateScalarFieldEnum = (typeof SystemStorageAlertStateScalarFieldEnum)[keyof typeof SystemStorageAlertStateScalarFieldEnum]
+
+
 export const PatientFinancialTransactionScalarFieldEnum = {
   id: 'id',
   patientName: 'patientName',
+  patientAccountId: 'patientAccountId',
   transactionType: 'transactionType',
   category: 'category',
   currency: 'currency',
@@ -3193,6 +3589,7 @@ export const PatientStatementScalarFieldEnum = {
   id: 'id',
   statementNumber: 'statementNumber',
   patientName: 'patientName',
+  patientAccountId: 'patientAccountId',
   periodType: 'periodType',
   billingYearMonth: 'billingYearMonth',
   periodStart: 'periodStart',
@@ -3298,6 +3695,7 @@ export const EmailDeliveryJobScalarFieldEnum = {
   statementId: 'statementId',
   statementVersionId: 'statementVersionId',
   patientName: 'patientName',
+  patientAccountId: 'patientAccountId',
   recipientNameSnapshot: 'recipientNameSnapshot',
   recipientEmailSnapshot: 'recipientEmailSnapshot',
   guardianVerifiedAtSnapshot: 'guardianVerifiedAtSnapshot',
@@ -3541,6 +3939,34 @@ export type EnumAnnouncementTypeFieldRefInput<$PrismaModel> = FieldRefInputType<
  * Reference to a field of type 'AnnouncementType[]'
  */
 export type ListEnumAnnouncementTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AnnouncementType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'AdmissionArchiveStatus'
+ */
+export type EnumAdmissionArchiveStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AdmissionArchiveStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'AdmissionArchiveStatus[]'
+ */
+export type ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AdmissionArchiveStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'BigInt'
+ */
+export type BigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt'>
+    
+
+
+/**
+ * Reference to a field of type 'BigInt[]'
+ */
+export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt[]'>
     
 
 
@@ -3913,6 +4339,10 @@ export type GlobalOmitConfig = {
   faqCategory?: Prisma.FaqCategoryOmit
   faq?: Prisma.FaqOmit
   patientAdmission?: Prisma.PatientAdmissionOmit
+  patientFinanceProfile?: Prisma.PatientFinanceProfileOmit
+  admissionEpisode?: Prisma.AdmissionEpisodeOmit
+  patientArchiveIndex?: Prisma.PatientArchiveIndexOmit
+  systemStorageAlertState?: Prisma.SystemStorageAlertStateOmit
   patientFinancialTransaction?: Prisma.PatientFinancialTransactionOmit
   invoiceBatch?: Prisma.InvoiceBatchOmit
   patientStatement?: Prisma.PatientStatementOmit

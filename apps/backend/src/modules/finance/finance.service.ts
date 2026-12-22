@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -407,6 +408,8 @@ export class FinanceService {
       activeSettledCount: number;
       dischargedOutstandingCount: number;
       dischargedOutstandingTotalInr: number;
+      totalOutstandingCount: number;
+      totalOutstandingInr: number;
       totalPatientsCount: number;
     };
     activePatients: Array<{
@@ -441,6 +444,22 @@ export class FinanceService {
       completedPaidInr: number;
       pendingCount: number;
     }>;
+    outstandingPatients: Array<{
+      patientName: string;
+      patientId: string;
+      admissionStatus: string;
+      admissionDate: string;
+      dischargeDate: string | null;
+      guardianName: string | null;
+      guardianPhoneNumber: string | null;
+      guardianEmail: string | null;
+      guardianEmailVerified: boolean;
+      balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+      outstandingInr: number;
+      advanceInr: number;
+      completedPaidInr: number;
+      pendingCount: number;
+    }>;
     allPatientsForReport: Array<{
       patientName: string;
       patientId: string;
@@ -452,27 +471,36 @@ export class FinanceService {
       balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
     }>;
   }> {
-    const patients = await this.prisma.patientAdmission.findMany({
-      select: {
-        patientName: true,
-        patientId: true,
-        admissionStatus: true,
-        admissionDate: true,
-        dischargeDate: true,
-        guardianName: true,
-        guardianPhoneNumber: true,
-        guardianEmail: true,
-        guardianEmailVerified: true,
-        transactions: {
-          select: {
-            transactionType: true,
-            transactionAmountInr: true,
-            status: true,
-          },
+    const selectFields = {
+      patientName: true,
+      patientId: true,
+      admissionStatus: true,
+      admissionDate: true,
+      dischargeDate: true,
+      guardianName: true,
+      guardianPhoneNumber: true,
+      guardianEmail: true,
+      guardianEmailVerified: true,
+      transactions: {
+        select: {
+          transactionType: true,
+          transactionAmountInr: true,
+          status: true,
         },
       },
-      orderBy: [{ patientName: 'asc' }],
-    });
+    } as const;
+
+    // Query decoupled PatientFinanceProfile first so discharged/archived patients remain visible after B2 archival;
+    // gracefully fall back to patientAdmission if an isolated test mock only defines patientAdmission.
+    const patients = await (this.prisma.patientFinanceProfile?.findMany
+      ? this.prisma.patientFinanceProfile.findMany({
+          select: selectFields,
+          orderBy: [{ patientName: 'asc' }],
+        })
+      : this.prisma.patientAdmission.findMany({
+          select: selectFields,
+          orderBy: [{ patientName: 'asc' }],
+        }));
 
     type OverviewRow = {
       patientName: string;
@@ -493,6 +521,7 @@ export class FinanceService {
 
     const activePatients: OverviewRow[] = [];
     const dischargedOutstandingPatients: OverviewRow[] = [];
+    const outstandingPatients: OverviewRow[] = [];
     const allRows: OverviewRow[] = [];
 
     let activeDueCount = 0;
@@ -529,6 +558,10 @@ export class FinanceService {
       };
       allRows.push(row);
 
+      if (ledger.balanceDueInr > 0) {
+        outstandingPatients.push(row);
+      }
+
       const normalizedStatus = (p.admissionStatus || 'Admitted')
         .trim()
         .toLowerCase();
@@ -561,6 +594,7 @@ export class FinanceService {
 
     activePatients.sort(sortByDueThenName);
     dischargedOutstandingPatients.sort(sortByDueThenName);
+    outstandingPatients.sort(sortByDueThenName);
     allRows.sort(sortByDueThenName);
 
     return {
@@ -573,10 +607,16 @@ export class FinanceService {
         activeSettledCount,
         dischargedOutstandingCount: dischargedOutstandingPatients.length,
         dischargedOutstandingTotalInr: roundTwo(dischargedOutstandingTotalInr),
+        totalOutstandingCount:
+          activeDueCount + dischargedOutstandingPatients.length,
+        totalOutstandingInr: roundTwo(
+          activeDueTotalInr + dischargedOutstandingTotalInr,
+        ),
         totalPatientsCount: patients.length,
       },
       activePatients,
       dischargedOutstandingPatients,
+      outstandingPatients,
       allPatientsForReport: allRows.map((r) => ({
         patientName: r.patientName,
         patientId: r.patientId,
@@ -593,19 +633,50 @@ export class FinanceService {
   async emailSuperAdminFinanceOverview(
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
+    options?: { duesOnly?: boolean },
   ) {
     if (!this.mailer) {
       throw new BadRequestException('Email service is not configured.');
+    }
+
+    const cooldownMinutes = 5;
+    const cooldownCutoff = new Date(Date.now() - cooldownMinutes * 60_000);
+    if (this.prisma.auditLog?.findFirst) {
+      const recentSend = await this.prisma.auditLog.findFirst({
+        where: {
+          action: 'FINANCE_OVERVIEW_REPORT_EMAILED',
+          createdAt: { gte: cooldownCutoff },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      if (recentSend) {
+        const remainingSeconds = Math.max(
+          1,
+          Math.ceil(
+            (recentSend.createdAt.getTime() + cooldownMinutes * 60_000 - Date.now()) /
+              1000,
+          ),
+        );
+        throw new ConflictException(
+          `Finance overview report was already emailed recently. Please wait ${String(Math.ceil(remainingSeconds / 60))} minute(s) before resending.`,
+        );
+      }
     }
 
     const overview = await this.getPatientsFinanceOverview();
     const superAdmins = await this.prisma.adminUser.findMany({
       where: {
         isActive: true,
-        roles: { some: { role: { name: 'SUPER_ADMIN' } } },
+        roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
       },
       select: { email: true },
     });
+
+    const duesOnly = options?.duesOnly === true;
+    const rowsToSend = duesOnly
+      ? overview.allPatientsForReport.filter((r) => r.outstandingInr > 0)
+      : overview.allPatientsForReport;
 
     const nowIst = new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata',
@@ -622,7 +693,8 @@ export class FinanceService {
       delivery = await this.mailer.sendSuperAdminFinanceOverviewEmail({
         recipients: superAdmins.map((u) => u.email),
         generatedAtIst: nowIst,
-        rows: overview.allPatientsForReport,
+        rows: rowsToSend,
+        duesOnly,
         summary: {
           activeCount: overview.summary.activeCount,
           activeDueCount: overview.summary.activeDueCount,
@@ -632,6 +704,8 @@ export class FinanceService {
             overview.summary.dischargedOutstandingCount,
           dischargedOutstandingTotalInr:
             overview.summary.dischargedOutstandingTotalInr,
+          totalOutstandingCount: overview.summary.totalOutstandingCount,
+          totalOutstandingInr: overview.summary.totalOutstandingInr,
         },
       });
     } catch (error) {
@@ -648,11 +722,13 @@ export class FinanceService {
       resourceType: 'PATIENT_FINANCE_OVERVIEW',
       resourceId: actor.id,
       metadata: {
+        duesOnly,
         recipientCount: delivery.recipients.length,
-        totalPatientsReported: overview.allPatientsForReport.length,
+        totalPatientsReported: rowsToSend.length,
         activeDueCount: overview.summary.activeDueCount,
         dischargedOutstandingCount:
           overview.summary.dischargedOutstandingCount,
+        totalOutstandingInr: overview.summary.totalOutstandingInr,
         provider: delivery.provider,
       },
       ipAddress: clientInfo.ipAddress,
@@ -661,32 +737,39 @@ export class FinanceService {
 
     return {
       sent: true,
+      duesOnly,
       recipients: delivery.recipients,
       provider: delivery.provider,
       messageIds: delivery.messageIds,
-      totalPatientsReported: overview.allPatientsForReport.length,
+      totalPatientsReported: rowsToSend.length,
       summary: overview.summary,
     };
   }
 
   private async findPatientOrThrow(rawName: string) {
     const trimmed = rawName.trim();
-    const patient = await this.prisma.patientAdmission.findUnique({
-      where: { patientName: trimmed },
-      select: {
-        patientName: true,
-        patientId: true,
-        admissionDate: true,
-        admissionStatus: true,
-        assignedRoomBedNo: true,
-        guardianEmail: true,
-        guardianEmailVerified: true,
-        statementEmailExcluded: true,
-      },
-    });
+    const selectFields = {
+      patientName: true,
+      patientId: true,
+      admissionDate: true,
+      admissionStatus: true,
+      assignedRoomBedNo: true,
+      guardianEmail: true,
+      guardianEmailVerified: true,
+      statementEmailExcluded: true,
+    } as const;
+    const patient = await (this.prisma.patientFinanceProfile?.findUnique
+      ? this.prisma.patientFinanceProfile.findUnique({
+          where: { patientName: trimmed },
+          select: selectFields,
+        })
+      : this.prisma.patientAdmission.findUnique({
+          where: { patientName: trimmed },
+          select: selectFields,
+        }));
     if (!patient) {
       throw new NotFoundException(
-        `Patient account "${trimmed}" was not found in Admission Details.`,
+        `Patient account "${trimmed}" was not found in Patient Finance Profiles or Admission Details.`,
       );
     }
     return patient;

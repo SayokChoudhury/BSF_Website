@@ -44,6 +44,7 @@ export type EmailDeliveryJobMinAggregateOutputType = {
   statementId: string | null
   statementVersionId: string | null
   patientName: string | null
+  patientAccountId: string | null
   recipientNameSnapshot: string | null
   recipientEmailSnapshot: string | null
   guardianVerifiedAtSnapshot: Date | null
@@ -78,6 +79,7 @@ export type EmailDeliveryJobMaxAggregateOutputType = {
   statementId: string | null
   statementVersionId: string | null
   patientName: string | null
+  patientAccountId: string | null
   recipientNameSnapshot: string | null
   recipientEmailSnapshot: string | null
   guardianVerifiedAtSnapshot: Date | null
@@ -112,6 +114,7 @@ export type EmailDeliveryJobCountAggregateOutputType = {
   statementId: number
   statementVersionId: number
   patientName: number
+  patientAccountId: number
   recipientNameSnapshot: number
   recipientEmailSnapshot: number
   guardianVerifiedAtSnapshot: number
@@ -160,6 +163,7 @@ export type EmailDeliveryJobMinAggregateInputType = {
   statementId?: true
   statementVersionId?: true
   patientName?: true
+  patientAccountId?: true
   recipientNameSnapshot?: true
   recipientEmailSnapshot?: true
   guardianVerifiedAtSnapshot?: true
@@ -194,6 +198,7 @@ export type EmailDeliveryJobMaxAggregateInputType = {
   statementId?: true
   statementVersionId?: true
   patientName?: true
+  patientAccountId?: true
   recipientNameSnapshot?: true
   recipientEmailSnapshot?: true
   guardianVerifiedAtSnapshot?: true
@@ -228,6 +233,7 @@ export type EmailDeliveryJobCountAggregateInputType = {
   statementId?: true
   statementVersionId?: true
   patientName?: true
+  patientAccountId?: true
   recipientNameSnapshot?: true
   recipientEmailSnapshot?: true
   guardianVerifiedAtSnapshot?: true
@@ -349,6 +355,7 @@ export type EmailDeliveryJobGroupByOutputType = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date
@@ -406,6 +413,7 @@ export type EmailDeliveryJobWhereInput = {
   statementId?: Prisma.UuidFilter<"EmailDeliveryJob"> | string
   statementVersionId?: Prisma.UuidFilter<"EmailDeliveryJob"> | string
   patientName?: Prisma.StringFilter<"EmailDeliveryJob"> | string
+  patientAccountId?: Prisma.UuidNullableFilter<"EmailDeliveryJob"> | string | null
   recipientNameSnapshot?: Prisma.StringFilter<"EmailDeliveryJob"> | string
   recipientEmailSnapshot?: Prisma.StringFilter<"EmailDeliveryJob"> | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFilter<"EmailDeliveryJob"> | Date | string
@@ -435,7 +443,7 @@ export type EmailDeliveryJobWhereInput = {
   campaign?: Prisma.XOR<Prisma.EmailCampaignScalarRelationFilter, Prisma.EmailCampaignWhereInput>
   statement?: Prisma.XOR<Prisma.PatientStatementScalarRelationFilter, Prisma.PatientStatementWhereInput>
   statementVersion?: Prisma.XOR<Prisma.PatientStatementVersionScalarRelationFilter, Prisma.PatientStatementVersionWhereInput>
-  patient?: Prisma.XOR<Prisma.PatientAdmissionScalarRelationFilter, Prisma.PatientAdmissionWhereInput>
+  patient?: Prisma.XOR<Prisma.PatientFinanceProfileScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput>
   initiatedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   resendAuthorizedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
 }
@@ -446,6 +454,7 @@ export type EmailDeliveryJobOrderByWithRelationInput = {
   statementId?: Prisma.SortOrder
   statementVersionId?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
   recipientNameSnapshot?: Prisma.SortOrder
   recipientEmailSnapshot?: Prisma.SortOrder
   guardianVerifiedAtSnapshot?: Prisma.SortOrder
@@ -475,7 +484,7 @@ export type EmailDeliveryJobOrderByWithRelationInput = {
   campaign?: Prisma.EmailCampaignOrderByWithRelationInput
   statement?: Prisma.PatientStatementOrderByWithRelationInput
   statementVersion?: Prisma.PatientStatementVersionOrderByWithRelationInput
-  patient?: Prisma.PatientAdmissionOrderByWithRelationInput
+  patient?: Prisma.PatientFinanceProfileOrderByWithRelationInput
   initiatedBy?: Prisma.AdminUserOrderByWithRelationInput
   resendAuthorizedBy?: Prisma.AdminUserOrderByWithRelationInput
 }
@@ -490,6 +499,7 @@ export type EmailDeliveryJobWhereUniqueInput = Prisma.AtLeast<{
   statementId?: Prisma.UuidFilter<"EmailDeliveryJob"> | string
   statementVersionId?: Prisma.UuidFilter<"EmailDeliveryJob"> | string
   patientName?: Prisma.StringFilter<"EmailDeliveryJob"> | string
+  patientAccountId?: Prisma.UuidNullableFilter<"EmailDeliveryJob"> | string | null
   recipientNameSnapshot?: Prisma.StringFilter<"EmailDeliveryJob"> | string
   recipientEmailSnapshot?: Prisma.StringFilter<"EmailDeliveryJob"> | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFilter<"EmailDeliveryJob"> | Date | string
@@ -518,7 +528,7 @@ export type EmailDeliveryJobWhereUniqueInput = Prisma.AtLeast<{
   campaign?: Prisma.XOR<Prisma.EmailCampaignScalarRelationFilter, Prisma.EmailCampaignWhereInput>
   statement?: Prisma.XOR<Prisma.PatientStatementScalarRelationFilter, Prisma.PatientStatementWhereInput>
   statementVersion?: Prisma.XOR<Prisma.PatientStatementVersionScalarRelationFilter, Prisma.PatientStatementVersionWhereInput>
-  patient?: Prisma.XOR<Prisma.PatientAdmissionScalarRelationFilter, Prisma.PatientAdmissionWhereInput>
+  patient?: Prisma.XOR<Prisma.PatientFinanceProfileScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput>
   initiatedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   resendAuthorizedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
 }, "id" | "idempotencyKey">
@@ -529,6 +539,7 @@ export type EmailDeliveryJobOrderByWithAggregationInput = {
   statementId?: Prisma.SortOrder
   statementVersionId?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
   recipientNameSnapshot?: Prisma.SortOrder
   recipientEmailSnapshot?: Prisma.SortOrder
   guardianVerifiedAtSnapshot?: Prisma.SortOrder
@@ -571,6 +582,7 @@ export type EmailDeliveryJobScalarWhereWithAggregatesInput = {
   statementId?: Prisma.UuidWithAggregatesFilter<"EmailDeliveryJob"> | string
   statementVersionId?: Prisma.UuidWithAggregatesFilter<"EmailDeliveryJob"> | string
   patientName?: Prisma.StringWithAggregatesFilter<"EmailDeliveryJob"> | string
+  patientAccountId?: Prisma.UuidNullableWithAggregatesFilter<"EmailDeliveryJob"> | string | null
   recipientNameSnapshot?: Prisma.StringWithAggregatesFilter<"EmailDeliveryJob"> | string
   recipientEmailSnapshot?: Prisma.StringWithAggregatesFilter<"EmailDeliveryJob"> | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeWithAggregatesFilter<"EmailDeliveryJob"> | Date | string
@@ -601,6 +613,7 @@ export type EmailDeliveryJobScalarWhereWithAggregatesInput = {
 
 export type EmailDeliveryJobCreateInput = {
   id?: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -628,7 +641,7 @@ export type EmailDeliveryJobCreateInput = {
   campaign: Prisma.EmailCampaignCreateNestedOneWithoutDeliveriesInput
   statement: Prisma.PatientStatementCreateNestedOneWithoutEmailDeliveriesInput
   statementVersion: Prisma.PatientStatementVersionCreateNestedOneWithoutEmailDeliveriesInput
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutEmailDeliveriesInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutEmailDeliveriesInput
   initiatedBy?: Prisma.AdminUserCreateNestedOneWithoutInitiatedEmailDeliveriesInput
   resendAuthorizedBy?: Prisma.AdminUserCreateNestedOneWithoutResentEmailDeliveriesInput
 }
@@ -639,6 +652,7 @@ export type EmailDeliveryJobUncheckedCreateInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -669,6 +683,7 @@ export type EmailDeliveryJobUncheckedCreateInput = {
 
 export type EmailDeliveryJobUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -696,7 +711,7 @@ export type EmailDeliveryJobUpdateInput = {
   campaign?: Prisma.EmailCampaignUpdateOneRequiredWithoutDeliveriesNestedInput
   statement?: Prisma.PatientStatementUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   statementVersion?: Prisma.PatientStatementVersionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   initiatedBy?: Prisma.AdminUserUpdateOneWithoutInitiatedEmailDeliveriesNestedInput
   resendAuthorizedBy?: Prisma.AdminUserUpdateOneWithoutResentEmailDeliveriesNestedInput
 }
@@ -707,6 +722,7 @@ export type EmailDeliveryJobUncheckedUpdateInput = {
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -741,6 +757,7 @@ export type EmailDeliveryJobCreateManyInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -771,6 +788,7 @@ export type EmailDeliveryJobCreateManyInput = {
 
 export type EmailDeliveryJobUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -803,6 +821,7 @@ export type EmailDeliveryJobUncheckedUpdateManyInput = {
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -847,6 +866,7 @@ export type EmailDeliveryJobCountOrderByAggregateInput = {
   statementId?: Prisma.SortOrder
   statementVersionId?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
   recipientNameSnapshot?: Prisma.SortOrder
   recipientEmailSnapshot?: Prisma.SortOrder
   guardianVerifiedAtSnapshot?: Prisma.SortOrder
@@ -887,6 +907,7 @@ export type EmailDeliveryJobMaxOrderByAggregateInput = {
   statementId?: Prisma.SortOrder
   statementVersionId?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
   recipientNameSnapshot?: Prisma.SortOrder
   recipientEmailSnapshot?: Prisma.SortOrder
   guardianVerifiedAtSnapshot?: Prisma.SortOrder
@@ -921,6 +942,7 @@ export type EmailDeliveryJobMinOrderByAggregateInput = {
   statementId?: Prisma.SortOrder
   statementVersionId?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
   recipientNameSnapshot?: Prisma.SortOrder
   recipientEmailSnapshot?: Prisma.SortOrder
   guardianVerifiedAtSnapshot?: Prisma.SortOrder
@@ -1213,6 +1235,7 @@ export type EnumEmailDeliveryStatusFieldUpdateOperationsInput = {
 
 export type EmailDeliveryJobCreateWithoutInitiatedByInput = {
   id?: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1240,7 +1263,7 @@ export type EmailDeliveryJobCreateWithoutInitiatedByInput = {
   campaign: Prisma.EmailCampaignCreateNestedOneWithoutDeliveriesInput
   statement: Prisma.PatientStatementCreateNestedOneWithoutEmailDeliveriesInput
   statementVersion: Prisma.PatientStatementVersionCreateNestedOneWithoutEmailDeliveriesInput
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutEmailDeliveriesInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutEmailDeliveriesInput
   resendAuthorizedBy?: Prisma.AdminUserCreateNestedOneWithoutResentEmailDeliveriesInput
 }
 
@@ -1250,6 +1273,7 @@ export type EmailDeliveryJobUncheckedCreateWithoutInitiatedByInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1289,6 +1313,7 @@ export type EmailDeliveryJobCreateManyInitiatedByInputEnvelope = {
 
 export type EmailDeliveryJobCreateWithoutResendAuthorizedByInput = {
   id?: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1316,7 +1341,7 @@ export type EmailDeliveryJobCreateWithoutResendAuthorizedByInput = {
   campaign: Prisma.EmailCampaignCreateNestedOneWithoutDeliveriesInput
   statement: Prisma.PatientStatementCreateNestedOneWithoutEmailDeliveriesInput
   statementVersion: Prisma.PatientStatementVersionCreateNestedOneWithoutEmailDeliveriesInput
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutEmailDeliveriesInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutEmailDeliveriesInput
   initiatedBy?: Prisma.AdminUserCreateNestedOneWithoutInitiatedEmailDeliveriesInput
 }
 
@@ -1326,6 +1351,7 @@ export type EmailDeliveryJobUncheckedCreateWithoutResendAuthorizedByInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1388,6 +1414,7 @@ export type EmailDeliveryJobScalarWhereInput = {
   statementId?: Prisma.UuidFilter<"EmailDeliveryJob"> | string
   statementVersionId?: Prisma.UuidFilter<"EmailDeliveryJob"> | string
   patientName?: Prisma.StringFilter<"EmailDeliveryJob"> | string
+  patientAccountId?: Prisma.UuidNullableFilter<"EmailDeliveryJob"> | string | null
   recipientNameSnapshot?: Prisma.StringFilter<"EmailDeliveryJob"> | string
   recipientEmailSnapshot?: Prisma.StringFilter<"EmailDeliveryJob"> | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFilter<"EmailDeliveryJob"> | Date | string
@@ -1434,6 +1461,7 @@ export type EmailDeliveryJobUpdateManyWithWhereWithoutResendAuthorizedByInput = 
 
 export type EmailDeliveryJobCreateWithoutPatientInput = {
   id?: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1470,6 +1498,7 @@ export type EmailDeliveryJobUncheckedCreateWithoutPatientInput = {
   campaignId: string
   statementId: string
   statementVersionId: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1526,6 +1555,7 @@ export type EmailDeliveryJobUpdateManyWithWhereWithoutPatientInput = {
 
 export type EmailDeliveryJobCreateWithoutStatementInput = {
   id?: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1552,7 +1582,7 @@ export type EmailDeliveryJobCreateWithoutStatementInput = {
   updatedAt?: Date | string
   campaign: Prisma.EmailCampaignCreateNestedOneWithoutDeliveriesInput
   statementVersion: Prisma.PatientStatementVersionCreateNestedOneWithoutEmailDeliveriesInput
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutEmailDeliveriesInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutEmailDeliveriesInput
   initiatedBy?: Prisma.AdminUserCreateNestedOneWithoutInitiatedEmailDeliveriesInput
   resendAuthorizedBy?: Prisma.AdminUserCreateNestedOneWithoutResentEmailDeliveriesInput
 }
@@ -1562,6 +1592,7 @@ export type EmailDeliveryJobUncheckedCreateWithoutStatementInput = {
   campaignId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1618,6 +1649,7 @@ export type EmailDeliveryJobUpdateManyWithWhereWithoutStatementInput = {
 
 export type EmailDeliveryJobCreateWithoutStatementVersionInput = {
   id?: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1644,7 +1676,7 @@ export type EmailDeliveryJobCreateWithoutStatementVersionInput = {
   updatedAt?: Date | string
   campaign: Prisma.EmailCampaignCreateNestedOneWithoutDeliveriesInput
   statement: Prisma.PatientStatementCreateNestedOneWithoutEmailDeliveriesInput
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutEmailDeliveriesInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutEmailDeliveriesInput
   initiatedBy?: Prisma.AdminUserCreateNestedOneWithoutInitiatedEmailDeliveriesInput
   resendAuthorizedBy?: Prisma.AdminUserCreateNestedOneWithoutResentEmailDeliveriesInput
 }
@@ -1654,6 +1686,7 @@ export type EmailDeliveryJobUncheckedCreateWithoutStatementVersionInput = {
   campaignId: string
   statementId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1710,6 +1743,7 @@ export type EmailDeliveryJobUpdateManyWithWhereWithoutStatementVersionInput = {
 
 export type EmailDeliveryJobCreateWithoutCampaignInput = {
   id?: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1736,7 +1770,7 @@ export type EmailDeliveryJobCreateWithoutCampaignInput = {
   updatedAt?: Date | string
   statement: Prisma.PatientStatementCreateNestedOneWithoutEmailDeliveriesInput
   statementVersion: Prisma.PatientStatementVersionCreateNestedOneWithoutEmailDeliveriesInput
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutEmailDeliveriesInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutEmailDeliveriesInput
   initiatedBy?: Prisma.AdminUserCreateNestedOneWithoutInitiatedEmailDeliveriesInput
   resendAuthorizedBy?: Prisma.AdminUserCreateNestedOneWithoutResentEmailDeliveriesInput
 }
@@ -1746,6 +1780,7 @@ export type EmailDeliveryJobUncheckedCreateWithoutCampaignInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1806,6 +1841,7 @@ export type EmailDeliveryJobCreateManyInitiatedByInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1839,6 +1875,7 @@ export type EmailDeliveryJobCreateManyResendAuthorizedByInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -1868,6 +1905,7 @@ export type EmailDeliveryJobCreateManyResendAuthorizedByInput = {
 
 export type EmailDeliveryJobUpdateWithoutInitiatedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1895,7 +1933,7 @@ export type EmailDeliveryJobUpdateWithoutInitiatedByInput = {
   campaign?: Prisma.EmailCampaignUpdateOneRequiredWithoutDeliveriesNestedInput
   statement?: Prisma.PatientStatementUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   statementVersion?: Prisma.PatientStatementVersionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   resendAuthorizedBy?: Prisma.AdminUserUpdateOneWithoutResentEmailDeliveriesNestedInput
 }
 
@@ -1905,6 +1943,7 @@ export type EmailDeliveryJobUncheckedUpdateWithoutInitiatedByInput = {
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1938,6 +1977,7 @@ export type EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByInput = {
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1967,6 +2007,7 @@ export type EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByInput = {
 
 export type EmailDeliveryJobUpdateWithoutResendAuthorizedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1994,7 +2035,7 @@ export type EmailDeliveryJobUpdateWithoutResendAuthorizedByInput = {
   campaign?: Prisma.EmailCampaignUpdateOneRequiredWithoutDeliveriesNestedInput
   statement?: Prisma.PatientStatementUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   statementVersion?: Prisma.PatientStatementVersionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   initiatedBy?: Prisma.AdminUserUpdateOneWithoutInitiatedEmailDeliveriesNestedInput
 }
 
@@ -2004,6 +2045,7 @@ export type EmailDeliveryJobUncheckedUpdateWithoutResendAuthorizedByInput = {
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2037,6 +2079,7 @@ export type EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByInput = 
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2069,6 +2112,7 @@ export type EmailDeliveryJobCreateManyPatientInput = {
   campaignId: string
   statementId: string
   statementVersionId: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -2099,6 +2143,7 @@ export type EmailDeliveryJobCreateManyPatientInput = {
 
 export type EmailDeliveryJobUpdateWithoutPatientInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2135,6 +2180,7 @@ export type EmailDeliveryJobUncheckedUpdateWithoutPatientInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2168,6 +2214,7 @@ export type EmailDeliveryJobUncheckedUpdateManyWithoutPatientInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2201,6 +2248,7 @@ export type EmailDeliveryJobCreateManyStatementInput = {
   campaignId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -2231,6 +2279,7 @@ export type EmailDeliveryJobCreateManyStatementInput = {
 
 export type EmailDeliveryJobUpdateWithoutStatementInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2257,7 +2306,7 @@ export type EmailDeliveryJobUpdateWithoutStatementInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   campaign?: Prisma.EmailCampaignUpdateOneRequiredWithoutDeliveriesNestedInput
   statementVersion?: Prisma.PatientStatementVersionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   initiatedBy?: Prisma.AdminUserUpdateOneWithoutInitiatedEmailDeliveriesNestedInput
   resendAuthorizedBy?: Prisma.AdminUserUpdateOneWithoutResentEmailDeliveriesNestedInput
 }
@@ -2267,6 +2316,7 @@ export type EmailDeliveryJobUncheckedUpdateWithoutStatementInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2300,6 +2350,7 @@ export type EmailDeliveryJobUncheckedUpdateManyWithoutStatementInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2333,6 +2384,7 @@ export type EmailDeliveryJobCreateManyStatementVersionInput = {
   campaignId: string
   statementId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -2363,6 +2415,7 @@ export type EmailDeliveryJobCreateManyStatementVersionInput = {
 
 export type EmailDeliveryJobUpdateWithoutStatementVersionInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2389,7 +2442,7 @@ export type EmailDeliveryJobUpdateWithoutStatementVersionInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   campaign?: Prisma.EmailCampaignUpdateOneRequiredWithoutDeliveriesNestedInput
   statement?: Prisma.PatientStatementUpdateOneRequiredWithoutEmailDeliveriesNestedInput
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   initiatedBy?: Prisma.AdminUserUpdateOneWithoutInitiatedEmailDeliveriesNestedInput
   resendAuthorizedBy?: Prisma.AdminUserUpdateOneWithoutResentEmailDeliveriesNestedInput
 }
@@ -2399,6 +2452,7 @@ export type EmailDeliveryJobUncheckedUpdateWithoutStatementVersionInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2432,6 +2486,7 @@ export type EmailDeliveryJobUncheckedUpdateManyWithoutStatementVersionInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2465,6 +2520,7 @@ export type EmailDeliveryJobCreateManyCampaignInput = {
   statementId: string
   statementVersionId: string
   patientName: string
+  patientAccountId?: string | null
   recipientNameSnapshot: string
   recipientEmailSnapshot: string
   guardianVerifiedAtSnapshot: Date | string
@@ -2495,6 +2551,7 @@ export type EmailDeliveryJobCreateManyCampaignInput = {
 
 export type EmailDeliveryJobUpdateWithoutCampaignInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2521,7 +2578,7 @@ export type EmailDeliveryJobUpdateWithoutCampaignInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   statement?: Prisma.PatientStatementUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   statementVersion?: Prisma.PatientStatementVersionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutEmailDeliveriesNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutEmailDeliveriesNestedInput
   initiatedBy?: Prisma.AdminUserUpdateOneWithoutInitiatedEmailDeliveriesNestedInput
   resendAuthorizedBy?: Prisma.AdminUserUpdateOneWithoutResentEmailDeliveriesNestedInput
 }
@@ -2531,6 +2588,7 @@ export type EmailDeliveryJobUncheckedUpdateWithoutCampaignInput = {
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2564,6 +2622,7 @@ export type EmailDeliveryJobUncheckedUpdateManyWithoutCampaignInput = {
   statementId?: Prisma.StringFieldUpdateOperationsInput | string
   statementVersionId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   recipientNameSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   recipientEmailSnapshot?: Prisma.StringFieldUpdateOperationsInput | string
   guardianVerifiedAtSnapshot?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2600,6 +2659,7 @@ export type EmailDeliveryJobSelect<ExtArgs extends runtime.Types.Extensions.Inte
   statementId?: boolean
   statementVersionId?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   recipientNameSnapshot?: boolean
   recipientEmailSnapshot?: boolean
   guardianVerifiedAtSnapshot?: boolean
@@ -2629,7 +2689,7 @@ export type EmailDeliveryJobSelect<ExtArgs extends runtime.Types.Extensions.Inte
   campaign?: boolean | Prisma.EmailCampaignDefaultArgs<ExtArgs>
   statement?: boolean | Prisma.PatientStatementDefaultArgs<ExtArgs>
   statementVersion?: boolean | Prisma.PatientStatementVersionDefaultArgs<ExtArgs>
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   initiatedBy?: boolean | Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs>
   resendAuthorizedBy?: boolean | Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs>
 }, ExtArgs["result"]["emailDeliveryJob"]>
@@ -2640,6 +2700,7 @@ export type EmailDeliveryJobSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   statementId?: boolean
   statementVersionId?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   recipientNameSnapshot?: boolean
   recipientEmailSnapshot?: boolean
   guardianVerifiedAtSnapshot?: boolean
@@ -2669,7 +2730,7 @@ export type EmailDeliveryJobSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   campaign?: boolean | Prisma.EmailCampaignDefaultArgs<ExtArgs>
   statement?: boolean | Prisma.PatientStatementDefaultArgs<ExtArgs>
   statementVersion?: boolean | Prisma.PatientStatementVersionDefaultArgs<ExtArgs>
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   initiatedBy?: boolean | Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs>
   resendAuthorizedBy?: boolean | Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs>
 }, ExtArgs["result"]["emailDeliveryJob"]>
@@ -2680,6 +2741,7 @@ export type EmailDeliveryJobSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   statementId?: boolean
   statementVersionId?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   recipientNameSnapshot?: boolean
   recipientEmailSnapshot?: boolean
   guardianVerifiedAtSnapshot?: boolean
@@ -2709,7 +2771,7 @@ export type EmailDeliveryJobSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   campaign?: boolean | Prisma.EmailCampaignDefaultArgs<ExtArgs>
   statement?: boolean | Prisma.PatientStatementDefaultArgs<ExtArgs>
   statementVersion?: boolean | Prisma.PatientStatementVersionDefaultArgs<ExtArgs>
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   initiatedBy?: boolean | Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs>
   resendAuthorizedBy?: boolean | Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs>
 }, ExtArgs["result"]["emailDeliveryJob"]>
@@ -2720,6 +2782,7 @@ export type EmailDeliveryJobSelectScalar = {
   statementId?: boolean
   statementVersionId?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   recipientNameSnapshot?: boolean
   recipientEmailSnapshot?: boolean
   guardianVerifiedAtSnapshot?: boolean
@@ -2748,12 +2811,12 @@ export type EmailDeliveryJobSelectScalar = {
   updatedAt?: boolean
 }
 
-export type EmailDeliveryJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "campaignId" | "statementId" | "statementVersionId" | "patientName" | "recipientNameSnapshot" | "recipientEmailSnapshot" | "guardianVerifiedAtSnapshot" | "idempotencyKey" | "isResend" | "resendSequence" | "resendReason" | "resendAuthorizedById" | "queueStatus" | "deliveryStatus" | "provider" | "providerMessageId" | "attemptCount" | "maxAttempts" | "nextRunAt" | "lockedAt" | "lockExpiresAt" | "workerId" | "failureReason" | "triggerSource" | "initiatedById" | "lastAttemptedAt" | "acceptedAt" | "deliveredAt" | "createdAt" | "updatedAt", ExtArgs["result"]["emailDeliveryJob"]>
+export type EmailDeliveryJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "campaignId" | "statementId" | "statementVersionId" | "patientName" | "patientAccountId" | "recipientNameSnapshot" | "recipientEmailSnapshot" | "guardianVerifiedAtSnapshot" | "idempotencyKey" | "isResend" | "resendSequence" | "resendReason" | "resendAuthorizedById" | "queueStatus" | "deliveryStatus" | "provider" | "providerMessageId" | "attemptCount" | "maxAttempts" | "nextRunAt" | "lockedAt" | "lockExpiresAt" | "workerId" | "failureReason" | "triggerSource" | "initiatedById" | "lastAttemptedAt" | "acceptedAt" | "deliveredAt" | "createdAt" | "updatedAt", ExtArgs["result"]["emailDeliveryJob"]>
 export type EmailDeliveryJobInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   campaign?: boolean | Prisma.EmailCampaignDefaultArgs<ExtArgs>
   statement?: boolean | Prisma.PatientStatementDefaultArgs<ExtArgs>
   statementVersion?: boolean | Prisma.PatientStatementVersionDefaultArgs<ExtArgs>
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   initiatedBy?: boolean | Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs>
   resendAuthorizedBy?: boolean | Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs>
 }
@@ -2761,7 +2824,7 @@ export type EmailDeliveryJobIncludeCreateManyAndReturn<ExtArgs extends runtime.T
   campaign?: boolean | Prisma.EmailCampaignDefaultArgs<ExtArgs>
   statement?: boolean | Prisma.PatientStatementDefaultArgs<ExtArgs>
   statementVersion?: boolean | Prisma.PatientStatementVersionDefaultArgs<ExtArgs>
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   initiatedBy?: boolean | Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs>
   resendAuthorizedBy?: boolean | Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs>
 }
@@ -2769,7 +2832,7 @@ export type EmailDeliveryJobIncludeUpdateManyAndReturn<ExtArgs extends runtime.T
   campaign?: boolean | Prisma.EmailCampaignDefaultArgs<ExtArgs>
   statement?: boolean | Prisma.PatientStatementDefaultArgs<ExtArgs>
   statementVersion?: boolean | Prisma.PatientStatementVersionDefaultArgs<ExtArgs>
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   initiatedBy?: boolean | Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs>
   resendAuthorizedBy?: boolean | Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs>
 }
@@ -2780,7 +2843,7 @@ export type $EmailDeliveryJobPayload<ExtArgs extends runtime.Types.Extensions.In
     campaign: Prisma.$EmailCampaignPayload<ExtArgs>
     statement: Prisma.$PatientStatementPayload<ExtArgs>
     statementVersion: Prisma.$PatientStatementVersionPayload<ExtArgs>
-    patient: Prisma.$PatientAdmissionPayload<ExtArgs>
+    patient: Prisma.$PatientFinanceProfilePayload<ExtArgs>
     initiatedBy: Prisma.$AdminUserPayload<ExtArgs> | null
     resendAuthorizedBy: Prisma.$AdminUserPayload<ExtArgs> | null
   }
@@ -2790,6 +2853,7 @@ export type $EmailDeliveryJobPayload<ExtArgs extends runtime.Types.Extensions.In
     statementId: string
     statementVersionId: string
     patientName: string
+    patientAccountId: string | null
     recipientNameSnapshot: string
     recipientEmailSnapshot: string
     guardianVerifiedAtSnapshot: Date
@@ -3213,7 +3277,7 @@ export interface Prisma__EmailDeliveryJobClient<T, Null = never, ExtArgs extends
   campaign<T extends Prisma.EmailCampaignDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.EmailCampaignDefaultArgs<ExtArgs>>): Prisma.Prisma__EmailCampaignClient<runtime.Types.Result.GetResult<Prisma.$EmailCampaignPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   statement<T extends Prisma.PatientStatementDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientStatementDefaultArgs<ExtArgs>>): Prisma.Prisma__PatientStatementClient<runtime.Types.Result.GetResult<Prisma.$PatientStatementPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   statementVersion<T extends Prisma.PatientStatementVersionDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientStatementVersionDefaultArgs<ExtArgs>>): Prisma.Prisma__PatientStatementVersionClient<runtime.Types.Result.GetResult<Prisma.$PatientStatementVersionPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
-  patient<T extends Prisma.PatientAdmissionDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmissionDefaultArgs<ExtArgs>>): Prisma.Prisma__PatientAdmissionClient<runtime.Types.Result.GetResult<Prisma.$PatientAdmissionPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  patient<T extends Prisma.PatientFinanceProfileDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>>): Prisma.Prisma__PatientFinanceProfileClient<runtime.Types.Result.GetResult<Prisma.$PatientFinanceProfilePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   initiatedBy<T extends Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.EmailDeliveryJob$initiatedByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   resendAuthorizedBy<T extends Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.EmailDeliveryJob$resendAuthorizedByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
@@ -3250,6 +3314,7 @@ export interface EmailDeliveryJobFieldRefs {
   readonly statementId: Prisma.FieldRef<"EmailDeliveryJob", 'String'>
   readonly statementVersionId: Prisma.FieldRef<"EmailDeliveryJob", 'String'>
   readonly patientName: Prisma.FieldRef<"EmailDeliveryJob", 'String'>
+  readonly patientAccountId: Prisma.FieldRef<"EmailDeliveryJob", 'String'>
   readonly recipientNameSnapshot: Prisma.FieldRef<"EmailDeliveryJob", 'String'>
   readonly recipientEmailSnapshot: Prisma.FieldRef<"EmailDeliveryJob", 'String'>
   readonly guardianVerifiedAtSnapshot: Prisma.FieldRef<"EmailDeliveryJob", 'DateTime'>

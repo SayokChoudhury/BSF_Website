@@ -37,6 +37,7 @@ export type PatientFinancialTransactionSumAggregateOutputType = {
 export type PatientFinancialTransactionMinAggregateOutputType = {
   id: string | null
   patientName: string | null
+  patientAccountId: string | null
   transactionType: $Enums.FinanceTransactionType | null
   category: $Enums.FinanceCategory | null
   currency: string | null
@@ -59,6 +60,7 @@ export type PatientFinancialTransactionMinAggregateOutputType = {
 export type PatientFinancialTransactionMaxAggregateOutputType = {
   id: string | null
   patientName: string | null
+  patientAccountId: string | null
   transactionType: $Enums.FinanceTransactionType | null
   category: $Enums.FinanceCategory | null
   currency: string | null
@@ -81,6 +83,7 @@ export type PatientFinancialTransactionMaxAggregateOutputType = {
 export type PatientFinancialTransactionCountAggregateOutputType = {
   id: number
   patientName: number
+  patientAccountId: number
   transactionType: number
   category: number
   currency: number
@@ -113,6 +116,7 @@ export type PatientFinancialTransactionSumAggregateInputType = {
 export type PatientFinancialTransactionMinAggregateInputType = {
   id?: true
   patientName?: true
+  patientAccountId?: true
   transactionType?: true
   category?: true
   currency?: true
@@ -135,6 +139,7 @@ export type PatientFinancialTransactionMinAggregateInputType = {
 export type PatientFinancialTransactionMaxAggregateInputType = {
   id?: true
   patientName?: true
+  patientAccountId?: true
   transactionType?: true
   category?: true
   currency?: true
@@ -157,6 +162,7 @@ export type PatientFinancialTransactionMaxAggregateInputType = {
 export type PatientFinancialTransactionCountAggregateInputType = {
   id?: true
   patientName?: true
+  patientAccountId?: true
   transactionType?: true
   category?: true
   currency?: true
@@ -266,6 +272,7 @@ export type PatientFinancialTransactionGroupByArgs<ExtArgs extends runtime.Types
 export type PatientFinancialTransactionGroupByOutputType = {
   id: string
   patientName: string
+  patientAccountId: string | null
   transactionType: $Enums.FinanceTransactionType
   category: $Enums.FinanceCategory
   currency: string
@@ -311,6 +318,7 @@ export type PatientFinancialTransactionWhereInput = {
   NOT?: Prisma.PatientFinancialTransactionWhereInput | Prisma.PatientFinancialTransactionWhereInput[]
   id?: Prisma.UuidFilter<"PatientFinancialTransaction"> | string
   patientName?: Prisma.StringFilter<"PatientFinancialTransaction"> | string
+  patientAccountId?: Prisma.UuidNullableFilter<"PatientFinancialTransaction"> | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFilter<"PatientFinancialTransaction"> | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFilter<"PatientFinancialTransaction"> | $Enums.FinanceCategory
   currency?: Prisma.StringFilter<"PatientFinancialTransaction"> | string
@@ -328,7 +336,7 @@ export type PatientFinancialTransactionWhereInput = {
   updatedById?: Prisma.UuidNullableFilter<"PatientFinancialTransaction"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientFinancialTransaction"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientFinancialTransaction"> | Date | string
-  patient?: Prisma.XOR<Prisma.PatientAdmissionScalarRelationFilter, Prisma.PatientAdmissionWhereInput>
+  patient?: Prisma.XOR<Prisma.PatientFinanceProfileScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput>
   createdBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   updatedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
 }
@@ -336,6 +344,7 @@ export type PatientFinancialTransactionWhereInput = {
 export type PatientFinancialTransactionOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
   transactionType?: Prisma.SortOrder
   category?: Prisma.SortOrder
   currency?: Prisma.SortOrder
@@ -353,7 +362,7 @@ export type PatientFinancialTransactionOrderByWithRelationInput = {
   updatedById?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
-  patient?: Prisma.PatientAdmissionOrderByWithRelationInput
+  patient?: Prisma.PatientFinanceProfileOrderByWithRelationInput
   createdBy?: Prisma.AdminUserOrderByWithRelationInput
   updatedBy?: Prisma.AdminUserOrderByWithRelationInput
 }
@@ -364,6 +373,7 @@ export type PatientFinancialTransactionWhereUniqueInput = Prisma.AtLeast<{
   OR?: Prisma.PatientFinancialTransactionWhereInput[]
   NOT?: Prisma.PatientFinancialTransactionWhereInput | Prisma.PatientFinancialTransactionWhereInput[]
   patientName?: Prisma.StringFilter<"PatientFinancialTransaction"> | string
+  patientAccountId?: Prisma.UuidNullableFilter<"PatientFinancialTransaction"> | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFilter<"PatientFinancialTransaction"> | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFilter<"PatientFinancialTransaction"> | $Enums.FinanceCategory
   currency?: Prisma.StringFilter<"PatientFinancialTransaction"> | string
@@ -381,7 +391,7 @@ export type PatientFinancialTransactionWhereUniqueInput = Prisma.AtLeast<{
   updatedById?: Prisma.UuidNullableFilter<"PatientFinancialTransaction"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientFinancialTransaction"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientFinancialTransaction"> | Date | string
-  patient?: Prisma.XOR<Prisma.PatientAdmissionScalarRelationFilter, Prisma.PatientAdmissionWhereInput>
+  patient?: Prisma.XOR<Prisma.PatientFinanceProfileScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput>
   createdBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   updatedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
 }, "id">
@@ -389,6 +399,7 @@ export type PatientFinancialTransactionWhereUniqueInput = Prisma.AtLeast<{
 export type PatientFinancialTransactionOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
   transactionType?: Prisma.SortOrder
   category?: Prisma.SortOrder
   currency?: Prisma.SortOrder
@@ -419,6 +430,7 @@ export type PatientFinancialTransactionScalarWhereWithAggregatesInput = {
   NOT?: Prisma.PatientFinancialTransactionScalarWhereWithAggregatesInput | Prisma.PatientFinancialTransactionScalarWhereWithAggregatesInput[]
   id?: Prisma.UuidWithAggregatesFilter<"PatientFinancialTransaction"> | string
   patientName?: Prisma.StringWithAggregatesFilter<"PatientFinancialTransaction"> | string
+  patientAccountId?: Prisma.UuidNullableWithAggregatesFilter<"PatientFinancialTransaction"> | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeWithAggregatesFilter<"PatientFinancialTransaction"> | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryWithAggregatesFilter<"PatientFinancialTransaction"> | $Enums.FinanceCategory
   currency?: Prisma.StringWithAggregatesFilter<"PatientFinancialTransaction"> | string
@@ -440,6 +452,7 @@ export type PatientFinancialTransactionScalarWhereWithAggregatesInput = {
 
 export type PatientFinancialTransactionCreateInput = {
   id?: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -455,7 +468,7 @@ export type PatientFinancialTransactionCreateInput = {
   statusNote?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutTransactionsInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutTransactionsInput
   createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedTransactionsInput
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedTransactionsInput
 }
@@ -463,6 +476,7 @@ export type PatientFinancialTransactionCreateInput = {
 export type PatientFinancialTransactionUncheckedCreateInput = {
   id?: string
   patientName: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -484,6 +498,7 @@ export type PatientFinancialTransactionUncheckedCreateInput = {
 
 export type PatientFinancialTransactionUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -499,7 +514,7 @@ export type PatientFinancialTransactionUpdateInput = {
   statusNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutTransactionsNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutTransactionsNestedInput
   createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedTransactionsNestedInput
   updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedTransactionsNestedInput
 }
@@ -507,6 +522,7 @@ export type PatientFinancialTransactionUpdateInput = {
 export type PatientFinancialTransactionUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -529,6 +545,7 @@ export type PatientFinancialTransactionUncheckedUpdateInput = {
 export type PatientFinancialTransactionCreateManyInput = {
   id?: string
   patientName: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -550,6 +567,7 @@ export type PatientFinancialTransactionCreateManyInput = {
 
 export type PatientFinancialTransactionUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -570,6 +588,7 @@ export type PatientFinancialTransactionUpdateManyMutationInput = {
 export type PatientFinancialTransactionUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -602,6 +621,7 @@ export type PatientFinancialTransactionOrderByRelationAggregateInput = {
 export type PatientFinancialTransactionCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
   transactionType?: Prisma.SortOrder
   category?: Prisma.SortOrder
   currency?: Prisma.SortOrder
@@ -628,6 +648,7 @@ export type PatientFinancialTransactionAvgOrderByAggregateInput = {
 export type PatientFinancialTransactionMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
   transactionType?: Prisma.SortOrder
   category?: Prisma.SortOrder
   currency?: Prisma.SortOrder
@@ -650,6 +671,7 @@ export type PatientFinancialTransactionMaxOrderByAggregateInput = {
 export type PatientFinancialTransactionMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
+  patientAccountId?: Prisma.SortOrder
   transactionType?: Prisma.SortOrder
   category?: Prisma.SortOrder
   currency?: Prisma.SortOrder
@@ -825,6 +847,7 @@ export type EnumFinanceTransactionStatusFieldUpdateOperationsInput = {
 
 export type PatientFinancialTransactionCreateWithoutCreatedByInput = {
   id?: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -840,13 +863,14 @@ export type PatientFinancialTransactionCreateWithoutCreatedByInput = {
   statusNote?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutTransactionsInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutTransactionsInput
   updatedBy?: Prisma.AdminUserCreateNestedOneWithoutUpdatedTransactionsInput
 }
 
 export type PatientFinancialTransactionUncheckedCreateWithoutCreatedByInput = {
   id?: string
   patientName: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -877,6 +901,7 @@ export type PatientFinancialTransactionCreateManyCreatedByInputEnvelope = {
 
 export type PatientFinancialTransactionCreateWithoutUpdatedByInput = {
   id?: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -892,13 +917,14 @@ export type PatientFinancialTransactionCreateWithoutUpdatedByInput = {
   statusNote?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
-  patient: Prisma.PatientAdmissionCreateNestedOneWithoutTransactionsInput
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutTransactionsInput
   createdBy?: Prisma.AdminUserCreateNestedOneWithoutCreatedTransactionsInput
 }
 
 export type PatientFinancialTransactionUncheckedCreateWithoutUpdatedByInput = {
   id?: string
   patientName: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -949,6 +975,7 @@ export type PatientFinancialTransactionScalarWhereInput = {
   NOT?: Prisma.PatientFinancialTransactionScalarWhereInput | Prisma.PatientFinancialTransactionScalarWhereInput[]
   id?: Prisma.UuidFilter<"PatientFinancialTransaction"> | string
   patientName?: Prisma.StringFilter<"PatientFinancialTransaction"> | string
+  patientAccountId?: Prisma.UuidNullableFilter<"PatientFinancialTransaction"> | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFilter<"PatientFinancialTransaction"> | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFilter<"PatientFinancialTransaction"> | $Enums.FinanceCategory
   currency?: Prisma.StringFilter<"PatientFinancialTransaction"> | string
@@ -986,6 +1013,7 @@ export type PatientFinancialTransactionUpdateManyWithWhereWithoutUpdatedByInput 
 
 export type PatientFinancialTransactionCreateWithoutPatientInput = {
   id?: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -1007,6 +1035,7 @@ export type PatientFinancialTransactionCreateWithoutPatientInput = {
 
 export type PatientFinancialTransactionUncheckedCreateWithoutPatientInput = {
   id?: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -1055,6 +1084,7 @@ export type PatientFinancialTransactionUpdateManyWithWhereWithoutPatientInput = 
 export type PatientFinancialTransactionCreateManyCreatedByInput = {
   id?: string
   patientName: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -1076,6 +1106,7 @@ export type PatientFinancialTransactionCreateManyCreatedByInput = {
 export type PatientFinancialTransactionCreateManyUpdatedByInput = {
   id?: string
   patientName: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -1096,6 +1127,7 @@ export type PatientFinancialTransactionCreateManyUpdatedByInput = {
 
 export type PatientFinancialTransactionUpdateWithoutCreatedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1111,13 +1143,14 @@ export type PatientFinancialTransactionUpdateWithoutCreatedByInput = {
   statusNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutTransactionsNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutTransactionsNestedInput
   updatedBy?: Prisma.AdminUserUpdateOneWithoutUpdatedTransactionsNestedInput
 }
 
 export type PatientFinancialTransactionUncheckedUpdateWithoutCreatedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1139,6 +1172,7 @@ export type PatientFinancialTransactionUncheckedUpdateWithoutCreatedByInput = {
 export type PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1159,6 +1193,7 @@ export type PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByInput 
 
 export type PatientFinancialTransactionUpdateWithoutUpdatedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1174,13 +1209,14 @@ export type PatientFinancialTransactionUpdateWithoutUpdatedByInput = {
   statusNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  patient?: Prisma.PatientAdmissionUpdateOneRequiredWithoutTransactionsNestedInput
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutTransactionsNestedInput
   createdBy?: Prisma.AdminUserUpdateOneWithoutCreatedTransactionsNestedInput
 }
 
 export type PatientFinancialTransactionUncheckedUpdateWithoutUpdatedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1202,6 +1238,7 @@ export type PatientFinancialTransactionUncheckedUpdateWithoutUpdatedByInput = {
 export type PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1222,6 +1259,7 @@ export type PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByInput 
 
 export type PatientFinancialTransactionCreateManyPatientInput = {
   id?: string
+  patientAccountId?: string | null
   transactionType: $Enums.FinanceTransactionType
   category?: $Enums.FinanceCategory
   currency?: string
@@ -1243,6 +1281,7 @@ export type PatientFinancialTransactionCreateManyPatientInput = {
 
 export type PatientFinancialTransactionUpdateWithoutPatientInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1264,6 +1303,7 @@ export type PatientFinancialTransactionUpdateWithoutPatientInput = {
 
 export type PatientFinancialTransactionUncheckedUpdateWithoutPatientInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1285,6 +1325,7 @@ export type PatientFinancialTransactionUncheckedUpdateWithoutPatientInput = {
 
 export type PatientFinancialTransactionUncheckedUpdateManyWithoutPatientInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   transactionType?: Prisma.EnumFinanceTransactionTypeFieldUpdateOperationsInput | $Enums.FinanceTransactionType
   category?: Prisma.EnumFinanceCategoryFieldUpdateOperationsInput | $Enums.FinanceCategory
   currency?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1309,6 +1350,7 @@ export type PatientFinancialTransactionUncheckedUpdateManyWithoutPatientInput = 
 export type PatientFinancialTransactionSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   transactionType?: boolean
   category?: boolean
   currency?: boolean
@@ -1326,7 +1368,7 @@ export type PatientFinancialTransactionSelect<ExtArgs extends runtime.Types.Exte
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   createdBy?: boolean | Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs>
 }, ExtArgs["result"]["patientFinancialTransaction"]>
@@ -1334,6 +1376,7 @@ export type PatientFinancialTransactionSelect<ExtArgs extends runtime.Types.Exte
 export type PatientFinancialTransactionSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   transactionType?: boolean
   category?: boolean
   currency?: boolean
@@ -1351,7 +1394,7 @@ export type PatientFinancialTransactionSelectCreateManyAndReturn<ExtArgs extends
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   createdBy?: boolean | Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs>
 }, ExtArgs["result"]["patientFinancialTransaction"]>
@@ -1359,6 +1402,7 @@ export type PatientFinancialTransactionSelectCreateManyAndReturn<ExtArgs extends
 export type PatientFinancialTransactionSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   transactionType?: boolean
   category?: boolean
   currency?: boolean
@@ -1376,7 +1420,7 @@ export type PatientFinancialTransactionSelectUpdateManyAndReturn<ExtArgs extends
   updatedById?: boolean
   createdAt?: boolean
   updatedAt?: boolean
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   createdBy?: boolean | Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs>
 }, ExtArgs["result"]["patientFinancialTransaction"]>
@@ -1384,6 +1428,7 @@ export type PatientFinancialTransactionSelectUpdateManyAndReturn<ExtArgs extends
 export type PatientFinancialTransactionSelectScalar = {
   id?: boolean
   patientName?: boolean
+  patientAccountId?: boolean
   transactionType?: boolean
   category?: boolean
   currency?: boolean
@@ -1403,19 +1448,19 @@ export type PatientFinancialTransactionSelectScalar = {
   updatedAt?: boolean
 }
 
-export type PatientFinancialTransactionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "patientName" | "transactionType" | "category" | "currency" | "transactionAmountInr" | "transactionDate" | "transactionReason" | "paymentMethod" | "referenceNo" | "status" | "isSettled" | "settledAt" | "cancelledOrRefundedAt" | "statusNote" | "createdById" | "updatedById" | "createdAt" | "updatedAt", ExtArgs["result"]["patientFinancialTransaction"]>
+export type PatientFinancialTransactionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "patientName" | "patientAccountId" | "transactionType" | "category" | "currency" | "transactionAmountInr" | "transactionDate" | "transactionReason" | "paymentMethod" | "referenceNo" | "status" | "isSettled" | "settledAt" | "cancelledOrRefundedAt" | "statusNote" | "createdById" | "updatedById" | "createdAt" | "updatedAt", ExtArgs["result"]["patientFinancialTransaction"]>
 export type PatientFinancialTransactionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   createdBy?: boolean | Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs>
 }
 export type PatientFinancialTransactionIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   createdBy?: boolean | Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs>
 }
 export type PatientFinancialTransactionIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  patient?: boolean | Prisma.PatientAdmissionDefaultArgs<ExtArgs>
+  patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
   createdBy?: boolean | Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs>
 }
@@ -1423,13 +1468,14 @@ export type PatientFinancialTransactionIncludeUpdateManyAndReturn<ExtArgs extend
 export type $PatientFinancialTransactionPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "PatientFinancialTransaction"
   objects: {
-    patient: Prisma.$PatientAdmissionPayload<ExtArgs>
+    patient: Prisma.$PatientFinanceProfilePayload<ExtArgs>
     createdBy: Prisma.$AdminUserPayload<ExtArgs> | null
     updatedBy: Prisma.$AdminUserPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
     patientName: string
+    patientAccountId: string | null
     transactionType: $Enums.FinanceTransactionType
     category: $Enums.FinanceCategory
     currency: string
@@ -1841,7 +1887,7 @@ readonly fields: PatientFinancialTransactionFieldRefs;
  */
 export interface Prisma__PatientFinancialTransactionClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
-  patient<T extends Prisma.PatientAdmissionDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientAdmissionDefaultArgs<ExtArgs>>): Prisma.Prisma__PatientAdmissionClient<runtime.Types.Result.GetResult<Prisma.$PatientAdmissionPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  patient<T extends Prisma.PatientFinanceProfileDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>>): Prisma.Prisma__PatientFinanceProfileClient<runtime.Types.Result.GetResult<Prisma.$PatientFinanceProfilePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   createdBy<T extends Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinancialTransaction$createdByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   updatedBy<T extends Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinancialTransaction$updatedByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
@@ -1875,6 +1921,7 @@ export interface Prisma__PatientFinancialTransactionClient<T, Null = never, ExtA
 export interface PatientFinancialTransactionFieldRefs {
   readonly id: Prisma.FieldRef<"PatientFinancialTransaction", 'String'>
   readonly patientName: Prisma.FieldRef<"PatientFinancialTransaction", 'String'>
+  readonly patientAccountId: Prisma.FieldRef<"PatientFinancialTransaction", 'String'>
   readonly transactionType: Prisma.FieldRef<"PatientFinancialTransaction", 'FinanceTransactionType'>
   readonly category: Prisma.FieldRef<"PatientFinancialTransaction", 'FinanceCategory'>
   readonly currency: Prisma.FieldRef<"PatientFinancialTransaction", 'String'>

@@ -43,9 +43,9 @@ describe('Step 63 — Backup Env, AES-256-GCM Streaming Crypto & GFS Retention',
 
     expect(cfg.encryptionKey).toHaveLength(32);
     expect(cfg.s3Endpoint).toBe('https://s3.us-west-004.backblazeb2.com');
-    expect(cfg.retentionDays).toBe(14);
-    expect(cfg.retentionWeeks).toBe(4);
-    expect(cfg.retentionMonths).toBe(3);
+    expect(cfg.retentionDays).toBe(5);
+    expect(cfg.retentionWeeks).toBe(0);
+    expect(cfg.retentionMonths).toBe(1);
     expect(extractDatabaseName(cfg.databaseUrl)).toBe('postgres');
     expect(
       redactDatabaseUrl(
@@ -157,6 +157,133 @@ describe('Step 63 — Backup Env, AES-256-GCM Streaming Crypto & GFS Retention',
     expect(plan.keep.length).toBeLessThan(45);
     expect(plan.prune.length).toBeGreaterThan(0);
     expect(plan.keep.length + plan.prune.length).toBe(45);
+  });
+
+  it('retains strictly at most 5 latest daily backups plus 1 prior-month snapshot (<= 6 total) under Phase G policy (#8)', () => {
+    const baseMs = Date.parse('2026-12-22T02:00:00Z');
+    const items = Array.from({ length: 45 }, (_, idx) => {
+      const createdAt = new Date(baseMs - idx * 86_400_000);
+      const day = createdAt.toISOString().slice(0, 10);
+      return {
+        dumpKey: `backups/postgres/bsf_db_${day}.dump.enc`,
+        metaKey: `backups/postgres/bsf_db_${day}.meta.json`,
+        createdAt,
+      };
+    });
+
+    const plan = selectBackupsToPrune(items, {
+      keepDaily: 5,
+      keepWeekly: 0,
+      keepMonthly: 1,
+    });
+
+    // 5 daily (Dec 22..Dec 18) + 1 prior-month (Nov 30) = 6 objects kept
+    expect(plan.keep).toHaveLength(6);
+    expect(plan.keep.slice(0, 5).map((i) => i.dumpKey)).toEqual([
+      'backups/postgres/bsf_db_2026-12-22.dump.enc',
+      'backups/postgres/bsf_db_2026-12-21.dump.enc',
+      'backups/postgres/bsf_db_2026-12-20.dump.enc',
+      'backups/postgres/bsf_db_2026-12-19.dump.enc',
+      'backups/postgres/bsf_db_2026-12-18.dump.enc',
+    ]);
+    expect(plan.keep[5].dumpKey).toBe('backups/postgres/bsf_db_2026-11-30.dump.enc');
+    expect(plan.prune).toHaveLength(39);
+  });
+
+  it('prunes paired .meta.json + .dump.enc + orphans and selects the newest verified manifest on --latest', async () => {
+    const cfg: BackupEnvConfig = {
+      databaseUrl: 'postgresql://bsf:pass@localhost:5432/bsf_prod_target',
+      encryptionKey: parseBackupEncryptionKey(TEST_HEX_KEY),
+      s3Endpoint: 'http://localhost:9000',
+      s3Region: 'us-east-1',
+      s3Bucket: 'bsf-db-backups',
+      s3AccessKey: 'k',
+      s3SecretKey: 's',
+      keyPrefix: 'backups/postgres',
+      retentionDays: 5,
+      retentionWeeks: 0,
+      retentionMonths: 1,
+      pgDumpBin: 'pg_dump',
+      pgRestoreBin: 'pg_restore',
+    };
+
+    const deletedBatches: string[][] = [];
+    const mockStorage = {
+      listObjects: vi.fn().mockResolvedValue([
+        // Newest dump is incomplete (missing .meta.json)
+        {
+          key: 'backups/postgres/bsf_db_2026-12-22_orphan.dump.enc',
+          sizeBytes: 100,
+          lastModified: new Date('2026-12-22T03:00:00Z'),
+        },
+        // 6 verified daily snapshots + 1 orphan .meta.json
+        ...['21', '20', '19', '18', '17', '16'].flatMap((day) => [
+          {
+            key: `backups/postgres/bsf_db_2026-12-${day}.dump.enc`,
+            sizeBytes: 500,
+            lastModified: new Date(`2026-12-${day}T02:00:00Z`),
+          },
+          {
+            key: `backups/postgres/bsf_db_2026-12-${day}.meta.json`,
+            sizeBytes: 200,
+            lastModified: new Date(`2026-12-${day}T02:01:00Z`),
+          },
+        ]),
+        {
+          key: 'backups/postgres/bsf_db_2026-11-01_stale.meta.json',
+          sizeBytes: 120,
+          lastModified: new Date('2026-11-01T02:00:00Z'),
+        },
+      ]),
+      deleteObjects: vi.fn(async (keys: string[]) => {
+        deletedBatches.push(keys);
+        return keys.length;
+      }),
+      downloadText: vi.fn(async (key: string) => {
+        if (key === 'backups/postgres/bsf_db_2026-12-22_orphan.meta.json') {
+          return null;
+        }
+        return JSON.stringify({
+          version: 1,
+          format: 'pg_dump_custom_aes256_gcm',
+          createdAt: '2026-12-21T02:00:00.000Z',
+          objectKey: 'backups/postgres/bsf_db_2026-12-21.dump.enc',
+          plaintextSha256: 'a'.repeat(64),
+          plaintextBytes: 10,
+          encryptedSha256: 'b'.repeat(64),
+          encryptedBytes: 40,
+          latestMigration: null,
+        });
+      }),
+      downloadToFile: vi.fn(async (_key: string, dest: string) => {
+        await writeFile(dest, Buffer.from('corrupted-to-stop-before-pg_restore'));
+      }),
+    } as unknown as BackupStorageService;
+
+    const service = new BackupService(cfg, mockStorage);
+    const prunedCount = await service.pruneExpiredBackups();
+
+    // Deletes 16th pair (meta + dump = 2), Dec 22 orphan dump (1), and Nov 01 orphan meta (1) = 4 objects
+    expect(prunedCount).toBe(4);
+    expect(deletedBatches[0]).toContain(
+      'backups/postgres/bsf_db_2026-12-16.meta.json',
+    );
+    expect(deletedBatches[0]).toContain(
+      'backups/postgres/bsf_db_2026-12-16.dump.enc',
+    );
+    expect(deletedBatches[0]).toContain(
+      'backups/postgres/bsf_db_2026-12-22_orphan.dump.enc',
+    );
+    expect(deletedBatches[0]).toContain(
+      'backups/postgres/bsf_db_2026-11-01_stale.meta.json',
+    );
+
+    // --latest must skip 22_orphan (null meta) and verify Dec 21
+    await expect(
+      service.restoreBackup({ latest: true, confirmTarget: 'bsf_prod_target' }),
+    ).rejects.toThrow(
+      /Encrypted backup checksum mismatch for "backups\/postgres\/bsf_db_2026-12-21\.dump\.enc"/,
+    );
   });
 
   it('blocks restoreBackup on wrong --confirm-target or encrypted SHA-256 mismatch', async () => {

@@ -11,10 +11,10 @@
 | **Project Name** | Bolpur Shanti Foundation Digital Platform |
 | **Organisation** | Bolpur Shanti Foundation (Estd. 2018 — Bolpur, Birbhum, West Bengal, India) |
 | **Deployment Strategy** | **2-Phase Rollout:** Phase 1 Pre-Production (Vercel + Railway) → Sign-Off → Phase 2 Production (GoDaddy VPS) |
-| **Phase 1 Status** | `[~] Pre-Production Deployed & Under Verification` (`https://bsf-website-woad.vercel.app/` Frontend, `https://bsf-api-preprod.up.railway.app/` Backend + Admin UI, Supabase `ap-northeast-1`, Backblaze B2 `bsf-db-backups-preprod`) |
-| **Phase 1 Sign-Off** | `[ ] Pending Verification & Stakeholder Approval` |
-| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy 1 vCPU / 2 GB RAM VPS for Frontend + Backend + Admin UI + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups & Workers) |
-| **Document Version** | `1.12` |
+| **Phase 1 Status** | `[~] Pre-Production Deployed & Phase K Verification Active` (`https://bsf-website-woad.vercel.app/` Frontend, `https://bsf-api-preprod.up.railway.app/` Backend + Admin UI, Supabase `ap-northeast-1`, Backblaze B2 `bsf-db-backups-preprod` + `bsf-patient-admission-archive-preprod`; Phases B–J implemented & local E2E passed `26/26`) |
+| **Phase 1 Sign-Off** | `[ ] Pending Live Pre-Prod Migration, DRY_RUN Workflows & Stakeholder Approval` |
+| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy 1 vCPU / 2 GB RAM VPS for Frontend + Backend + Admin UI + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups, Quotas & Archives) |
+| **Document Version** | `1.13` |
 | **Last Updated** | `2026-12-22` |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) |
 
@@ -178,8 +178,13 @@ flowchart LR
 | `REVALIDATE_SECRET` | `<64-char hex key #3>` | Must match Vercel `REVALIDATE_SECRET` exactly |
 | `STORAGE_ENDPOINT` | From Step 1.1 | S3 API endpoint URL |
 | `STORAGE_REGION` | From Step 1.1 | `ap-northeast-1` (Tokyo Pre-Prod Supabase) or `auto` |
-| `STORAGE_BUCKET` | `bsf-preprod-media` | Pre-Prod media/photo bucket name |
-| `STORAGE_INVOICE_BUCKET` *(Step 64)* | `bsf-preprod-invoices` | Strictly **private** Pre-Prod invoice PDF bucket |
+| `STORAGE_BUCKET` | `bsf-preprod-media` | Pre-Prod **public** CMS media bucket name |
+| `STORAGE_INVOICE_BUCKET` *(Step 64 + #5)* | `bsf-preprod-invoices` | Strictly **private** Pre-Prod invoice PDF & `patient-photos/` bucket |
+| `ADMISSION_ARCHIVE_S3_BUCKET` *(Phases H–J)* | `bsf-patient-admission-archive-preprod` | Strictly **private** Backblaze B2 bucket for encrypted `.sql.zst.enc` admission archives & finance cleanups |
+| `ADMISSION_ARCHIVE_S3_ENDPOINT` *(Phases H–J)* | `https://s3.<region>.backblazeb2.com` *(optional — falls back to `BACKUP_S3_ENDPOINT`)* | Separate B2 S3 API endpoint if using a different region/bucket key |
+| `ADMISSION_ARCHIVE_S3_REGION` *(Phases H–J)* | e.g. `us-west-004` *(optional — falls back to `BACKUP_S3_REGION`)* | B2 region shown on your `bsf-patient-admission-archive-preprod` bucket |
+| `ADMISSION_ARCHIVE_S3_ACCESS_KEY` / `ADMISSION_ARCHIVE_S3_SECRET_KEY` *(Phases H–J)* | B2 App Key scoped to `bsf-patient-admission-archive-preprod` | Can reuse isolated B2 archive key across Railway + GitHub `preprod` Environment |
+| `ADMISSION_ARCHIVE_ENCRYPTION_KEY` *(Phases H–J)* | `<64-char hex key #5>` *(separate from `BACKUP_ENCRYPTION_KEY`)* | Client-side AES-256-GCM key (`BSFARC01`) encrypting patient admission & finance archives |
 | `STORAGE_ACCESS_KEY` | From Step 1.1 | Storage key ID |
 | `STORAGE_SECRET_KEY` | From Step 1.1 | Storage secret key |
 | `STORAGE_PUBLIC_BASE_URL` | From Step 1.1 | Public CDN URL for `bsf-preprod-media` (no trailing `/`) |
@@ -218,6 +223,12 @@ flowchart LR
      railway.cmd run npx prisma db seed
      ```
    - *(Running `prisma db seed` before `prisma migrate deploy` on an empty database fails with `P2021: The table public.permissions does not exist in the current database`.)*
+   - *(Upgrading an existing Pre-Prod DB with legacy `admissions/patients/*` photos `#5`)* Run a one-time dry-run first, then execute to copy existing patient portraits into private `bsf-preprod-invoices/patient-photos/`:
+     ```bash
+     railway.cmd run npm run migrate:patient-photos -- --dry-run
+     railway.cmd run npm run migrate:patient-photos -- --execute
+     ```
+     *(Once confirmed working in `/admin/admissions`, add `--delete-legacy` to remove old unmigrated copies from `bsf-preprod-media`.)*
    - Open `https://<your-railway-domain>/admin/login` in your browser, log in with `INITIAL_SUPER_ADMIN_EMAIL` and `INITIAL_SUPER_ADMIN_PASSWORD`, and **immediately change/rotate the Super Admin password** via user settings or password reset.
 
 ---
@@ -259,17 +270,18 @@ flowchart LR
         - Secret `BACKEND_HEALTH_URL`: `https://<your-railway-domain>/api/v1/health` *(or set under Repository Variables)*
         - Variable `BSF_ACTIVE_TARGET_ENVIRONMENT`: `preprod` *(routes scheduled financial crons to `preprod` during Phase 1)*
         - Secrets `BACKUP_DATABASE_URL` *(Pre-Prod Supabase IPv4 Session Pooler `:5432` URL during Phase 1 testing — switch to Prod DB in Phase 2)*, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET` (`bsf-db-backups-preprod` for Phase 1 Pre-Prod — create a separate `bsf-db-backups-prod` bucket in Phase 2), `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` *(see §6.2.6 for Backblaze B2 setup)*
-      - **Under *Settings* → *Environments* → click *New environment* → name it `preprod`** *(used by all 4 `financial-*.yml` workflows)*:
+      - **Under *Settings* → *Environments* → click *New environment* → name it `preprod`** *(used by `financial-*.yml`, `storage-usage-monitor.yml`, `invoice-retention-purge.yml`, `admission-archive-reconcile.yml`, and `finance-retention-cleanup.yml`)*:
         - Secret `BSF_DATABASE_URL`: Pre-Prod Supabase IPv4 Session Pooler `:5432` URL (`?sslmode=require&uselibpqcompat=true`)
-        - Secret `BSF_SUPABASE_S3_ENDPOINT`: Pre-Prod `https://<PREPROD_REF>.supabase.co/storage/v1/s3`
+        - Secret `BSF_SUPABASE_S3_ENDPOINT`: Pre-Prod `https://<PREPROD_REF>.storage.supabase.co/storage/v1/s3`
         - Secret `BSF_SUPABASE_S3_REGION`: `ap-northeast-1`
         - Secret `BSF_SUPABASE_S3_ACCESS_KEY_ID` & `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`
-        - Secret `BSF_SUPABASE_INVOICE_BUCKET`: `bsf-preprod-invoices` *(private bucket)*
+        - Secret `BSF_SUPABASE_INVOICE_BUCKET`: `bsf-preprod-invoices` *(private bucket — also stores `patient-photos/`)*
         - Secret `BSF_SUPABASE_MEDIA_BUCKET`: `bsf-preprod-media`
         - Secret `BSF_EMAIL_PROVIDER`: `resend`
         - Secret `BSF_RESEND_API_KEY`: `re_...`
         - Secret `BSF_MAIL_FROM`: `Bolpur Shanti Foundation <onboarding@resend.dev>` *(Phase 1 testing sender — see §4.2)*
-        - *(Optional Environment Variable)* `RESEND_DAILY_SEND_LIMIT`: `90`
+        - Secrets for **Phases H & J (`bsf-patient-admission-archive-preprod` B2 bucket)**: `ADMISSION_ARCHIVE_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET=bsf-patient-admission-archive-preprod`, `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`
+        - *(Optional Environment Variables)* `RESEND_DAILY_SEND_LIMIT=90`, `DATABASE_STORAGE_LIMIT_MB=500`, `OBJECT_STORAGE_LIMIT_MB=1000`, `STORAGE_MONITOR_COOLDOWN_HOURS=24`
 
 ---
 
@@ -307,6 +319,12 @@ flowchart LR
     1. Ensure `BSF_ACTIVE_TARGET_ENVIRONMENT=preprod` in GitHub Repository Variables, confirm your synthetic verified-guardian test patient has previous IST calendar month activity, and ensure no existing active `MONTHLY:<prevYearMonth>` batch exists in `/admin/finance/batches`.
     2. In GitHub **Actions** → **Financial Statement Monthly Scheduler (IST)** (`financial-statement-scheduler.yml`) → **Run workflow** (`target_environment=preprod`) → confirm `worker:monthly-reconcile` creates the batch and automatically triggers `financial-statement-worker.yml` when `pending_jobs != '0'` (uploading `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v1.pdf` to `bsf-preprod-invoices`).
     3. Once the batch is `COMPLETED`, run **Financial Email Monthly Dispatcher (IST)** (`financial-email-scheduler.yml`, `target_environment=preprod`) → confirm `worker:email-reconcile` auto-triggers `financial-email-worker.yml` when `pending_emails != '0'`, delivers the Guardian-addressed email to your Resend owner inbox, and clean up the synthetic batch/campaign from `/admin/finance/batches` & `/admin/finance/campaigns`.
+- [ ] **Phases C–J New Feature & Dry-Run Verification (Phase K Gate on Pre-Production):**
+  - **Announcement Banner (`Phase D.1`):** Enable a test banner with an uploaded image in `/admin/settings` → verify the crisp right-aligned thumbnail renders on the Vercel homepage without opacity wash obscuring it, then restore the banner setting.
+  - **Private Patient Photo & Date Validation (`Phases D.2 & H`):** Upload a patient portrait in `/admin/admissions` → confirm browser loads via `/api/v1/admin/admissions/<name>/photo` behind login and unauthenticated requests return `401`. Try saving `Discharged` without `Discharge Date` or with `Discharge Date < Admission Date` → confirm clear validation error; resolve any `NEEDS_REVIEW` banner if flagged on older test records.
+  - **Outstanding Dues Report (`Phase C`):** Open `/admin/finance/overview` → verify `Total Outstanding (> ₹0)` tab filters strictly positive dues, test **Email Report to Super Admin**, and confirm a second click within 5 minutes returns the polite cooldown warning (`409`).
+  - **B2 Admission Archive Viewer & Restore (`Phases H–I`):** On a synthetic `Discharged` patient (0 pending dues, valid `dischargeDate`), click **Archive Dossier to B2** → confirm it disappears from `/admin/admissions`, appears in `/admin/admissions/archives`, decrypts read-only on **View Dossier**, and restores cleanly back to `/admin/admissions` on **Restore** (deleting B2 files post-verify).
+  - **Safe `DRY_RUN=true` GitHub Actions Checks (`Phases E, F, G, H, J`):** Manually dispatch `storage-usage-monitor.yml`, `invoice-retention-purge.yml` (`dry_run=true`), `admission-archive-reconcile.yml` (`dry_run=true`), `finance-retention-cleanup.yml` (`dry_run=true`), and `db-backup.yml` (`5` daily + `1` monthly retention) targeting `preprod`, confirming zero-PII JSON logs and green exit codes.
 - [ ] **Stakeholder Content Review:**
   - Stakeholders reviewed layout, mobile responsiveness, calming design, ethical disclaimers, and placeholder vs verified foundation copy (`INF-01`–`INF-05`).
 
@@ -425,14 +443,15 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
    ```
    *(Never open ports `3000`, `4000`, or `5432` to the public internet—only Nginx on `80`/`443` faces visitors.)*
 
-4. **Install Node.js 22 LTS, Git, Nginx, Certbot & PM2:**
+4. **Install Node.js 24 LTS (or 22.15+ LTS), Git, Nginx, Certbot & PM2:**
+   > **Plain-English Why Node 24 LTS:** Patient Admission Archiving uses Node's built-in `zlib.zstdCompressSync` Zstandard compression (**added in Node 22.15+ / stable in Node 24**). Installing Node 24 ensures `/admin` archive & restore buttons work natively without compiling extra C++ tools.
    ```bash
-   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+   curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
    sudo apt install -y nodejs git nginx certbot python3-certbot-nginx build-essential
    sudo npm install -g pm2
    node -v && npm -v && nginx -v && pm2 -v
    ```
-   *(Confirm `node -v` prints `v22.x`. `build-essential` provides C/C++ build tools if `sharp` or `argon2` need native fallbacks.)*
+   *(Confirm `node -v` prints `v24.x` — or at minimum `v22.15+`. `build-essential` provides C/C++ build tools if `sharp` or `argon2` need native fallbacks.)*
 
 ---
 
@@ -451,8 +470,10 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
    - **Public Media Bucket (`bsf-prod-media`):** Inside your **Production** Supabase project → **Storage → Files → New bucket** → Name = `bsf-prod-media` → turn **Public bucket = ON** (**do not** share Phase 1 `bsf-preprod-media`).
    - **Strictly Private Invoice Bucket (`bsf-prod-invoices`):** In the same Production Supabase project → **New bucket** → Name = `bsf-prod-invoices` → keep **Public bucket = OFF** *(strictly private — served only via `60–300s` presigned URLs)*.
    - **Generate Production S3 Credentials:** Go to **Project Settings → Storage → S3 Access Keys → New access key**, copy the Access Key ID / Secret Access Key, and note the S3 Endpoint (`https://<PROD_REF>.supabase.co/storage/v1/s3`) and Region.
-   - **GitHub `production` Environment (`Settings → Environments → New environment → production`):** Add the 10 Production worker secrets (`BSF_DATABASE_URL` via IPv4 Session Pooler `:5432` or Prisma Direct `:5432`, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION`, `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET=bsf-prod-invoices`, `BSF_SUPABASE_MEDIA_BUCKET=bsf-prod-media`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`) plus optional Variable `RESEND_DAILY_SEND_LIMIT=90`.
-   - **Dedicated Production Backblaze B2 Backup Bucket (`bsf-db-backups-prod`) & Repository Secret Cutover:** In Backblaze B2 → **Create a Bucket** → Name = **`bsf-db-backups-prod`** → **Files in Bucket are:** select **Private** (**do not** reuse Phase 1 `bsf-db-backups-preprod`), generate a dedicated B2 Application Key scoped only to `bsf-db-backups-prod` (**Read and Write**), and update GitHub **Repository secrets** (`BACKUP_DATABASE_URL` → Prod DB, `BACKUP_S3_BUCKET=bsf-db-backups-prod`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`), `BACKEND_HEALTH_URL` (`https://admin.<foundation-domain>/api/v1/health`), and Repository variable `BSF_ACTIVE_TARGET_ENVIRONMENT=production`.
+   - **GitHub `production` Environment (`Settings → Environments → New environment → production`):** Add the 10 Production Supabase/Resend secrets (`BSF_DATABASE_URL` via IPv4 Session Pooler `:5432` or Prisma Direct `:5432`, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION`, `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET=bsf-prod-invoices`, `BSF_SUPABASE_MEDIA_BUCKET=bsf-prod-media`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`), **plus** the 6 Production Admission/Finance Archive B2 secrets (`ADMISSION_ARCHIVE_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET=bsf-patient-admission-archive-prod`, `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`), and Environment Variables `RESEND_DAILY_SEND_LIMIT=90`, `DATABASE_STORAGE_LIMIT_MB=500`, `OBJECT_STORAGE_LIMIT_MB=1000`, `STORAGE_MONITOR_COOLDOWN_HOURS=24`.
+   - **Dedicated Production Backblaze B2 Buckets (`bsf-db-backups-prod` & `bsf-patient-admission-archive-prod`) & Repository Cutover:**
+     1. In Backblaze B2 → **Create a Bucket** → Name = **`bsf-db-backups-prod`** → **Files in Bucket are:** select **Private** (**do not** reuse Phase 1 `bsf-db-backups-preprod`). Generate a dedicated B2 App Key scoped to `bsf-db-backups-prod` (**Read and Write**) and update GitHub **Repository secrets** (`BACKUP_DATABASE_URL` → Prod DB, `BACKUP_S3_BUCKET=bsf-db-backups-prod`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `BACKUP_ENCRYPTION_KEY` fresh 64-hex key), `BACKEND_HEALTH_URL` (`https://admin.<foundation-domain>/api/v1/health`), and Repository variable `BSF_ACTIVE_TARGET_ENVIRONMENT=production`.
+     2. In Backblaze B2 → **Create a Bucket** → Name = **`bsf-patient-admission-archive-prod`** → **Files in Bucket are:** select **Private** (**do not** mix with `bsf-db-backups-prod`). Generate a dedicated B2 App Key scoped strictly to `bsf-patient-admission-archive-prod` (**Read and Write**), generate a fresh `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`), save both in your password manager, and paste them into **both** GitHub `production` Environment AND GoDaddy VPS `apps/backend/.env`!
 3. **Production Transactional Email (Resend HTTPS API with Verified Custom Domain) & Error Monitoring (Sentry):**
    - The **exact same Resend HTTPS integration (`MAIL_PROVIDER=resend`)** used on Railway runs on GoDaddy VPS with zero code changes and **zero reliance on GoDaddy SMTP relays**.
    - **Step-by-Step Production Domain Migration in Resend:**
@@ -500,7 +521,8 @@ Log in as the `deploy` user on the VPS:
      - `PREVIEW_SECRET=<fresh 64-char hex>`
      - `REVALIDATE_WEBHOOK_URL=https://<foundation-domain>/api/revalidate`
      - `REVALIDATE_SECRET=<fresh 64-char hex>`
-     - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_INVOICE_BUCKET=bsf-prod-invoices` *(private Step 64 invoice bucket)*, `STORAGE_INVOICE_PRESIGN_TTL_SECONDS=180` *(valid `60–300`)*, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
+     - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET=bsf-prod-media`, `STORAGE_INVOICE_BUCKET=bsf-prod-invoices` *(private Step 64 invoice & patient-photo bucket)*, `STORAGE_INVOICE_PRESIGN_TTL_SECONDS=180` *(valid `60–300`)*, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_BASE_URL`
+     - `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET=bsf-patient-admission-archive-prod`, `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY=<fresh 64-char hex, separate from BACKUP_ENCRYPTION_KEY>` *(Phases H–I encrypted `.sql.zst.enc` B2 archive viewer & restore inside `/admin/admissions/archives`)*
      - `GITHUB_ACTIONS_DISPATCH_TOKEN=<fine-grained PAT for workflow_dispatch>`, `GITHUB_REPOSITORY_OWNER=SayokChoudhury`, `GITHUB_REPOSITORY_NAME=BSF_Website`, `GITHUB_WORKFLOW_REF=master`, `GITHUB_TARGET_ENVIRONMENT=production`, `GITHUB_STATEMENT_WORKFLOW_FILE=financial-statement-worker.yml`, `GITHUB_EMAIL_WORKFLOW_FILE=financial-email-worker.yml`, `RESEND_DAILY_SEND_LIMIT=90` *(Step 64 off-VPS worker triggers; also switch GitHub Repository Variable `BSF_ACTIVE_TARGET_ENVIRONMENT=production`, Repository Secret `BACKEND_HEALTH_URL=https://admin.<foundation-domain>/api/v1/health`, and `BACKUP_DATABASE_URL` to the Production IPv4 Session/Direct `:5432` URL before Phase 2 go-live!)*
      - `MAIL_PROVIDER=resend`, `RESEND_API_KEY=YOUR_PRODUCTION_RESEND_API_KEY`, `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`, `ADMIN_NOTIFICATION_EMAIL=YOUR_GMAIL_ADDRESS`, `MAIL_REPLY_TO=YOUR_GMAIL_ADDRESS` *(optional)*, `RESEND_WEBHOOK_SECRET=whsec_...` *(optional — required if Resend delivery webhooks point to `/api/v1/webhooks/resend` for `DELIVERED` / `BOUNCED` tracking)*
      - `INITIAL_SUPER_ADMIN_EMAIL` & temporary `INITIAL_SUPER_ADMIN_PASSWORD` *(min 12 chars)*
@@ -653,13 +675,13 @@ Log in as the `deploy` user on the VPS:
 4. **Backup, Keepalive, Statement PDF & Email Verification (Mandatory Before Final Sign-Off):**
    - [ ] Trigger `.github/workflows/db-keepalive.yml` against `https://admin.<foundation-domain>/api/v1/health` and confirm `"db":"up"`.
    - [ ] Trigger `.github/workflows/db-backup.yml` against the Production `BACKUP_DATABASE_URL` and verify `.dump.enc` + `.meta.json` upload to private Backblaze B2 `bsf-db-backups-prod` *(kept separate from `bsf-db-backups-preprod`)*.
-   - [ ] Trigger `.github/workflows/db-restore-drill.yml` and confirm the encrypted Production snapshot restores cleanly into ephemeral `postgres:16-alpine` with `prisma migrate status` passing.
-   - [ ] Create 1 synthetic verified-guardian test patient in `https://admin.<foundation-domain>/admin/admissions`, run **Queue Archived PDF** in `/admin/finance/statements` → confirm `financial-statement-worker.yml` (`environment: production`) uploads the PDF to private `bsf-prod-invoices` and **PDF** download mints a signed S3 URL, then run a verified external email campaign test via `/admin/finance/campaigns` (`financial-email-worker.yml`) using your verified domain (`MAIL_FROM` / `BSF_MAIL_FROM`), and clean up the synthetic test patient afterwards.
+   - [ ] Trigger `.github/workflows/db-restore-drill.yml` and confirm the encrypted Production snapshot restores cleanly into ephemeral `postgres:17-alpine` with `prisma migrate status` passing.
+   - [ ] Create 1 synthetic verified-guardian test patient in `https://admin.<foundation-domain>/admin/admissions`, test private portrait upload (`GET /api/v1/admin/admissions/<name>/photo` behind login), test `Discharged` date validation + **Archive Dossier to B2** → verify read-only dossier decryption inside `/admin/admissions/archives` and clean **Restore**, then run **Queue Archived PDF** (`financial-statement-worker.yml` `environment: production` → `bsf-prod-invoices`) and a verified external email campaign test (`financial-email-worker.yml`) before cleaning up the synthetic patient.
+   - [ ] Trigger **`storage-usage-monitor.yml`**, **`invoice-retention-purge.yml` (`dry_run=true`)**, **`admission-archive-reconcile.yml` (`dry_run=true`)**, and **`finance-retention-cleanup.yml` (`dry_run=true`)** with `target_environment=production`; confirm green exit codes and zero-PII logs.
    - [ ] Confirm `BSF_ACTIVE_TARGET_ENVIRONMENT=production` in GitHub Repository Variables and manually run both schedulers via GitHub **Actions** → **Run workflow** (`target_environment=production`): first **`Financial Statement Monthly Scheduler (IST)`** (`financial-statement-scheduler.yml`) and, once `COMPLETED`, **`Financial Email Monthly Dispatcher (IST)`** (`financial-email-scheduler.yml`) per **§6.2.7 F**; confirm auto-chaining cleanly executes or skips with `pendingInvoiceJobs=0` / `pendingDueEmailJobs=0`, and delete any synthetic test batch/campaign afterwards.
    - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload all`; note: keep database migrations forward-compatible / non-destructive).
-5. **Documentation & Step 42B Verification:**
-   - [ ] Mark all core Phases complete in [context.md](file:///d:/BSF%20Website/docs/context.md) and update the status tables at the top of this file.
-   - [ ] Confirm Step 42B & Step 64 schema (squashed into `20261222000000_init_schema`, including `patient_admissions`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, and `email_delivery_jobs`) is applied via `npx prisma migrate deploy` and `/admin/admissions` + `/admin/finance` work for `SUPER_ADMIN` and `ADMIN`.
+5. **Documentation & Schema Migration Verification:**
+   - [ ] Confirm all migrations (`20261222000000_init_schema` + `20261223000000_phase_b_finance_profile_and_archive_schema`, including `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, and `email_delivery_jobs`) are applied via `npx prisma migrate deploy` and all `33` RBAC permissions (`npx prisma db seed`) work for `SUPER_ADMIN` and `ADMIN`.
 
 #### Phase 2 Production Go-Live Sign-Off Record
 
@@ -847,55 +869,55 @@ You do **not** need Linux or DevOps experience to keep the platform healthy. Fol
 
 | Frequency | Where to Click | What "Healthy" Looks Like | Action Only If Something Looks Wrong |
 | :--- | :--- | :--- | :--- |
-| **Weekly (1 min)** | GitHub repo → **Actions** tab | Green checkmarks on **`Database Keepalive Poll`** (every 12h) and **`Encrypted Database Backup`** (nightly at 02:00 AM IST). | Click the red failed workflow → expand the failing step → match the error message in **§6.3** below. |
-| **1st–2nd of Every Month (2 min)** | Admin Portal → `/admin/finance/batches`, `/admin/finance/campaigns`, & `/admin/finance/delivery-logs` | `MONTHLY:YYYY-MM` batch from the `10:30 AM IST` cron shows `COMPLETED`; `12:00 PM IST` campaign shows `ACCEPTED` / `DELIVERED` for verified guardians. | If GitHub delayed a 1st-of-month cron, click **Run Previous Month Batch** in `/admin/finance/statements` (or **Send Campaign** / **Retry Failed** for Day-2 Resend quota rollover >90/day). Note: `COMPLETED` campaigns older than **6 months** prune automatically. |
+| **Daily / Weekly (1 min)** | GitHub repo → **Actions** tab (plus `SUPER_ADMIN` inbox) | Green checkmarks on **`Database Keepalive Poll`** (12h), **`Encrypted Database Backup`** (nightly `02:00 AM IST`, max 6 objects), and **`Daily Supabase DB & Storage Usage Monitor`** (`08:07 AM IST`, `OK` status — alert email arrives only on `70/80/90%` DB or `60/70/80%` S3 thresholds). | Click the red failed workflow → expand failing step → check **§6.3**. If a Storage alert email arrives, open **Supabase Usage** and check **`DRY_RUN=true`** purge logs first. |
+| **1st–3rd of Every Month (2 min)** | Admin Portal → `/admin/finance/batches`, `/admin/finance/campaigns`, `/admin/admissions/archives`, & GitHub **Actions** | `MONTHLY:YYYY-MM` batch (`10:30 AM IST`) `COMPLETED`; `12:00 PM IST` emails `ACCEPTED`/`DELIVERED`; `invoice-retention-purge.yml`, `finance-retention-cleanup.yml`, and weekly `admission-archive-reconcile.yml` green (`DRY_RUN=true` until switched live). | If GitHub delayed a 1st-of-month cron, click **Run Previous Month Batch** in `/admin/finance/statements` (or **Retry Failed**). Note: `COMPLETED` campaigns >6 months prune automatically; archived admissions live safely in `/admin/admissions/archives`. |
 | **Monthly Free-Tier Quota Check (2 min)** | 1. **Supabase** → *Project Settings* → *Usage*<br>2. **Backblaze B2** → *Buckets*<br>3. **Resend** → *Overview* | • Supabase DB **`< 500 MB`** & Storage **`< 1 GB`**<br>• Backblaze B2 (`bsf-db-backups-preprod` / `bsf-db-backups-prod`) **`< 10 GB` combined**<br>• Resend bounce rate low, domain green (`Verified`)<br>• GitHub **Encrypted Database Restore Drill** monthly green tick | Delete unused test media/statements via Admin UI; check `db-backup.yml` GFS pruning if B2 grows; renew `GITHUB_ACTIONS_DISPATCH_TOKEN` before expiration! |
 | **Monthly VPS Health Check (Production Phase 2 only)** | SSH (`ssh deploy@<VPS_PUBLIC_IP>`) | `pm2 status` shows `bsf-backend` & `bsf-frontend` **`online`**; `df -h` shows **`< 80%`** disk used; `free -h` shows **`3.0Gi`** Swap active. | Run `pm2 flush` if logs grow large, `pm2 install pm2-logrotate` once to auto-cap log size, and `sudo apt update && sudo apt upgrade -y` for Ubuntu security patches. |
 
 ---
 
-### 6.2.9 Planned Expansion Rollout, Off-VPS Monitoring, Archival & Retention Cleanup (`Phases A–L` — `NOT IMPLEMENTED` / Planned Only)
+### 6.2.9 Implemented Expansion Operations, Off-VPS Monitoring, Archival & Retention Cleanup (`Phases B–J` Built; `Phase K` Pre-Prod Rollout)
 
-> **Status Warning:** Every bucket, secret, workflow, and command described in this subsection (`6.2.9`) belongs to the planned **`Phases A–L`** architecture ([architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md)). **Do not provision production destructive workflows until `Phase A` decisions (`#1–#11`) are approved and Pre-Production validation (`Phase K`) passes.** Note also (`DEC-08`): **Supabase Storage remains permanent for public media (`bsf-preprod-media` / `bsf-prod-media`)**; VPS media migration is deferred and requires zero deployment changes.
+> **Operational Status (`2026-12-22`):** All backend services, Admin UI pages (`Admission Archive`, `Outstanding Dues` cooldown), private patient photo proxies (`#5`), `qpdf` PDF optimisation, `5 daily + 1 monthly` backups (`#8`), daily monitoring (`Phase F`), encrypted B2 admission archival/restore (`Phases H–I`), and retention workflows (`Phases E & J`) are **implemented in the codebase and verified locally (`26/26` E2E specs)**. Note (`DEC-08`): **Supabase Storage remains permanent for public media (`bsf-preprod-media` / `bsf-prod-media`)**; VPS media migration is deferred. Always test with **`DRY_RUN=true`** on Pre-Prod (`Phase K`) before switching destructive retention runs to live (`--execute` / `dry_run=false`) in Production (`Phase L`).
 
-#### A. Safe 10-Step Pre-Production Rollout Sequence (`§21.1`)
-Before releasing any future `Phase B–J` change to Production, execute strictly in order on Pre-Production (`Vercel + Railway + ap-northeast-1 Supabase`):
-1. **Pre-Migration Backup:** Trigger `.github/workflows/db-backup.yml` (`workflow_dispatch`) and confirm a fresh verified `.dump.enc` + `.meta.json` lands in `bsf-db-backups-preprod`.
-2. **Additive Expand Migration:** Deploy expand-only SQL (`patient_finance_profiles`, `patient_archive_index`, `system_storage_alert_states`, `PURGED` enum) via `npx prisma migrate deploy` without dropping live columns in the same deploy *(existing `patient_mobile_number` / `guardian_phone_number` columns remain intact per `#11`)*.
-3. **Backend API Deploy:** Push to trigger Railway backend build/deploy and confirm `/api/v1/health` returns `200 OK` (`db: "up"`).
-4. **Admin Portal & Frontend Deploy:** Verify `apps/backend/admin-ui` assets compile and Vercel `apps/frontend` (`AnnouncementBanner`) builds cleanly.
-5. **Backfill & Data Integrity Verification:** Confirm backfilled `patient_finance_profiles` row counts (including preserved `guardian_phone_number` per `#11`) match `patient_admissions` with zero unexpected nulls.
-6. **Backward Compatibility Check:** Test login, admissions CRUD, exports, `/admin/finance`, and `/admin/finance/overview` (`Outstanding Dues`) for `401`/`403` RBAC and zero broken response contracts.
-7. **Financial Pipeline Smoke Test:** Run synthetic off-VPS `SF-REP-04` generation + `qpdf`/`gs` PDF optimisation + patient-scoped path upload (`monthly-statement.pdf`) + Resend dispatch.
-8. **GitHub Actions Dry-Run Testing (`DRY_RUN=true` mandatory):** Trigger every new scheduled/destructive workflow manually via `workflow_dispatch` with **`DRY_RUN=true`** first and review eligibility counts before enabling destructive writes.
-9. **Storage Prefix & Bucket Isolation Check:** Confirm Pre-Prod scripts never see Prod bucket names/credentials and patient photos (`#5`) respect private access rules.
-10. **Rollback Verification:** Verify release-tag revert + pre-migration backup restore drill succeed before promoting to Phase 2 Production.
+#### A. Safe 10-Step Rollout Sequence (Pre-Prod `Phase K` & Production `Phase L`)
+Execute strictly in order whenever rolling out `Phases B–J` onto **Pre-Production** (`Vercel + Railway + ap-northeast-1 Supabase`) or **Production** (`GoDaddy VPS + Supabase Prod`):
+1. **Pre-Migration Backup:** Trigger `.github/workflows/db-backup.yml` (`workflow_dispatch`) and confirm a fresh verified `.dump.enc` + `.meta.json` lands in `bsf-db-backups-preprod` (or `bsf-db-backups-prod`).
+2. **Additive Expand Migration & Seed:** Deploy `20261223000000_phase_b_finance_profile_and_archive_schema` via `npx prisma migrate deploy` (adds `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED` enum, sync triggers, preserving `patient_mobile_number` / `guardian_phone_number` `#11`) and run `npx prisma db seed` to register permissions `admission:archive:read` and `admission:archive:restore` (`33` total).
+3. **Backend API & Admin Portal Deploy:** Deploy `apps/backend` (confirm Node **24 / 22.15+** on GoDaddy VPS for `zlib.zstdCompressSync`) and verify `/api/v1/health` returns `200 OK` (`db: "up"`).
+4. **Public Website Deploy:** Verify `apps/frontend` (`AnnouncementBanner` right-aligned thumbnail) builds cleanly on Vercel / GoDaddy VPS.
+5. **Migrate Legacy Patient Photos (`#5`):** Run `npm run migrate:patient-photos -- --dry-run` and `--execute` (inside `apps/backend`) to copy any existing `admissions/patients/*` portraits from `STORAGE_BUCKET` into private `STORAGE_INVOICE_BUCKET` (`patient-photos/`).
+6. **Backward Compatibility & Security Check:** Verify `/admin/finance/overview` (`Total Outstanding > ₹0`), private `GET /api/v1/admin/admissions/<name>/photo` (`401`/`403` when unauthorized), and `#7` Discharged date/dues validation.
+7. **Financial & `qpdf` Pipeline Smoke Test:** Trigger off-VPS `SF-REP-04` generation (`financial-statement-worker.yml` installs `qpdf` + Playwright) -> verify upload to `invoices/<env>/<YYYY>/<MM>/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` and Resend dispatch.
+8. **GitHub Actions Dry-Run Testing (`DRY_RUN=true` default):** Run `storage-usage-monitor.yml`, `invoice-retention-purge.yml`, `admission-archive-reconcile.yml`, and `finance-retention-cleanup.yml` via `workflow_dispatch` with **`dry_run: true`** first and review zero-PII counts.
+9. **B2 Archive Round-Trip Drill (`Phases H–I`):** Archive 1 synthetic `Discharged` test patient to private Backblaze B2 (`bsf-patient-admission-archive-*`), inspect read-only inside `/admin/admissions/archives`, and restore cleanly back to `/admin/admissions`.
+10. **Rollback Readiness:** Verify release-tag revert + pre-migration `db-restore-drill.yml` succeed before signing off **Phase L**.
 
-#### B. Low-Memory (`1 vCPU / 2 GB RAM`) Production Workload Placement (`§21.2`)
+#### B. Low-Memory (`1 vCPU / 2 GB RAM`) Production Workload Placement
 All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
-- **GoDaddy VPS Handles Only:** `bsf-frontend` (Next.js SSR/ISR) + `bsf-backend` (REST API, RBAC, lightweight `/admin` SPA, `1-concurrency` Sharp upload compression <= `5 MB`, and read-only encrypted archive sidecar display).
-- **GitHub Actions Off-VPS Runners (`ubuntu-latest`, Public Repo Unlimited Free Minutes) Handle:** Headless Chromium Playwright PDF rendering (`CONCURRENCY=1`), `qpdf`/Ghostscript PDF optimisation, nightly `pg_dump` AES-256-GCM backups, Zstandard `.sql.zst.enc` admission archival/reconciliation, daily DB/S3 usage monitoring, monthly 3-month invoice PDF purge, and monthly 3-month post-discharge finance cleanup.
+- **GoDaddy VPS Handles Only:** `bsf-frontend` (Next.js SSR/ISR) + `bsf-backend` (REST API, RBAC, lightweight `/admin` SPA, `1-concurrency` Sharp upload compression <= `5 MB`, and read-only `.json.enc` sidecar decryption in `/admin/admissions/archives`).
+- **GitHub Actions Off-VPS Runners (`ubuntu-latest`, Public Repo Unlimited Free Minutes) Handle:** Headless Chromium Playwright PDF rendering (`CONCURRENCY=1`), `qpdf` PDF stream/object-stream optimisation, nightly `pg_dump` AES-256-GCM backups, Zstandard `.sql.zst.enc` archive reconciliation, daily DB/S3 quota monitoring, monthly 3-month invoice PDF purge, and monthly 3-month post-discharge finance cleanup.
 
-#### C. Planned Environment Buckets, Proposed Variables & Destructive Environment Guards (`§18`, `§24.4`)
-- **Dedicated Patient Admission Archive B2 Buckets (Completely Separate from DB Backups & Pre-Prod/Prod Media):**
+#### C. Environment Buckets, Implemented Variables & Destructive Safety Guards
+- **Dedicated Patient Admission & Finance Archive B2 Buckets (Completely Separate from DB Backups & Media):**
   - Pre-Production: **`bsf-patient-admission-archive-preprod`** *(Private, dedicated B2 App Key)*
   - Production: **`bsf-patient-admission-archive-prod`** *(Private, isolated B2 App Key)*
-- **Proposed Secrets & Configuration Names (Add Only When Respective Phase Is Approved — Never Store Values in Git):**
-  - *Admission Archives (`Phases H–I`, GitHub Environment `preprod` / `production` + Backend `.env`):* `ARCHIVE_S3_ENDPOINT`, `ARCHIVE_S3_REGION`, `ARCHIVE_S3_BUCKET`, `ARCHIVE_S3_ACCESS_KEY`, `ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY` *(64-char hex, separate from `BACKUP_ENCRYPTION_KEY`)*.
-  - *Daily Monitoring (`Phase F`, GitHub Environment `preprod` / `production`):* `DATABASE_STORAGE_LIMIT_MB` (`500`), `DB_ARCHIVE_WARNING_PERCENT` (`70`), `DB_ARCHIVE_TRIGGER_PERCENT` (`80`), `DB_ARCHIVE_EMERGENCY_PERCENT` (`90`), `OBJECT_STORAGE_LIMIT_MB` (`1000`), `S3_ARCHIVE_WARNING_PERCENT` (`60`), `S3_ARCHIVE_TRIGGER_PERCENT` (`70`), `S3_ARCHIVE_EMERGENCY_PERCENT` (`80`).
-  - *Backup Retention Update (`Phase G`, `db-backup.yml`, `#8` Locked):* `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` (`5` daily + `1` monthly = `6` objects max).
-  - *Safety Switch (Mandatory on Cleanup/Purge Workflows):* `DRY_RUN` (`true` by default; must be explicitly overridden to `false` only after Pre-Prod sign-off).
-- **Environment Isolation Guard:** Every destructive GitHub Actions workflow MUST verify `target_environment` (`preprod` vs `production`) matches the bucket suffix (`-preprod` vs `-prod`) and abort immediately with exit code `1` on mismatch so Pre-Prod can never delete Prod records/objects.
+- **Implemented Environment Secrets & Variables (Never Store Real Secrets in Git):**
+  - *Admission & Finance Archives (`Phases H–J`, GitHub Environment `preprod` / `production` + Backend Host `.env`):* `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET`, `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY` *(64-char hex, separate from `BACKUP_ENCRYPTION_KEY`)*.
+  - *Daily Monitoring (`Phase F`, GitHub Environment Variables `preprod` / `production`):* `DATABASE_STORAGE_LIMIT_MB` (`500` default; alerts at `70/80/90%`), `OBJECT_STORAGE_LIMIT_MB` (`1000` default; alerts at `60/70/80%`), `STORAGE_MONITOR_COOLDOWN_HOURS` (`24`).
+  - *Backup Retention (`Phase G`, `db-backup.yml`, `#8` Locked):* `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` (`5` daily + `1` monthly = `6` objects max).
+  - *Safety Switch (Mandatory on Purge/Cleanup/Reconcile Workflows):* `DRY_RUN` (`true` by default on `workflow_dispatch`; must be explicitly switched to `false` to mutate live storage/DB).
+- **Environment Isolation Guard:** `worker-main.ts` (`--confirm-env=preprod|production`) verifies `target_environment` matches bucket naming (`-preprod` vs `-prod`) and aborts immediately with exit code `1` on mismatch.
 
-#### D. Planned New & Updated GitHub Actions Workflows (`§21.3`)
+#### D. Active Scheduled Monitoring, Retention & Archive Workflows
 
-| Workflow | Trigger / Schedule (IST) | Concurrency & Safety | Target Secrets Scope & Responsibility |
+| Workflow | Trigger / Schedule (IST) | CLI Command & Safety Controls | Target Secrets Scope & Responsibility |
 | :--- | :--- | :--- | :--- |
-| **`storage-usage-monitor.yml`** *(Planned — Phase F)* | Daily **`37 2 * * *`** (`08:07 AM IST`) + `workflow_dispatch` | Read-only (`10 min` timeout, `cancel-in-progress: false`); **never deletes objects**; non-zero fail (never reports `0 MB`) | Target Environment (`preprod` / `production`) `BSF_*` + Resend alerts to `SUPER_ADMIN` w/ PostgreSQL cooldown |
-| **`invoice-retention-purge.yml`** *(Planned — Phase E)* | Monthly 2nd/3rd day IST + `workflow_dispatch` (`dry_run` input) | **`DRY_RUN=true` default**; checks `generatedAt <= now - 3 cal. months IST`; skips active jobs/retries; uses Supabase Storage API | Environment `BSF_*`; sets `artifactStatus = PURGED`; preserves DB audit history |
-| **`finance-retention-cleanup.yml`** *(Planned — Phase J)* | Monthly after purge + `workflow_dispatch` (`dry_run` input) | **`DRY_RUN=true` default**; requires `DISCHARGED` + `>=3 mo` + `balance=0` + zero pending/active jobs + `#6` approval | Environment `BSF_*`; cleans settled ledger rows while preserving financial audit metadata |
-| **`admission-archive-reconcile.yml`** *(Planned — Phase H)* | Daily/weekly + `workflow_dispatch` | Concurrency lock (`max-parallel: 1`); idempotent SHA-256 verification before any DB cleanup | Environment `BSF_*` + `ARCHIVE_S3_*` + `ADMISSION_ARCHIVE_ENCRYPTION_KEY` |
-| **`db-backup.yml`** *(Existing -> Update in Phase G)* | Daily `30 20 * * *` (`02:00 AM IST`) + `workflow_dispatch` | `BACKUP_RETENTION_DAYS=5`, `WEEKS=0`, `MONTHS=1` (`5` daily + `1` monthly max); paired `.meta.json` prune; preserves newest verified | Repository secrets (`BACKUP_*`); switches `bsf-db-backups-preprod` -> `-prod` at Phase 2 cutover |
+| **`storage-usage-monitor.yml`** *(Phase F)* | Daily **`37 2 * * *`** (`08:07 AM IST`) + `workflow_dispatch` | `npm run worker:storage-monitor`; read-only; fails non-zero on DB/S3 outages (never reports `0 MB`) | GitHub Environment (`preprod` / `production`) `BSF_*`, `BSF_RESEND_API_KEY`, `DATABASE_STORAGE_LIMIT_MB`, `OBJECT_STORAGE_LIMIT_MB` |
+| **`invoice-retention-purge.yml`** *(Phase E)* | Monthly **`15 21 2 * *`** (`02:45 AM IST` on 3rd) + `workflow_dispatch` (`dry_run`) | `npm run worker:invoice-retention-purge`; **`DRY_RUN=true` default**; checks `generatedAt < now - 3 cal. months IST`; skips active jobs/emails | GitHub Environment `BSF_*`; deletes via Supabase Storage API, marks `PURGED`, preserves snapshots |
+| **`finance-retention-cleanup.yml`** *(Phase J)* | Monthly **`45 21 2 * *`** (`03:15 AM IST` on 3rd) + `workflow_dispatch` (`dry_run`) | `npm run worker:finance-retention-cleanup`; **`DRY_RUN=true` default**; exports `.json.enc` to B2 **first** (`#6`), verifies `HeadObject`, then deletes settled ledger rows | GitHub Environment `BSF_*` + `ADMISSION_ARCHIVE_*`; preserves `audit_logs` & `patient_archive_index` |
+| **`admission-archive-reconcile.yml`** *(Phase H)* | Weekly **`0 22 * * 6`** (Sun `03:30 AM IST`) + `workflow_dispatch` (`dry_run`) | `npm run worker:admission-archive-reconcile`; resets stale `ARCHIVING` / `RESTORE_PENDING` locks (>15m) to `FAILED` safely | GitHub Environment `BSF_*` (`BSF_DATABASE_URL`) |
+| **`db-backup.yml`** *(Phase G)* | Daily `30 20 * * *` (`02:00 AM IST`) + `workflow_dispatch` | `BACKUP_RETENTION_DAYS=5`, `WEEKS=0`, `MONTHS=1` (`5` daily + `1` monthly max); paired `.meta.json` + orphan prune | Repository secrets (`BACKUP_*`); `bsf-db-backups-preprod` → `-prod` at Phase 2 cutover |
 | **`db-restore-drill.yml`** *(Existing -> Harden in Phase G)* | Monthly `0 22 1 * *` + `workflow_dispatch` | `--latest` selects newest verified snapshot with valid `.meta.json`; retains `--key` fallback | Ephemeral CI `postgres:17-alpine` + `prisma migrate status` verification |
 
 ---
@@ -923,6 +945,12 @@ All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
 | **Guardian did not receive monthly PDF statement or shows `Excluded`** | Guardian email is unverified, opted out (`Excluded`), PDF still rendering, Resend hit `90/day` UTC quota (`RETRY` next day), or DNS missing DMARC. | Open `/admin/admissions/:patientName` and click **Verify Guardian Email**; wait for batch `COMPLETED` before creating campaign; inspect `/admin/finance/delivery-logs` (`ACCEPTED` vs `BOUNCED` vs `PENDING`) and the live UTC quota banner. |
 | **Build stops suddenly with `Killed` or `exit code 137` on 2 GB VPS** | Server ran out of RAM during `npm run build`. | Confirm `free -h` shows `3.0Gi` Swap active, run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. |
 | **VPS disk fills up (`df -h` > 85%) or HTTPS certificate expires** | PM2 log files grew large over months or Certbot timer/Nginx port 80 was blocked. | Run `pm2 flush` and `pm2 install pm2-logrotate`; run `sudo certbot renew --dry-run` and check `sudo ufw status` allows `Nginx Full` (`80/443`). |
+| **`NEEDS_REVIEW` banner shown on Admission Dossier** | Pre-existing legacy record had missing `Discharge Date` on `Discharged` status or `Discharge Date < Admission Date` (`#7`). | Click **Edit Dossier** → enter valid `Admission Date` and `Discharge Date` (`>= Admission Date`) → save. The `NEEDS_REVIEW` flag clears automatically. |
+| **Cannot save Admission as `Discharged` (pending dues or missing date error)** | Patient still has unpaid pending balance (`> ₹0`) or `Discharge Date` field was left empty / set earlier than `Admission Date`. | Settle pending transactions under **Open Patient Finance** first (advance credit is allowed) and enter a valid `Discharge Date` before marking `Discharged`. |
+| **Archive Dossier to B2 / Restore fails with `[Admission Archive Config Blocked]` or `zstdCompressSync` error** | Missing `ADMISSION_ARCHIVE_ENCRYPTION_KEY` / B2 keys on backend host, wrong key on restore, or VPS is running Node older than `22.15` (pre-Zstd). | Add `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (64 hex chars) + `ADMISSION_ARCHIVE_S3_*` to Railway/VPS `.env` and GitHub Environment; upgrade VPS to Node **24 LTS** (§5.3). |
+| **Statement shows `PDF Purged (Snapshot Kept)` and PDF download fails (`400`)** | Physical PDF was pruned when a newer version replaced it or purged after the 3-calendar-month retention policy. | Click **Preview** to view/print the preserved immutable snapshot in browser, or click **Regenerate** to issue a fresh downloadable PDF. |
+| **Patient portrait missing after Phase D privacy move (`#5`)** | Legacy photos in `bsf-*-media/admissions/patients/*` haven't been moved to private `bsf-*-invoices/patient-photos/`, or user lacks `admission:read`. | Run `npm run migrate:patient-photos -- --dry-run` then `--execute` inside `apps/backend` (or Railway CLI) so legacy photos copy cleanly into the private bucket. |
+| **Received `Storage Usage Monitor` `WARNING`/`HIGH`/`CRITICAL` email** | Supabase Database approached `70/80/90%` of `500 MB` or Object Storage approached `60/70/80%` of `1000 MB`. | Inspect category MBs in the email; run `invoice-retention-purge.yml` or `finance-retention-cleanup.yml` with `dry_run=true` first to check reclaimable space before executing, or upgrade Supabase tier (`system_storage_alert_states` automatically emails `RESOLVED` when back under thresholds). |
 
 ---
 
@@ -943,3 +971,4 @@ All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
 | `1.10` | `2026-12-17` | Sayok | Aligned **Phase 1** vs **Phase 2** hosting descriptions across [`deploymentPlan.md`](file:///d:/BSF%20Website/docs/deploymentPlan.md) and [`architecturePlan.md`](file:///d:/BSF%20Website/docs/architecturePlan.md): **Vercel** (Frontend) + **Railway** (Backend) apply strictly to **Phase 1 Pre-Production**, while **Phase 2 Production** hosts both Public Frontend (`Next.js`) and Backend + Admin UI (`NestJS`) on the **GoDaddy 1 vCPU / 2 GB RAM VPS** with external Free Asia Managed PostgreSQL and GitHub Actions workers/backups. |
 | `1.11` | `2026-12-17` | Sayok | Added **Chairman Name & Signature** upload note (`/admin/settings` → **Identity & Logo** for `SF-REP-04` PDF branding) and synchronized Step 42B / Step 64 migration verification through `20261217160000_allow_reissued_monthly_batches` in **§5.7**. |
 | `1.12` | `2026-12-22` | Sayok | Updated Pre-Production status and added **§6.2.9 Planned Expansion Rollout, Off-VPS Monitoring, Archival & Retention Cleanup (`Phases A–L`)** documenting the 10-step safe Pre-Prod rollout, GoDaddy 2 GB VPS off-loading guarantees, `bsf-patient-admission-archive-preprod` / `-prod` B2 buckets, `DRY_RUN=true` safeguards, planned workflow schedule/concurrency/secrets specs, and **Phase G** `5 daily + 1 monthly` backup retention update (`#8`). |
+| `1.13` | `2026-12-22` | Sayok | Synchronised all implemented **Phases B–J & K** deployment, maintenance, and troubleshooting steps for both **Pre-Prod (Railway + Vercel)** and **Production (GoDaddy VPS)**: updated exact env var names (`ADMISSION_ARCHIVE_S3_*`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`, `DATABASE_STORAGE_LIMIT_MB`, `OBJECT_STORAGE_LIMIT_MB`, `STORAGE_MONITOR_COOLDOWN_HOURS`), added Node 24 LTS Zstd guidance, `migrate:patient-photos` runbook (`#5`), `bsf-patient-admission-archive-*` B2 setup steps, active workflow cron/DRY_RUN table, and plain-English debugging rows for archives, purged PDFs, `NEEDS_REVIEW`, and storage monitor alerts. |

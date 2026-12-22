@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+  Archive,
   BriefcaseMedical,
   ClipboardCheck,
   ClipboardList,
@@ -51,6 +52,14 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     icon: ClipboardCheck,
     section: 'workspace',
     requiredAnyPermissions: ['admission:read'],
+  },
+  {
+    id: 'admission-archives',
+    label: 'Admission Archive',
+    to: '/admissions/archives',
+    icon: Archive,
+    section: 'workspace',
+    requiredAnyPermissions: ['admission:archive:read'],
   },
   {
     id: 'finance',

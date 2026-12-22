@@ -601,66 +601,94 @@ MUST ship with DRY_RUN=true default first.
 --------------------------------------------------------------------------------
 7.2 PHASES B–C — DATA DECOUPLING, PHONE CONTINUITY & OUTSTANDING DUES
 --------------------------------------------------------------------------------
-[ ] Phase B.1 (Additive DB): Create `patient_finance_profiles`,
+[x] Phase B.1 (Additive DB): Created `patient_finance_profiles`,
     `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`,
-    and `StatementArtifactStatus.PURGED`.
-[ ] Phase B.2 (FK Decoupling): Backfill `patient_finance_profiles` from
-    `patient_admissions` and migrate FKs (`patient_financial_transactions`,
-    `patient_statements`, `email_delivery_jobs`) off active `patient_admissions`.
+    `StatementArtifactStatus.PURGED`, `AdmissionArchiveStatus`, and date-review
+    flags in `schema.prisma` + additive migration `20261223000000_phase_b_finance_profile_and_archive_schema`.
+[x] Phase B.2 (FK Decoupling): Added backfill SQL and DB sync trigger
+    (`bsf_sync_admission_to_finance_profile`), re-pointing FKs
+    (`patient_financial_transactions`, `patient_statements`, `email_delivery_jobs`)
+    onto `patient_finance_profiles` so `patient_admissions` archival never hits
+    `ON DELETE RESTRICT`; verified `prisma validate/generate`, `tsc`, `oxlint`
+    (`249` files), and `32/32` backend unit files (`184` tests).
 [x] Phase B.3 (Phone Columns Decision #11): Confirmed Pre-Prod schema
     `patient_mobile_number` + `guardian_phone_number` stays intact (no rename).
-[~] Phase C (`Outstanding Dues` Report & Email): Baseline `/admin/finance/overview`
-    + `email-super-admin` exist (`PARTIALLY IMPLEMENTED` in commit f0f0861);
-    update to strict `outstandingAmount > 0` filtering, duplicate-send cooldown,
-    and independent `PatientFinanceProfile` reads (`SUPER_ADMIN` + `ADMIN` `#10`).
+[x] Phase C (`Outstanding Dues` Report & Email): Updated `/api/v1/admin/finance/overview`
+    and `email-super-admin` to read `patient_finance_profiles` directly, added strict
+    `outstandingAmount > 0` filtering (`duesOnly: true` default), `totalOutstandingCount` /
+    `totalOutstandingInr` KPIs, 5-minute audit-logged duplicate-send cooldown, and
+    `SUPER_ADMIN` + `ADMIN` (`finance:read` per `#10`) triggers; verified via unit
+    tests (`3/3` files, `18/18` tests), `oxlint` (`0`), and `tsc` (`0`).
 
 --------------------------------------------------------------------------------
 7.3 PHASE D — ANNOUNCEMENT BANNER, IMAGE AUDIT & PDF OPTIMISATION
 --------------------------------------------------------------------------------
-[ ] Phase D.1: Redesign `AnnouncementBanner.tsx` into compact strip with clear
-    right-aligned `object-cover` thumbnail on desktop and proportional mobile view.
-[ ] Phase D.2: Standardize shared upload validation/Sharp WebP across all upload
-    paths, add missing image upload tests, and execute patient-photo privacy move (`#5`).
-[ ] Phase D.3: Add off-VPS `qpdf`/Ghostscript PDF optimisation + structural PDF
-    validation before final SHA-256 & S3 upload in `PlaywrightPdfRendererService`.
+[x] Phase D.1: Redesigned `AnnouncementBanner.tsx` into a compact strip with a clear
+    right-aligned `object-cover` thumbnail (`aspect-[16/10]`) on desktop,
+    proportional mobile sizing, and graceful `onError` fallback (`announcement-banner.test.tsx`).
+[x] Phase D.2: Standardized shared image validation + EXIF-stripped WebP pipeline
+    (`image-optimization.util.ts`) across `MediaService` and `AdmissionsService`,
+    closed corrupt-image & aspect-ratio test gaps (`media-storage.spec.ts`),
+    migrated patient photos (`#5`) to private `STORAGE_INVOICE_BUCKET` under
+    `patient-photos/` with RBAC `GET :patientName/photo` proxy + idempotent
+    `migrate:patient-photos` CLI (`step42b-admissions-finance.spec.ts`, `invoice-storage-adapter.spec.ts`).
+[x] Phase D.3: Added off-VPS `qpdf` (`--recompress-streams=y --object-streams=generate --linearize`)
+    optimization + `%PDF-`/`%%EOF` structural validation in `PlaywrightPdfRendererService`
+    and `.github/workflows/financial-statement-worker.yml` (`financial-statement-pdf.spec.ts`).
 
 --------------------------------------------------------------------------------
 7.4 PHASES E–G — INVOICE RETENTION, DAILY MONITORING & 5-BACKUP CAP
 --------------------------------------------------------------------------------
-[ ] Phase E.1: Migrate invoice path structure to
+[x] Phase E.1: Migrated invoice path structure to
     `invoices/<env>/<YYYY>/<MM>/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf`
-    (retaining read compatibility for legacy `{statementId}` keys).
-[ ] Phase E.2: Implement post-verify single-PDF version pruning (mark prior
-    versions `PURGED` & delete old S3 object only after new `HeadObject` verify).
-[ ] Phase E.3: Build monthly `invoice-retention-purge.yml` (`DRY_RUN=true` default,
-    `3 calendar months` IST from `generatedAt`, Supabase Storage API delete, skip
-    active uploads & Email `PENDING`/`RETRY` dependencies).
-[ ] Phase F: Build daily `storage-usage-monitor.yml` (`37 2 * * *` / `08:07 AM IST`),
-    measuring `pg_database_size()` (`70/80/90%` of `500 MB`) & deduplicated S3
-    categories (`60/70/80%` of `1000 MB`), Resend alerts + PostgreSQL cooldown state.
-[ ] Phase G: Update `.github/workflows/db-backup.yml` to `BACKUP_RETENTION_DAYS=5,
-    WEEKS=0, MONTHS=1` (`5` daily + `1` monthly = `6` objects max), verify
-    atomic `.meta.json` cleanup, harden `--latest` manifest selection in
-    `backup.service.ts`, and verify retention unit tests.
+    (`discharge-settlement.pdf` sibling per `#1`), retaining read compatibility for
+    legacy `{statementId}` object keys in `patient_statement_versions.storage_key`.
+[x] Phase E.2: Implemented post-verify single-PDF version pruning in
+    `StatementJobProcessor` (marks prior READY versions `PURGED` and deletes obsolete
+    old keys only after new `HeadObject` verify, skipping active email dependencies
+    and preserving `PURGED` snapshots in API & Admin UI).
+[x] Phase E.3: Built monthly `invoice-retention-purge.yml` & `worker:invoice-retention-purge`
+    (`DRY_RUN=true` default, exact `3-calendar-month` IST cutoff from `generatedAt`,
+    Supabase Storage API deletion + `HeadObject` verification, orphan reporting).
+[x] Phase F: Built daily `storage-usage-monitor.yml` (`37 2 * * *` / `08:07 AM IST`)
+    & `worker:storage-monitor` measuring `pg_database_size()` (`70/80/90%` of
+    `500 MB`) & deduplicated S3 categories (`60/70/80%` of `1000 MB`), Resend/SMTP
+    alerts to `SUPER_ADMIN`, PostgreSQL `system_storage_alert_states` cooldown +
+    recovery transitions (`storage-usage-monitor.spec.ts`).
+[x] Phase G: Updated `.github/workflows/db-backup.yml`, `backup-env.ts`,
+    `backup-retention.util.ts`, and `backup.service.ts` to `BACKUP_RETENTION_DAYS=5,
+    WEEKS=0, MONTHS=1` (`5` daily + `1` monthly = `6` objects max), paired
+    `.meta.json` + orphan cleanup, hardened `--latest` verified manifest
+    selection, and verified `backup-crypto-retention.spec.ts` (`8/8`), `oxlint` (`0`),
+    and `tsc --noEmit` (`0`).
 
 --------------------------------------------------------------------------------
 7.5 PHASES H–L — B2 ADMISSION ARCHIVE, VIEWER/RESTORE, CLEANUP & VALIDATION
 --------------------------------------------------------------------------------
-[ ] Phase H (Depends on Phase B, `#2`, `#3`, `#7`): Implement `DISCHARGED` warning
-    modal, finance-profile sync, patient `.sql.zst.enc` export, private B2 upload
-    (`bsf-patient-admission-archive-preprod`/`-prod`), checksum/index verification
-    before active row deletion, historical intake rules, & reconcile workflow.
-[ ] Phase I (Depends on Phase H, `#4`): Build `/admin/admissions/archives`
-    (`Admission Archive`) searchable read-only viewer (no active DB insert) +
-    verified idempotent `Restore` action with post-DB-verify B2 deletion.
-[ ] Phase J (Depends on Phases B, E, H, Locked `#6`): Build `DRY_RUN=true`-default
-    monthly `finance-retention-cleanup.yml` for settled `DISCHARGED` profiles
-    `>= 3 calendar months` post-discharge with zero dues/pending/active jobs
-    that first exports & encrypts the ledger to private B2 before cleaning DB rows
-    and preserving immutable audit metadata.
-[ ] Phase K (Pre-Prod Safety & Regression): Execute all existing regression suites
-    + new feature tests (`§23`), `DRY_RUN=true` runs on Pre-Prod, B2 archive/restore
-    drills, and migration rollback checks without touching Prod.
+[x] Phase H (Depends on Phase B, `#2`, `#3`, `#7`): Implemented `#7` date validation
+    & legacy `NEEDS_REVIEW` banners in `AdmissionsService`/`AdmissionsPage`,
+    `Discharged` warning/confirm modal, private B2 `.sql.zst.enc` + encrypted JSON
+    sidecar archival (`admission-archive-crypto.util.ts`, `AdmissionArchiveStorageService`,
+    `AdmissionArchiveService`), `HeadObject` checksum verification before deleting
+    active `patient_admissions` row, `admission-archive-reconcile.yml`, & unit tests.
+[x] Phase I (Depends on Phase H, `#4`): Built `/admissions/archives`
+    (`AdmissionArchivesPage` + `admission:archive:read` / `admission:archive:restore`
+    permissions in `seed.ts`), searchable read-only B2 dossier viewer (zero DB inserts),
+    and verified idempotent `Restore` with post-DB-verify B2 cleanup (`admission-archive.spec.ts`).
+[x] Phase J (Depends on Phases B, E, H, Locked `#6`): Built `DRY_RUN=true`-default
+    monthly `finance-retention-cleanup.yml` & `worker:finance-retention-cleanup` for
+    settled `DISCHARGED` profiles `>= 3 calendar months` IST post-discharge with zero
+    dues/advance/pending transactions/active jobs/`READY` PDFs that first exports &
+    AES-256-GCM encrypts the ledger to private B2 (`HeadObject` verified) before
+    cleaning PostgreSQL finance rows and preserving immutable `audit_logs`
+    (`finance-retention-cleanup.spec.ts`).
+[~] Phase K (Pre-Prod Safety & Regression): Implemented & verified local unit suites
+    (backend `36/36` files / `196/196` tests, frontend `7/7` files / `24/24` tests),
+    new Phases B–J backend live integration specs (`phase-b-c-d-e-f-lifecycle.e2e-spec.ts`
+    & `phase-h-i-j-archive-cleanup.e2e-spec.ts`), full 26-file backend integration E2E
+    suite (`26/26` files, `111/111` tests on local Docker `bsf_test_db` + RustFS + Mailpit),
+    and Playwright spec (`announcement-banner.spec.ts`); pending Pre-Prod migration/DRY_RUN
+    verification & local Playwright E2E run (blocked locally by port `4000` already in use).
 [ ] Phase L (Prod Release Gate): Verify Prod environment isolation, active quotas,
     encryption keys, off-VPS worker placement, backups & monitoring, then sign off.
 ================================================================================

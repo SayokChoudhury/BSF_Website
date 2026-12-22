@@ -118,7 +118,14 @@ export class FinanceStatementsService {
         isFinalSettlement: s.isFinalSettlement,
         currentVersion: s.currentVersion,
         latestReadyVersionId: s.latestReadyVersionId,
-        hasReadyPdf: Boolean(s.latestReadyVersionId),
+        hasReadyPdf: Boolean(
+          s.latestReadyVersionId &&
+            s.versions.some(
+              (v) =>
+                v.id === s.latestReadyVersionId &&
+                v.artifactStatus === StatementArtifactStatus.READY,
+            ),
+        ),
         createdAt: s.createdAt.toISOString(),
         versions: s.versions.map((v) => ({
           id: v.id,
@@ -852,6 +859,11 @@ export class FinanceStatementsService {
       where: { id: statementId },
       include: {
         patient: { select: { patientId: true } },
+        versions: {
+          orderBy: { versionNumber: 'desc' },
+          take: 1,
+          select: { artifactStatus: true },
+        },
       },
     });
     if (!statement) {
@@ -869,6 +881,13 @@ export class FinanceStatementsService {
       !ready.storageBucket ||
       !ready.storageKey
     ) {
+      const latestStatus =
+        ready?.artifactStatus ?? statement.versions[0]?.artifactStatus;
+      if (latestStatus === StatementArtifactStatus.PURGED) {
+        throw new BadRequestException(
+          'The stored PDF for this statement has been purged under retention policy. The financial snapshot remains preserved for preview or regeneration.',
+        );
+      }
       throw new BadRequestException(
         'PDF artifact for this statement is not ready in private storage yet.',
       );

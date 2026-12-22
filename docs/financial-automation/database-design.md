@@ -1,6 +1,6 @@
 # Database Design & Migration Plan (Prisma 7 + PostgreSQL 16/17)
 
-**Principle:** Preserve existing financial & admission integrity. Baseline Milestones 3 & 8 tables are `CURRENTLY IMPLEMENTED` (squashed in `20261222000000_init_schema`). The `PatientFinanceProfile` decoupling, `PatientArchiveIndex`, `PURGED` artifact state, and `system_storage_alert_states` below represent **`PROPOSED ARCHITECTURE` (`Phases B–J` — `NOT IMPLEMENTED`, Decisions `#1–#11` Locked `2026-12-22`)**.
+**Principle:** Preserve existing financial & admission integrity. Baseline Milestones 3 & 8 (`20261222000000_init_schema`) and **Expansion `Phases B, E, F, H, I, J` (`20261223000000_phase_b_finance_profile_and_archive_schema`)** — `PatientFinanceProfile` decoupling, `PatientArchiveIndex`, `PURGED` artifact state, and `system_storage_alert_states` — are **`CURRENTLY IMPLEMENTED`** (`Phase K` Pre-Prod rollout active).
 
 ---
 
@@ -52,8 +52,7 @@ enum StatementArtifactStatus {
   UPLOADING
   READY
   FAILED
-  // PROPOSED (Phase E — NOT YET IN SCHEMA):
-  // PURGED  // Physical S3 PDF deleted (3-mo expiry or superseded v+1); DB financial snapshot & checksum preserved
+  PURGED // Physical S3 PDF deleted (3-mo expiry or superseded v+1); DB financial snapshot & checksum preserved
 }
 
 enum EmailCampaignStatus {
@@ -209,18 +208,18 @@ Separates the logical billing statement (per patient + period + type) from immut
 
 ---
 
-## 5. `PROPOSED ARCHITECTURE` — Admission/Finance Decoupling, Archive Index & Lifecycle Retention (`Phases B, E, F, H, I, J` — `NOT IMPLEMENTED`)
+## 5. Admission/Finance Decoupling, Archive Index & Lifecycle Retention (`Phases B, E, F, H, I, J` — `CURRENTLY IMPLEMENTED`)
 
-### 5.1 Current Referential Coupling Blocker
-In current `schema.prisma`, `PatientFinancialTransaction.patient`, `PatientStatement.patient`, and `EmailDeliveryJob.patient` all define `references: [patientName]` against `patient_admissions(patient_name)` with **`ON DELETE RESTRICT`**. Consequently, PostgreSQL **forbids deleting or archiving an active `patient_admissions` row** while any financial or delivery history exists.
+### 5.1 Decoupling Resolution (`20261223000000_phase_b_finance_profile_and_archive_schema`)
+Previously, `PatientFinancialTransaction.patient`, `PatientStatement.patient`, and `EmailDeliveryJob.patient` only referenced active `patient_admissions(patient_name)` with `ON DELETE RESTRICT`. Phase B resolved this via `patient_finance_profiles` (`patient_account_id`), `patient_archive_index`, and the DB sync trigger `bsf_sync_admission_to_finance_profile` so discharging and archiving a patient's dossier to B2 does not violate active-row FKs.
 
-### 5.2 Proposed Decoupled Logical Tables (`Phase B` Expand-and-Contract)
-1. **`patient_finance_profiles` (New):** Stable finance anchor decoupled from active admissions:
+### 5.2 Implemented Decoupled Tables (`Phase B` Expand-and-Contract)
+1. **`patient_finance_profiles` (`CURRENTLY IMPLEMENTED`):** Stable finance anchor decoupled from active admissions:
    - `id` UUID PK (`patientAccountId`), `patient_id VARCHAR(60) UNIQUE NOT NULL`, `patient_name VARCHAR(160) NOT NULL`, `guardian_name`, **`guardian_phone_number`** *(kept per `#11`)*, `guardian_email`, verification/exclusion flags, `admission_status VARCHAR(80)` (`Admitted` | `Active` | `Follow-Up` | `DISCHARGED`), `admission_date DATE NOT NULL`, `discharge_date DATE?`, `last_settled_cutoff_at TIMESTAMPTZ?`, `created_at`, `updated_at`.
-   - **Synchronisation Rules:** Populated initially from `patient_admissions`; transitions to `DISCHARGED` sync `admissionStatus = 'DISCHARGED'` and verified `dischargeDate` cleanly before archival removes the active `patient_admissions` row; readmissions bind a new episode to the existing `patientAccountId` without erasing history or creating duplicate finance profiles.
-   - **FK Cutover:** Re-point `patient_financial_transactions`, `patient_statements`, and `email_delivery_jobs` FKs to `patient_finance_profiles.id` (`patient_account_id`) while retaining `patient_name` snapshot columns for fast reporting.
-2. **`admission_episodes` & `patient_archive_index` (New):**
+   - **Synchronisation Rules:** Populated initially from `patient_admissions` and kept in sync via `bsf_sync_admission_to_finance_profile`; transitions to `DISCHARGED` sync `admissionStatus = 'DISCHARGED'` and verified `dischargeDate` cleanly before archival removes the active `patient_admissions` row; readmissions bind a new episode to the existing `patientAccountId` without erasing history or creating duplicate finance profiles.
+   - **FK Cutover:** Re-points `patient_financial_transactions`, `patient_statements`, and `email_delivery_jobs` FKs to `patient_finance_profiles.id` (`patient_account_id`) while retaining `patient_name` snapshot columns for fast reporting.
+2. **`admission_episodes` & `patient_archive_index` (`CURRENTLY IMPLEMENTED`):**
    - `patient_archive_index`: `id` UUID PK, `patient_account_id` UUID FK, `patient_id VARCHAR(60)`, `patient_name VARCHAR(160)`, `guardian_name`, **`guardian_phone_number`** *(kept per `#11`)*, `admission_date DATE`, `discharge_date DATE`, `archive_bucket VARCHAR(120)`, `archive_key TEXT`, `sidecar_key TEXT?`, `archive_status` (`PENDING` | `ARCHIVING` | `ARCHIVED` | `FAILED` | `RESTORE_PENDING` | `RESTORED`), `archive_checksum_sha256 CHAR(64)`, `archive_format_version VARCHAR(20)`, `encryption_key_id VARCHAR(40)`, `archived_at TIMESTAMPTZ?`, `restored_at TIMESTAMPTZ?`. (Zero full clinical fields duplicated in index.)
-3. **`system_storage_alert_states` (New — `Phase F`):** Tracks `(environment, last_severity, last_db_bytes, last_storage_bytes, last_alert_sent_at, recovery_sent_at)` for Resend alert deduplication & recovery notices.
-4. **Post-Discharge Finance Cleanup Safety (`Phase J` — Requires Legal Approval `#6`):**
-   - Monthly worker may clean settled finance records **only when** `admission_status = 'DISCHARGED'`, `discharge_date <= 3 calendar months ago (IST)`, live calculated balance = `0` (`advanceInr === 0 && balanceDueInr === 0`), zero `PENDING` transactions, zero active `InvoiceJob` / `EmailDeliveryJob` rows, and zero active `AdmissionEpisode`. `audit_logs` remain strictly immutable and preserved (`ON DELETE SET NULL`).
+3. **`system_storage_alert_states` (`CURRENTLY IMPLEMENTED` — `Phase F`):** Tracks `(environment, last_severity, last_db_bytes, last_storage_bytes, last_alert_sent_at, recovery_sent_at)` for Resend alert deduplication & recovery notices.
+4. **Post-Discharge Finance Cleanup Safety (`Phase J` — `CURRENTLY IMPLEMENTED`):**
+   - Monthly worker (`worker:finance-retention-cleanup`) cleans settled finance records **only when** `admission_status = 'DISCHARGED'`, `discharge_date <= 3 calendar months ago (IST)`, live calculated balance = `0` (`advanceInr === 0 && balanceDueInr === 0`), zero `PENDING` transactions, zero active `InvoiceJob` / `EmailDeliveryJob` rows, and zero active `AdmissionEpisode`, **after exporting & encrypting the patient's ledger to private Backblaze B2 first (`#6`)**. `audit_logs` remain strictly immutable and preserved (`ON DELETE SET NULL`).

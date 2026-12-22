@@ -434,4 +434,84 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
     expect(existsSync(a1.pdfPath)).toBe(false);
     expect(existsSync(a2.pdfPath)).toBe(false);
   });
+
+  it('recomputes final SHA-256 and byte length after PDF optimization and rejects corrupt PDF payloads', async () => {
+    const period = getPreviousCalendarMonthPeriod(
+      new Date('2026-12-01T02:30:00.000Z'),
+    );
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202611-0888',
+      patient: {
+        patientName: 'Opt Test Patient',
+        patientId: 'BSF-PAT-2026-0888',
+        admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+        admissionStatus: 'Active',
+        assignedRoomBedNo: null,
+        dischargeDate: null,
+      },
+      period,
+      transactions: [],
+    });
+
+    const rawPdf = Buffer.from(
+      '%PDF-1.4\n% Unoptimized padding stream payload\n00000000000000000000\n%%EOF',
+    );
+    const optimizedPdf = Buffer.from('%PDF-1.4\n%Compact\n%%EOF');
+
+    const mockBrowser = {
+      newContext: vi.fn(async () => ({
+        newPage: vi.fn(async () => ({
+          route: vi.fn(async () => undefined),
+          setContent: vi.fn(async () => undefined),
+          pdf: vi.fn(async ({ path }: { path: string }) => {
+            await writeFile(path, rawPdf);
+          }),
+        })),
+        close: vi.fn(async () => undefined),
+      })),
+      close: vi.fn(async () => undefined),
+    } as unknown as Browser;
+
+    const optimizer = vi.fn(async (_inPath: string, outPath: string) => {
+      await writeFile(outPath, optimizedPdf);
+      return true;
+    });
+
+    const renderer = new PlaywrightPdfRendererService(
+      async () => mockBrowser,
+      optimizer,
+    );
+    const artifact = await renderer.renderStatementPdfToTempFile({ snapshot });
+    try {
+      expect(optimizer).toHaveBeenCalledTimes(1);
+      expect(artifact.optimizedBy).toBe('custom');
+      expect(artifact.fileSizeBytes).toBe(optimizedPdf.length);
+      expect(artifact.sha256Checksum).toBe(
+        createHash('sha256').update(optimizedPdf).digest('hex'),
+      );
+    } finally {
+      await artifact.cleanup();
+    }
+
+    const corruptBrowser = {
+      newContext: vi.fn(async () => ({
+        newPage: vi.fn(async () => ({
+          route: vi.fn(async () => undefined),
+          setContent: vi.fn(async () => undefined),
+          pdf: vi.fn(async ({ path }: { path: string }) => {
+            await writeFile(path, Buffer.from('NOT_A_VALID_PDF_PAYLOAD_12345'));
+          }),
+        })),
+        close: vi.fn(async () => undefined),
+      })),
+      close: vi.fn(async () => undefined),
+    } as unknown as Browser;
+
+    const corruptRenderer = new PlaywrightPdfRendererService(
+      async () => corruptBrowser,
+    );
+    await expect(
+      corruptRenderer.renderStatementPdfToTempFile({ snapshot }),
+    ).rejects.toThrow(/missing %PDF- header/);
+  });
 });

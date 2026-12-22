@@ -494,6 +494,50 @@ export type EnumAnnouncementTypeWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedEnumAnnouncementTypeFilter<$PrismaModel>
 }
 
+export type EnumAdmissionArchiveStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.AdmissionArchiveStatus | Prisma.EnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel> | $Enums.AdmissionArchiveStatus
+}
+
+export type EnumAdmissionArchiveStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.AdmissionArchiveStatus | Prisma.EnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAdmissionArchiveStatusWithAggregatesFilter<$PrismaModel> | $Enums.AdmissionArchiveStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel>
+}
+
+export type BigIntFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntFilter<$PrismaModel> | bigint | number
+}
+
+export type BigIntWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntWithAggregatesFilter<$PrismaModel> | bigint | number
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _avg?: Prisma.NestedFloatFilter<$PrismaModel>
+  _sum?: Prisma.NestedBigIntFilter<$PrismaModel>
+  _min?: Prisma.NestedBigIntFilter<$PrismaModel>
+  _max?: Prisma.NestedBigIntFilter<$PrismaModel>
+}
+
 export type EnumFinanceTransactionTypeFilter<$PrismaModel = never> = {
   equals?: $Enums.FinanceTransactionType | Prisma.EnumFinanceTransactionTypeFieldRefInput<$PrismaModel>
   in?: $Enums.FinanceTransactionType[] | Prisma.ListEnumFinanceTransactionTypeFieldRefInput<$PrismaModel>
@@ -1158,6 +1202,50 @@ export type NestedEnumAnnouncementTypeWithAggregatesFilter<$PrismaModel = never>
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumAnnouncementTypeFilter<$PrismaModel>
   _max?: Prisma.NestedEnumAnnouncementTypeFilter<$PrismaModel>
+}
+
+export type NestedEnumAdmissionArchiveStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.AdmissionArchiveStatus | Prisma.EnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel> | $Enums.AdmissionArchiveStatus
+}
+
+export type NestedEnumAdmissionArchiveStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.AdmissionArchiveStatus | Prisma.EnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AdmissionArchiveStatus[] | Prisma.ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAdmissionArchiveStatusWithAggregatesFilter<$PrismaModel> | $Enums.AdmissionArchiveStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel>
+}
+
+export type NestedBigIntFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntFilter<$PrismaModel> | bigint | number
+}
+
+export type NestedBigIntWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntWithAggregatesFilter<$PrismaModel> | bigint | number
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _avg?: Prisma.NestedFloatFilter<$PrismaModel>
+  _sum?: Prisma.NestedBigIntFilter<$PrismaModel>
+  _min?: Prisma.NestedBigIntFilter<$PrismaModel>
+  _max?: Prisma.NestedBigIntFilter<$PrismaModel>
 }
 
 export type NestedEnumFinanceTransactionTypeFilter<$PrismaModel = never> = {

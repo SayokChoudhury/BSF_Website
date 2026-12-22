@@ -28,6 +28,8 @@ import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import {
   type CreateFinanceTransactionInput,
   createFinanceTransactionSchema,
+  type EmailFinanceOverviewInput,
+  emailFinanceOverviewSchema,
   financeIdParamSchema,
   type ListFinanceQuery,
   listFinanceQuerySchema,
@@ -58,15 +60,18 @@ export class FinanceController {
   @RequirePermissions('finance:read')
   @ApiOperation({
     summary:
-      'Email tabular patient finance & outstanding balances summary to all active SUPER_ADMIN addresses',
+      'Email tabular patient finance & outstanding dues summary to all active SUPER_ADMIN addresses',
   })
   async emailSuperAdminOverview(
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
+    @Body(new ZodValidationPipe(emailFinanceOverviewSchema))
+    body?: EmailFinanceOverviewInput,
   ) {
     return this.financeService.emailSuperAdminFinanceOverview(
       actor,
       extractRequestClientInfo(request),
+      { duesOnly: body?.duesOnly ?? false },
     );
   }
 

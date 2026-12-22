@@ -7,6 +7,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { Injectable, Logger } from '@nestjs/common';
+import { fileTypeFromBuffer } from 'file-type';
 import { getBackendEnv } from '../../config/env.schema.js';
 import {
   assertPrivateInvoiceBucket,
@@ -17,6 +18,9 @@ import {
   fetchMediaObjectAsDataUri,
   type HeadStatementObjectResult,
   headPrivateStatementObject,
+  isPrivatePatientPhotoKey,
+  MAX_PATIENT_PHOTO_FETCH_BYTES,
+  normalizeObjectKey,
   resolveMediaKeyFromUrlOrKey,
   uploadPrivateStatementPdfFile,
 } from './invoice-s3.util.js';
@@ -83,6 +87,7 @@ export class ObjectStorageService {
     patientName?: string | null;
     patientId?: string | null;
     versionNumber: number;
+    isFinalSettlement?: boolean;
   }): string {
     return buildInvoiceStatementObjectKey(input);
   }
@@ -166,25 +171,124 @@ export class ObjectStorageService {
       }
       return null;
     }
+    const targetBucket = isPrivatePatientPhotoKey(resolvedKey)
+      ? this.invoiceBucket
+      : this.bucket;
     try {
       const result = await fetchMediaObjectAsDataUri(
         this.client,
-        this.bucket,
+        targetBucket,
         resolvedKey,
         { allowIcon: options?.allowIcon },
       );
       if (!result) {
         this.logger.warn(
-          `Media object key="${resolvedKey}" in bucket="${this.bucket}" has unsupported or empty image payload`,
+          `Media object key="${resolvedKey}" in bucket="${targetBucket}" has unsupported or empty image payload`,
         );
       }
       return result;
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       this.logger.warn(
-        `Failed to fetch media object key="${resolvedKey}" from bucket="${this.bucket}": ${msg}`,
+        `Failed to fetch media object key="${resolvedKey}" from bucket="${targetBucket}": ${msg}`,
       );
       return null;
+    }
+  }
+
+  /**
+   * Stores an optimized patient photograph strictly inside the private invoice/patient-records
+   * bucket (`patient-photos/`), never returning a public URL.
+   */
+  async uploadPrivatePatientPhoto(input: {
+    key: string;
+    body: Buffer;
+    contentType: string;
+  }): Promise<{ bucket: string; key: string }> {
+    const safeBucket = assertPrivateInvoiceBucket(
+      this.invoiceBucket,
+      this.bucket,
+    );
+    await this.ensurePrivateInvoiceBucketExists(safeBucket);
+    const normalizedKey = normalizeObjectKey(input.key);
+
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: safeBucket,
+        Key: normalizedKey,
+        Body: input.body,
+        ContentType: input.contentType,
+        CacheControl: 'private, max-age=3600',
+      }),
+    );
+
+    return {
+      bucket: safeBucket,
+      key: normalizedKey,
+    };
+  }
+
+  /**
+   * Fetches an authenticated patient photograph buffer from the private bucket (or legacy
+   * public bucket prior to Phase D migration).
+   */
+  async fetchPrivatePatientPhotoBuffer(
+    key: string | null,
+    fallbackUrl?: string | null,
+  ): Promise<{ buffer: Buffer; contentType: string } | null> {
+    const resolvedKey = resolveMediaKeyFromUrlOrKey(
+      key,
+      fallbackUrl,
+      this.bucket,
+    );
+    if (!resolvedKey) {
+      return null;
+    }
+    const targetBucket = isPrivatePatientPhotoKey(resolvedKey)
+      ? this.invoiceBucket
+      : this.bucket;
+
+    const buffer = await downloadPrivateObjectBuffer(
+      this.client,
+      targetBucket,
+      resolvedKey,
+      MAX_PATIENT_PHOTO_FETCH_BYTES,
+    );
+    const detected = await fileTypeFromBuffer(buffer);
+    const contentType =
+      detected?.mime && detected.mime.startsWith('image/')
+        ? detected.mime
+        : 'image/webp';
+    return { buffer, contentType };
+  }
+
+  /**
+   * Deletes a patient photograph from whichever bucket holds it (`patient-photos/` in the
+   * private bucket, or legacy `admissions/patients/` in the public media bucket).
+   */
+  async deletePatientPhotoObject(key: string): Promise<void> {
+    const normalizedKey = normalizeObjectKey(key);
+    if (!isPrivatePatientPhotoKey(normalizedKey)) {
+      await this.deleteObject(normalizedKey);
+      return;
+    }
+
+    const safeBucket = assertPrivateInvoiceBucket(
+      this.invoiceBucket,
+      this.bucket,
+    );
+    try {
+      await this.client.send(
+        new DeleteObjectCommand({
+          Bucket: safeBucket,
+          Key: normalizedKey,
+        }),
+      );
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Failed to delete private patient photo "${normalizedKey}" from bucket "${safeBucket}": ${msg}`,
+      );
     }
   }
 

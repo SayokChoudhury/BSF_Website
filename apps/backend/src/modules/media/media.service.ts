@@ -1,20 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
   Optional,
-  UnprocessableEntityException,
 } from '@nestjs/common';
-import { fileTypeFromBuffer } from 'file-type';
-import sharp, { type OutputInfo } from 'sharp';
+import sharp from 'sharp';
 import {
   ContentStatus,
   type MediaAsset,
   type Prisma,
 } from '../../generated/prisma/client.js';
+import { validateAndOptimizeImageToWebp } from '../../infrastructure/media/image-optimization.util.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RevalidationService } from '../../infrastructure/revalidation/revalidation.service.js';
 import { ObjectStorageService } from '../../infrastructure/storage/object-storage.service.js';
@@ -22,10 +20,8 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import {
-  ALLOWED_MEDIA_MIME_TYPES,
   type ListMediaQueryInput,
   MAX_IMAGE_WIDTH_PX,
-  MAX_MEDIA_UPLOAD_BYTES,
   type MediaAssetView,
   type UpdateMediaBodyInput,
   type UploadedImageFile,
@@ -171,39 +167,11 @@ export class MediaService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<MediaAssetView> {
-    if (!file || !file.buffer || file.buffer.byteLength === 0) {
-      throw new BadRequestException('An image file is required.');
-    }
-
-    if (file.buffer.byteLength > MAX_MEDIA_UPLOAD_BYTES) {
-      throw new BadRequestException(
-        'Image file exceeds the maximum allowed size of 5 MB.',
-      );
-    }
-
-    const detectedType = await fileTypeFromBuffer(file.buffer);
-    if (!detectedType || !ALLOWED_MEDIA_MIME_TYPES.has(detectedType.mime)) {
-      throw new UnprocessableEntityException({
-        code: 'UNSUPPORTED_MEDIA_TYPE',
-        message:
-          'Invalid file contents. Only JPEG, PNG, and WebP images are accepted.',
-      });
-    }
-
-    let processed: { data: Buffer; info: OutputInfo };
-    try {
-      // Auto-orient first; omit withMetadata() so EXIF GPS/camera metadata is stripped.
-      processed = await sharp(file.buffer, { failOn: 'error' })
-        .rotate()
-        .resize({ width: MAX_IMAGE_WIDTH_PX, withoutEnlargement: true })
-        .webp({ quality: 82 })
-        .toBuffer({ resolveWithObject: true });
-    } catch {
-      throw new UnprocessableEntityException({
-        code: 'INVALID_IMAGE_DATA',
-        message: 'Uploaded image is corrupted or cannot be processed.',
-      });
-    }
+    const processed = await validateAndOptimizeImageToWebp(file, {
+      maxWidth: MAX_IMAGE_WIDTH_PX,
+      quality: 82,
+      label: 'image file',
+    });
 
     const now = new Date();
     const year = String(now.getUTCFullYear());
@@ -213,7 +181,7 @@ export class MediaService {
 
     const uploaded = await this.storage.uploadObject({
       key: storageKey,
-      body: processed.data,
+      body: processed.buffer,
       contentType: 'image/webp',
     });
 
@@ -223,7 +191,7 @@ export class MediaService {
         data: {
           storageKey: uploaded.key,
           publicUrl: uploaded.publicUrl,
-          originalFilename: sanitizeFilename(file.originalname),
+          originalFilename: sanitizeFilename(file?.originalname ?? 'upload.bin'),
           mimeType: 'image/webp',
           sizeBytes: processed.info.size,
           width: processed.info.width,

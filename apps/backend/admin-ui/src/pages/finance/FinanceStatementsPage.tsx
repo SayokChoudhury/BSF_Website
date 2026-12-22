@@ -48,6 +48,7 @@ function artifactBadgeVariant(status: StatementArtifactStatus | undefined) {
   if (status === 'READY') return 'success' as const;
   if (status === 'FAILED') return 'danger' as const;
   if (status === 'GENERATING' || status === 'UPLOADING') return 'warning' as const;
+  if (status === 'PURGED') return 'neutral' as const;
   return 'neutral' as const;
 }
 
@@ -761,6 +762,13 @@ export function FinanceStatementsPage() {
                                   <Download className="h-3.5 w-3.5" />
                                   <span>PDF</span>
                                 </Button>
+                              ) : latest?.artifactStatus === 'PURGED' ? (
+                                <span
+                                  className="inline-flex items-center rounded border border-[#D8E3E1] bg-[#F8FAF9] px-2 py-1 text-[11px] font-medium text-[#4A5D5B]"
+                                  title="Physical PDF was purged by retention policy; financial snapshot remains preserved."
+                                >
+                                  PDF Purged (Snapshot Kept)
+                                </span>
                               ) : null}
                               {canRegenerate ? (
                                 <Button

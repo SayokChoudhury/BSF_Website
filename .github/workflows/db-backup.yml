@@ -73,7 +73,7 @@ jobs:
           BACKUP_S3_ACCESS_KEY: ${{ secrets.BACKUP_S3_ACCESS_KEY }}
           BACKUP_S3_SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_KEY }}
           BACKUP_KEY_PREFIX: ${{ vars.BACKUP_KEY_PREFIX || 'backups/postgres' }}
-          BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '14' }}
-          BACKUP_RETENTION_WEEKS: ${{ vars.BACKUP_RETENTION_WEEKS || '4' }}
-          BACKUP_RETENTION_MONTHS: ${{ vars.BACKUP_RETENTION_MONTHS || '3' }}
+          BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '5' }}
+          BACKUP_RETENTION_WEEKS: ${{ vars.BACKUP_RETENTION_WEEKS || '0' }}
+          BACKUP_RETENTION_MONTHS: ${{ vars.BACKUP_RETENTION_MONTHS || '1' }}
         run: npm run db:backup

@@ -1503,10 +1503,12 @@ export async function fetchPatientFinanceOverview(): Promise<PatientFinanceOverv
   return res.data;
 }
 
-export async function emailSuperAdminFinanceOverview(): Promise<SuperAdminFinanceEmailResponse> {
+export async function emailSuperAdminFinanceOverview(
+  duesOnly = true,
+): Promise<SuperAdminFinanceEmailResponse> {
   const res = await apiFetch<SuperAdminFinanceEmailResponse>(
     '/api/v1/admin/finance/overview/email-super-admin',
-    { method: 'POST', body: {} },
+    { method: 'POST', body: { duesOnly } },
   );
   return res.data;
 }
@@ -1909,5 +1911,57 @@ export async function authorizeManualEmailResend(
     method: 'POST',
     body: { reason },
   });
+  return res.data;
+}
+
+export async function archivePatientAdmission(
+  patientName: string,
+  payload?: { dischargeDate?: string; note?: string },
+) {
+  const res = await apiFetch<
+    import('@/types/step42b').AdmissionArchiveListItemView
+  >(`/api/v1/admin/admissions/${encodeURIComponent(patientName)}/archive`, {
+    method: 'POST',
+    body: payload ?? {},
+  });
+  return res.data;
+}
+
+export async function fetchAdmissionArchives(filters: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  archiveStatus?: string;
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.archiveStatus) params.set('archiveStatus', filters.archiveStatus);
+  const qs = params.toString();
+  const res = await apiFetch<{
+    items: import('@/types/step42b').AdmissionArchiveListItemView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/admissions/archives${qs ? `?${qs}` : ''}`);
+  return res.data;
+}
+
+export async function fetchAdmissionArchiveDetail(archiveId: string) {
+  const res = await apiFetch<
+    import('@/types/step42b').AdmissionArchiveDetailResponse
+  >(`/api/v1/admin/admissions/archives/${encodeURIComponent(archiveId)}`);
+  return res.data;
+}
+
+export async function restoreAdmissionArchive(archiveId: string) {
+  const res = await apiFetch<
+    import('@/types/step42b').AdmissionArchiveRestoreResponse
+  >(
+    `/api/v1/admin/admissions/archives/${encodeURIComponent(archiveId)}/restore`,
+    {
+      method: 'POST',
+      body: {},
+    },
+  );
   return res.data;
 }

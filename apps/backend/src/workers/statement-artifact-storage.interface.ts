@@ -16,6 +16,12 @@ export interface StatementArtifactUploadInput {
   contentType: 'application/pdf';
 }
 
+export interface StatementArtifactObjectItem {
+  key: string;
+  lastModified?: Date;
+  sizeBytes?: number;
+}
+
 /**
  * Pluggable object storage interface for Milestone 5/6 statement PDFs and patient photos.
  * Milestone 6 binds private Supabase S3 + HeadObject verification + patient photo reader.
@@ -30,12 +36,18 @@ export interface StatementArtifactStorage {
     patientName?: string | null;
     patientId?: string | null;
     versionNumber: number;
+    isFinalSettlement?: boolean;
   }): string;
   headStatementObject(
     bucket: string,
     key: string,
   ): Promise<StatementArtifactObjectHead>;
   uploadStatementPdfFile(input: StatementArtifactUploadInput): Promise<void>;
+  deleteStatementObject?(bucket: string, key: string): Promise<void>;
+  listStatementObjects?(
+    bucket: string,
+    prefix: string,
+  ): Promise<StatementArtifactObjectItem[]>;
   downloadStatementPdfBuffer?(bucket: string, key: string): Promise<Buffer>;
   fetchPatientPhotoDataUri?(
     patientPhotoKey: string | null,
@@ -61,6 +73,7 @@ export class DeferredStatementArtifactStorage
     patientName?: string | null;
     patientId?: string | null;
     versionNumber: number;
+    isFinalSettlement?: boolean;
   }): string {
     const ymParts = input.billingYearMonth?.split('-') ?? [];
     const year = ymParts[0] || String(new Date().getUTCFullYear());
@@ -72,7 +85,10 @@ export class DeferredStatementArtifactStorage
         'Patient';
       const safeId =
         input.patientId.trim().replace(/[^A-Za-z0-9._-]/g, '_') || 'ID';
-      return `invoices/${input.environment}/${year}/${month}/${input.statementId}/${safeName}_${safeId}_${year}-${month}_v${String(input.versionNumber)}.pdf`;
+      const leaf = input.isFinalSettlement
+        ? 'discharge-settlement.pdf'
+        : 'monthly-statement.pdf';
+      return `invoices/${input.environment}/${year}/${month}/${safeName}_${safeId}/${leaf}`;
     }
     return `invoices/${input.environment}/${year}/${month}/${input.statementId}/version-${String(input.versionNumber)}.pdf`;
   }

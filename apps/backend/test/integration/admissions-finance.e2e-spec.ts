@@ -287,7 +287,7 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
       .attach('file', rawPhoto, 'patient.png')
       .expect(201);
     expect(photoRes.body.data.patientPhotoUrl).toMatch(
-      /\/admissions\/patients\/\d{4}\/.+\.webp$/,
+      /\/api\/v1\/admin\/admissions\/.*\/photo\?v=\d+$/,
     );
     expect(await prisma.mediaAsset.count()).toBe(mediaCountBefore);
 

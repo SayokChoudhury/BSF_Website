@@ -1,7 +1,7 @@
 # Financial Calculation Rules & Accounting Semantics (Verified Against Existing Codebase)
 
 > [!IMPORTANT]
-> **Implementation Status (`2026-12-22`):** `Option A` BigInt paise calculations (`financial-statement-calculator.util.ts`), decimal-string `parseInrToPaise` (`finance-summary.util.ts`), `Asia/Kolkata` boundaries (`statement-period.util.ts`), and `DISCHARGE_FINAL` idempotent settlement are **`CURRENTLY IMPLEMENTED`**. Note: `createFinanceTransactionSchema` currently creates `[BILL, PAYMENT, ADVANCE, ADJUSTMENT, REFUND]` (commit `f0f0861` removed direct `EXPENSE` creation per owner request while keeping historical `EXPENSE` enum support in calculators/DB). Reusing `finance-summary.util.ts` cleanly for `Outstanding Dues`, **`PatientFinanceProfile` decoupling (`Phase B`)**, and **3-month post-discharge cleanup (`Phase J`)** is `PROPOSED`.
+> **Implementation Status (`2026-12-22`):** `Option A` BigInt paise calculations (`financial-statement-calculator.util.ts`), decimal-string `parseInrToPaise` (`finance-summary.util.ts`), `Asia/Kolkata` boundaries (`statement-period.util.ts`), `DISCHARGE_FINAL` idempotent settlement, `Outstanding Dues > 0` reporting (`Phase C`), **`PatientFinanceProfile` decoupling (`Phase B`)**, and **3-month post-discharge B2-backed cleanup (`Phase J`)** are **`CURRENTLY IMPLEMENTED`**. Note: `createFinanceTransactionSchema` creates `[BILL, PAYMENT, ADVANCE, ADJUSTMENT, REFUND]` (omitting direct `EXPENSE` creation per owner request while keeping historical `EXPENSE` enum support in calculators/DB).
 
 ---
 

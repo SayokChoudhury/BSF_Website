@@ -3,8 +3,8 @@
 **Test Framework (Preserved):** `Vitest` (`vitest.config.ts` & `vitest.config.e2e.ts`) + `Supertest` + local Docker PostgreSQL (`bsf_test_db`), RustFS S3 (`:9000`), and Mailpit SMTP / mocked `MailTransportProvider`.
 
 > **Current Status (`2026-12-22`):**
-> - **Milestones 3–10 Unit & Build Suites (`CURRENTLY IMPLEMENTED`):** Unit suites (`31/31` backend files, `177` tests; `7/7` frontend files, `24` tests), `oxlint` (`0` errors across `244` files), and `tsc --noEmit` / `nest build` / `admin-ui` Vite build verified prior to commit `f0f0861`. Note: after the `f0f0861` schema squash (`20261222000000_init_schema`), E2E integration suites require `bsf_test_db` reset/migration + full re-run before release sign-off.
-> - **Expansion Roadmap Suites (`Phases B–J` — `NOT IMPLEMENTED` / Planned):** Test specifications in **Section 3** below (phone-field continuity `#11`, `Outstanding Dues`, PDF optimisation, 3-mo `PURGED` invoice lifecycle, daily monitor cooldowns, `5` daily + `1` monthly backup retention, B2 archive/restore, B2-backed 3-mo finance cleanup) are **planned only — not yet authored or executed**. **Zero real patient data permitted in any automated test.**
+> - **Milestones 3–10 & Expansion Phases B–J (`CURRENTLY IMPLEMENTED` & Locally Verified):** After applying `20261223000000_phase_b_finance_profile_and_archive_schema` to local `bsf_test_db`, all `apps/backend` unit tests (`36/36` files, `196/196` tests), integration/E2E suites (`26/26` files, `111/111` tests, including `phase-b-c-d-e-f-lifecycle.e2e-spec.ts` and `phase-h-i-j-archive-cleanup.e2e-spec.ts`), `oxlint` (`0` errors across `263` files), `nest build` + `admin-ui` `tsc`/Vite build, and `apps/frontend` `tsc`/`eslint`/`vitest` (`7/7` files, `24/24` tests) + `next build` (`25/25` routes) pass locally.
+> - **Remaining `Phase K` Verification:** Run `apps/frontend` Playwright browser suite (including `tests/e2e/announcement-banner.spec.ts`) on a clean port `4000`, and complete Pre-Production `DRY_RUN=true` rollout validation before `Phase L` sign-off. **Zero real patient data permitted in any automated test.**
 
 ---
 
@@ -32,32 +32,32 @@
 
 | Scenario | Description | Automated Coverage | Execution Status |
 | :--- | :--- | :--- | :--- |
-| **1** | Admin enters synthetic ledger items, generates manual single statement & downloads via presigned URL | `financial-automation-12-scenarios.e2e-spec.ts` | `Implemented — Pending Run` |
-| **2** | Monthly scheduler evaluates 1st of month / missed day (`MONTHLY:YYYY-MM` idempotent; no duplicates) | `financial-automation-12-scenarios.e2e-spec.ts` & `financial-worker-queue.e2e-spec.ts` | `Implemented — Pending Run` |
-| **3** | Worker processes 10 synthetic statements sequentially (`CONCURRENCY=1`, S3 READY, SHA-256, `/tmp` clean) | `financial-automation-12-scenarios.e2e-spec.ts` | `Implemented — Pending Run` |
-| **4** | S3 upload succeeds, DB commit simulated crash (`UPLOADING -> READY` via `HeadObject` without re-render) | `financial-automation-12-scenarios.e2e-spec.ts` & `invoice-storage.e2e-spec.ts` | `Implemented — Pending Run` |
-| **5** | Worker process crashes mid-job (`PROCESSING`, expired lock reclaimed safely) | `financial-automation-12-scenarios.e2e-spec.ts` & `financial-worker-queue.e2e-spec.ts` | `Implemented — Pending Run` |
-| **6** | Email campaign sends to 10 verified synthetic recipients (`ACCEPTED`, provider IDs saved) | `financial-automation-12-scenarios.e2e-spec.ts` | `Implemented — Pending Run` |
-| **7** | One email fails transiently (`500` mock) and retries cleanly to `ACCEPTED` | `financial-automation-12-scenarios.e2e-spec.ts` | `Implemented — Pending Run` |
-| **8** | Patient with unverified/excluded guardian email in cohort excluded automatically | `financial-automation-12-scenarios.e2e-spec.ts` & `email-delivery-pipeline.e2e-spec.ts` | `Implemented — Pending Run` |
-| **9** | Discharged patient receives final settlement statement idempotently | `financial-automation-12-scenarios.e2e-spec.ts` & `financial-statements-dispatch.e2e-spec.ts` | `Implemented — Pending Run` |
-| **10** | Subsequent monthly run skips 0-balance discharged patient & bills only unpaid/new post-discharge activity | `financial-automation-12-scenarios.e2e-spec.ts` | `Implemented — Pending Run` |
-| **11** | User without `finance:email:resend` attempts resend -> `403 Forbidden` | `financial-automation-12-scenarios.e2e-spec.ts` | `Implemented — Pending Run` |
-| **12** | Unauthenticated (`401`) & non-finance role (`403`) blocked across financial triggers/downloads | `financial-automation-12-scenarios.e2e-spec.ts` | `Implemented — Pending Re-Run on Squashed DB` |
+| **1** | Admin enters synthetic ledger items, generates manual single statement & downloads via presigned URL | `financial-automation-12-scenarios.e2e-spec.ts` | `Passing (Local E2E)` |
+| **2** | Monthly scheduler evaluates 1st of month / missed day (`MONTHLY:YYYY-MM` idempotent; no duplicates) | `financial-automation-12-scenarios.e2e-spec.ts` & `financial-worker-queue.e2e-spec.ts` | `Passing (Local E2E)` |
+| **3** | Worker processes 10 synthetic statements sequentially (`CONCURRENCY=1`, S3 READY, SHA-256, `/tmp` clean) | `financial-automation-12-scenarios.e2e-spec.ts` | `Passing (Local E2E)` |
+| **4** | S3 upload succeeds, DB commit simulated crash (`UPLOADING -> READY` via `HeadObject` without re-render) | `financial-automation-12-scenarios.e2e-spec.ts` & `invoice-storage.e2e-spec.ts` | `Passing (Local E2E)` |
+| **5** | Worker process crashes mid-job (`PROCESSING`, expired lock reclaimed safely) | `financial-automation-12-scenarios.e2e-spec.ts` & `financial-worker-queue.e2e-spec.ts` | `Passing (Local E2E)` |
+| **6** | Email campaign sends to 10 verified synthetic recipients (`ACCEPTED`, provider IDs saved) | `financial-automation-12-scenarios.e2e-spec.ts` | `Passing (Local E2E)` |
+| **7** | One email fails transiently (`500` mock) and retries cleanly to `ACCEPTED` | `financial-automation-12-scenarios.e2e-spec.ts` | `Passing (Local E2E)` |
+| **8** | Patient with unverified/excluded guardian email in cohort excluded automatically | `financial-automation-12-scenarios.e2e-spec.ts` & `email-delivery-pipeline.e2e-spec.ts` | `Passing (Local E2E)` |
+| **9** | Discharged patient receives final settlement statement idempotently | `financial-automation-12-scenarios.e2e-spec.ts` & `financial-statements-dispatch.e2e-spec.ts` | `Passing (Local E2E)` |
+| **10** | Subsequent monthly run skips 0-balance discharged patient & bills only unpaid/new post-discharge activity | `financial-automation-12-scenarios.e2e-spec.ts` | `Passing (Local E2E)` |
+| **11** | User without `finance:email:resend` attempts resend -> `403 Forbidden` | `financial-automation-12-scenarios.e2e-spec.ts` | `Passing (Local E2E)` |
+| **12** | Unauthenticated (`401`) & non-finance role (`403`) blocked across financial triggers/downloads | `financial-automation-12-scenarios.e2e-spec.ts` | `Passing (Local E2E)` |
 
 ---
 
-## 3. Planned Expansion Verification Matrix (`Phases B–K` — `NOT IMPLEMENTED`)
+## 3. Expansion Verification Matrix (`Phases B–K` — `CURRENTLY IMPLEMENTED` Locally; Pre-Prod `DRY_RUN` Pending)
 
-All expansion suites must pass in CI and isolated Pre-Prod (`Phase K`) **before** enabling non-`DRY_RUN` schedules in Production (`Phase L`):
+All expansion suites passed locally in `apps/backend` (`26/26` E2E, `36/36` unit); isolated Pre-Prod `DRY_RUN=true` runs (`Phase K`) must pass **before** enabling Production schedules (`Phase L`):
 
-| Feature Area | Planned Automated & `DRY_RUN` Test Coverage | Target Phase | Status |
+| Feature Area | Automated & `DRY_RUN` Test Coverage | Target Phase | Status |
 | :--- | :--- | :---: | :---: |
-| **Phone Field Continuity (`#11` Locked)** | Existing `patientMobileNumber` + `guardianPhoneNumber` unit/integration assertions across `.txt`/`.docx`/`.csv`/`.xlsx` exports & `Outstanding Dues` (`step42b-admissions-finance.spec.ts`, `patient-discharge-overview.spec.ts`) | Phase C | `Baseline Passing / Verify` |
-| **Outstanding Dues & Email** | `finance-summary.util.ts` parity across active/discharged `due > 0`, advance (`advanceInr > 0`), pending, cancelled, refunded; `SUPER_ADMIN` & `ADMIN` RBAC (`#10`); duplicate-send cooldown (`DUES-01`–`DUES-12`) | Phase C | `Planned` |
-| **Announcement Banner & Image/PDF Optimisation** | Playwright visual/responsive viewport layout (`375px` & `1440px`); `file-type`/EXIF/WebP unit checks across all upload paths + private `patient-photos/` proxy/signed-URL test (`#5`); `qpdf`/Ghostscript compression & structural `%PDF-` check verifying vector text & reduced byte size (`IMG-01`–`IMG-13`) | Phase D | `Planned` |
-| **Invoice Directory, Pruning & 3-Mo Purge** | IST calendar-month clamping (`Jan 31`/`May 31`/leap Feb); sibling `monthly-statement.pdf` & `discharge-settlement.pdf` isolation (`#1`); active email `PENDING`/`RETRY` exclusion; post-verify pruning (`Upload New -> Verify -> Mark Old PURGED -> Delete`); `DRY_RUN=true` & idempotent Storage API sweep (`INV-01`–`INV-14`) | Phase E | `Planned` |
-| **Daily DB & Storage Monitoring** | `pg_database_size()` + deduplicated category sum (`Public Media`/`Photos`/`Invoices`/`Other`); `70/80/90%` & `60/70/80%` threshold triggers (`#9`); PostgreSQL cooldown suppression & `RECOVERY` mail; non-zero fail on S3/DB outage (`MON-01`–`MON-11`) | Phase F | `Planned` |
-| **5 Daily + 1 Monthly Backup Retention & `--latest`** | Unit & integration tests proving `DAYS=5, WEEKS=0, MONTHS=1` (`#8`) leaves <= `6` backups (`5` daily + `1` monthly), deletes paired `.meta.json`, and `--latest` skips orphan dumps missing valid manifest (`BKP-01`–`BKP-10`) | Phase G | `Planned` |
-| **B2 Admission Archive, Viewer & Restore** | `DISCHARGED` confirmation gate, `PatientFinanceProfile` decoupling (`ON DELETE RESTRICT` removed), SHA-256 + AES-256-GCM `.sql.zst.enc` + encrypted JSON sidecar (`#2–#4`) round-trip, read-only viewer without active DB insert, and idempotent restore + post-verify B2 delete (`ARC-01`–`ARC-19`) | Phases H–I | `Planned` |
-| **Post-Discharge Finance Cleanup** | Strict `DISCHARGED` + `>= 3 cal. months IST` + `balance = 0` + zero pending/active jobs + **encrypted B2 ledger export verified before PostgreSQL delete** (`#6`) + audit preservation under `DRY_RUN=true` & live synthetic test (`FCL-01`–`FCL-11`) | Phase J | `Planned` |
+| **Phone Field Continuity (`#11` Locked)** | `patientMobileNumber` + `guardianPhoneNumber` assertions across `.txt`/`.docx`/`.csv`/`.xlsx` exports, `PatientFinanceProfile`, `PatientArchiveIndex` & `Outstanding Dues` | Phase B–C | `Passing (Unit + E2E)` |
+| **Outstanding Dues & Email** | `finance-summary.util.ts` parity across active/discharged `due > 0`, advance (`advanceInr > 0`), pending, cancelled, refunded; `SUPER_ADMIN` & `ADMIN` RBAC (`#10`); 5-min cooldown (`DUES-01`–`DUES-12`) | Phase C | `Passing (Unit + E2E)` |
+| **Announcement Banner & Image/PDF Optimisation** | `apps/frontend/tests/e2e/announcement-banner.spec.ts` (`375px` & `1440px`, linted cleanly — live Playwright run pending port `4000`); private `patient-photos/` proxy & `migrate:patient-photos` (`#5`); `qpdf` + `%PDF-` validation (`IMG-01`–`IMG-13`) | Phase D | `Backend Passing / UI Playwright Pending` |
+| **Invoice Directory, Pruning & 3-Mo Purge** | IST calendar-month clamping (`Jan 31`/`May 31`/leap Feb); sibling `monthly-statement.pdf` & `discharge-settlement.pdf` isolation (`#1`); active email `PENDING`/`RETRY` exclusion; post-verify pruning (`Upload New -> Verify -> Mark Old PURGED -> Delete`); `phase-b-c-d-e-f-lifecycle.e2e-spec.ts` (`INV-01`–`INV-14`) | Phase E | `Passing (Unit + E2E)` |
+| **Daily DB & Storage Monitoring** | `pg_database_size()` + deduplicated category sum (`Public Media`/`Photos`/`Invoices`/`Other`); `70/80/90%` & `60/70/80%` threshold triggers (`#9`); PostgreSQL cooldown suppression & `RECOVERY` mail (`MON-01`–`MON-11`) | Phase F | `Passing (Unit + E2E)` |
+| **5 Daily + 1 Monthly Backup Retention & `--latest`** | Unit tests proving `DAYS=5, WEEKS=0, MONTHS=1` (`#8`) retains `<= 6` backups (`5` daily + `1` monthly), deletes paired `.meta.json`, and `--latest` skips orphan dumps missing valid manifest (`BKP-01`–`BKP-10`) | Phase G | `Passing (Unit)` |
+| **B2 Admission Archive, Viewer & Restore** | `DISCHARGED` confirmation gate, `PatientFinanceProfile` decoupling (`ON DELETE RESTRICT` removed), SHA-256 + AES-256-GCM `.sql.zst.enc` + encrypted JSON sidecar (`#2–#4`) round-trip, read-only viewer without active DB insert, and idempotent restore + post-verify B2 delete (`phase-h-i-j-archive-cleanup.e2e-spec.ts`, `ARC-01`–`ARC-19`) | Phases H–I | `Passing (Unit + E2E)` |
+| **Post-Discharge Finance Cleanup** | Strict `DISCHARGED` + `>= 3 cal. months IST` + `balance = 0` + zero pending/active jobs + **encrypted B2 ledger export verified before PostgreSQL delete** (`#6`) + audit preservation under `DRY_RUN=true` & live synthetic test (`phase-h-i-j-archive-cleanup.e2e-spec.ts`, `FCL-01`–`FCL-11`) | Phase J | `Passing (Unit + E2E)` |
