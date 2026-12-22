@@ -20,6 +20,7 @@ import {
   StatementArtifactStatus,
 } from '../../src/generated/prisma/client.js';
 import {
+  ensurePrivateBucketExists,
   listPrivateObjects,
   normalizeObjectKey,
 } from '../../src/infrastructure/storage/invoice-s3.util.js';
@@ -478,7 +479,12 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
 
   it('Phase F: executes live PostgreSQL pg_database_size + RustFS bucket quota monitor and persists SystemStorageAlertState', async () => {
     const env = loadAndValidateEnv();
-    const { S3Client } = await import('@aws-sdk/client-s3');
+    const {
+      CreateBucketCommand,
+      HeadBucketCommand,
+      PutBucketPolicyCommand,
+      S3Client,
+    } = await import('@aws-sdk/client-s3');
     const s3 = new S3Client({
       region: env.STORAGE_REGION,
       endpoint: env.STORAGE_ENDPOINT,
@@ -488,6 +494,34 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
         secretAccessKey: env.STORAGE_SECRET_KEY,
       },
     });
+    // Ensure both buckets exist on fresh ephemeral CI RustFS containers.
+    // Attach the dev public-read policy when creating STORAGE_BUCKET so
+    // media.e2e-spec.ts can still fetch publicUrl if Vitest runs it later.
+    try {
+      await s3.send(new HeadBucketCommand({ Bucket: env.STORAGE_BUCKET }));
+    } catch {
+      await s3.send(new CreateBucketCommand({ Bucket: env.STORAGE_BUCKET }));
+      await s3
+        .send(
+          new PutBucketPolicyCommand({
+            Bucket: env.STORAGE_BUCKET,
+            Policy: JSON.stringify({
+              Version: '2012-10-17',
+              Statement: [
+                {
+                  Sid: 'PublicReadGetObject',
+                  Effect: 'Allow',
+                  Principal: '*',
+                  Action: ['s3:GetObject'],
+                  Resource: [`arn:aws:s3:::${env.STORAGE_BUCKET}/*`],
+                },
+              ],
+            }),
+          }),
+        )
+        .catch(() => undefined);
+    }
+    await ensurePrivateBucketExists(s3, env.STORAGE_INVOICE_BUCKET, true);
     const emailsSent: Array<{ to: string[]; subject: string }> = [];
 
     const result = await runStorageUsageMonitor(
