@@ -691,4 +691,30 @@ MUST ship with DRY_RUN=true default first.
     verification & local Playwright E2E run (blocked locally by port `4000` already in use).
 [ ] Phase L (Prod Release Gate): Verify Prod environment isolation, active quotas,
     encryption keys, off-VPS worker placement, backups & monitoring, then sign off.
+
+[x] Post-Phase-K Enhancements (`2026-12-22`):
+    - Auto-calculated `Age` (from DOB, IST) & inclusive `Total Treatment Days`
+      (`Admission Date -> Discharge Date`) in Patient Admission & Clinical Intake form.
+    - Backblaze B2 permanent versioned deletion (`ListObjectVersions` + `VersionId`)
+      for admission archive restore (both modes) and `5 daily + 1 monthly` DB backups.
+    - Archive folder layout `<PATIENT_NAME>_<PATIENT_ID>` with episode-suffixed
+      filenames (`admission_ep<N>.sql.zst.enc`, `metadata_ep<N>.json.enc`) & non-unique
+      `patient_archive_index.archive_key` (`20261224000000_previous_treatment_periods`).
+    - Dual-mode Restore modal (`mode: 'readmission'` default vs `mode: 'exact'`),
+      clearing `#06 Discharge Information`, setting `Admitted` + today IST, appending
+      editable `{ admissionDate, dischargeDate, totalTreatmentDays, reasonForDischarge }`
+      to `previous_treatment_periods JSONB`, and preserving prior `AdmissionEpisode`.
+    - Discharged Patients census on `/admin/admissions` now includes `In Active DB` +
+      distinct `ARCHIVED` rows from `patient_archive_index`.
+    - Hidden empty "Discharged Patients with Outstanding Financial Settlements" card
+      on `/admin/finance/overview`.
+    - Option 2 duplicate-name guard (`20261225000000_patient_name_case_insensitive_guard`):
+      case-insensitive unique indexes on `patient_admissions` / `patient_finance_profiles`,
+      strict `patient_id` lookup in `bsf_sync_admission_to_finance_profile()`, and `409`
+      conflict checks against active, archived, and finance-profile records.
+    - Finance retention cleanup updated: allows `advanceInr > 0` (blocks pending dues
+      only), auto-clears remaining/in-flight statement PDFs after B2 export, and adds
+      24-month B2 finance archive purge (`FINANCE_B2_ARCHIVE_RETENTION_MONTHS`, default
+      `24`, readmission skip guard, `archives/` untouched, zero-PII `audit_logs`).
+    - Updated `docs/deploymentPlan.md` §6.2.1 with DB migration repeat runbook.
 ================================================================================

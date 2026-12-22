@@ -471,6 +471,7 @@ export function FinanceStatementsPage() {
             <PatientNameAutocomplete
               id="stmt-gen-patient"
               value={genPatientName}
+              includeArchived
               onChange={(val) => {
                 setGenPatientName(val);
                 if (selectedGenPatient && selectedGenPatient.patientName !== val) {

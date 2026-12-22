@@ -6,12 +6,19 @@ import nodemailer from 'nodemailer';
 import {
   parseAdmissionArchiveEncryptionKey,
 } from '../infrastructure/backup/admission-archive-crypto.util.js';
-import { assertPrivateArchiveBucket } from '../infrastructure/backup/admission-archive-storage.service.js';
+import {
+  AdmissionArchiveStorageService,
+  assertPrivateArchiveBucket,
+} from '../infrastructure/backup/admission-archive-storage.service.js';
 import { listPrivateObjects } from '../infrastructure/storage/invoice-s3.util.js';
 
 import { EmailCampaignProcessor } from './email-campaign.processor.js';
 import { EmailDeliveryProcessor } from './email-delivery.processor.js';
-import { runFinanceRetentionCleanup } from './finance-retention-cleanup.util.js';
+import {
+  purgeExpiredFinanceB2Archives,
+  resolveFinanceB2ArchiveRetentionMonths,
+  runFinanceRetentionCleanup,
+} from './finance-retention-cleanup.util.js';
 import { InvoiceBatchProcessor } from './invoice-batch.processor.js';
 import { runInvoiceRetentionPurge } from './invoice-retention-purge.util.js';
 import { sanitizeWorkerError } from './queue-backoff.util.js';
@@ -525,17 +532,26 @@ async function main(): Promise<void> {
         region: b2Region,
         endpoint: b2Endpoint,
         forcePathStyle: true,
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
         credentials: {
           accessKeyId: b2AccessKey,
           secretAccessKey: b2SecretKey,
         },
       });
 
+      const statementStorage = app.get(STATEMENT_ARTIFACT_STORAGE);
       const cleanupSummary = await runFinanceRetentionCleanup(
         prisma,
         {
           bucket,
           encryptionKey: parseAdmissionArchiveEncryptionKey(rawEncKey),
+          defaultInvoiceBucket: statementStorage.defaultInvoiceBucket,
+          deleteStatementObject:
+            typeof statementStorage.deleteStatementObject === 'function'
+              ? (pdfBucket, pdfKey) =>
+                  statementStorage.deleteStatementObject!(pdfBucket, pdfKey)
+              : undefined,
           uploadAndVerifyArchive: async (target) => {
             await b2Client.send(
               new PutObjectCommand({
@@ -570,6 +586,44 @@ async function main(): Promise<void> {
         },
       );
 
+      const retentionMonths = resolveFinanceB2ArchiveRetentionMonths(
+        process.env.FINANCE_B2_ARCHIVE_RETENTION_MONTHS,
+      );
+      const archiveStorage = new AdmissionArchiveStorageService();
+      const b2ArchiveCfg = {
+        environment: runtimeEnv,
+        bucket,
+        endpoint: b2Endpoint,
+        region: b2Region,
+        accessKeyId: b2AccessKey,
+        secretAccessKey: b2SecretKey,
+        encryptionKey: parseAdmissionArchiveEncryptionKey(rawEncKey),
+      };
+      const b2ArchivePurge = await purgeExpiredFinanceB2Archives(
+        prisma,
+        {
+          bucket,
+          listArchiveKeys: async (prefix) => {
+            const listed = await listPrivateObjects(b2Client, bucket, prefix);
+            return listed.map((item) => item.key);
+          },
+          deleteArchiveObject: async (_b, key) => {
+            const res = await archiveStorage.deleteArchivePair(b2ArchiveCfg, {
+              archiveKey: key,
+            });
+            return {
+              deletedVersionsCount: res.deletedVersionsCount,
+              failedError: res.failedKeys[0]?.error,
+            };
+          },
+        },
+        {
+          dryRun: args.dryRun,
+          environment: runtimeEnv,
+          retentionMonths,
+        },
+      );
+
       console.log(
         JSON.stringify({
           command: args.command,
@@ -580,6 +634,7 @@ async function main(): Promise<void> {
             scannedProfilesCount: cleanupSummary.scannedProfilesCount,
             eligibleCount: cleanupSummary.eligibleCount,
             cleanedCount: cleanupSummary.cleanedCount,
+            clearedPdfObjectsCount: cleanupSummary.clearedPdfObjectsCount,
             skippedActiveOrRecentCount:
               cleanupSummary.skippedActiveOrRecentCount,
             skippedUnsettledOrAdvanceCount:
@@ -588,9 +643,10 @@ async function main(): Promise<void> {
               cleanupSummary.skippedActiveQueueOrPdfCount,
             failedCount: cleanupSummary.failedCount,
           },
+          b2ArchivePurge,
         }),
       );
-      if (cleanupSummary.failedCount > 0) {
+      if (cleanupSummary.failedCount > 0 || b2ArchivePurge.failedCount > 0) {
         process.exitCode = 1;
       }
       return;

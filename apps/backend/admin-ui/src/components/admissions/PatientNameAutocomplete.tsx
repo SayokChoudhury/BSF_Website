@@ -14,11 +14,13 @@ interface PatientNameAutocompleteProps {
   id?: string;
   label?: string;
   disabled?: boolean;
+  includeArchived?: boolean;
 }
 
 /**
  * Accessible Patient Name (`PATIENT_NAME`) search input with prefilled/auto-complete
- * suggestions fetched live from PostgreSQL `patient_admissions`.
+ * suggestions fetched live from PostgreSQL (`patient_admissions` by default, or
+ * `patient_finance_profiles` when `includeArchived` is enabled).
  */
 export function PatientNameAutocomplete({
   value,
@@ -27,6 +29,7 @@ export function PatientNameAutocomplete({
   placeholder = 'Search patient by full name or Patient ID...',
   id = 'patient-autocomplete-search',
   disabled = false,
+  includeArchived = false,
 }: PatientNameAutocompleteProps) {
   const [open, setOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
@@ -55,7 +58,7 @@ export function PatientNameAutocomplete({
     const seq = ++requestSeqRef.current;
     const timer = window.setTimeout(() => {
       setLoading(true);
-      void fetchAdmissionSuggestions(value, 15)
+      void fetchAdmissionSuggestions(value, 15, { includeArchived })
         .then((items) => {
           if (requestSeqRef.current === seq) {
             setSuggestions(items);
@@ -75,7 +78,7 @@ export function PatientNameAutocomplete({
     }, 180);
 
     return () => window.clearTimeout(timer);
-  }, [value, open, disabled]);
+  }, [value, open, disabled, includeArchived]);
 
   function handleSelectItem(item: AdmissionSuggestionView) {
     onChange(item.patientName);
@@ -180,6 +183,11 @@ export function PatientNameAutocomplete({
                       <div className="flex items-center gap-1.5 font-semibold">
                         <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#1E5F5B]" />
                         <span className="truncate">{item.patientName}</span>
+                        {item.isArchived ? (
+                          <Badge variant="neutral" className="shrink-0 text-[10px]">
+                            Archived
+                          </Badge>
+                        ) : null}
                       </div>
                       <p className="mt-0.5 text-xs text-[#4A5D5B]">
                         Admitted {item.admissionDate}

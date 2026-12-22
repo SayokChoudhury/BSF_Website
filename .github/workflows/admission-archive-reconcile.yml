@@ -2,8 +2,8 @@ name: Admission Archive Reconcile & Verification
 
 on:
   schedule:
-    # Weekly Sunday at 03:30 AM IST (Saturday 22:00 UTC)
-    - cron: "0 22 * * 6"
+    # Weekly Sunday at 04:13 AM IST (Saturday 22:43 UTC)
+    - cron: "43 22 * * 6"
   workflow_dispatch:
     inputs:
       target_environment:

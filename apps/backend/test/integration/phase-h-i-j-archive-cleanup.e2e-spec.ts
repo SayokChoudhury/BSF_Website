@@ -262,6 +262,53 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
     });
     expect(preservedTxCount).toBe(1);
 
+    // 4b. Stats endpoint must still count the archived discharged patient (not drop to 0)
+    const statsAfterArchive = await request(app.getHttpServer())
+      .get('/api/v1/admin/admissions/stats')
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(statsAfterArchive.body.data.dischargedArchived).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(statsAfterArchive.body.data.discharged).toBe(
+      statsAfterArchive.body.data.dischargedActive +
+        statsAfterArchive.body.data.dischargedArchived,
+    );
+
+    // 4c. Creating a new patient with the same name (different casing) while archived MUST fail with 409
+    const dupArchiveRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/admissions')
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({
+        patientName: patientName.toLowerCase(),
+        admissionDate: '2026-11-20',
+        admissionStatus: 'Admitted',
+      })
+      .expect(409);
+    expect(String(dupArchiveRes.body.error?.message ?? '')).toContain(
+      '/admin/admissions/archives',
+    );
+
+    // 4d. Autocomplete omits archived patient by default (for /admin/admissions)
+    //     and returns it with isArchived=true when includeArchived=true (for /admin/finance)
+    const defaultSuggRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/admissions/suggestions?q=BSF-PK2-001')
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(defaultSuggRes.body.data).toHaveLength(0);
+
+    const financeSuggRes = await request(app.getHttpServer())
+      .get(
+        '/api/v1/admin/admissions/suggestions?q=BSF-PK2-001&includeArchived=true',
+      )
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(financeSuggRes.body.data).toHaveLength(1);
+    expect(financeSuggRes.body.data[0].patientName).toBe(patientName);
+    expect(financeSuggRes.body.data[0].isArchived).toBe(true);
+
     // 5. Read-only archive listing + decryption viewer (RBAC guarded, zero DB writes to patient_admissions)
     await request(app.getHttpServer())
       .get('/api/v1/admin/admissions/archives')

@@ -1764,6 +1764,31 @@ export function AdmissionsPage() {
                 <p className="mt-1.5 text-2xl font-bold text-[#191C1C] tabular-nums">
                   {stats ? stats.discharged : '—'}
                 </p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4A5D5B] tabular-nums">
+                  <span>
+                    In Active DB:{' '}
+                    <strong className="text-[#1A2423]">
+                      {stats ? (stats.dischargedActive ?? stats.discharged) : '—'}
+                    </strong>
+                  </span>
+                  <span>
+                    Archived:{' '}
+                    {stats &&
+                    canArchiveRead &&
+                    (stats.dischargedArchived ?? 0) > 0 ? (
+                      <Link
+                        to="/admissions/archives"
+                        className="font-semibold text-[#1E5F5B] hover:underline"
+                      >
+                        {stats.dischargedArchived}
+                      </Link>
+                    ) : (
+                      <strong className="text-[#1A2423]">
+                        {stats ? (stats.dischargedArchived ?? 0) : '—'}
+                      </strong>
+                    )}
+                  </span>
+                </div>
               </CardContent>
             </Card>
             <Card className="border-[#D8E3E1] bg-[#EEF4F3]/40">
@@ -1773,6 +1798,9 @@ export function AdmissionsPage() {
                 </p>
                 <p className="mt-1.5 text-2xl font-bold text-[#1E5F5B] tabular-nums">
                   {stats ? stats.total : '—'}
+                </p>
+                <p className="mt-2 text-xs text-[#4A5D5B]">
+                  Includes active records &amp; archived discharged dossiers
                 </p>
               </CardContent>
             </Card>

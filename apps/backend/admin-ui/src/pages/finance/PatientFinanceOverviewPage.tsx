@@ -446,25 +446,22 @@ export function PatientFinanceOverviewPage() {
       </Card>
 
       {/* Discharged Patients with Pending Outstanding Financial Settlements */}
-      <Card>
-        <CardHeader className="border-b border-[#F1F5F4] pb-3">
-          <CardTitle className="flex items-center justify-between text-base text-[#191C1C]">
-            <span>Discharged Patients with Outstanding Financial Settlements</span>
-            <span className="text-xs font-normal text-[#4A5D5B] tabular-nums">
-              {filteredDischarged.length} patient(s)
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="p-8 text-center text-sm text-[#4A5D5B]">
-              Loading discharged settlement records...
-            </div>
-          ) : filteredDischarged.length === 0 ? (
-            <div className="p-8 text-center text-sm text-[#4A5D5B]">
-              No discharged patients have pending financial dues.
-            </div>
-          ) : (
+      {!loading && data && data.dischargedOutstandingPatients.length > 0 ? (
+        <Card>
+          <CardHeader className="border-b border-[#F1F5F4] pb-3">
+            <CardTitle className="flex items-center justify-between text-base text-[#191C1C]">
+              <span>Discharged Patients with Outstanding Financial Settlements</span>
+              <span className="text-xs font-normal text-[#4A5D5B] tabular-nums">
+                {filteredDischarged.length} patient(s)
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {filteredDischarged.length === 0 ? (
+              <div className="p-8 text-center text-sm text-[#4A5D5B]">
+                No discharged patients match your search query.
+              </div>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -527,6 +524,7 @@ export function PatientFinanceOverviewPage() {
           )}
         </CardContent>
       </Card>
+      ) : null}
     </div>
   );
 }

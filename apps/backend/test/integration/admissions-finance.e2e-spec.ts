@@ -77,6 +77,9 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
     await prisma.patientAdmission.deleteMany({
       where: { patientName: { in: [patientOneName, patientTwoName] } },
     });
+    await prisma.patientFinanceProfile.deleteMany({
+      where: { patientName: { in: [patientOneName, patientTwoName] } },
+    });
     await prisma.adminUser.deleteMany({
       where: { email: { in: Object.values(users) } },
     });
@@ -115,6 +118,9 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
       where: { patientName: { in: [patientOneName, patientTwoName] } },
     });
     await prisma.patientAdmission.deleteMany({
+      where: { patientName: { in: [patientOneName, patientTwoName] } },
+    });
+    await prisma.patientFinanceProfile.deleteMany({
       where: { patientName: { in: [patientOneName, patientTwoName] } },
     });
     await prisma.adminUser.deleteMany({

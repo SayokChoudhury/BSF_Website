@@ -2,8 +2,8 @@ name: Monthly Database Restore Verification Drill
 
 on:
   schedule:
-    # Monthly on the 1st at 22:00 UTC (03:30 AM IST next morning)
-    - cron: "0 22 1 * *"
+    # Monthly on the 1st at 22:19 UTC (03:49 AM IST on the 2nd)
+    - cron: "19 22 1 * *"
   workflow_dispatch:
 
 permissions:

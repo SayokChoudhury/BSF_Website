@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
 import type { PatientAdmission } from '../../generated/prisma/client.js';
 import {
+  AdmissionArchiveStatus,
   EmailDeliveryStatus,
   JobQueueStatus,
   Prisma,
@@ -385,15 +386,57 @@ export class AdmissionsService {
     query: AdmissionSuggestionsQuery,
   ): Promise<AdmissionSuggestionView[]> {
     const q = query.q.trim();
+    const whereClause = q
+      ? {
+          OR: [
+            { patientName: { contains: q, mode: 'insensitive' as const } },
+            { patientId: { contains: q, mode: 'insensitive' as const } },
+          ],
+        }
+      : undefined;
+
+    if (query.includeArchived) {
+      const profiles = await this.prisma.patientFinanceProfile.findMany({
+        where: whereClause,
+        select: {
+          patientName: true,
+          patientId: true,
+          admissionDate: true,
+          admissionStatus: true,
+          guardianEmail: true,
+          guardianEmailVerified: true,
+          statementEmailExcluded: true,
+        },
+        orderBy: [{ patientName: 'asc' }],
+        take: query.limit,
+      });
+
+      if (profiles.length === 0) {
+        return [];
+      }
+
+      const activeRows = await this.prisma.patientAdmission.findMany({
+        where: {
+          patientId: { in: profiles.map((row) => row.patientId) },
+        },
+        select: { patientId: true },
+      });
+      const activeIds = new Set(activeRows.map((row) => row.patientId));
+
+      return profiles.map((row) => ({
+        patientName: row.patientName,
+        patientId: row.patientId,
+        admissionDate: row.admissionDate.toISOString().slice(0, 10),
+        admissionStatus: row.admissionStatus,
+        guardianEmail: row.guardianEmail,
+        guardianEmailVerified: row.guardianEmailVerified,
+        statementEmailExcluded: row.statementEmailExcluded,
+        isArchived: !activeIds.has(row.patientId),
+      }));
+    }
+
     const rows = await this.prisma.patientAdmission.findMany({
-      where: q
-        ? {
-            OR: [
-              { patientName: { contains: q, mode: 'insensitive' } },
-              { patientId: { contains: q, mode: 'insensitive' } },
-            ],
-          }
-        : undefined,
+      where: whereClause,
       select: {
         patientName: true,
         patientId: true,
@@ -415,6 +458,7 @@ export class AdmissionsService {
       guardianEmail: row.guardianEmail,
       guardianEmailVerified: row.guardianEmailVerified,
       statementEmailExcluded: row.statementEmailExcluded,
+      isArchived: false,
     }));
   }
 
@@ -424,9 +468,17 @@ export class AdmissionsService {
     active: number;
     followUp: number;
     discharged: number;
+    dischargedActive: number;
+    dischargedArchived: number;
     total: number;
   }> {
-    const [admitted, active, followUp, discharged] = await Promise.all([
+    const [
+      admitted,
+      active,
+      followUp,
+      activeDischargedRows,
+      archivedDischargedRows,
+    ] = await Promise.all([
       this.prisma.patientAdmission.count({
         where: { admissionStatus: { equals: 'Admitted', mode: 'insensitive' } },
       }),
@@ -441,20 +493,37 @@ export class AdmissionsService {
           ],
         },
       }),
-      this.prisma.patientAdmission.count({
+      this.prisma.patientAdmission.findMany({
         where: {
           admissionStatus: { equals: 'Discharged', mode: 'insensitive' },
         },
+        select: { patientId: true },
+      }),
+      this.prisma.patientArchiveIndex.findMany({
+        where: { archiveStatus: AdmissionArchiveStatus.ARCHIVED },
+        select: { patientId: true },
+        distinct: ['patientId'],
       }),
     ]);
 
+    const activeDischargedIds = new Set(
+      activeDischargedRows.map((row) => row.patientId),
+    );
+    const dischargedActive = activeDischargedRows.length;
+    const dischargedArchived = archivedDischargedRows.filter(
+      (row) => !activeDischargedIds.has(row.patientId),
+    ).length;
+    const discharged = dischargedActive + dischargedArchived;
     const current = admitted + active + followUp;
+
     return {
       current,
       admitted,
       active,
       followUp,
       discharged,
+      dischargedActive,
+      dischargedArchived,
       total: current + discharged,
     };
   }
@@ -570,6 +639,7 @@ export class AdmissionsService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
+    const trimmedPatientName = input.patientName.trim();
     const manualPatientId = input.patientId?.trim() || null;
     const year = new Date(`${input.admissionDate}T00:00:00.000Z`).getUTCFullYear();
     const commonData = buildAdmissionDataPayload(input);
@@ -590,6 +660,8 @@ export class AdmissionsService {
       );
     }
 
+    await this.assertUniquePatientNameCaseInsensitive(trimmedPatientName);
+
     let created: PatientAdmission | null = null;
     for (let attempt = 0; attempt < MAX_ID_RETRIES; attempt++) {
       const resolvedPatientId =
@@ -599,7 +671,7 @@ export class AdmissionsService {
       try {
         created = await this.prisma.patientAdmission.create({
           data: {
-            patientName: input.patientName.trim(),
+            patientName: trimmedPatientName,
             patientId: resolvedPatientId,
             admissionDate,
             admissionStatus: input.admissionStatus,
@@ -617,9 +689,13 @@ export class AdmissionsService {
             : typeof rawTarget === 'string'
               ? rawTarget
               : '';
-          if (target.includes('patient_name') || target.includes('pkey')) {
+          if (
+            target.includes('patient_name') ||
+            target.includes('pkey') ||
+            target.includes('name_ci')
+          ) {
             throw new ConflictException(
-              `A patient admission record for "${input.patientName}" already exists (PATIENT_NAME is the primary key).`,
+              `A patient admission record for "${trimmedPatientName}" already exists (PATIENT_NAME is unique, case-insensitive). If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
             );
           }
           if (manualPatientId) {
@@ -686,6 +762,17 @@ export class AdmissionsService {
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
     const existing = await this.findByPatientNameOrThrow(patientName);
+
+    if (input.patientName !== undefined) {
+      const trimmedNextName = input.patientName.trim();
+      if (trimmedNextName.toLowerCase() !== existing.patientName.toLowerCase()) {
+        await this.assertUniquePatientNameCaseInsensitive(trimmedNextName, {
+          excludePatientName: existing.patientName,
+          excludePatientId: existing.patientId,
+        });
+      }
+    }
+
     const effectiveStatus = (
       input.admissionStatus ?? existing.admissionStatus
     ).trim();
@@ -1157,6 +1244,62 @@ export class AdmissionsService {
     });
 
     return mapDetail(updated);
+  }
+
+  private async assertUniquePatientNameCaseInsensitive(
+    patientName: string,
+    exclude?: { excludePatientName?: string; excludePatientId?: string },
+  ): Promise<void> {
+    const trimmed = patientName.trim();
+    const [existingActive, existingArchived, existingProfile] =
+      await Promise.all([
+        this.prisma.patientAdmission.findFirst({
+          where: {
+            patientName: { equals: trimmed, mode: 'insensitive' },
+            ...(exclude?.excludePatientName
+              ? { NOT: { patientName: exclude.excludePatientName } }
+              : {}),
+          },
+          select: { patientName: true, patientId: true },
+        }),
+        this.prisma.patientArchiveIndex.findFirst({
+          where: {
+            archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+            patientName: { equals: trimmed, mode: 'insensitive' },
+            ...(exclude?.excludePatientId
+              ? { NOT: { patientId: exclude.excludePatientId } }
+              : {}),
+          },
+          select: { patientName: true, patientId: true },
+        }),
+        this.prisma.patientFinanceProfile.findFirst({
+          where: {
+            patientName: { equals: trimmed, mode: 'insensitive' },
+            ...(exclude?.excludePatientId
+              ? { NOT: { patientId: exclude.excludePatientId } }
+              : {}),
+          },
+          select: { patientName: true, patientId: true },
+        }),
+      ]);
+
+    if (existingActive) {
+      throw new ConflictException(
+        `A patient admission record for "${existingActive.patientName}" (${existingActive.patientId}) already exists (PATIENT_NAME is unique, case-insensitive). If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
+      );
+    }
+
+    if (existingArchived) {
+      throw new ConflictException(
+        `A discharged/archived patient named "${existingArchived.patientName}" (${existingArchived.patientId}) already exists in the Admission Archive. If this is the same person returning, restore them from /admin/admissions/archives. If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
+      );
+    }
+
+    if (existingProfile) {
+      throw new ConflictException(
+        `A patient profile named "${existingProfile.patientName}" (${existingProfile.patientId}) already exists in Patient Finance. If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
+      );
+    }
   }
 
   private async findByPatientNameOrThrow(

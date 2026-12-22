@@ -107,7 +107,7 @@ export function StatementSettingsPage() {
             </p>
             <p className="mt-1 text-[#4A5D5B]">
               Runs monthly on the <strong>1st day of every month</strong> at{' '}
-              <strong>10:30 AM IST</strong> (05:00 UTC), creates idempotent
+              <strong>10:37 AM IST</strong> (05:07 UTC), creates idempotent
               previous calendar month batches for verified-guardian patients,
               and renders SF-REP-04 PDFs sequentially off-VPS (
               <code>CONCURRENCY=1</code>). Manual GitHub workflow runs can also
@@ -120,7 +120,7 @@ export function StatementSettingsPage() {
             </p>
             <p className="mt-1 text-[#4A5D5B]">
               Runs monthly on the <strong>1st day of every month</strong> at{' '}
-              <strong>12:00 PM IST</strong> (06:30 UTC) using existing Resend
+              <strong>12:37 PM IST</strong> (07:07 UTC) using existing Resend
               HTTPS integration capped at <strong>90/day</strong> with automatic
               UTC rollover and direct latest-version PDF attachments.
             </p>

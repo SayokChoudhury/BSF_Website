@@ -1327,10 +1327,14 @@ export async function fetchAuditLogs(filters: AuditLogFilterParams) {
 export async function fetchAdmissionSuggestions(
   q: string,
   limit = 15,
+  options?: { includeArchived?: boolean },
 ): Promise<AdmissionSuggestionView[]> {
   const params = new URLSearchParams();
   if (q.trim()) params.set('q', q.trim());
   params.set('limit', String(limit));
+  if (options?.includeArchived) {
+    params.set('includeArchived', 'true');
+  }
   const res = await apiFetch<AdmissionSuggestionView[]>(
     `/api/v1/admin/admissions/suggestions?${params.toString()}`,
   );

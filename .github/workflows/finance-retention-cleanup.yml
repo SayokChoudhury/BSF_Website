@@ -1,4 +1,4 @@
-name: Settled Finance Retention Cleanup (B2 Export + 3-Calendar-Month IST)
+name: Settled Finance Retention Cleanup (B2 Export + 3-Mo DB + 24-Mo B2 Purge)
 
 on:
   schedule:
@@ -77,6 +77,7 @@ jobs:
           NODE_ENV: production
           DRY_RUN: ${{ inputs.dry_run != false && 'true' || 'false' }}
           TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          FINANCE_B2_ARCHIVE_RETENTION_MONTHS: ${{ vars.FINANCE_B2_ARCHIVE_RETENTION_MONTHS || '24' }}
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
           PG_POOL_MAX: "3"
           ADMISSION_ARCHIVE_ENCRYPTION_KEY: ${{ secrets.ADMISSION_ARCHIVE_ENCRYPTION_KEY }}

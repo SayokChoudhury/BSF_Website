@@ -2,8 +2,8 @@ name: Database Keepalive Poll
 
 on:
   schedule:
-    # Run every 12 hours (02:00 and 14:00 UTC) to prevent free-tier DB inactivity pauses
-    - cron: "0 2,14 * * *"
+    # Run every 12 hours (02:11 and 14:11 UTC — 07:41 AM & 07:41 PM IST) to prevent free-tier DB inactivity pauses
+    - cron: "11 2,14 * * *"
   workflow_dispatch:
 
 concurrency:

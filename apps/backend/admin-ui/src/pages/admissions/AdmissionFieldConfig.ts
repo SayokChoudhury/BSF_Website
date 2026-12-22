@@ -59,6 +59,8 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
         inputType: 'text',
         requiredOnCreate: true,
         placeholder: 'Full legal name (Primary Key)',
+        helperText:
+          'Unique key (case-insensitive). For a different patient with the same name, add a qualifier (e.g. father’s name or "(2)").',
       },
       { key: 'fatherName', label: "Father's Name", inputType: 'text' },
       {

@@ -38,6 +38,8 @@ export class BackupStorageService {
         region: config.s3Region,
         endpoint: config.s3Endpoint,
         forcePathStyle: true,
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
         credentials: {
           accessKeyId: config.s3AccessKey,
           secretAccessKey: config.s3SecretKey,

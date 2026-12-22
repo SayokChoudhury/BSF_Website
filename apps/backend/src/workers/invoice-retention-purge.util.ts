@@ -10,15 +10,16 @@ import type { WorkerPrismaService } from './worker-prisma.service.js';
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
 /**
- * Computes exact 3-calendar-month IST retention cutoff from `referenceDate`
+ * Computes exact N-calendar-month IST retention cutoff from `referenceDate`
  * (clamping month-end days safely, e.g. May 31 -> Feb 28/29).
  */
-export function subtractThreeCalendarMonthsIst(
+export function subtractCalendarMonthsIst(
   referenceDate: Date = new Date(),
+  months = 3,
 ): Date {
   const istShifted = new Date(referenceDate.getTime() + IST_OFFSET_MS);
   const targetYear = istShifted.getUTCFullYear();
-  const targetMonth = istShifted.getUTCMonth() - 3;
+  const targetMonth = istShifted.getUTCMonth() - Math.trunc(months);
   const rawDay = istShifted.getUTCDate();
   const hours = istShifted.getUTCHours();
   const minutes = istShifted.getUTCMinutes();
@@ -45,6 +46,15 @@ export function subtractThreeCalendarMonthsIst(
     ms,
   );
   return new Date(cutoffIst - IST_OFFSET_MS);
+}
+
+/**
+ * Computes exact 3-calendar-month IST retention cutoff from `referenceDate`.
+ */
+export function subtractThreeCalendarMonthsIst(
+  referenceDate: Date = new Date(),
+): Date {
+  return subtractCalendarMonthsIst(referenceDate, 3);
 }
 
 export interface InvoiceRetentionPurgeOptions {

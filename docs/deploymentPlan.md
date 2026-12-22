@@ -14,7 +14,7 @@
 | **Phase 1 Status** | `[~] Pre-Production Deployed & Phase K Verification Active` (`https://bsf-website-woad.vercel.app/` Frontend, `https://bsf-api-preprod.up.railway.app/` Backend + Admin UI, Supabase `ap-northeast-1`, Backblaze B2 `bsf-db-backups-preprod` + `bsf-patient-admission-archive-preprod`; Phases B–J implemented & local E2E passed `26/26`) |
 | **Phase 1 Sign-Off** | `[ ] Pending Live Pre-Prod Migration, DRY_RUN Workflows & Stakeholder Approval` |
 | **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy 1 vCPU / 2 GB RAM VPS for Frontend + Backend + Admin UI + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups, Quotas & Archives) |
-| **Document Version** | `1.16` |
+| **Document Version** | `1.18` |
 | **Last Updated** | `2026-12-22` |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) |
 
@@ -721,7 +721,7 @@ Log in as the `deploy` user on the VPS:
    - [ ] Confirm `BSF_ACTIVE_TARGET_ENVIRONMENT=production` in GitHub Repository Variables and manually run both schedulers via GitHub **Actions** → **Run workflow** (`target_environment=production`): first **`Financial Statement Monthly Scheduler (IST)`** (`financial-statement-scheduler.yml`) and, once `COMPLETED`, **`Financial Email Monthly Dispatcher (IST)`** (`financial-email-scheduler.yml`) per **§6.2.7 F**; confirm auto-chaining cleanly executes or skips with `pendingInvoiceJobs=0` / `pendingDueEmailJobs=0`, and delete any synthetic test batch/campaign afterwards.
    - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload all`; note: keep database migrations forward-compatible / non-destructive).
 5. **Documentation & Schema Migration Verification:**
-   - [ ] Confirm all migrations (`20261222000000_init_schema` + `20261223000000_phase_b_finance_profile_and_archive_schema`, including `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, and `email_delivery_jobs`) are applied via `npx prisma migrate deploy` and all `33` RBAC permissions (`npx prisma db seed`) work for `SUPER_ADMIN` and `ADMIN`.
+   - [ ] Confirm all migrations (`20261222000000_init_schema`, `20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, and `20261225000000_patient_name_case_insensitive_guard`, including `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, and `email_delivery_jobs`) are applied via `npx prisma migrate deploy` and all `33` RBAC permissions (`npx prisma db seed`) work for `SUPER_ADMIN` and `ADMIN`.
 
 #### Phase 2 Production Go-Live Sign-Off Record
 
@@ -769,6 +769,113 @@ free -h
 - **Public Website (`apps/frontend`) stays isolated** — changes to `/admin/admissions` or `/admin/finance` do not require rebuilding or touching `apps/frontend` (`bsf-frontend`).
 - **Existing Database Data stays safe** — incremental `npx prisma migrate deploy` updates `patient_admissions` and `patient_financial_transactions` without overwriting live CMS or user records, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are seeded idempotently for `SUPER_ADMIN` and `ADMIN`.
 - **Backend-Only Update:** Subsequent Step 42B enhancements deploy solely via `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on GoDaddy VPS) after running full backend regression tests.
+
+### 6.2.1 Repeat Runbook: Every Time You Make a Database Schema Change (Pre-Prod & Production)
+
+Use this checklist whenever you edit `apps/backend/prisma/schema.prisma`, add a folder under `apps/backend/prisma/migrations/`, or update `apps/backend/prisma/seed.ts`.
+
+#### Quick Decision Table
+
+| What Changed | `npx prisma generate` | `npx prisma migrate deploy` | `npx prisma db seed` |
+| :--- | :--- | :--- | :--- |
+| Schema change (`schema.prisma` + new `migrations/*/migration.sql`) | **Yes** (local + commit generated client) | **Yes** (Pre-Prod **and** Prod) | No |
+| New/updated roles, permissions, or seeded reference data (`prisma/seed.ts`) | Only if schema also changed | Only if schema also changed | **Yes** (Pre-Prod **and** Prod — safe & idempotent) |
+| Backend/UI code only (no Prisma changes) | No | No | No |
+
+> **Connection String Rule:** `prisma migrate deploy` must run against a **Session Pooler (`:5432`)** or **Direct (`:5432`)** PostgreSQL URL — never Transaction Pooler (`:6543`). If `DATABASE_URL` uses a pooled URL (e.g., Prisma Postgres `pooled.db.prisma.io`), ensure `DIRECT_URL` is configured on the host.
+
+#### A. Local Machine (Before Pushing to GitHub)
+Run from **`D:\BSF Website\apps\backend`** in Windows PowerShell:
+
+```powershell
+cd "D:\BSF Website\apps\backend"
+
+# 1. Validate schema and regenerate Prisma Client types
+npx prisma validate
+npx prisma generate
+
+# 2. Apply pending migrations to your local dev database (bsf_db)
+npx prisma migrate deploy
+
+# 3. Apply pending migrations to your local E2E test database (bsf_test_db)
+$env:DATABASE_URL="postgresql://bsf:bsf_dev_pass@localhost:5432/bsf_test_db"
+npx prisma migrate deploy
+Remove-Item Env:DATABASE_URL
+
+# 4. Run ONLY if prisma/seed.ts changed
+npx prisma db seed
+
+# 5. Verify before committing & pushing to master
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:e2e
+```
+*(If a migration was created manually, double-check the new `apps/backend/prisma/migrations/<timestamp>_<name>/migration.sql` is committed alongside `schema.prisma` and `src/generated/prisma/` before pushing.)*
+
+#### B. Phase 1: Pre-Production (Railway CLI on Windows PowerShell)
+Run from **`D:\BSF Website\apps\backend`** in Windows PowerShell *(use **`railway.cmd`** because `.ps1` scripts may be blocked by Windows execution policy)*:
+
+```powershell
+cd "D:\BSF Website\apps\backend"
+
+# One-time setup per machine (skip if already logged in & linked)
+railway.cmd login
+railway.cmd link
+
+# 1. Check which migrations are pending on Pre-Prod Supabase
+railway.cmd run npx prisma migrate status
+
+# 2. Apply pending migrations safely (does not erase existing data)
+railway.cmd run npx prisma migrate deploy
+
+# 3. Run ONLY if prisma/seed.ts changed (e.g., new permissions or roles)
+railway.cmd run npx prisma db seed
+
+# 4. Confirm everything is applied
+railway.cmd run npx prisma migrate status
+```
+- **Where it runs:** Against the **Pre-Production** `DATABASE_URL` configured in your linked Railway Backend service.
+- **Automatic option:** If your Railway service's **Start Command** is already `npx prisma migrate deploy && npm run start:prod` (§4.3), Railway runs step 2 automatically on every deploy — still verify with `railway.cmd run npx prisma migrate status` afterward if a migration is critical.
+- **Tip:** Before a risky migration, trigger **Encrypted Database Backup** (`db-backup.yml`) manually in GitHub Actions first.
+
+#### C. Phase 2: Production (GoDaddy VPS over SSH)
+1. **Before running migrations:** Open GitHub → **Actions** → **Encrypted Database Backup** (`db-backup.yml`) → **Run workflow** and confirm a fresh verified backup lands in `bsf-db-backups-prod`.
+2. **SSH into the GoDaddy VPS** and run:
+
+```bash
+ssh deploy@<VPS_PUBLIC_IP>
+
+cd /var/www/bsf-website
+git pull origin master
+
+# Pause backend briefly so build has full RAM on 1 vCPU / 2 GB VPS
+pm2 stop bsf-backend
+
+cd /var/www/bsf-website/apps/backend
+npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund
+npx prisma generate
+NODE_OPTIONS="--max-old-space-size=1024" npm run build
+
+# 1. Inspect pending migrations on Production DB
+npx prisma migrate status
+
+# 2. Apply pending migrations safely (never deletes existing data)
+npx prisma migrate deploy
+
+# 3. Run ONLY if prisma/seed.ts changed
+npx prisma db seed
+
+# 4. Confirm all migrations are applied
+npx prisma migrate status
+
+# Start backend back up and verify health
+pm2 start bsf-backend
+pm2 status
+curl -s http://localhost:4000/api/v1/health
+```
+- **Where it runs:** Directly inside `/var/www/bsf-website/apps/backend` on the GoDaddy VPS, reading the **Production** `DATABASE_URL` (and `DIRECT_URL`, if set) from `apps/backend/.env`.
+- **Never** run `npx prisma migrate dev` or `npx prisma migrate reset` on Pre-Production or Production — those can drop data or prompt interactively. Always use **`npx prisma migrate deploy`**.
 
 ### 6.2.5 Free-Cost Database Keepalive Polling (Preventing Free-Tier Inactivity Pauses)
 Free managed PostgreSQL tiers (such as **Supabase Free Tier**, which pauses after 7 days of inactivity) can suspend when Next.js ISR caching serves traffic without hitting PostgreSQL:
@@ -920,7 +1027,7 @@ You do **not** need Linux or DevOps experience to keep the platform healthy. Fol
 #### A. Safe 10-Step Rollout Sequence (Pre-Prod `Phase K` & Production `Phase L`)
 Execute strictly in order whenever rolling out `Phases B–J` onto **Pre-Production** (`Vercel + Railway + ap-northeast-1 Supabase`) or **Production** (`GoDaddy VPS + Supabase Prod`):
 1. **Pre-Migration Backup:** Trigger `.github/workflows/db-backup.yml` (`workflow_dispatch`) and confirm a fresh verified `.dump.enc` + `.meta.json` lands in `bsf-db-backups-preprod` (or `bsf-db-backups-prod`).
-2. **Additive Expand Migration & Seed:** Deploy `20261223000000_phase_b_finance_profile_and_archive_schema` via `npx prisma migrate deploy` (adds `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED` enum, sync triggers, preserving `patient_mobile_number` / `guardian_phone_number` `#11`) and run `npx prisma db seed` to register permissions `admission:archive:read` and `admission:archive:restore` (`33` total).
+2. **Additive Expand Migration & Seed:** Deploy `20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, and `20261225000000_patient_name_case_insensitive_guard` via `npx prisma migrate deploy` (adds `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED` enum, `previous_treatment_periods JSONB`, case-insensitive unique `patient_name` indexes, strict `patient_id` trigger lookup, and non-unique `archive_key` index; preserves `patient_mobile_number` / `guardian_phone_number` `#11`) and run `npx prisma db seed` (only if not yet seeded) to register permissions `admission:archive:read` and `admission:archive:restore` (`33` total).
 3. **Backend API & Admin Portal Deploy:** Deploy `apps/backend` (confirm Node **24 / 22.15+** on GoDaddy VPS for `zlib.zstdCompressSync`) and verify `/api/v1/health` returns `200 OK` (`db: "up"`).
 4. **Public Website Deploy:** Verify `apps/frontend` (`AnnouncementBanner` right-aligned thumbnail) builds cleanly on Vercel / GoDaddy VPS.
 5. **Migrate Legacy Patient Photos (`#5`):** Run `npm run migrate:patient-photos -- --dry-run` and `--execute` (inside `apps/backend`) to copy any existing `admissions/patients/*` portraits from `STORAGE_BUCKET` into private `STORAGE_INVOICE_BUCKET` (`patient-photos/`).
@@ -942,6 +1049,7 @@ All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
 - **Implemented Environment Secrets & Variables (Never Store Real Secrets in Git):**
   - *Admission & Finance Archives (`Phases H–J`, GitHub Environment `preprod` / `production` + Backend Host `.env`):* `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET`, `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY` *(64-char hex, separate from `BACKUP_ENCRYPTION_KEY`)*. **Always set all 6 explicitly:** `admission-archive-storage.service.ts` and `worker-main.ts` silently fall back to `BACKUP_S3_*` / `BACKUP_ENCRYPTION_KEY` (and `STORAGE_*` in the API service) when unset, which would mix archives with DB backups.
   - *Daily Monitoring (`Phase F`, GitHub Environment Variables `preprod` / `production`):* `DATABASE_STORAGE_LIMIT_MB` (`500` default; alerts at `70/80/90%`), `OBJECT_STORAGE_LIMIT_MB` (`1000` default; alerts at `60/70/80%`), `STORAGE_MONITOR_COOLDOWN_HOURS` (`24`).
+  - *Finance B2 Archive Purge (GitHub Environment Variable `preprod` / `production`):* `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` (`24` default; strictly purges `finance-archives/<env>/<YYYY>/<MM>/<folder>/finance-ledger.json.enc` older than N months IST via versioned B2 delete, skipping active readmissions and never touching `archives/<env>/...` clinical dossiers. If your CA/auditor requires longer statutory accounting retention, e.g., 6–7 years, set `72` or `84`).
   - *Backup Retention (`Phase G`, `db-backup.yml`, `#8` Locked):* `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` (`5` daily + `1` monthly = `6` objects max).
   - *Safety Switch (Mandatory on Purge/Cleanup/Reconcile Workflows):* `DRY_RUN` (`true` by default on `workflow_dispatch`; must be explicitly switched to `false` to mutate live storage/DB).
 - **Environment Isolation Guard:** `worker-main.ts` (`--confirm-env=preprod|production`) verifies `target_environment` matches bucket naming (`-preprod` vs `-prod`) and aborts immediately with exit code `1` on mismatch.
@@ -952,7 +1060,7 @@ All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
 | :--- | :--- | :--- | :--- |
 | **`storage-usage-monitor.yml`** *(Phase F)* | Daily **`37 2 * * *`** (`08:07 AM IST`) + `workflow_dispatch` | `npm run worker:storage-monitor`; read-only; fails non-zero on DB/S3 outages (never reports `0 MB`) | GitHub Environment (`preprod` / `production`) `BSF_*`, `BSF_RESEND_API_KEY`, `DATABASE_STORAGE_LIMIT_MB`, `OBJECT_STORAGE_LIMIT_MB` |
 | **`invoice-retention-purge.yml`** *(Phase E)* | Monthly **`15 21 2 * *`** (`02:45 AM IST` on 3rd) + `workflow_dispatch` (`dry_run`) | `npm run worker:invoice-retention-purge`; **`DRY_RUN=true` default**; checks `generatedAt < now - 3 cal. months IST`; skips active jobs/emails | GitHub Environment `BSF_*`; deletes via Supabase Storage API, marks `PURGED`, preserves snapshots |
-| **`finance-retention-cleanup.yml`** *(Phase J)* | Monthly **`45 21 2 * *`** (`03:15 AM IST` on 3rd) + `workflow_dispatch` (`dry_run`) | `npm run worker:finance-retention-cleanup`; **`DRY_RUN=true` default**; exports `.json.enc` to B2 **first** (`#6`), verifies `HeadObject`, then deletes settled ledger rows | GitHub Environment `BSF_*` + `ADMISSION_ARCHIVE_*`; preserves `audit_logs` & `patient_archive_index` |
+| **`finance-retention-cleanup.yml`** *(Phase J)* | Monthly **`45 21 2 * *`** (`03:15 AM IST` on 3rd) + `workflow_dispatch` (`dry_run`) | `npm run worker:finance-retention-cleanup`; **`DRY_RUN=true` default**; exports `.json.enc` to B2 **first** (`#6`), permits `advance > 0` (blocks only pending dues), clears remaining/in-flight statement PDFs, deletes DB ledger rows, then purges B2 finance archives older than `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` (`24` default, skips active readmissions) | GitHub Environment `BSF_*` + `ADMISSION_ARCHIVE_*` + `FINANCE_B2_ARCHIVE_RETENTION_MONTHS`; preserves `audit_logs` & `patient_archive_index` |
 | **`admission-archive-reconcile.yml`** *(Phase H)* | Weekly **`0 22 * * 6`** (Sun `03:30 AM IST`) + `workflow_dispatch` (`dry_run`) | `npm run worker:admission-archive-reconcile`; resets stale `ARCHIVING` / `RESTORE_PENDING` locks (>15m) to `FAILED` safely | GitHub Environment `BSF_*` (`BSF_DATABASE_URL`) |
 | **`db-backup.yml`** *(Phase G)* | Daily `30 20 * * *` (`02:00 AM IST`) + `workflow_dispatch` | `BACKUP_RETENTION_DAYS=5`, `WEEKS=0`, `MONTHS=1` (`5` daily + `1` monthly max); paired `.meta.json` + orphan prune | Repository secrets (`BACKUP_*`); `bsf-db-backups-preprod` → `-prod` at Phase 2 cutover |
 | **`db-restore-drill.yml`** *(Phase G Complete)* | Monthly `0 22 1 * *` + `workflow_dispatch` | `--latest` selects newest verified snapshot with valid `.meta.json`; retains `--key` fallback | Ephemeral CI `postgres:17-alpine` + `prisma migrate status` verification |
@@ -1012,3 +1120,5 @@ All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
 | `1.14` | `2026-12-22` | Sayok | Closed Pre-Prod & Prod doc gaps: added click-by-click **Phase 1 Backblaze B2** `bsf-patient-admission-archive-preprod` setup (§4.2) and 5th secret `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (§3.3); documented silent `BACKUP_*`/`STORAGE_*` fallback warning across Phase 1, Phase 2 & §6.2.9; added **Node 24 (`zstd`)** pinning note for Railway (§4.3, §4.5); added optional **Resend webhook** setup (`RESEND_WEBHOOK_SECRET`) and **Chairman Name & Signature** check for both phases; documented `storage-usage-monitor.yml` `SUPER_ADMIN` email recipient rule and updated [storage-usage-monitor.yml](file:///d:/BSF%20Website/.github/workflows/storage-usage-monitor.yml) to read `secrets.BSF_MAIL_FROM` before `vars.BSF_MAIL_FROM`; updated stale `db-backup.yml` retention (`5/0/1`) and `db-restore-drill.yml` status text in §6.2.6 & §6.2.9. |
 | `1.15` | `2026-12-22` | Sayok | Added Backblaze B2 operational notes across **§4.2**, **§5.4**, **§6.2.6**, and **§6.2.8** for all 4 buckets: Lifecycle rule (**Keep only the last version of the file**), **Object Lock Disabled**, `forcePathStyle: true` endpoint format (no bucket name / no trailing `/`), explicit `keyID` / `applicationKey` env var mapping in **§5.4**, and combined `10 GB` free-tier check covering both DB backup and admission archive buckets. |
 | `1.16` | `2026-12-22` | Sayok | Moved click-by-click **Pre-Prod Backblaze B2 database backup setup** (`bsf-db-backups-preprod`) into **§4.2 Step 1.1** alongside `bsf-patient-admission-archive-preprod` (as **3a** & **3b**) so all Phase 1 cloud setup lives in chronological order before Railway/GitHub steps; updated **§4.3** / **§4.4 Step 1.3b** cross-references, replaced the duplicated/stale setup list in **§6.2.6** with pointers to **§4.2 item 3a** and **§5.4**, and corrected `postgres:16-alpine` → `postgres:17-alpine` in **§6.2.6**. |
+| `1.17` | `2026-12-22` | Sayok | Added **§6.2.1 Repeat Runbook: Every Time You Make a Database Schema Change (Pre-Prod & Production)** with a decision table (`generate` / `migrate deploy` / `db seed`) and copy-pasteable commands for Local PowerShell, Phase 1 Pre-Production (`railway.cmd`), and Phase 2 Production (GoDaddy VPS over SSH). |
+| `1.18` | `2026-12-22` | Sayok | Documented `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` (`24` default) for automated prefix-scoped Backblaze B2 finance archive purging inside `finance-retention-cleanup.yml` (with active-readmission skip guard, versioned delete, and `72`/`84`-month statutory retention option). |

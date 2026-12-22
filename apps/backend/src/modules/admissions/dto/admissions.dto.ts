@@ -379,6 +379,16 @@ export type ListAdmissionsQuery = z.infer<typeof listAdmissionsQuerySchema>;
 export const admissionSuggestionsQuerySchema = z.object({
   q: z.string().trim().max(160).default(''),
   limit: z.coerce.number().int().min(1).max(15).default(15),
+  includeArchived: z
+    .preprocess((val) => {
+      if (typeof val === 'boolean') return val;
+      if (typeof val === 'string') {
+        const norm = val.trim().toLowerCase();
+        return norm === 'true' || norm === '1';
+      }
+      return false;
+    }, z.boolean())
+    .default(false),
 });
 
 export type AdmissionSuggestionsQuery = z.infer<
@@ -402,6 +412,10 @@ export interface AdmissionSuggestionView {
   patientId: string;
   admissionDate: string;
   admissionStatus: string;
+  guardianEmail?: string | null;
+  guardianEmailVerified?: boolean;
+  statementEmailExcluded?: boolean;
+  isArchived?: boolean;
 }
 
 export interface PatientAdmissionListItemView {

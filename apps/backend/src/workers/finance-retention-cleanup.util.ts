@@ -1,17 +1,42 @@
 import { Logger } from '@nestjs/common';
-import {
-  EmailDeliveryStatus,
-  JobQueueStatus,
-  StatementArtifactStatus,
-} from '../generated/prisma/client.js';
+import { StatementArtifactStatus } from '../generated/prisma/client.js';
 import {
   computeSha256Hex,
   encryptArchiveBuffer,
 } from '../infrastructure/backup/admission-archive-crypto.util.js';
-import { sanitizeKeySegment } from '../infrastructure/storage/invoice-s3.util.js';
+import {
+  isS3NotFoundError,
+  sanitizeKeySegment,
+} from '../infrastructure/storage/invoice-s3.util.js';
 import { computeFinanceSummary } from '../modules/finance/finance-summary.util.js';
-import { subtractThreeCalendarMonthsIst } from './invoice-retention-purge.util.js';
+import {
+  subtractCalendarMonthsIst,
+  subtractThreeCalendarMonthsIst,
+} from './invoice-retention-purge.util.js';
 import type { WorkerPrismaService } from './worker-prisma.service.js';
+
+export const DEFAULT_FINANCE_B2_ARCHIVE_RETENTION_MONTHS = 24;
+const FINANCE_ARCHIVE_KEY_REGEX =
+  /^finance-archives\/(preprod|production)\/(\d{4})\/(\d{2})\/([^/]+)\/finance-ledger\.json\.enc$/;
+
+export function resolveFinanceB2ArchiveRetentionMonths(
+  raw?: string | number | null,
+): number {
+  if (raw === undefined || raw === null) {
+    return DEFAULT_FINANCE_B2_ARCHIVE_RETENTION_MONTHS;
+  }
+  const str = String(raw).trim();
+  if (str.length === 0) {
+    return DEFAULT_FINANCE_B2_ARCHIVE_RETENTION_MONTHS;
+  }
+  const parsed = Number(str);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 120) {
+    throw new Error(
+      `[Finance B2 Archive Purge Blocked] FINANCE_B2_ARCHIVE_RETENTION_MONTHS must be an integer between 1 and 120 (got "${str}").`,
+    );
+  }
+  return parsed;
+}
 
 export interface FinanceRetentionExportTarget {
   bucket: string;
@@ -23,6 +48,8 @@ export interface FinanceRetentionExportTarget {
 export interface FinanceRetentionCleanupDeps {
   bucket: string;
   encryptionKey: Buffer;
+  defaultInvoiceBucket?: string;
+  deleteStatementObject?: (bucket: string, key: string) => Promise<void>;
   uploadAndVerifyArchive: (
     target: FinanceRetentionExportTarget,
   ) => Promise<void>;
@@ -35,6 +62,7 @@ export interface FinanceRetentionCleanupSummary {
   scannedProfilesCount: number;
   eligibleCount: number;
   cleanedCount: number;
+  clearedPdfObjectsCount: number;
   skippedActiveOrRecentCount: number;
   skippedUnsettledOrAdvanceCount: number;
   skippedActiveQueueOrPdfCount: number;
@@ -57,11 +85,12 @@ export function buildFinanceRetentionArchiveKey(input: {
 }
 
 /**
- * Locked Decision #6: For Discharged patient finance profiles >= 3 calendar months (IST)
- * post-discharge with zero pending dues, zero advance credit, zero active queues, and all
- * invoice PDFs already purged, exports & AES-256-GCM encrypts the complete finance ledger to
- * private Backblaze B2 FIRST and verifies checksum BEFORE cleaning PostgreSQL finance rows,
- * while preserving immutable `audit_logs` and archive metadata.
+ * Retention cleanup rule: For Discharged patient finance profiles >= 3 calendar months (IST)
+ * post-discharge with zero pending dues (advance credit > 0 is permitted), exports & AES-256-GCM
+ * encrypts the complete finance ledger to private Backblaze B2 FIRST and verifies checksum,
+ * then automatically deletes any remaining/in-flight statement PDFs from private object storage,
+ * and finally cleans PostgreSQL finance rows (including in-flight invoice/email jobs) while
+ * preserving immutable `audit_logs` and archive metadata.
  */
 export async function runFinanceRetentionCleanup(
   prisma: WorkerPrismaService,
@@ -128,6 +157,7 @@ export async function runFinanceRetentionCleanup(
     scannedProfilesCount: candidateProfiles.length,
     eligibleCount: 0,
     cleanedCount: 0,
+    clearedPdfObjectsCount: 0,
     skippedActiveOrRecentCount: 0,
     skippedUnsettledOrAdvanceCount: 0,
     skippedActiveQueueOrPdfCount: 0,
@@ -154,48 +184,41 @@ export async function runFinanceRetentionCleanup(
     }
 
     const financeSummary = computeFinanceSummary(profile.transactions);
-    if (
-      financeSummary.balanceDueInr > 0 ||
-      financeSummary.advanceInr > 0 ||
-      financeSummary.pendingCount > 0
-    ) {
+    // Only pending dues block cleanup; unused advance credit (> 0) is permitted.
+    if (financeSummary.balanceDueInr > 0 || financeSummary.pendingCount > 0) {
       summary.skippedUnsettledOrAdvanceCount += 1;
       continue;
     }
 
-    const hasPendingInvoiceJob = profile.statements.some((s) =>
-      s.invoiceJobs.some(
-        (j) =>
-          j.status === JobQueueStatus.PENDING ||
-          j.status === JobQueueStatus.PROCESSING ||
-          j.status === JobQueueStatus.RETRY,
-      ),
-    );
-    const hasActiveVersionOrPdf = profile.statements.some((s) =>
-      s.versions.some(
-        (v) =>
-          v.artifactStatus === StatementArtifactStatus.PENDING ||
-          v.artifactStatus === StatementArtifactStatus.GENERATING ||
-          v.artifactStatus === StatementArtifactStatus.UPLOADING ||
-          v.artifactStatus === StatementArtifactStatus.READY,
-      ),
-    );
-    const hasActiveEmailJob = profile.emailDeliveries.some(
-      (e) =>
-        e.queueStatus === JobQueueStatus.PENDING ||
-        e.queueStatus === JobQueueStatus.PROCESSING ||
-        e.queueStatus === JobQueueStatus.RETRY ||
-        e.deliveryStatus === EmailDeliveryStatus.PENDING ||
-        e.deliveryStatus === EmailDeliveryStatus.PROCESSING,
-    );
-
-    if (hasPendingInvoiceJob || hasActiveVersionOrPdf || hasActiveEmailJob) {
-      summary.skippedActiveQueueOrPdfCount += 1;
-      continue;
+    // Collect all non-PURGED statement PDF objects (including in-flight/READY) so they
+    // are cleared automatically after the encrypted B2 archive is verified.
+    const pdfTargetsMap = new Map<string, { bucket: string; key: string }>();
+    for (const stmt of profile.statements) {
+      for (const ver of stmt.versions) {
+        if (ver.artifactStatus === StatementArtifactStatus.PURGED) {
+          continue;
+        }
+        const storageKey =
+          typeof ver.storageKey === 'string' ? ver.storageKey.trim() : '';
+        if (!storageKey) continue;
+        const storageBucket =
+          (typeof ver.storageBucket === 'string'
+            ? ver.storageBucket.trim()
+            : '') ||
+          deps.defaultInvoiceBucket ||
+          '';
+        if (!storageBucket) continue;
+        pdfTargetsMap.set(`${storageBucket}::${storageKey}`, {
+          bucket: storageBucket,
+          key: storageKey,
+        });
+      }
     }
+    const pdfTargets = Array.from(pdfTargetsMap.values());
 
     summary.eligibleCount += 1;
     if (options.dryRun) {
+      summary.clearedPdfObjectsCount += pdfTargets.length;
       summary.cleanedProfileIds.push(profile.id);
       continue;
     }
@@ -231,7 +254,7 @@ export async function runFinanceRetentionCleanup(
         patientId: profile.patientId,
       });
 
-      // Step 1 (#6): Export & encrypt to B2 FIRST + verify upload before DB deletion
+      // Step 1 (#6): Export & encrypt to B2 FIRST + verify upload before any deletion
       await deps.uploadAndVerifyArchive({
         bucket: deps.bucket,
         key,
@@ -239,7 +262,30 @@ export async function runFinanceRetentionCleanup(
         encryptedSha256,
       });
 
-      // Step 2: Clean PostgreSQL finance ledger rows (preserving immutable audit_logs)
+      // Step 2: Automatically clear any remaining/in-flight statement PDFs from private object storage
+      let clearedForProfile = 0;
+      if (pdfTargets.length > 0 && deps.deleteStatementObject) {
+        for (const pdf of pdfTargets) {
+          if (
+            options.environment === 'production' &&
+            pdf.bucket.includes('preprod')
+          ) {
+            throw new Error(
+              `[Environment Guard Abort] production cleanup cannot delete statement PDF from bucket="${pdf.bucket}".`,
+            );
+          }
+          try {
+            await deps.deleteStatementObject(pdf.bucket, pdf.key);
+            clearedForProfile += 1;
+          } catch (pdfErr) {
+            if (!isS3NotFoundError(pdfErr)) {
+              throw pdfErr;
+            }
+          }
+        }
+      }
+
+      // Step 3: Clean PostgreSQL finance ledger rows & cascading jobs (preserving immutable audit_logs)
       await prisma.$transaction(async (tx) => {
         await tx.emailDeliveryJob.deleteMany({
           where: { patientName: profile.patientName },
@@ -253,9 +299,10 @@ export async function runFinanceRetentionCleanup(
       });
 
       summary.cleanedCount += 1;
+      summary.clearedPdfObjectsCount += clearedForProfile;
       summary.cleanedProfileIds.push(profile.id);
       log.log(
-        `Cleaned settled finance history patientId=${profile.patientId} profileId=${profile.id} archiveKey=${key}`,
+        `Cleaned settled finance history patientId=${profile.patientId} profileId=${profile.id} clearedPdfObjects=${clearedForProfile} archiveKey=${key}`,
       );
     } catch (error) {
       summary.failedCount += 1;
@@ -284,10 +331,186 @@ export async function runFinanceRetentionCleanup(
             scannedProfilesCount: summary.scannedProfilesCount,
             eligibleCount: summary.eligibleCount,
             cleanedCount: summary.cleanedCount,
+            clearedPdfObjectsCount: summary.clearedPdfObjectsCount,
             skippedActiveOrRecentCount: summary.skippedActiveOrRecentCount,
             skippedUnsettledOrAdvanceCount:
               summary.skippedUnsettledOrAdvanceCount,
             skippedActiveQueueOrPdfCount: summary.skippedActiveQueueOrPdfCount,
+            failedCount: summary.failedCount,
+          },
+        },
+      })
+      .catch(() => undefined);
+  }
+
+  return summary;
+}
+
+export interface FinanceB2ArchivePurgeDeps {
+  bucket: string;
+  listArchiveKeys: (prefix: string) => Promise<string[]>;
+  deleteArchiveObject: (
+    bucket: string,
+    key: string,
+  ) => Promise<{ deletedVersionsCount: number; failedError?: string }>;
+}
+
+export interface FinanceB2ArchivePurgeSummary {
+  dryRun: boolean;
+  environment: 'preprod' | 'production';
+  retentionMonths: number;
+  cutoffYearMonth: string;
+  scannedB2ArchivesCount: number;
+  expiredB2ArchivesCount: number;
+  purgedB2ArchivesCount: number;
+  deletedVersionsCount: number;
+  skippedNonMatchingOrEnvCount: number;
+  skippedActiveReadmissionCount: number;
+  failedCount: number;
+}
+
+function matchesActivePatientFolder(
+  folderSegment: string,
+  sanitizedActiveIds: readonly string[],
+): boolean {
+  for (const activeId of sanitizedActiveIds) {
+    if (!activeId) continue;
+    // Matches both <PATIENT_NAME>_<PATIENT_ID> and legacy <PATIENT_ID>_<profileId>
+    if (
+      folderSegment.endsWith(`_${activeId}`) ||
+      folderSegment.startsWith(`${activeId}_`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Purges encrypted Backblaze B2 finance archive objects strictly under
+ * `finance-archives/<env>/<YYYY>/<MM>/<folder>/finance-ledger.json.enc` whose
+ * discharge month is strictly older than `retentionMonths` (default 24, IST).
+ * Never touches `archives/<env>/...` clinical dossiers or DB backups, and skips
+ * any archive belonging to a patient who currently has a non-discharged active admission.
+ */
+export async function purgeExpiredFinanceB2Archives(
+  prisma: WorkerPrismaService,
+  deps: FinanceB2ArchivePurgeDeps,
+  options: {
+    dryRun: boolean;
+    environment: 'preprod' | 'production';
+    retentionMonths?: number;
+    referenceDate?: Date;
+    logger?: Logger;
+  },
+): Promise<FinanceB2ArchivePurgeSummary> {
+  const log = options.logger ?? new Logger('FinanceB2ArchivePurge');
+  const retentionMonths = resolveFinanceB2ArchiveRetentionMonths(
+    options.retentionMonths ?? DEFAULT_FINANCE_B2_ARCHIVE_RETENTION_MONTHS,
+  );
+  const referenceDate = options.referenceDate ?? new Date();
+  const cutoffDate = subtractCalendarMonthsIst(referenceDate, retentionMonths);
+  const cutoffIst = new Date(cutoffDate.getTime() + 330 * 60 * 1000);
+  const cutoffYearMonth = cutoffIst.toISOString().slice(0, 7);
+
+  const prefix = `finance-archives/${options.environment}/`;
+  const listedKeys = await deps.listArchiveKeys(prefix);
+
+  const activeAdmissions = await prisma.patientAdmission.findMany({
+    where: {
+      NOT: { admissionStatus: { equals: 'Discharged', mode: 'insensitive' } },
+    },
+    select: { patientId: true },
+  });
+  const sanitizedActiveIds = Array.from(
+    new Set(
+      activeAdmissions
+        .map((row) => sanitizeKeySegment(row.patientId, '', 40))
+        .filter((id) => id.length > 0),
+    ),
+  );
+
+  const summary: FinanceB2ArchivePurgeSummary = {
+    dryRun: options.dryRun,
+    environment: options.environment,
+    retentionMonths,
+    cutoffYearMonth,
+    scannedB2ArchivesCount: listedKeys.length,
+    expiredB2ArchivesCount: 0,
+    purgedB2ArchivesCount: 0,
+    deletedVersionsCount: 0,
+    skippedNonMatchingOrEnvCount: 0,
+    skippedActiveReadmissionCount: 0,
+    failedCount: 0,
+  };
+
+  for (const rawKey of listedKeys) {
+    const key = rawKey.replace(/^\/+/, '');
+    const match = FINANCE_ARCHIVE_KEY_REGEX.exec(key);
+    if (!match || match[1] !== options.environment) {
+      summary.skippedNonMatchingOrEnvCount += 1;
+      continue;
+    }
+
+    const archiveYearMonth = `${match[2]}-${match[3]}`;
+    const folderSegment = match[4];
+    if (archiveYearMonth >= cutoffYearMonth) {
+      continue;
+    }
+
+    if (matchesActivePatientFolder(folderSegment, sanitizedActiveIds)) {
+      summary.skippedActiveReadmissionCount += 1;
+      continue;
+    }
+
+    summary.expiredB2ArchivesCount += 1;
+    if (options.dryRun) {
+      continue;
+    }
+
+    try {
+      const del = await deps.deleteArchiveObject(deps.bucket, key);
+      if (del.failedError) {
+        summary.failedCount += 1;
+        log.warn(
+          `Failed purging expired finance B2 archive key="${key}": ${del.failedError}`,
+        );
+      } else {
+        summary.purgedB2ArchivesCount += 1;
+        summary.deletedVersionsCount += del.deletedVersionsCount;
+      }
+    } catch (err) {
+      summary.failedCount += 1;
+      const msg = err instanceof Error ? err.message : String(err);
+      log.warn(
+        `Failed purging expired finance B2 archive key="${key}": ${msg}`,
+      );
+    }
+  }
+
+  if (typeof prisma.auditLog?.create === 'function') {
+    await prisma.auditLog
+      .create({
+        data: {
+          actorId: null,
+          actorEmail: 'system-worker@bsf.local',
+          action: options.dryRun
+            ? 'FINANCE_B2_ARCHIVES_PURGE_DRY_RUN'
+            : 'FINANCE_B2_ARCHIVES_PURGED',
+          resourceType: 'PATIENT_FINANCE_PROFILE',
+          resourceId: null,
+          metadataJson: {
+            dryRun: summary.dryRun,
+            environment: summary.environment,
+            retentionMonths: summary.retentionMonths,
+            cutoffYearMonth: summary.cutoffYearMonth,
+            scannedB2ArchivesCount: summary.scannedB2ArchivesCount,
+            expiredB2ArchivesCount: summary.expiredB2ArchivesCount,
+            purgedB2ArchivesCount: summary.purgedB2ArchivesCount,
+            deletedVersionsCount: summary.deletedVersionsCount,
+            skippedNonMatchingOrEnvCount: summary.skippedNonMatchingOrEnvCount,
+            skippedActiveReadmissionCount:
+              summary.skippedActiveReadmissionCount,
             failedCount: summary.failedCount,
           },
         },

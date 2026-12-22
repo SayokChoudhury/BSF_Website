@@ -957,6 +957,7 @@ export function PatientFinancePage() {
                     id="finance-entry-patient-autocomplete"
                     value={draft.patientName}
                     disabled={Boolean(editingTxId)}
+                    includeArchived
                     onChange={(val) =>
                       setDraft((prev) => ({ ...prev, patientName: val }))
                     }
@@ -1561,6 +1562,7 @@ export function PatientFinancePage() {
                     <PatientNameAutocomplete
                       id="finance-dashboard-autocomplete"
                       value={autocompleteValue}
+                      includeArchived
                       onChange={handleSearchQueryChange}
                       onSelect={(item) => {
                         setNotice(null);

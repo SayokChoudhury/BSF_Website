@@ -2,8 +2,8 @@ name: Financial Email Monthly Dispatcher (IST)
 
 on:
   schedule:
-    # 1st day of every month at 06:30 UTC (12:00 PM IST Asia/Kolkata) after PDF rendering
-    - cron: "30 6 1 * *"
+    # 1st day of every month at 07:07 UTC (12:37 PM IST Asia/Kolkata), 2h after PDF scheduler
+    - cron: "7 7 1 * *"
   workflow_dispatch:
     inputs:
       target_environment:

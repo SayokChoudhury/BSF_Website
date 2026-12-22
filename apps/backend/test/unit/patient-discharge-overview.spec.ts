@@ -103,15 +103,35 @@ function makeBaseAdmissionRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Super Admin Finance Overview', () => {
-  it('computes Current (with Admitted, Active & Follow-Up breakdown), Discharged, and Total admission stats', async () => {
+  it('computes Current (with Admitted, Active & Follow-Up breakdown), Discharged (active + unique archived), and Total admission stats', async () => {
     const countMock = vi
       .fn()
       .mockResolvedValueOnce(3)
       .mockResolvedValueOnce(2)
-      .mockResolvedValueOnce(1)
-      .mockResolvedValueOnce(4);
+      .mockResolvedValueOnce(1);
+    const activeDischargedFindMany = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { patientId: 'BSF-PAT-2026-0001' },
+        { patientId: 'BSF-PAT-2026-0002' },
+      ]);
+    const archivedDischargedFindMany = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { patientId: 'BSF-PAT-2026-0002' }, // duplicate ID already active -> must not double-count
+        { patientId: 'BSF-PAT-2026-0003' },
+        { patientId: 'BSF-PAT-2026-0004' },
+      ]);
     const service = new AdmissionsService(
-      { patientAdmission: { count: countMock } } as unknown as PrismaService,
+      {
+        patientAdmission: {
+          count: countMock,
+          findMany: activeDischargedFindMany,
+        },
+        patientArchiveIndex: {
+          findMany: archivedDischargedFindMany,
+        },
+      } as unknown as PrismaService,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
     );
@@ -123,9 +143,160 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
       active: 2,
       followUp: 1,
       discharged: 4,
+      dischargedActive: 2,
+      dischargedArchived: 2,
       total: 10,
     });
-    expect(countMock).toHaveBeenCalledTimes(4);
+    expect(countMock).toHaveBeenCalledTimes(3);
+    expect(activeDischargedFindMany).toHaveBeenCalledTimes(1);
+    expect(archivedDischargedFindMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks duplicate patient names case-insensitively across active, archived, and finance profile records', async () => {
+    const actor = {
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'admin@bsf.local',
+      fullName: 'Admin User',
+      lastLoginAt: null,
+      roles: ['ADMIN'],
+      permissions: ['admission:write', 'admission:read'],
+    };
+    const client = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+
+    // 1. Collides with active record (different casing)
+    const svcActive = new AdmissionsService(
+      {
+        patientAdmission: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' }),
+        },
+        patientArchiveIndex: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientFinanceProfile: { findFirst: vi.fn().mockResolvedValue(null) },
+      } as unknown as PrismaService,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+    await expect(
+      svcActive.createAdmission(
+        { patientName: 'rohan das', admissionDate: '2026-12-22', admissionStatus: 'Admitted' },
+        actor,
+        client,
+      ),
+    ).rejects.toThrow(/already exists.*case-insensitive/i);
+
+    // 2. Collides with archived patient -> directs staff to Admission Archive or qualifier
+    const svcArchived = new AdmissionsService(
+      {
+        patientAdmission: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientArchiveIndex: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' }),
+        },
+        patientFinanceProfile: { findFirst: vi.fn().mockResolvedValue(null) },
+      } as unknown as PrismaService,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+    await expect(
+      svcArchived.createAdmission(
+        { patientName: 'Rohan Das', admissionDate: '2026-12-22', admissionStatus: 'Admitted' },
+        actor,
+        client,
+      ),
+    ).rejects.toThrow(/\/admin\/admissions\/archives/);
+
+    // 3. Collides with existing finance profile (even without active/archived row)
+    const svcProfile = new AdmissionsService(
+      {
+        patientAdmission: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientArchiveIndex: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientFinanceProfile: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' }),
+        },
+      } as unknown as PrismaService,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+    await expect(
+      svcProfile.createAdmission(
+        { patientName: 'Rohan Das', admissionDate: '2026-12-22', admissionStatus: 'Admitted' },
+        actor,
+        client,
+      ),
+    ).rejects.toThrow(/Patient Finance/);
+  });
+
+  it('lists archived patients in suggestions only when includeArchived=true and tags isArchived accurately', async () => {
+    const admissionFindMany = vi.fn().mockImplementation(
+      ({ where }: { where?: { patientId?: { in?: string[] } } }) => {
+        if (where?.patientId?.in) {
+          return Promise.resolve([{ patientId: 'BSF-PAT-2026-0001' }]);
+        }
+        return Promise.resolve([
+          {
+            patientName: 'Active Patient',
+            patientId: 'BSF-PAT-2026-0001',
+            admissionDate: new Date('2026-12-01T00:00:00.000Z'),
+            admissionStatus: 'Active',
+            guardianEmail: 'a@example.com',
+            guardianEmailVerified: true,
+            statementEmailExcluded: false,
+          },
+        ]);
+      },
+    );
+    const profileFindMany = vi.fn().mockResolvedValue([
+      {
+        patientName: 'Active Patient',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: new Date('2026-12-01T00:00:00.000Z'),
+        admissionStatus: 'Active',
+        guardianEmail: 'a@example.com',
+        guardianEmailVerified: true,
+        statementEmailExcluded: false,
+      },
+      {
+        patientName: 'Archived Patient',
+        patientId: 'BSF-PAT-2026-0002',
+        admissionDate: new Date('2026-09-01T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+        guardianEmail: 'b@example.com',
+        guardianEmailVerified: true,
+        statementEmailExcluded: false,
+      },
+    ]);
+
+    const service = new AdmissionsService(
+      {
+        patientAdmission: { findMany: admissionFindMany },
+        patientFinanceProfile: { findMany: profileFindMany },
+      } as unknown as PrismaService,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const activeOnly = await service.listSuggestions({
+      q: 'Patient',
+      limit: 15,
+      includeArchived: false,
+    });
+    expect(activeOnly).toHaveLength(1);
+    expect(activeOnly[0]?.patientId).toBe('BSF-PAT-2026-0001');
+    expect(activeOnly[0]?.isArchived).toBe(false);
+
+    const withArchived = await service.listSuggestions({
+      q: 'Patient',
+      limit: 15,
+      includeArchived: true,
+    });
+    expect(withArchived).toHaveLength(2);
+    expect(withArchived[0]?.isArchived).toBe(false);
+    expect(withArchived[1]?.patientId).toBe('BSF-PAT-2026-0002');
+    expect(withArchived[1]?.isArchived).toBe(true);
   });
 
   it('blocks marking a patient Discharged when pending dues exist, while permitting Advance balances', async () => {

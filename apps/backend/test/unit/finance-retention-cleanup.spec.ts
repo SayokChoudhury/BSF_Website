@@ -8,19 +8,24 @@ import {
   decryptArchiveBuffer,
   parseAdmissionArchiveEncryptionKey,
 } from '../../src/infrastructure/backup/admission-archive-crypto.util.js';
-import { runFinanceRetentionCleanup } from '../../src/workers/finance-retention-cleanup.util.js';
+import {
+  purgeExpiredFinanceB2Archives,
+  resolveFinanceB2ArchiveRetentionMonths,
+  runFinanceRetentionCleanup,
+} from '../../src/workers/finance-retention-cleanup.util.js';
 import type { WorkerPrismaService } from '../../src/workers/worker-prisma.service.js';
 
 describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup', () => {
-  it('enforces DRY_RUN=true default, skips patients with dues/advance/active-PDFs/emails, exports encrypted ledger to B2 first, and preserves audit_logs', async () => {
+  it('enforces DRY_RUN=true default, permits advance > 0, skips pending dues, clears in-flight PDFs automatically after B2 export, and preserves audit_logs', async () => {
     const encKey = parseAdmissionArchiveEncryptionKey('f'.repeat(64));
     const uploadedArchives: Array<{ key: string; buffer: Buffer; sha: string }> = [];
+    const deletedPdfObjects: Array<{ bucket: string; key: string }> = [];
     const deletedDeliveryNames: string[] = [];
     const deletedStatementNames: string[] = [];
     const deletedTransactionNames: string[] = [];
 
     const profiles = [
-      // 1. Eligible: Discharged 4+ months ago, zero balance, zero advance, all PDFs PURGED, emails SENT
+      // 1. Eligible: Discharged 4+ months ago, settled, PDFs PURGED
       {
         id: 'prof-eligible',
         patientId: 'BSF-PAT-2026-0001',
@@ -47,7 +52,14 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         statements: [
           {
             id: 'st-1',
-            versions: [{ id: 'v-1', artifactStatus: StatementArtifactStatus.PURGED }],
+            versions: [
+              {
+                id: 'v-1',
+                artifactStatus: StatementArtifactStatus.PURGED,
+                storageBucket: 'bsf-preprod-invoices',
+                storageKey: 'invoices/preprod/2026/08/old.pdf',
+              },
+            ],
             invoiceJobs: [{ id: 'ij-1', status: JobQueueStatus.COMPLETED }],
           },
         ],
@@ -59,7 +71,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
           },
         ],
       },
-      // 2. Skip: Has unused Advance > 0
+      // 2. Eligible: Has unused Advance > 0, zero pending dues
       {
         id: 'prof-advance',
         patientId: 'BSF-PAT-2026-0002',
@@ -80,7 +92,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         statements: [],
         emailDeliveries: [],
       },
-      // 3. Skip: Still has READY PDF not yet purged by Phase E
+      // 3. Eligible: Still has READY/in-flight PDF & pending jobs -> cleared automatically
       {
         id: 'prof-ready-pdf',
         patientId: 'BSF-PAT-2026-0003',
@@ -101,10 +113,50 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         statements: [
           {
             id: 'st-2',
-            versions: [{ id: 'v-2', artifactStatus: StatementArtifactStatus.READY }],
-            invoiceJobs: [{ id: 'ij-2', status: JobQueueStatus.COMPLETED }],
+            versions: [
+              {
+                id: 'v-2',
+                artifactStatus: StatementArtifactStatus.READY,
+                storageBucket: 'bsf-preprod-invoices',
+                storageKey: 'invoices/preprod/2026/08/Ready_Pdf_Patient_BSF-PAT-2026-0003/monthly-statement.pdf',
+              },
+              {
+                id: 'v-3',
+                artifactStatus: StatementArtifactStatus.UPLOADING,
+                storageBucket: null,
+                storageKey: 'invoices/preprod/2026/08/Ready_Pdf_Patient_BSF-PAT-2026-0003/discharge-settlement.pdf',
+              },
+            ],
+            invoiceJobs: [{ id: 'ij-2', status: JobQueueStatus.PENDING }],
           },
         ],
+        emailDeliveries: [
+          {
+            id: 'ed-2',
+            queueStatus: JobQueueStatus.RETRY,
+            deliveryStatus: EmailDeliveryStatus.PENDING,
+          },
+        ],
+      },
+      // 4. Skip: Still has pending dues
+      {
+        id: 'prof-due',
+        patientId: 'BSF-PAT-2026-0004',
+        patientName: 'Pending Due Patient',
+        admissionStatus: 'Discharged',
+        admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+        lastSettledCutoffAt: null,
+        admissions: [],
+        transactions: [
+          {
+            id: 'tx-5',
+            transactionType: 'BILL',
+            transactionAmountInr: '2500.00',
+            status: 'PENDING',
+          },
+        ],
+        statements: [],
         emailDeliveries: [],
       },
     ];
@@ -137,12 +189,18 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
       ),
     } as unknown as WorkerPrismaService;
 
-    // 1. Dry-run first
+    const deleteStatementObject = vi.fn(async (bucket: string, key: string) => {
+      deletedPdfObjects.push({ bucket, key });
+    });
+
+    // 1. Dry-run reports 3 eligible, 1 skipped (pending dues), 2 PDFs to clear, zero mutations
     const dry = await runFinanceRetentionCleanup(
       prisma,
       {
         bucket: 'bsf-patient-admission-archive-preprod',
         encryptionKey: encKey,
+        defaultInvoiceBucket: 'bsf-preprod-invoices',
+        deleteStatementObject,
         uploadAndVerifyArchive: vi.fn(async (t) => {
           uploadedArchives.push({
             key: t.key,
@@ -157,19 +215,23 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         referenceDate: new Date('2026-12-22T06:00:00.000Z'),
       },
     );
-    expect(dry.eligibleCount).toBe(1);
+    expect(dry.eligibleCount).toBe(3);
     expect(dry.cleanedCount).toBe(0);
+    expect(dry.clearedPdfObjectsCount).toBe(2);
     expect(dry.skippedUnsettledOrAdvanceCount).toBe(1);
-    expect(dry.skippedActiveQueueOrPdfCount).toBe(1);
+    expect(dry.skippedActiveQueueOrPdfCount).toBe(0);
     expect(uploadedArchives).toHaveLength(0);
+    expect(deletedPdfObjects).toHaveLength(0);
     expect(deletedTransactionNames).toHaveLength(0);
 
-    // 2. B2 upload failure MUST abort DB deletion (#6 export-first invariant)
+    // 2. B2 upload failure MUST abort BOTH PDF deletion and DB deletion (#6 export-first invariant)
     const failedRun = await runFinanceRetentionCleanup(
       prisma,
       {
         bucket: 'bsf-patient-admission-archive-preprod',
         encryptionKey: encKey,
+        defaultInvoiceBucket: 'bsf-preprod-invoices',
+        deleteStatementObject,
         uploadAndVerifyArchive: vi
           .fn()
           .mockRejectedValue(new Error('Backblaze B2 unavailable')),
@@ -180,16 +242,19 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         referenceDate: new Date('2026-12-22T06:00:00.000Z'),
       },
     );
-    expect(failedRun.failedCount).toBe(1);
+    expect(failedRun.failedCount).toBe(3);
     expect(failedRun.cleanedCount).toBe(0);
+    expect(deletedPdfObjects).toHaveLength(0);
     expect(deletedTransactionNames).toHaveLength(0);
 
-    // 3. Execute succeeds -> B2 upload verified FIRST, encrypted payload decrypts cleanly, then DB cleaned
+    // 3. Execute succeeds -> B2 upload verified FIRST, in-flight PDFs cleared, then DB cleaned
     const execRun = await runFinanceRetentionCleanup(
       prisma,
       {
         bucket: 'bsf-patient-admission-archive-preprod',
         encryptionKey: encKey,
+        defaultInvoiceBucket: 'bsf-preprod-invoices',
+        deleteStatementObject,
         uploadAndVerifyArchive: vi.fn(async (t) => {
           uploadedArchives.push({
             key: t.key,
@@ -205,23 +270,155 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
       },
     );
 
-    expect(execRun.cleanedCount).toBe(1);
+    expect(execRun.cleanedCount).toBe(3);
+    expect(execRun.clearedPdfObjectsCount).toBe(2);
     expect(execRun.failedCount).toBe(0);
-    expect(uploadedArchives).toHaveLength(1);
+    expect(execRun.skippedUnsettledOrAdvanceCount).toBe(1);
+    expect(uploadedArchives).toHaveLength(3);
     expect(uploadedArchives[0]?.key).toBe(
       'finance-archives/preprod/2026/08/Eligible_Patient_BSF-PAT-2026-0001/finance-ledger.json.enc',
     );
-    const decrypted = JSON.parse(
+    expect(deletedPdfObjects).toEqual([
+      {
+        bucket: 'bsf-preprod-invoices',
+        key: 'invoices/preprod/2026/08/Ready_Pdf_Patient_BSF-PAT-2026-0003/monthly-statement.pdf',
+      },
+      {
+        bucket: 'bsf-preprod-invoices',
+        key: 'invoices/preprod/2026/08/Ready_Pdf_Patient_BSF-PAT-2026-0003/discharge-settlement.pdf',
+      },
+    ]);
+    const decryptedAdvance = JSON.parse(
       decryptArchiveBuffer(
-        uploadedArchives[0]!.buffer,
+        uploadedArchives[1]!.buffer,
         encKey,
-        uploadedArchives[0]!.sha,
+        uploadedArchives[1]!.sha,
       ).toString('utf8'),
-    ) as { profile: { patientId: string }; transactions: unknown[] };
-    expect(decrypted.profile.patientId).toBe('BSF-PAT-2026-0001');
-    expect(decrypted.transactions).toHaveLength(2);
-    expect(deletedDeliveryNames).toEqual(['Eligible Patient']);
-    expect(deletedStatementNames).toEqual(['Eligible Patient']);
-    expect(deletedTransactionNames).toEqual(['Eligible Patient']);
+    ) as { profile: { patientId: string }; financeSummary: { advanceInr: number } };
+    expect(decryptedAdvance.profile.patientId).toBe('BSF-PAT-2026-0002');
+    expect(decryptedAdvance.financeSummary.advanceInr).toBe(1200);
+    expect(deletedDeliveryNames).toEqual([
+      'Eligible Patient',
+      'Advance Patient',
+      'Ready Pdf Patient',
+    ]);
+    expect(deletedStatementNames).toEqual([
+      'Eligible Patient',
+      'Advance Patient',
+      'Ready Pdf Patient',
+    ]);
+    expect(deletedTransactionNames).toEqual([
+      'Eligible Patient',
+      'Advance Patient',
+      'Ready Pdf Patient',
+    ]);
+  });
+
+  it('purges expired B2 finance archives past 24 months (IST), protects clinical archives/, enforces env isolation, and skips active readmissions', async () => {
+    expect(resolveFinanceB2ArchiveRetentionMonths(undefined)).toBe(24);
+    expect(resolveFinanceB2ArchiveRetentionMonths('36')).toBe(36);
+    expect(() => resolveFinanceB2ArchiveRetentionMonths('0')).toThrow(
+      /between 1 and 120/,
+    );
+    expect(() => resolveFinanceB2ArchiveRetentionMonths('abc')).toThrow(
+      /between 1 and 120/,
+    );
+
+    const listedKeys = [
+      // Expired (2024-11 < cutoff 2024-12) -> PURGE
+      'finance-archives/preprod/2024/11/Old_Patient_BSF-PAT-2024-0001/finance-ledger.json.enc',
+      // Expired legacy format, patient is currently re-admitted -> SKIP
+      'finance-archives/preprod/2024/05/BSF-PAT-2024-0002_prof-uuid/finance-ledger.json.enc',
+      // Expired new format, patient is currently re-admitted -> SKIP
+      'finance-archives/preprod/2024/06/Return_Patient_BSF-PAT-2024-0003/finance-ledger.json.enc',
+      // Boundary (2024-12 == cutoff 2024-12) -> KEEP
+      'finance-archives/preprod/2024/12/Boundary_Patient_BSF-PAT-2024-0004/finance-ledger.json.enc',
+      // Wrong env -> SKIP (never touch production from preprod run)
+      'finance-archives/production/2023/01/Prod_Patient_BSF-PAT-2023-0009/finance-ledger.json.enc',
+      // Clinical admission dossier -> MUST NEVER TOUCH
+      'archives/preprod/2023/01/Clinical_Patient_BSF-PAT-2023-0010/admission_ep1.sql.zst.enc',
+      // Expired that fails delete -> counted in failedCount
+      'finance-archives/preprod/2024/02/Fail_Patient_BSF-PAT-2024-0005/finance-ledger.json.enc',
+    ];
+
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const prisma = {
+      patientAdmission: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { patientId: 'BSF-PAT-2024-0002' },
+            { patientId: 'BSF-PAT-2024-0003' },
+          ]),
+      },
+      auditLog: { create: auditCreate },
+    } as unknown as WorkerPrismaService;
+
+    const deleted: string[] = [];
+    const dry = await purgeExpiredFinanceB2Archives(
+      prisma,
+      {
+        bucket: 'bsf-patient-admission-archive-preprod',
+        listArchiveKeys: vi.fn().mockResolvedValue(listedKeys),
+        deleteArchiveObject: vi.fn(async (_b, key) => {
+          deleted.push(key);
+          return { deletedVersionsCount: 1 };
+        }),
+      },
+      {
+        dryRun: true,
+        environment: 'preprod',
+        retentionMonths: 24,
+        referenceDate: new Date('2026-12-22T06:00:00.000Z'),
+      },
+    );
+    expect(dry.cutoffYearMonth).toBe('2024-12');
+    expect(dry.expiredB2ArchivesCount).toBe(2);
+    expect(dry.purgedB2ArchivesCount).toBe(0);
+    expect(dry.skippedActiveReadmissionCount).toBe(2);
+    expect(dry.skippedNonMatchingOrEnvCount).toBe(2);
+    expect(deleted).toHaveLength(0);
+    expect(auditCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'FINANCE_B2_ARCHIVES_PURGE_DRY_RUN',
+        }),
+      }),
+    );
+
+    const exec = await purgeExpiredFinanceB2Archives(
+      prisma,
+      {
+        bucket: 'bsf-patient-admission-archive-preprod',
+        listArchiveKeys: vi.fn().mockResolvedValue(listedKeys),
+        deleteArchiveObject: vi.fn(async (_b, key) => {
+          if (key.includes('BSF-PAT-2024-0005')) {
+            return { deletedVersionsCount: 0, failedError: 'AccessDenied' };
+          }
+          deleted.push(key);
+          return { deletedVersionsCount: 2 };
+        }),
+      },
+      {
+        dryRun: false,
+        environment: 'preprod',
+        retentionMonths: 24,
+        referenceDate: new Date('2026-12-22T06:00:00.000Z'),
+      },
+    );
+    expect(exec.expiredB2ArchivesCount).toBe(2);
+    expect(exec.purgedB2ArchivesCount).toBe(1);
+    expect(exec.deletedVersionsCount).toBe(2);
+    expect(exec.failedCount).toBe(1);
+    expect(deleted).toEqual([
+      'finance-archives/preprod/2024/11/Old_Patient_BSF-PAT-2024-0001/finance-ledger.json.enc',
+    ]);
+    expect(auditCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'FINANCE_B2_ARCHIVES_PURGED',
+        }),
+      }),
+    );
   });
 });

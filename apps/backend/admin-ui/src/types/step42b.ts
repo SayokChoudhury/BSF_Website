@@ -6,6 +6,7 @@ export interface AdmissionSuggestionView {
   guardianEmail?: string | null;
   guardianEmailVerified?: boolean;
   statementEmailExcluded?: boolean;
+  isArchived?: boolean;
 }
 
 export interface PatientAdmissionListItemView {
@@ -445,6 +446,8 @@ export interface PatientAdmissionStatsView {
   active: number;
   followUp: number;
   discharged: number;
+  dischargedActive?: number;
+  dischargedArchived?: number;
   total: number;
 }
 

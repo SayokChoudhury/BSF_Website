@@ -2,8 +2,8 @@ name: Encrypted Database Backup
 
 on:
   schedule:
-    # Daily at 20:30 UTC (02:00 AM IST)
-    - cron: "30 20 * * *"
+    # Daily at 20:17 UTC (01:47 AM IST)
+    - cron: "17 20 * * *"
   workflow_dispatch:
 
 permissions:
