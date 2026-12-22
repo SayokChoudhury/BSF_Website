@@ -209,7 +209,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
     expect(execRun.failedCount).toBe(0);
     expect(uploadedArchives).toHaveLength(1);
     expect(uploadedArchives[0]?.key).toBe(
-      'finance-archives/preprod/2026/08/BSF-PAT-2026-0001_prof-eligible/finance-ledger.json.enc',
+      'finance-archives/preprod/2026/08/Eligible_Patient_BSF-PAT-2026-0001/finance-ledger.json.enc',
     );
     const decrypted = JSON.parse(
       decryptArchiveBuffer(

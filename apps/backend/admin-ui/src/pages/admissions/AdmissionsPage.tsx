@@ -16,6 +16,7 @@ import {
   FileText,
   ImagePlus,
   IndianRupee,
+  Plus,
   RotateCcw,
   Save,
   Search,
@@ -59,11 +60,21 @@ import type {
 } from '@/types/step42b';
 import {
   ADMISSION_SECTIONS,
+  type AdmissionEditableKey,
   type AdmissionFormValues,
   admissionDetailToFormValues,
+  applyAdmissionAutoCalculations,
+  calculateTotalTreatmentDays,
   createEmptyAdmissionForm,
   formValuesToApiPayload,
 } from './AdmissionFieldConfig';
+
+interface PreviousTreatmentPeriodDraft {
+  admissionDate: string;
+  dischargeDate: string;
+  totalTreatmentDays: string;
+  reasonForDischarge: string;
+}
 
 const TEXTAREA_CLASSES =
   'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15 disabled:cursor-not-allowed disabled:bg-[#F1F5F4]';
@@ -145,6 +156,8 @@ export function AdmissionsPage() {
   const [formValues, setFormValues] = React.useState<AdmissionFormValues>(
     createEmptyAdmissionForm,
   );
+  const [previousTreatmentPeriods, setPreviousTreatmentPeriods] =
+    React.useState<PreviousTreatmentPeriodDraft[]>([]);
   const [photoFile, setPhotoFile] = React.useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = React.useState<string | null>(
     null,
@@ -301,6 +314,7 @@ export function AdmissionsPage() {
       setSelectedRecord(null);
       setEditingFromDossier(false);
       setFormValues(createEmptyAdmissionForm());
+      setPreviousTreatmentPeriods([]);
       clearPendingPhotoSelection();
       setError(null);
       return;
@@ -362,9 +376,32 @@ export function AdmissionsPage() {
     setError(null);
     setNotice(null);
     setFormValues(admissionDetailToFormValues(selectedRecord));
+    setPreviousTreatmentPeriods(
+      (selectedRecord.previousTreatmentPeriods ?? []).map((p) => ({
+        admissionDate: p.admissionDate ?? '',
+        dischargeDate: p.dischargeDate ?? '',
+        totalTreatmentDays:
+          p.totalTreatmentDays === null || p.totalTreatmentDays === undefined
+            ? ''
+            : String(p.totalTreatmentDays),
+        reasonForDischarge: p.reasonForDischarge ?? '',
+      })),
+    );
     clearPendingPhotoSelection();
     setEditingFromDossier(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function updateFormField(key: AdmissionEditableKey, value: string) {
+    setFormValues((prev) =>
+      applyAdmissionAutoCalculations(
+        {
+          ...prev,
+          [key]: value,
+        },
+        key,
+      ),
+    );
   }
 
   function handleSelectPatientPhoto(
@@ -445,6 +482,25 @@ export function AdmissionsPage() {
       return;
     }
 
+    for (let idx = 0; idx < previousTreatmentPeriods.length; idx += 1) {
+      const entry = previousTreatmentPeriods[idx];
+      const adm = entry.admissionDate.trim();
+      const dis = entry.dischargeDate.trim();
+      if (!adm && !dis) continue;
+      if (!adm || !dis) {
+        setError(
+          `Previous Treatment Period #${idx + 1} must include both Admission Date and Discharge Date (or remove the row).`,
+        );
+        return;
+      }
+      if (dis < adm) {
+        setError(
+          `Previous Treatment Period #${idx + 1}: Discharge Date cannot be earlier than Admission Date.`,
+        );
+        return;
+      }
+    }
+
     const transitioningToDischarged =
       isMarkingDischarged &&
       (!selectedRecord ||
@@ -463,10 +519,29 @@ export function AdmissionsPage() {
     setError(null);
     setNotice(null);
     try {
+      const cleanedPreviousPeriods = previousTreatmentPeriods
+        .map((p) => {
+          const daysRaw = p.totalTreatmentDays.trim();
+          const parsedDays =
+            daysRaw === '' ? null : Math.trunc(Number(daysRaw));
+          const reasonRaw = p.reasonForDischarge.trim();
+          return {
+            admissionDate: p.admissionDate.trim(),
+            dischargeDate: p.dischargeDate.trim(),
+            totalTreatmentDays:
+              parsedDays !== null && Number.isFinite(parsedDays)
+                ? parsedDays
+                : null,
+            reasonForDischarge: reasonRaw.length > 0 ? reasonRaw : null,
+          };
+        })
+        .filter((p) => p.admissionDate.length > 0 && p.dischargeDate.length > 0);
+
       if (isCreateRoute) {
-        let savedRecord = await createAdminAdmission(
-          formValuesToApiPayload(formValues, 'create'),
-        );
+        let savedRecord = await createAdminAdmission({
+          ...formValuesToApiPayload(formValues, 'create'),
+          previousTreatmentPeriods: cleanedPreviousPeriods,
+        });
         let photoWarning: string | null = null;
         if (photoFile) {
           try {
@@ -494,10 +569,10 @@ export function AdmissionsPage() {
         }
         navigate(`/admissions/${encodeURIComponent(savedRecord.patientName)}`);
       } else if (editingFromDossier && selectedRecord) {
-        let updated = await updateAdminAdmission(
-          selectedRecord.patientName,
-          formValuesToApiPayload(formValues, 'update'),
-        );
+        let updated = await updateAdminAdmission(selectedRecord.patientName, {
+          ...formValuesToApiPayload(formValues, 'update'),
+          previousTreatmentPeriods: cleanedPreviousPeriods,
+        });
         if (photoFile) {
           updated = await uploadAdmissionPatientPhoto(
             updated.patientName,
@@ -884,10 +959,7 @@ export function AdmissionsPage() {
                             value={val}
                             placeholder={field.placeholder}
                             onChange={(e) =>
-                              setFormValues((prev) => ({
-                                ...prev,
-                                [field.key]: e.target.value,
-                              }))
+                              updateFormField(field.key, e.target.value)
                             }
                             className={TEXTAREA_CLASSES}
                           />
@@ -898,10 +970,7 @@ export function AdmissionsPage() {
                             required={field.requiredOnCreate}
                             className={SELECT_CLASSES}
                             onChange={(e) =>
-                              setFormValues((prev) => ({
-                                ...prev,
-                                [field.key]: e.target.value,
-                              }))
+                              updateFormField(field.key, e.target.value)
                             }
                           >
                             <option value="">
@@ -925,16 +994,199 @@ export function AdmissionsPage() {
                             placeholder={field.placeholder}
                             className="tabular-nums"
                             onChange={(e) =>
-                              setFormValues((prev) => ({
-                                ...prev,
-                                [field.key]: e.target.value,
-                              }))
+                              updateFormField(field.key, e.target.value)
                             }
                           />
                         )}
+                        {field.helperText ? (
+                          <p className="text-[11px] text-[#4A5D5B]">
+                            {field.helperText}
+                          </p>
+                        ) : null}
                       </div>
                     );
                   })}
+                  {section.id === 'discharge' ? (
+                    <div className="sm:col-span-2 lg:col-span-3 space-y-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <Label>Previous Treatment Periods</Label>
+                          <p className="mt-0.5 text-xs text-[#4A5D5B]">
+                            Prior admission &amp; discharge date pairs. Automatically appended when a discharged patient is restored for readmission, and fully editable.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setPreviousTreatmentPeriods((prev) => [
+                              ...prev,
+                              {
+                                admissionDate: '',
+                                dischargeDate: '',
+                                totalTreatmentDays: '',
+                                reasonForDischarge: '',
+                              },
+                            ])
+                          }
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add Previous Period</span>
+                        </Button>
+                      </div>
+                      {previousTreatmentPeriods.length === 0 ? (
+                        <p className="text-xs italic text-[#7A8C89]">
+                          No previous treatment periods recorded.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {previousTreatmentPeriods.map((period, idx) => (
+                            <div
+                              key={idx}
+                              className="space-y-3 rounded-md border border-[#D8E3E1] bg-white p-3"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-xs font-semibold text-[#1E5F5B] tabular-nums">
+                                  Previous Period #{idx + 1}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-label={`Remove previous treatment period ${idx + 1}`}
+                                  onClick={() =>
+                                    setPreviousTreatmentPeriods((prev) =>
+                                      prev.filter((_, rowIdx) => rowIdx !== idx),
+                                    )
+                                  }
+                                >
+                                  <Trash2 className="h-4 w-4 text-[#BA1A1A]" />
+                                </Button>
+                              </div>
+                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div className="space-y-1">
+                                  <Label htmlFor={`adm-prev-adm-${idx}`}>
+                                    Previous Admission Date
+                                  </Label>
+                                  <Input
+                                    id={`adm-prev-adm-${idx}`}
+                                    type="date"
+                                    className="tabular-nums"
+                                    value={period.admissionDate}
+                                    onChange={(e) => {
+                                      const nextAdm = e.target.value;
+                                      setPreviousTreatmentPeriods((prev) =>
+                                        prev.map((row, rowIdx) => {
+                                          if (rowIdx !== idx) return row;
+                                          const autoDays = row.dischargeDate
+                                            ? calculateTotalTreatmentDays(
+                                                nextAdm,
+                                                row.dischargeDate,
+                                              )
+                                            : null;
+                                          return {
+                                            ...row,
+                                            admissionDate: nextAdm,
+                                            totalTreatmentDays: row.dischargeDate
+                                              ? autoDays === null
+                                                ? ''
+                                                : String(autoDays)
+                                              : row.totalTreatmentDays,
+                                          };
+                                        }),
+                                      );
+                                    }}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <Label htmlFor={`adm-prev-dis-${idx}`}>
+                                    Previous Discharge Date
+                                  </Label>
+                                  <Input
+                                    id={`adm-prev-dis-${idx}`}
+                                    type="date"
+                                    className="tabular-nums"
+                                    value={period.dischargeDate}
+                                    onChange={(e) => {
+                                      const nextDis = e.target.value;
+                                      setPreviousTreatmentPeriods((prev) =>
+                                        prev.map((row, rowIdx) => {
+                                          if (rowIdx !== idx) return row;
+                                          const autoDays =
+                                            calculateTotalTreatmentDays(
+                                              row.admissionDate,
+                                              nextDis,
+                                            );
+                                          return {
+                                            ...row,
+                                            dischargeDate: nextDis,
+                                            totalTreatmentDays:
+                                              autoDays === null
+                                                ? ''
+                                                : String(autoDays),
+                                          };
+                                        }),
+                                      );
+                                    }}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <Label htmlFor={`adm-prev-days-${idx}`}>
+                                    Total Treatment Days
+                                  </Label>
+                                  <Input
+                                    id={`adm-prev-days-${idx}`}
+                                    type="number"
+                                    className="tabular-nums"
+                                    placeholder="Auto"
+                                    value={period.totalTreatmentDays}
+                                    onChange={(e) => {
+                                      const nextVal = e.target.value;
+                                      setPreviousTreatmentPeriods((prev) =>
+                                        prev.map((row, rowIdx) =>
+                                          rowIdx === idx
+                                            ? {
+                                                ...row,
+                                                totalTreatmentDays: nextVal,
+                                              }
+                                            : row,
+                                        ),
+                                      );
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                              <div className="space-y-1">
+                                <Label htmlFor={`adm-prev-reason-${idx}`}>
+                                  Reason for Discharge
+                                </Label>
+                                <Input
+                                  id={`adm-prev-reason-${idx}`}
+                                  type="text"
+                                  placeholder="Optional reason for previous discharge"
+                                  value={period.reasonForDischarge}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    setPreviousTreatmentPeriods((prev) =>
+                                      prev.map((row, rowIdx) =>
+                                        rowIdx === idx
+                                          ? {
+                                              ...row,
+                                              reasonForDischarge: nextVal,
+                                            }
+                                          : row,
+                                      ),
+                                    );
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ))}
@@ -1422,6 +1674,46 @@ export function AdmissionsPage() {
                       </div>
                     );
                   })}
+                  {section.id === 'discharge' ? (
+                    <div className="rounded-md border border-[#F1F5F4] bg-[#F8FAF9] p-3 sm:col-span-2 lg:col-span-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
+                        Previous Treatment Periods
+                      </p>
+                      {selectedRecord.previousTreatmentPeriods &&
+                      selectedRecord.previousTreatmentPeriods.length > 0 ? (
+                        <ul className="mt-1.5 space-y-1 text-sm text-[#1A2423] tabular-nums">
+                          {selectedRecord.previousTreatmentPeriods.map(
+                            (period, idx) => (
+                              <li
+                                key={`${period.admissionDate}-${period.dischargeDate}-${idx}`}
+                                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                              >
+                                <span className="font-mono text-xs font-semibold text-[#1E5F5B]">
+                                  #{idx + 1}
+                                </span>
+                                <span className="font-medium">
+                                  {period.admissionDate} → {period.dischargeDate}
+                                </span>
+                                {period.totalTreatmentDays !== null &&
+                                period.totalTreatmentDays !== undefined ? (
+                                  <span className="text-xs text-[#4A5D5B]">
+                                    ({period.totalTreatmentDays} days)
+                                  </span>
+                                ) : null}
+                                {period.reasonForDischarge ? (
+                                  <span className="text-xs text-[#4A5D5B]">
+                                    · Reason: {period.reasonForDischarge}
+                                  </span>
+                                ) : null}
+                              </li>
+                            ),
+                          )}
+                        </ul>
+                      ) : (
+                        <p className="mt-1 text-sm text-[#1A2423]">—</p>
+                      )}
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ))}

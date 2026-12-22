@@ -57,6 +57,174 @@ const requiredDateOnly = z
     message: 'Admission Date must be formatted as YYYY-MM-DD.',
   });
 
+const dateOnlyValueSchema = z
+  .string()
+  .trim()
+  .refine(
+    (s) =>
+      ISO_DATE_ONLY_REGEX.test(s) &&
+      !Number.isNaN(Date.parse(`${s}T00:00:00.000Z`)),
+    {
+      message: 'Date must be formatted as YYYY-MM-DD.',
+    },
+  );
+
+export const previousTreatmentPeriodSchema = z
+  .object({
+    admissionDate: dateOnlyValueSchema,
+    dischargeDate: dateOnlyValueSchema,
+    totalTreatmentDays: optionalInt(0, 36500),
+    reasonForDischarge: optionalTrimmedString(4000),
+  })
+  .refine((item) => item.dischargeDate >= item.admissionDate, {
+    message:
+      'Previous treatment Discharge Date cannot be earlier than its Admission Date.',
+  });
+
+export interface PreviousTreatmentPeriodView {
+  admissionDate: string;
+  dischargeDate: string;
+  totalTreatmentDays: number | null;
+  reasonForDischarge: string | null;
+}
+
+export const restoreAdmissionArchiveSchema = z
+  .object({
+    mode: z.enum(['readmission', 'exact']).default('readmission'),
+  })
+  .default({ mode: 'readmission' });
+
+export type RestoreAdmissionArchiveInput = z.infer<
+  typeof restoreAdmissionArchiveSchema
+>;
+
+function computeInclusiveDaysBetween(
+  admissionDateIso: string,
+  dischargeDateIso: string,
+): number | null {
+  const admMs = Date.parse(`${admissionDateIso}T00:00:00.000Z`);
+  const disMs = Date.parse(`${dischargeDateIso}T00:00:00.000Z`);
+  if (Number.isNaN(admMs) || Number.isNaN(disMs) || disMs < admMs) return null;
+  const days = Math.round((disMs - admMs) / 86_400_000) + 1;
+  return days >= 1 && days <= 36500 ? days : null;
+}
+
+function toIsoDateSlice(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime())
+      ? null
+      : value.toISOString().slice(0, 10);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    const prefix = trimmed.slice(0, 10);
+    if (
+      ISO_DATE_ONLY_REGEX.test(prefix) &&
+      !Number.isNaN(Date.parse(`${prefix}T00:00:00.000Z`))
+    ) {
+      return prefix;
+    }
+  }
+  return null;
+}
+
+export function normalizePreviousTreatmentPeriods(
+  raw: unknown,
+): PreviousTreatmentPeriodView[] {
+  let candidate: unknown = raw;
+  if (typeof candidate === 'string') {
+    try {
+      candidate = JSON.parse(candidate);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(candidate)) {
+    return [];
+  }
+  const normalized: PreviousTreatmentPeriodView[] = [];
+  for (const item of candidate) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const admissionDate = toIsoDateSlice(obj.admissionDate);
+    const dischargeDate = toIsoDateSlice(obj.dischargeDate);
+    if (admissionDate && dischargeDate) {
+      const rawDays = obj.totalTreatmentDays;
+      const totalTreatmentDays =
+        typeof rawDays === 'number' && Number.isFinite(rawDays)
+          ? Math.trunc(rawDays)
+          : typeof rawDays === 'string' && rawDays.trim() !== ''
+            ? Number.isFinite(Number(rawDays.trim()))
+              ? Math.trunc(Number(rawDays.trim()))
+              : computeInclusiveDaysBetween(admissionDate, dischargeDate)
+            : computeInclusiveDaysBetween(admissionDate, dischargeDate);
+      const reasonForDischarge =
+        typeof obj.reasonForDischarge === 'string' &&
+        obj.reasonForDischarge.trim().length > 0
+          ? obj.reasonForDischarge.trim()
+          : null;
+      normalized.push({
+        admissionDate,
+        dischargeDate,
+        totalTreatmentDays,
+        reasonForDischarge,
+      });
+    }
+  }
+  return normalized;
+}
+
+export function appendPreviousTreatmentPeriod(
+  existing: unknown,
+  entry: {
+    admissionDate: string;
+    dischargeDate: string;
+    totalTreatmentDays?: number | null;
+    reasonForDischarge?: string | null;
+  },
+): PreviousTreatmentPeriodView[] {
+  const list = normalizePreviousTreatmentPeriods(existing);
+  const admissionDate = toIsoDateSlice(entry.admissionDate);
+  const dischargeDate = toIsoDateSlice(entry.dischargeDate);
+  if (!admissionDate || !dischargeDate) {
+    return list;
+  }
+  const alreadyExists = list.some(
+    (item) =>
+      item.admissionDate === admissionDate &&
+      item.dischargeDate === dischargeDate,
+  );
+  if (!alreadyExists) {
+    const totalTreatmentDays =
+      typeof entry.totalTreatmentDays === 'number' &&
+      Number.isFinite(entry.totalTreatmentDays)
+        ? Math.trunc(entry.totalTreatmentDays)
+        : computeInclusiveDaysBetween(admissionDate, dischargeDate);
+    const reasonForDischarge =
+      typeof entry.reasonForDischarge === 'string' &&
+      entry.reasonForDischarge.trim().length > 0
+        ? entry.reasonForDischarge.trim()
+        : null;
+    list.push({
+      admissionDate,
+      dischargeDate,
+      totalTreatmentDays,
+      reasonForDischarge,
+    });
+  }
+  return list;
+}
+
+const optionalPreviousTreatmentPeriods = z.preprocess(
+  (val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    return val;
+  },
+  z.array(previousTreatmentPeriodSchema).max(100).nullable().optional(),
+);
+
 export const ADMISSION_STATUS_VALUES = [
   'Admitted',
   'Active',
@@ -155,6 +323,7 @@ const optionalAdmissionFields = {
   followUpAppointmentDate: optionalDateOnly(),
   aftercarePlan: optionalTrimmedString(4000),
   familyHandoverDetails: optionalTrimmedString(4000),
+  previousTreatmentPeriods: optionalPreviousTreatmentPeriods,
 };
 
 export const createAdmissionSchema = z.object({
@@ -334,6 +503,7 @@ export interface PatientAdmissionDetailView {
   followUpAppointmentDate: string | null;
   aftercarePlan: string | null;
   familyHandoverDetails: string | null;
+  previousTreatmentPeriods: PreviousTreatmentPeriodView[];
   createdById: string | null;
   updatedById: string | null;
   createdAt: string;

@@ -213,6 +213,8 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
         patientId: 'BSF-PK2-001',
         admissionDate: '2026-10-01',
         dischargeDate: '2026-11-15',
+        totalTreatmentDays: 46,
+        reasonForDischarge: 'Recovered episode 1',
         admissionStatus: 'Discharged',
         guardianName: 'Archive Guardian',
         guardianPhoneNumber: '9876540000',
@@ -289,17 +291,32 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
     const idxBeforeRestore = await prisma.patientArchiveIndex.findUniqueOrThrow({
       where: { id: archiveId },
     });
+    expect(idxBeforeRestore.archiveKey).toBe(
+      'archives/preprod/2026/11/E2E_PK2_Archive_Patient_BSF-PK2-001/admission_ep1.sql.zst.enc',
+    );
+    expect(idxBeforeRestore.sidecarKey).toBe(
+      'archives/preprod/2026/11/E2E_PK2_Archive_Patient_BSF-PK2-001/metadata_ep1.json.enc',
+    );
 
-    // 6. Verified restore -> re-inserts into patient_admissions & deletes S3/B2 objects AFTER DB verify
+    // 6. Verified readmission restore -> re-inserts into patient_admissions as Admitted
+    //    with today's IST date, clears #06 Discharge Information, appends previous period,
+    //    preserves episode 1 history, and deletes S3/B2 objects AFTER DB verify.
+    const expectedTodayIst = new Date(Date.now() + 330 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
     const restoreRes = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/archives/${archiveId}/restore`)
       .set('Cookie', sessions.ADMIN.cookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .send({})
+      .send({ mode: 'readmission' })
       .expect(201);
     expect(restoreRes.body.data.restored).toBe(true);
     expect(restoreRes.body.data.alreadyRestored).toBe(false);
+    expect(restoreRes.body.data.mode).toBe('readmission');
+    expect(restoreRes.body.data.admissionStatus).toBe('Admitted');
+    expect(restoreRes.body.data.admissionDate).toBe(expectedTodayIst);
+    expect(restoreRes.body.data.previousTreatmentPeriodsCount).toBe(1);
 
     const restoredRow = await prisma.patientAdmission.findUniqueOrThrow({
       where: { patientName },
@@ -307,6 +324,31 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
     expect(restoredRow.treatmentPlan).toBe(
       'Recovered cleanly and ready for archive test',
     );
+    expect(restoredRow.admissionStatus).toBe('Admitted');
+    expect(restoredRow.admissionDate.toISOString().slice(0, 10)).toBe(
+      expectedTodayIst,
+    );
+    expect(restoredRow.dischargeDate).toBeNull();
+    expect(restoredRow.totalTreatmentDays).toBeNull();
+    expect(restoredRow.reasonForDischarge).toBeNull();
+    expect(restoredRow.previousTreatmentPeriods).toEqual([
+      {
+        admissionDate: '2026-10-01',
+        dischargeDate: '2026-11-15',
+        totalTreatmentDays: 46,
+        reasonForDischarge: 'Recovered episode 1',
+      },
+    ]);
+
+    const episodesAfterReadmit = await prisma.admissionEpisode.findMany({
+      where: { patientName },
+      orderBy: { episodeSequence: 'asc' },
+    });
+    expect(episodesAfterReadmit).toHaveLength(2);
+    expect(episodesAfterReadmit[0].isCurrentActive).toBe(false);
+    expect(episodesAfterReadmit[0].admissionStatus).toBe('Discharged');
+    expect(episodesAfterReadmit[1].isCurrentActive).toBe(true);
+    expect(episodesAfterReadmit[1].admissionStatus).toBe('Admitted');
 
     const idxAfterRestore = await prisma.patientArchiveIndex.findUniqueOrThrow({
       where: { id: archiveId },
@@ -329,9 +371,60 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
       .set('Cookie', sessions.ADMIN.cookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .send({})
+      .send({ mode: 'readmission' })
       .expect(201);
     expect(idempRes.body.data.alreadyRestored).toBe(true);
+
+    // 7. Re-discharge & re-archive in the SAME calendar month (2026-11) must NOT hit P2002
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/${encodeURIComponent(patientName)}`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({
+        admissionDate: '2026-11-20',
+        dischargeDate: '2026-11-28',
+        totalTreatmentDays: 9,
+        reasonForDischarge: 'Completed episode 2',
+        admissionStatus: 'Discharged',
+      })
+      .expect(200);
+
+    const arch2Res = await request(app.getHttpServer())
+      .post(
+        `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/archive`,
+      )
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({})
+      .expect(201);
+    const archive2Id = arch2Res.body.data.id as string;
+    const idx2 = await prisma.patientArchiveIndex.findUniqueOrThrow({
+      where: { id: archive2Id },
+    });
+    expect(idx2.archiveKey).toBe(
+      'archives/preprod/2026/11/E2E_PK2_Archive_Patient_BSF-PK2-001/admission_ep2.sql.zst.enc',
+    );
+
+    // 8. Exact snapshot restore restores episode 2 verbatim without clearing #06 or appending
+    const exactRestoreRes = await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/archives/${archive2Id}/restore`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({ mode: 'exact' })
+      .expect(201);
+    expect(exactRestoreRes.body.data.mode).toBe('exact');
+    expect(exactRestoreRes.body.data.admissionStatus).toBe('Discharged');
+    const exactRow = await prisma.patientAdmission.findUniqueOrThrow({
+      where: { patientName },
+    });
+    expect(exactRow.admissionDate.toISOString().slice(0, 10)).toBe('2026-11-20');
+    expect(exactRow.dischargeDate?.toISOString().slice(0, 10)).toBe('2026-11-28');
+    expect(exactRow.totalTreatmentDays).toBe(9);
+    expect(exactRow.reasonForDischarge).toBe('Completed episode 2');
+    expect(exactRow.previousTreatmentPeriods).toHaveLength(1);
   });
 
   it('Phase J: exports settled >=3-month post-discharge finance ledger encrypted to B2 first, verifies checksum, and cleans DB ledger rows', async () => {

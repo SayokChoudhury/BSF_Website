@@ -1953,14 +1953,17 @@ export async function fetchAdmissionArchiveDetail(archiveId: string) {
   return res.data;
 }
 
-export async function restoreAdmissionArchive(archiveId: string) {
+export async function restoreAdmissionArchive(
+  archiveId: string,
+  payload?: { mode?: 'readmission' | 'exact' },
+) {
   const res = await apiFetch<
     import('@/types/step42b').AdmissionArchiveRestoreResponse
   >(
     `/api/v1/admin/admissions/archives/${encodeURIComponent(archiveId)}/restore`,
     {
       method: 'POST',
-      body: {},
+      body: payload ?? { mode: 'readmission' },
     },
   );
   return res.data;

@@ -14,6 +14,7 @@ export type AdmissionEditableKey = Exclude<
   | 'statementEmailExcluded'
   | 'statementEmailExclusionReason'
   | 'lastSettledCutoffAt'
+  | 'previousTreatmentPeriods'
 >;
 
 export interface AdmissionFieldDef {
@@ -60,7 +61,12 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
         placeholder: 'Full legal name (Primary Key)',
       },
       { key: 'fatherName', label: "Father's Name", inputType: 'text' },
-      { key: 'age', label: 'Age', inputType: 'number' },
+      {
+        key: 'age',
+        label: 'Age',
+        inputType: 'number',
+        helperText: 'Auto-calculated from Date of Birth when provided.',
+      },
       {
         key: 'gender',
         label: 'Gender',
@@ -224,7 +230,13 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
     description: 'Completion summary, clinician final remarks, follow-up schedule, and family handover.',
     fields: [
       { key: 'dischargeDate', label: 'Discharge Date', inputType: 'date' },
-      { key: 'totalTreatmentDays', label: 'Total Treatment Days', inputType: 'number' },
+      {
+        key: 'totalTreatmentDays',
+        label: 'Total Treatment Days',
+        inputType: 'number',
+        helperText:
+          'Auto-calculated inclusively from Admission Date to Discharge Date.',
+      },
       { key: 'followUpAppointmentDate', label: 'Follow-up Appointment Date', inputType: 'date' },
       { key: 'reasonForDischarge', label: 'Reason for Discharge', inputType: 'textarea', fullWidth: true },
       { key: 'counsellorFinalRemarks', label: "Counsellor's Final Remarks", inputType: 'textarea', fullWidth: true },
@@ -236,6 +248,92 @@ export const ADMISSION_SECTIONS: readonly AdmissionSectionDef[] = [
 ];
 
 export type AdmissionFormValues = Record<AdmissionEditableKey, string>;
+
+const ISO_DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MS_PER_DAY = 86_400_000;
+
+function parseIsoDateParts(
+  value: string | null | undefined,
+): { year: number; month: number; day: number } | null {
+  if (!value) return null;
+  const match = ISO_DATE_ONLY_REGEX.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+export function calculateAgeFromDateOfBirth(
+  dateOfBirth: string | null | undefined,
+  referenceDateIso = getTodayIstDateInput(),
+): number | null {
+  const dob = parseIsoDateParts(dateOfBirth);
+  const today = parseIsoDateParts(referenceDateIso);
+  if (!dob || !today) return null;
+
+  let age = today.year - dob.year;
+  if (
+    today.month < dob.month ||
+    (today.month === dob.month && today.day < dob.day)
+  ) {
+    age -= 1;
+  }
+
+  if (age < 0 || age > 130) return null;
+  return age;
+}
+
+export function calculateTotalTreatmentDays(
+  admissionDate: string | null | undefined,
+  dischargeDate: string | null | undefined,
+): number | null {
+  const adm = parseIsoDateParts(admissionDate);
+  const dis = parseIsoDateParts(dischargeDate);
+  if (!adm || !dis) return null;
+
+  const admMs = Date.UTC(adm.year, adm.month - 1, adm.day);
+  const disMs = Date.UTC(dis.year, dis.month - 1, dis.day);
+  if (disMs < admMs) return null;
+
+  const days = Math.round((disMs - admMs) / MS_PER_DAY) + 1;
+  if (days < 1 || days > 36500) return null;
+  return days;
+}
+
+export function applyAdmissionAutoCalculations(
+  values: AdmissionFormValues,
+  changedKey?: AdmissionEditableKey,
+): AdmissionFormValues {
+  let next = values;
+
+  if (changedKey === 'dateOfBirth') {
+    const age = calculateAgeFromDateOfBirth(values.dateOfBirth);
+    next = { ...next, age: age === null ? '' : String(age) };
+  }
+
+  if (
+    changedKey === 'dischargeDate' ||
+    (changedKey === 'admissionDate' && values.dischargeDate.trim().length > 0)
+  ) {
+    const days = calculateTotalTreatmentDays(
+      values.admissionDate,
+      values.dischargeDate,
+    );
+    next = { ...next, totalTreatmentDays: days === null ? '' : String(days) };
+  }
+
+  return next;
+}
 
 export function createEmptyAdmissionForm(): AdmissionFormValues {
   const today = getTodayIstDateInput();
@@ -256,6 +354,25 @@ export function admissionDetailToFormValues(
     for (const field of sec.fields) {
       const raw = detail[field.key];
       values[field.key] = raw === null || raw === undefined ? '' : String(raw);
+    }
+  }
+  if (!values.age.trim() && values.dateOfBirth.trim()) {
+    const age = calculateAgeFromDateOfBirth(values.dateOfBirth);
+    if (age !== null) {
+      values.age = String(age);
+    }
+  }
+  if (
+    !values.totalTreatmentDays.trim() &&
+    values.admissionDate.trim() &&
+    values.dischargeDate.trim()
+  ) {
+    const days = calculateTotalTreatmentDays(
+      values.admissionDate,
+      values.dischargeDate,
+    );
+    if (days !== null) {
+      values.totalTreatmentDays = String(days);
     }
   }
   return values;

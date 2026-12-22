@@ -121,7 +121,11 @@ function resolveIstYearMonthParts(input: {
   };
 }
 
-function sanitizeKeySegment(raw: string, fallback: string, maxLen = 60): string {
+export function sanitizeKeySegment(
+  raw: string,
+  fallback: string,
+  maxLen = 60,
+): string {
   const cleaned = raw
     .trim()
     .replace(/\s+/g, '_')

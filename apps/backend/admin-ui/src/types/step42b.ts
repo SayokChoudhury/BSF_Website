@@ -34,6 +34,13 @@ export interface PatientAdmissionListItemView {
   updatedAt: string;
 }
 
+export interface PreviousTreatmentPeriod {
+  admissionDate: string;
+  dischargeDate: string;
+  totalTreatmentDays?: number | null;
+  reasonForDischarge?: string | null;
+}
+
 export interface PatientAdmissionDetailView {
   patientName: string;
   patientId: string;
@@ -107,6 +114,7 @@ export interface PatientAdmissionDetailView {
   followUpAppointmentDate: string | null;
   aftercarePlan: string | null;
   familyHandoverDetails: string | null;
+  previousTreatmentPeriods?: PreviousTreatmentPeriod[] | null;
   createdById: string | null;
   updatedById: string | null;
   createdAt: string;
@@ -524,6 +532,12 @@ export interface AdmissionArchiveDetailResponse {
 export interface AdmissionArchiveRestoreResponse {
   restored: boolean;
   alreadyRestored: boolean;
+  mode?: 'readmission' | 'exact';
   patientName: string;
   patientId: string;
+  admissionDate?: string;
+  admissionStatus?: string;
+  previousTreatmentPeriodsCount?: number;
+  b2Deleted?: boolean;
+  b2CleanupWarning?: string;
 }

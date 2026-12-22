@@ -56,6 +56,7 @@ export function AdmissionArchivesPage() {
   });
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [warning, setWarning] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
 
   const [viewingDetail, setViewingDetail] =
@@ -63,6 +64,7 @@ export function AdmissionArchivesPage() {
   const [loadingDetail, setLoadingDetail] = React.useState(false);
   const [restoreTarget, setRestoreTarget] =
     React.useState<AdmissionArchiveListItemView | null>(null);
+  const [restoreAsReadmission, setRestoreAsReadmission] = React.useState(true);
   const [restoring, setRestoring] = React.useState(false);
 
   const loadArchives = React.useCallback(async () => {
@@ -113,18 +115,26 @@ export function AdmissionArchivesPage() {
     if (!restoreTarget) return;
     setRestoring(true);
     setError(null);
+    setWarning(null);
     setNotice(null);
+    const mode = restoreAsReadmission ? 'readmission' : 'exact';
     try {
-      const res = await restoreAdmissionArchive(restoreTarget.id);
+      const res = await restoreAdmissionArchive(restoreTarget.id, { mode });
       setRestoreTarget(null);
       if (viewingDetail?.archive.id === restoreTarget.id) {
         setViewingDetail(null);
       }
-      setNotice(
-        res.alreadyRestored
-          ? `"${res.patientName}" (${res.patientId}) was already restored in active Admissions.`
-          : `Restored "${res.patientName}" (${res.patientId}) into PostgreSQL active Admissions and cleaned up B2 archive after verification.`,
-      );
+      if (res.b2CleanupWarning) {
+        setWarning(res.b2CleanupWarning);
+      } else {
+        setNotice(
+          res.alreadyRestored
+            ? `"${res.patientName}" (${res.patientId}) was already restored in active Admissions.`
+            : res.mode === 'exact'
+              ? `Restored "${res.patientName}" (${res.patientId}) exact archived snapshot into active Admissions and permanently deleted the B2 archive after verification.`
+              : `Restored "${res.patientName}" (${res.patientId}) as Admitted (${res.admissionDate ?? 'today'}) with previous treatment details appended to #06 Discharge Information, prior discharge fields cleared, and the B2 archive permanently deleted.`,
+        );
+      }
       await loadArchives();
     } catch (err) {
       setError(
@@ -163,6 +173,7 @@ export function AdmissionArchivesPage() {
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {warning ? <Alert variant="warning">{warning}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       <Card>
@@ -290,7 +301,40 @@ export function AdmissionArchivesPage() {
                       {key.replace(/([A-Z])/g, ' $1').trim()}
                     </p>
                     <p className="mt-0.5 break-words text-[#1A2423]">
-                      {String(value)}
+                      {key === 'previousTreatmentPeriods' && Array.isArray(value)
+                        ? value.length === 0
+                          ? '—'
+                          : value
+                              .map((entry, idx) => {
+                                if (
+                                  entry &&
+                                  typeof entry === 'object' &&
+                                  'admissionDate' in entry &&
+                                  'dischargeDate' in entry
+                                ) {
+                                  const period = entry as {
+                                    admissionDate?: unknown;
+                                    dischargeDate?: unknown;
+                                    totalTreatmentDays?: unknown;
+                                    reasonForDischarge?: unknown;
+                                  };
+                                  const days =
+                                    period.totalTreatmentDays !== null &&
+                                    period.totalTreatmentDays !== undefined &&
+                                    String(period.totalTreatmentDays).trim() !== ''
+                                      ? ` (${String(period.totalTreatmentDays)} days)`
+                                      : '';
+                                  const reason =
+                                    period.reasonForDischarge &&
+                                    String(period.reasonForDischarge).trim() !== ''
+                                      ? ` · ${String(period.reasonForDischarge)}`
+                                      : '';
+                                  return `#${idx + 1}: ${String(period.admissionDate ?? '')} → ${String(period.dischargeDate ?? '')}${days}${reason}`;
+                                }
+                                return String(entry);
+                              })
+                              .join('\n')
+                        : String(value)}
                     </p>
                   </div>
                 ))}
@@ -377,7 +421,10 @@ export function AdmissionArchivesPage() {
                               type="button"
                               size="sm"
                               disabled={restoring}
-                              onClick={() => setRestoreTarget(row)}
+                              onClick={() => {
+                                setRestoreAsReadmission(true);
+                                setRestoreTarget(row);
+                              }}
                             >
                               <RotateCcw className="h-3.5 w-3.5" />
                               <span>Restore</span>
@@ -428,12 +475,35 @@ export function AdmissionArchivesPage() {
         open={Boolean(restoreTarget)}
         actionLabel={
           restoreTarget
-            ? `Restore "${restoreTarget.patientName}" (${restoreTarget.patientId}) to active PostgreSQL Admissions and delete B2 archive after verification`
+            ? restoreAsReadmission
+              ? `Re-admit & restore "${restoreTarget.patientName}" (${restoreTarget.patientId}) as Admitted with today's date, append previous treatment details to #06 Discharge Information, clear prior discharge fields, and delete the B2 archive after verification`
+              : `Restore exact archived snapshot for "${restoreTarget.patientName}" (${restoreTarget.patientId}) into active PostgreSQL Admissions and delete the B2 archive after verification`
             : undefined
         }
         onCancel={() => setRestoreTarget(null)}
         onConfirm={() => void handleConfirmRestore()}
-      />
+      >
+        <label
+          htmlFor="restore-as-readmission"
+          className="flex cursor-pointer items-start gap-2 rounded-md border border-[#D8E3E1] bg-[#F8FAF9] p-2.5 text-xs text-[#1A2423]"
+        >
+          <input
+            id="restore-as-readmission"
+            type="checkbox"
+            checked={restoreAsReadmission}
+            onChange={(e) => setRestoreAsReadmission(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-[#1E5F5B]"
+          />
+          <span>
+            <strong className="block font-semibold">
+              Readmission (reset #06 &amp; set Admitted)
+            </strong>
+            <span className="text-[#4A5D5B]">
+              Uncheck only to restore the exact archived snapshot (e.g., after an accidental archive).
+            </span>
+          </span>
+        </label>
+      </ExpensiveActionConfirmModal>
     </div>
   );
 }

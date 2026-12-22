@@ -112,6 +112,30 @@ export function buildAdmissionExportSections(
         { label: 'Follow-up Appointment Date', value: fmt(record.followUpAppointmentDate) },
         { label: 'Aftercare Plan', value: fmt(record.aftercarePlan) },
         { label: 'Family Handover Details', value: fmt(record.familyHandoverDetails) },
+        {
+          label: 'Previous Treatment Periods',
+          value:
+            record.previousTreatmentPeriods &&
+            record.previousTreatmentPeriods.length > 0
+              ? record.previousTreatmentPeriods
+                  .map((p) => {
+                    const extras: string[] = [];
+                    if (
+                      p.totalTreatmentDays !== null &&
+                      p.totalTreatmentDays !== undefined
+                    ) {
+                      extras.push(`${p.totalTreatmentDays} days`);
+                    }
+                    if (p.reasonForDischarge) {
+                      extras.push(`Reason: ${p.reasonForDischarge}`);
+                    }
+                    const suffix =
+                      extras.length > 0 ? ` (${extras.join(', ')})` : '';
+                    return `${p.admissionDate} to ${p.dischargeDate}${suffix}`;
+                  })
+                  .join('; ')
+              : 'Not Provided',
+        },
       ],
     },
   ];

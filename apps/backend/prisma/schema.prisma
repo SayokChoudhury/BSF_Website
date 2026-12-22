@@ -721,6 +721,7 @@ model PatientAdmission {
   followUpAppointmentDate       DateTime? @map("follow_up_appointment_date") @db.Date
   aftercarePlan                 String?   @map("aftercare_plan") @db.Text
   familyHandoverDetails         String?   @map("family_handover_details") @db.Text
+  previousTreatmentPeriods      Json?     @map("previous_treatment_periods")
 
   createdById                   String?   @map("created_by") @db.Uuid
   updatedById                   String?   @map("updated_by") @db.Uuid
@@ -818,7 +819,7 @@ model PatientArchiveIndex {
   admissionDate         DateTime               @map("admission_date") @db.Date
   dischargeDate         DateTime               @map("discharge_date") @db.Date
   archiveBucket         String                 @map("archive_bucket") @db.VarChar(120)
-  archiveKey            String                 @unique @map("archive_key") @db.Text
+  archiveKey            String                 @map("archive_key") @db.Text
   sidecarKey            String?                @map("sidecar_key") @db.Text
   archiveStatus         AdmissionArchiveStatus @default(PENDING) @map("archive_status")
   archiveChecksumSha256 String?                @map("archive_checksum_sha256") @db.VarChar(64)
@@ -840,6 +841,7 @@ model PatientArchiveIndex {
 
   @@index([patientId, dischargeDate(sort: Desc)])
   @@index([patientName])
+  @@index([archiveKey])
   @@index([archiveStatus, updatedAt(sort: Desc)])
   @@map("patient_archive_index")
 }

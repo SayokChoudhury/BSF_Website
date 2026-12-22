@@ -3433,6 +3433,7 @@ export const PatientAdmissionScalarFieldEnum = {
   followUpAppointmentDate: 'followUpAppointmentDate',
   aftercarePlan: 'aftercarePlan',
   familyHandoverDetails: 'familyHandoverDetails',
+  previousTreatmentPeriods: 'previousTreatmentPeriods',
   createdById: 'createdById',
   updatedById: 'updatedById',
   createdAt: 'createdAt',

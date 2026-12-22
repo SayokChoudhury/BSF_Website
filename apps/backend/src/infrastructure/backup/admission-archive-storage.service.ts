@@ -4,6 +4,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -12,6 +13,7 @@ import {
   MAX_STATEMENT_PDF_BYTES,
   normalizeObjectKey,
   readS3StreamToBuffer,
+  sanitizeKeySegment,
 } from '../storage/invoice-s3.util.js';
 import { parseAdmissionArchiveEncryptionKey } from './admission-archive-crypto.util.js';
 
@@ -42,8 +44,9 @@ export function assertPrivateArchiveBucket(
 export function buildAdmissionArchiveKeys(input: {
   environment: 'preprod' | 'production';
   dischargeDate: Date;
+  patientName: string;
   patientId: string;
-  episodeId: string;
+  episodeSequence?: number;
 }): {
   archiveKey: string;
   sidecarKey: string;
@@ -51,14 +54,23 @@ export function buildAdmissionArchiveKeys(input: {
   const ist = new Date(input.dischargeDate.getTime() + 330 * 60 * 1000);
   const year = String(ist.getUTCFullYear());
   const month = String(ist.getUTCMonth() + 1).padStart(2, '0');
-  const safePatientId =
-    input.patientId.trim().replace(/[^A-Za-z0-9._-]/g, '_') || 'PATIENT';
-  const safeEpisodeId = input.episodeId.trim().replace(/[^A-Za-z0-9-]/g, '');
-  const base = `archives/${input.environment}/${year}/${month}/${safePatientId}_${safeEpisodeId}`;
+  const safePatientName = sanitizeKeySegment(input.patientName, 'Patient', 60);
+  const safePatientId = sanitizeKeySegment(input.patientId, 'ID', 40);
+  const seq =
+    input.episodeSequence && Number.isFinite(input.episodeSequence) && input.episodeSequence >= 1
+      ? Math.trunc(input.episodeSequence)
+      : 1;
+  const base = `archives/${input.environment}/${year}/${month}/${safePatientName}_${safePatientId}`;
   return {
-    archiveKey: `${base}/admission.sql.zst.enc`,
-    sidecarKey: `${base}/metadata.json.enc`,
+    archiveKey: `${base}/admission_ep${seq}.sql.zst.enc`,
+    sidecarKey: `${base}/metadata_ep${seq}.json.enc`,
   };
+}
+
+export interface DeleteArchivePairResult {
+  deletedKeys: string[];
+  deletedVersionsCount: number;
+  failedKeys: Array<{ key: string; error: string }>;
 }
 
 export interface AdmissionArchiveRuntimeConfig {
@@ -247,23 +259,118 @@ export class AdmissionArchiveStorageService {
   async deleteArchivePair(
     cfg: AdmissionArchiveRuntimeConfig,
     keys: { archiveKey?: string | null; sidecarKey?: string | null },
-  ): Promise<void> {
+  ): Promise<DeleteArchivePairResult> {
     const client = this.getClient(cfg);
-    for (const key of [keys.archiveKey, keys.sidecarKey]) {
-      if (!key) continue;
+    const deletedKeys: string[] = [];
+    const failedKeys: Array<{ key: string; error: string }> = [];
+    let deletedVersionsCount = 0;
+
+    for (const rawKey of [keys.archiveKey, keys.sidecarKey]) {
+      if (!rawKey) continue;
+      const key = normalizeObjectKey(rawKey);
+      let versionsDeletedForKey = 0;
+      let keyFailed = false;
+      let listFailed = false;
+
       try {
-        await client.send(
-          new DeleteObjectCommand({
-            Bucket: cfg.bucket,
-            Key: normalizeObjectKey(key),
-          }),
-        );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const targets: Array<{ versionId: string }> = [];
+        let keyMarker: string | undefined;
+        let versionIdMarker: string | undefined;
+
+        do {
+          const resp = await client.send(
+            new ListObjectVersionsCommand({
+              Bucket: cfg.bucket,
+              Prefix: key,
+              KeyMarker: keyMarker,
+              VersionIdMarker: versionIdMarker,
+            }),
+          );
+          for (const entry of resp.Versions ?? []) {
+            if (entry.Key === key && entry.VersionId) {
+              targets.push({ versionId: entry.VersionId });
+            }
+          }
+          for (const marker of resp.DeleteMarkers ?? []) {
+            if (marker.Key === key && marker.VersionId) {
+              targets.push({ versionId: marker.VersionId });
+            }
+          }
+          if (!resp.IsTruncated) break;
+          const nextKeyMarker = resp.NextKeyMarker;
+          const nextVersionIdMarker = resp.NextVersionIdMarker;
+          if (
+            nextKeyMarker === keyMarker &&
+            nextVersionIdMarker === versionIdMarker
+          ) {
+            break;
+          }
+          keyMarker = nextKeyMarker;
+          versionIdMarker = nextVersionIdMarker;
+        } while (keyMarker || versionIdMarker);
+
+        // Permanently delete every version and delete marker (required on Backblaze B2,
+        // where unversioned DeleteObject only inserts a hide/delete marker).
+        for (const target of targets) {
+          try {
+            await client.send(
+              new DeleteObjectCommand({
+                Bucket: cfg.bucket,
+                Key: key,
+                VersionId: target.versionId,
+              }),
+            );
+            versionsDeletedForKey += 1;
+            deletedVersionsCount += 1;
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            keyFailed = true;
+            failedKeys.push({ key, error: msg });
+            this.logger.error(
+              `Failed permanently deleting archive object key="${key}" versionId="${target.versionId}" from bucket="${cfg.bucket}": ${msg}`,
+            );
+          }
+        }
+      } catch (listErr) {
+        listFailed = true;
+        const listMsg =
+          listErr instanceof Error ? listErr.message : String(listErr);
         this.logger.warn(
-          `Failed deleting archive object key="${key}" from bucket="${cfg.bucket}": ${msg}`,
+          `ListObjectVersions failed for key="${key}" in bucket="${cfg.bucket}" (${listMsg}); falling back to unversioned DeleteObject.`,
+        );
+      }
+
+      if (listFailed) {
+        try {
+          await client.send(
+            new DeleteObjectCommand({
+              Bucket: cfg.bucket,
+              Key: key,
+            }),
+          );
+          deletedKeys.push(key);
+          this.logger.warn(
+            `Issued unversioned DeleteObject for key="${key}" in bucket="${cfg.bucket}" (on Backblaze B2 this creates a hide marker until lifecycle cleanup).`,
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          failedKeys.push({ key, error: msg });
+          this.logger.error(
+            `Failed deleting archive object key="${key}" from bucket="${cfg.bucket}": ${msg}`,
+          );
+        }
+      } else if (!keyFailed) {
+        deletedKeys.push(key);
+        this.logger.log(
+          `Permanently deleted archive object key="${key}" (${versionsDeletedForKey} version(s)/marker(s)) from bucket="${cfg.bucket}".`,
         );
       }
     }
+
+    return {
+      deletedKeys,
+      deletedVersionsCount,
+      failedKeys,
+    };
   }
 }

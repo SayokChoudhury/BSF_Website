@@ -28,10 +28,13 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import { computeFinanceSummary } from '../finance/finance-summary.util.js';
-import type {
-  ArchiveAdmissionInput,
-  AdmissionArchiveListItemView,
-  ListAdmissionArchivesQuery,
+import {
+  appendPreviousTreatmentPeriod,
+  normalizePreviousTreatmentPeriods,
+  type ArchiveAdmissionInput,
+  type AdmissionArchiveListItemView,
+  type ListAdmissionArchivesQuery,
+  type RestoreAdmissionArchiveInput,
 } from './dto/admissions.dto.js';
 
 function mapArchiveListItem(row: {
@@ -82,6 +85,12 @@ function asNullableInt(val: unknown): number | null {
   return typeof val === 'number' && Number.isFinite(val)
     ? Math.trunc(val)
     : null;
+}
+
+function getTodayIstDateOnly(now = new Date()): Date {
+  const ist = new Date(now.getTime() + 330 * 60 * 1000);
+  const isoDate = ist.toISOString().slice(0, 10);
+  return new Date(`${isoDate}T00:00:00.000Z`);
 }
 
 @Injectable()
@@ -200,8 +209,9 @@ export class AdmissionArchiveService {
     const { archiveKey, sidecarKey } = buildAdmissionArchiveKeys({
       environment: storageCfg.environment,
       dischargeDate: effectiveDischargeDate,
+      patientName: record.patientName,
       patientId: record.patientId,
-      episodeId: episode.id,
+      episodeSequence: episode.episodeSequence,
     });
 
     const patientSnapshot = {
@@ -478,7 +488,12 @@ export class AdmissionArchiveService {
     archiveId: string,
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
+    options?: Partial<RestoreAdmissionArchiveInput>,
   ) {
+    const mode: RestoreAdmissionArchiveInput['mode'] =
+      options?.mode === 'exact' ? 'exact' : 'readmission';
+    const isReadmission = mode === 'readmission';
+
     const indexRow = await this.prisma.patientArchiveIndex.findUnique({
       where: { id: archiveId },
     });
@@ -534,10 +549,25 @@ export class AdmissionArchiveService {
       indexRow.sidecarChecksumSha256,
     );
     const p = sidecar.patient;
-    const restoredAdmissionDate =
+    const previousAdmissionDate =
       parseIsoDateOrNull(p.admissionDate) ?? indexRow.admissionDate;
-    const restoredDischargeDate =
+    const previousDischargeDate =
       parseIsoDateOrNull(p.dischargeDate) ?? indexRow.dischargeDate;
+    const previousAdmissionDateIso = previousAdmissionDate
+      .toISOString()
+      .slice(0, 10);
+    const previousDischargeDateIso = previousDischargeDate
+      .toISOString()
+      .slice(0, 10);
+
+    const updatedPreviousPeriods = isReadmission
+      ? appendPreviousTreatmentPeriod(p.previousTreatmentPeriods, {
+          admissionDate: previousAdmissionDateIso,
+          dischargeDate: previousDischargeDateIso,
+          totalTreatmentDays: asNullableInt(p.totalTreatmentDays),
+          reasonForDischarge: asNullableString(p.reasonForDischarge),
+        })
+      : normalizePreviousTreatmentPeriods(p.previousTreatmentPeriods);
 
     await this.prisma.patientArchiveIndex.update({
       where: { id: indexRow.id },
@@ -545,6 +575,17 @@ export class AdmissionArchiveService {
     });
 
     const restoredNow = new Date();
+    const targetAdmissionDate = isReadmission
+      ? getTodayIstDateOnly(restoredNow)
+      : previousAdmissionDate;
+    const targetAdmissionDateIso = targetAdmissionDate
+      .toISOString()
+      .slice(0, 10);
+    const targetAdmissionStatus = isReadmission
+      ? 'Admitted'
+      : (asNullableString(p.admissionStatus) ?? 'Discharged');
+    const targetDischargeDate = isReadmission ? null : previousDischargeDate;
+
     await this.prisma.$transaction(async (tx) => {
       const profile = await tx.patientFinanceProfile.upsert({
         where: { patientName: indexRow.patientName },
@@ -557,10 +598,9 @@ export class AdmissionArchiveService {
           guardianEmail: asNullableString(p.guardianEmail),
           guardianEmailVerified: Boolean(p.guardianEmailVerified),
           statementEmailExcluded: Boolean(p.statementEmailExcluded),
-          admissionStatus:
-            asNullableString(p.admissionStatus) ?? 'Discharged',
-          admissionDate: restoredAdmissionDate,
-          dischargeDate: restoredDischargeDate,
+          admissionStatus: targetAdmissionStatus,
+          admissionDate: targetAdmissionDate,
+          dischargeDate: targetDischargeDate,
           lastSettledCutoffAt: parseIsoDateOrNull(p.lastSettledCutoffAt),
           fullAddress: asNullableString(p.fullAddress),
           assignedRoomBedNo: asNullableString(p.assignedRoomBedNo),
@@ -568,6 +608,9 @@ export class AdmissionArchiveService {
         update: {
           guardianName: asNullableString(p.guardianName),
           guardianPhoneNumber: asNullableString(p.guardianPhoneNumber),
+          admissionStatus: targetAdmissionStatus,
+          admissionDate: targetAdmissionDate,
+          dischargeDate: targetDischargeDate,
         },
       });
 
@@ -603,12 +646,11 @@ export class AdmissionArchiveService {
           lastSettledCutoffAt: parseIsoDateOrNull(p.lastSettledCutoffAt),
           patientPhotoUrl: asNullableString(p.patientPhotoUrl),
           patientPhotoKey: asNullableString(p.patientPhotoKey),
-          admissionDate: restoredAdmissionDate,
+          admissionDate: targetAdmissionDate,
           admissionTime: asNullableString(p.admissionTime),
           referredBy: asNullableString(p.referredBy),
           admissionType: asNullableString(p.admissionType),
-          admissionStatus:
-            asNullableString(p.admissionStatus) ?? 'Discharged',
+          admissionStatus: targetAdmissionStatus,
           mainAddiction: asNullableString(p.mainAddiction),
           durationOfAddiction: asNullableString(p.durationOfAddiction),
           previousRehabHistory: asNullableString(p.previousRehabHistory),
@@ -658,25 +700,41 @@ export class AdmissionArchiveService {
           treatmentPlan: asNullableString(p.treatmentPlan),
           medicationRecords: asNullableString(p.medicationRecords),
           recoveryProgress: asNullableString(p.recoveryProgress),
-          dischargeDate: restoredDischargeDate,
-          totalTreatmentDays: asNullableInt(p.totalTreatmentDays),
-          reasonForDischarge: asNullableString(p.reasonForDischarge),
-          counsellorFinalRemarks: asNullableString(p.counsellorFinalRemarks),
-          doctorFinalRemarks: asNullableString(p.doctorFinalRemarks),
-          followUpAppointmentDate: parseIsoDateOrNull(
-            p.followUpAppointmentDate,
-          ),
-          aftercarePlan: asNullableString(p.aftercarePlan),
-          familyHandoverDetails: asNullableString(p.familyHandoverDetails),
+          // In readmission mode clear #06 Discharge Information while preserving/appending
+          // previous treatment periods; in exact mode restore the archived snapshot verbatim.
+          dischargeDate: targetDischargeDate,
+          totalTreatmentDays: isReadmission
+            ? null
+            : asNullableInt(p.totalTreatmentDays),
+          reasonForDischarge: isReadmission
+            ? null
+            : asNullableString(p.reasonForDischarge),
+          counsellorFinalRemarks: isReadmission
+            ? null
+            : asNullableString(p.counsellorFinalRemarks),
+          doctorFinalRemarks: isReadmission
+            ? null
+            : asNullableString(p.doctorFinalRemarks),
+          followUpAppointmentDate: isReadmission
+            ? null
+            : parseIsoDateOrNull(p.followUpAppointmentDate),
+          aftercarePlan: isReadmission ? null : asNullableString(p.aftercarePlan),
+          familyHandoverDetails: isReadmission
+            ? null
+            : asNullableString(p.familyHandoverDetails),
+          previousTreatmentPeriods:
+            updatedPreviousPeriods as unknown as Prisma.InputJsonValue,
           patientAccountId: profile.id,
-          currentEpisodeId: indexRow.episodeId ?? null,
+          // In readmission mode leave null so DB trigger bsf_sync_admission_to_finance_profile
+          // creates a new AdmissionEpisode and preserves the archived episode's historical dates.
+          currentEpisodeId: isReadmission ? null : (indexRow.episodeId ?? null),
           needsDateReview: false,
           dateReviewNote: null,
           updatedById: actor.id,
         },
       });
 
-      if (indexRow.episodeId) {
+      if (!isReadmission && indexRow.episodeId) {
         await tx.admissionEpisode.update({
           where: { id: indexRow.episodeId },
           data: { isCurrentActive: true },
@@ -705,10 +763,11 @@ export class AdmissionArchiveService {
     }
 
     // Only delete private B2 objects AFTER PostgreSQL restore commit verified
-    await this.archiveStorage.deleteArchivePair(cfgForRead, {
+    const cleanup = await this.archiveStorage.deleteArchivePair(cfgForRead, {
       archiveKey: indexRow.archiveKey,
       sidecarKey: indexRow.sidecarKey,
     });
+    const failedKeys = cleanup?.failedKeys ?? [];
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -718,16 +777,33 @@ export class AdmissionArchiveService {
       resourceId: indexRow.id,
       metadata: {
         patientId: indexRow.patientId,
+        mode,
+        b2Deleted: failedKeys.length === 0,
+        deletedVersionsCount: cleanup?.deletedVersionsCount ?? 0,
+        ...(failedKeys.length > 0
+          ? { failedCleanupCount: failedKeys.length }
+          : {}),
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
     });
 
+    const b2CleanupWarning =
+      failedKeys.length > 0
+        ? `Restored to active PostgreSQL Admissions, but deleting the B2 archive failed for: ${failedKeys.map((f) => `${f.key} (${f.error})`).join('; ')}.`
+        : undefined;
+
     return {
       restored: true,
       alreadyRestored: false,
+      mode,
       patientName: indexRow.patientName,
       patientId: indexRow.patientId,
+      admissionDate: targetAdmissionDateIso,
+      admissionStatus: targetAdmissionStatus,
+      previousTreatmentPeriodsCount: updatedPreviousPeriods.length,
+      b2Deleted: failedKeys.length === 0,
+      ...(b2CleanupWarning ? { b2CleanupWarning } : {}),
     };
   }
 }

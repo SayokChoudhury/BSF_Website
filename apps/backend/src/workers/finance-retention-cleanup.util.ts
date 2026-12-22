@@ -8,6 +8,7 @@ import {
   computeSha256Hex,
   encryptArchiveBuffer,
 } from '../infrastructure/backup/admission-archive-crypto.util.js';
+import { sanitizeKeySegment } from '../infrastructure/storage/invoice-s3.util.js';
 import { computeFinanceSummary } from '../modules/finance/finance-summary.util.js';
 import { subtractThreeCalendarMonthsIst } from './invoice-retention-purge.util.js';
 import type { WorkerPrismaService } from './worker-prisma.service.js';
@@ -44,15 +45,15 @@ export interface FinanceRetentionCleanupSummary {
 export function buildFinanceRetentionArchiveKey(input: {
   environment: 'preprod' | 'production';
   dischargeDate: Date;
+  patientName: string;
   patientId: string;
-  profileId: string;
 }): string {
   const ist = new Date(input.dischargeDate.getTime() + 330 * 60 * 1000);
   const year = String(ist.getUTCFullYear());
   const month = String(ist.getUTCMonth() + 1).padStart(2, '0');
-  const safePatientId =
-    input.patientId.trim().replace(/[^A-Za-z0-9._-]/g, '_') || 'PATIENT';
-  return `finance-archives/${input.environment}/${year}/${month}/${safePatientId}_${input.profileId}/finance-ledger.json.enc`;
+  const safePatientName = sanitizeKeySegment(input.patientName, 'Patient', 60);
+  const safePatientId = sanitizeKeySegment(input.patientId, 'ID', 40);
+  return `finance-archives/${input.environment}/${year}/${month}/${safePatientName}_${safePatientId}/finance-ledger.json.enc`;
 }
 
 /**
@@ -226,8 +227,8 @@ export async function runFinanceRetentionCleanup(
       const key = buildFinanceRetentionArchiveKey({
         environment: options.environment,
         dischargeDate: profile.dischargeDate,
+        patientName: profile.patientName,
         patientId: profile.patientId,
-        profileId: profile.id,
       });
 
       // Step 1 (#6): Export & encrypt to B2 FIRST + verify upload before DB deletion

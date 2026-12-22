@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 interface ExpensiveActionConfirmModalProps {
   open: boolean;
   actionLabel?: string;
+  children?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -12,6 +13,7 @@ interface ExpensiveActionConfirmModalProps {
 export function ExpensiveActionConfirmModal({
   open,
   actionLabel,
+  children,
   onConfirm,
   onCancel,
 }: ExpensiveActionConfirmModalProps) {
@@ -55,6 +57,7 @@ export function ExpensiveActionConfirmModal({
             <p className="text-sm text-[#1A2423]">
               This is an expensive task. Are you sure you want to continue?
             </p>
+            {children ? <div className="pt-2">{children}</div> : null}
           </div>
         </div>
         <div className="mt-5 flex items-center justify-end gap-2">

@@ -277,6 +277,7 @@ export type PatientAdmissionCountAggregateOutputType = {
   followUpAppointmentDate: number
   aftercarePlan: number
   familyHandoverDetails: number
+  previousTreatmentPeriods: number
   createdById: number
   updatedById: number
   createdAt: number
@@ -540,6 +541,7 @@ export type PatientAdmissionCountAggregateInputType = {
   followUpAppointmentDate?: true
   aftercarePlan?: true
   familyHandoverDetails?: true
+  previousTreatmentPeriods?: true
   createdById?: true
   updatedById?: true
   createdAt?: true
@@ -710,6 +712,7 @@ export type PatientAdmissionGroupByOutputType = {
   followUpAppointmentDate: Date | null
   aftercarePlan: string | null
   familyHandoverDetails: string | null
+  previousTreatmentPeriods: runtime.JsonValue | null
   createdById: string | null
   updatedById: string | null
   createdAt: Date
@@ -816,6 +819,7 @@ export type PatientAdmissionWhereInput = {
   followUpAppointmentDate?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
   aftercarePlan?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   familyHandoverDetails?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  previousTreatmentPeriods?: Prisma.JsonNullableFilter<"PatientAdmission">
   createdById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   updatedById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
@@ -903,6 +907,7 @@ export type PatientAdmissionOrderByWithRelationInput = {
   followUpAppointmentDate?: Prisma.SortOrderInput | Prisma.SortOrder
   aftercarePlan?: Prisma.SortOrderInput | Prisma.SortOrder
   familyHandoverDetails?: Prisma.SortOrderInput | Prisma.SortOrder
+  previousTreatmentPeriods?: Prisma.SortOrderInput | Prisma.SortOrder
   createdById?: Prisma.SortOrderInput | Prisma.SortOrder
   updatedById?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -993,6 +998,7 @@ export type PatientAdmissionWhereUniqueInput = Prisma.AtLeast<{
   followUpAppointmentDate?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
   aftercarePlan?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   familyHandoverDetails?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  previousTreatmentPeriods?: Prisma.JsonNullableFilter<"PatientAdmission">
   createdById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   updatedById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
@@ -1080,6 +1086,7 @@ export type PatientAdmissionOrderByWithAggregationInput = {
   followUpAppointmentDate?: Prisma.SortOrderInput | Prisma.SortOrder
   aftercarePlan?: Prisma.SortOrderInput | Prisma.SortOrder
   familyHandoverDetails?: Prisma.SortOrderInput | Prisma.SortOrder
+  previousTreatmentPeriods?: Prisma.SortOrderInput | Prisma.SortOrder
   createdById?: Prisma.SortOrderInput | Prisma.SortOrder
   updatedById?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -1171,6 +1178,7 @@ export type PatientAdmissionScalarWhereWithAggregatesInput = {
   followUpAppointmentDate?: Prisma.DateTimeNullableWithAggregatesFilter<"PatientAdmission"> | Date | string | null
   aftercarePlan?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   familyHandoverDetails?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
+  previousTreatmentPeriods?: Prisma.JsonNullableWithAggregatesFilter<"PatientAdmission">
   createdById?: Prisma.UuidNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   updatedById?: Prisma.UuidNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"PatientAdmission"> | Date | string
@@ -1253,6 +1261,7 @@ export type PatientAdmissionCreateInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   currentEpisodeId?: string | null
@@ -1337,6 +1346,7 @@ export type PatientAdmissionUncheckedCreateInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   updatedById?: string | null
   createdAt?: Date | string
@@ -1419,6 +1429,7 @@ export type PatientAdmissionUpdateInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1503,6 +1514,7 @@ export type PatientAdmissionUncheckedUpdateInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1586,6 +1598,7 @@ export type PatientAdmissionCreateManyInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   updatedById?: string | null
   createdAt?: Date | string
@@ -1668,6 +1681,7 @@ export type PatientAdmissionUpdateManyMutationInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1748,6 +1762,7 @@ export type PatientAdmissionUncheckedUpdateManyInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1841,6 +1856,7 @@ export type PatientAdmissionCountOrderByAggregateInput = {
   followUpAppointmentDate?: Prisma.SortOrder
   aftercarePlan?: Prisma.SortOrder
   familyHandoverDetails?: Prisma.SortOrder
+  previousTreatmentPeriods?: Prisma.SortOrder
   createdById?: Prisma.SortOrder
   updatedById?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -2269,6 +2285,7 @@ export type PatientAdmissionCreateWithoutCreatedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   currentEpisodeId?: string | null
@@ -2352,6 +2369,7 @@ export type PatientAdmissionUncheckedCreateWithoutCreatedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -2443,6 +2461,7 @@ export type PatientAdmissionCreateWithoutUpdatedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   currentEpisodeId?: string | null
@@ -2526,6 +2545,7 @@ export type PatientAdmissionUncheckedCreateWithoutUpdatedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -2617,6 +2637,7 @@ export type PatientAdmissionCreateWithoutGuardianEmailVerifiedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   currentEpisodeId?: string | null
@@ -2699,6 +2720,7 @@ export type PatientAdmissionUncheckedCreateWithoutGuardianEmailVerifiedByInput =
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   updatedById?: string | null
   createdAt?: Date | string
@@ -2811,6 +2833,7 @@ export type PatientAdmissionScalarWhereInput = {
   followUpAppointmentDate?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
   aftercarePlan?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   familyHandoverDetails?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  previousTreatmentPeriods?: Prisma.JsonNullableFilter<"PatientAdmission">
   createdById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   updatedById?: Prisma.UuidNullableFilter<"PatientAdmission"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientAdmission"> | Date | string
@@ -2925,6 +2948,7 @@ export type PatientAdmissionCreateWithoutFinanceProfileInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   currentEpisodeId?: string | null
@@ -3008,6 +3032,7 @@ export type PatientAdmissionUncheckedCreateWithoutFinanceProfileInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   updatedById?: string | null
   createdAt?: Date | string
@@ -3116,6 +3141,7 @@ export type PatientAdmissionCreateManyCreatedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -3198,6 +3224,7 @@ export type PatientAdmissionCreateManyUpdatedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -3279,6 +3306,7 @@ export type PatientAdmissionCreateManyGuardianEmailVerifiedByInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   updatedById?: string | null
   createdAt?: Date | string
@@ -3361,6 +3389,7 @@ export type PatientAdmissionUpdateWithoutCreatedByInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -3444,6 +3473,7 @@ export type PatientAdmissionUncheckedUpdateWithoutCreatedByInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3526,6 +3556,7 @@ export type PatientAdmissionUncheckedUpdateManyWithoutCreatedByInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3607,6 +3638,7 @@ export type PatientAdmissionUpdateWithoutUpdatedByInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -3690,6 +3722,7 @@ export type PatientAdmissionUncheckedUpdateWithoutUpdatedByInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3772,6 +3805,7 @@ export type PatientAdmissionUncheckedUpdateManyWithoutUpdatedByInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3853,6 +3887,7 @@ export type PatientAdmissionUpdateWithoutGuardianEmailVerifiedByInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -3935,6 +3970,7 @@ export type PatientAdmissionUncheckedUpdateWithoutGuardianEmailVerifiedByInput =
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4017,6 +4053,7 @@ export type PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByInp
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4100,6 +4137,7 @@ export type PatientAdmissionCreateManyFinanceProfileInput = {
   followUpAppointmentDate?: Date | string | null
   aftercarePlan?: string | null
   familyHandoverDetails?: string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: string | null
   updatedById?: string | null
   createdAt?: Date | string
@@ -4181,6 +4219,7 @@ export type PatientAdmissionUpdateWithoutFinanceProfileInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   currentEpisodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -4264,6 +4303,7 @@ export type PatientAdmissionUncheckedUpdateWithoutFinanceProfileInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4346,6 +4386,7 @@ export type PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileInput = {
   followUpAppointmentDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   aftercarePlan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   familyHandoverDetails?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousTreatmentPeriods?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4430,6 +4471,7 @@ export type PatientAdmissionSelect<ExtArgs extends runtime.Types.Extensions.Inte
   followUpAppointmentDate?: boolean
   aftercarePlan?: boolean
   familyHandoverDetails?: boolean
+  previousTreatmentPeriods?: boolean
   createdById?: boolean
   updatedById?: boolean
   createdAt?: boolean
@@ -4517,6 +4559,7 @@ export type PatientAdmissionSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   followUpAppointmentDate?: boolean
   aftercarePlan?: boolean
   familyHandoverDetails?: boolean
+  previousTreatmentPeriods?: boolean
   createdById?: boolean
   updatedById?: boolean
   createdAt?: boolean
@@ -4604,6 +4647,7 @@ export type PatientAdmissionSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   followUpAppointmentDate?: boolean
   aftercarePlan?: boolean
   familyHandoverDetails?: boolean
+  previousTreatmentPeriods?: boolean
   createdById?: boolean
   updatedById?: boolean
   createdAt?: boolean
@@ -4691,6 +4735,7 @@ export type PatientAdmissionSelectScalar = {
   followUpAppointmentDate?: boolean
   aftercarePlan?: boolean
   familyHandoverDetails?: boolean
+  previousTreatmentPeriods?: boolean
   createdById?: boolean
   updatedById?: boolean
   createdAt?: boolean
@@ -4701,7 +4746,7 @@ export type PatientAdmissionSelectScalar = {
   dateReviewNote?: boolean
 }
 
-export type PatientAdmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"patientName" | "patientId" | "fatherName" | "age" | "gender" | "dateOfBirth" | "patientMobileNumber" | "fullAddress" | "occupation" | "maritalStatus" | "guardianName" | "guardianPhoneNumber" | "guardianEmail" | "guardianEmailVerified" | "guardianEmailVerifiedAt" | "guardianEmailVerificationNote" | "guardianEmailVerifiedById" | "statementEmailExcluded" | "statementEmailExclusionReason" | "lastSettledCutoffAt" | "patientPhotoUrl" | "patientPhotoKey" | "admissionDate" | "admissionTime" | "referredBy" | "admissionType" | "admissionStatus" | "mainAddiction" | "durationOfAddiction" | "previousRehabHistory" | "reasonForAdmission" | "assignedCounsellor" | "assignedRoomBedNo" | "alcoholConsumptionHistory" | "drugConsumptionHistory" | "substanceType" | "dailyConsumptionQuantity" | "consumptionFrequency" | "ageAtFirstUse" | "lastConsumptionDate" | "withdrawalSymptoms" | "previousRelapseHistory" | "familyAddictionHistory" | "previousMedicalIllness" | "currentMedicalProblems" | "previousSurgery" | "currentMedications" | "allergies" | "psychiatricHistory" | "sleepPattern" | "appetite" | "mentalHealthAssessment" | "doctorObservations" | "emergencyMedicalNotes" | "initialAssessmentDate" | "individualCounsellingSessions" | "familyCounsellingSessions" | "psychiatristConsultation" | "generalPhysicianConsultation" | "dailyProgressReport" | "behaviouralObservations" | "treatmentPlan" | "medicationRecords" | "recoveryProgress" | "dischargeDate" | "totalTreatmentDays" | "reasonForDischarge" | "counsellorFinalRemarks" | "doctorFinalRemarks" | "followUpAppointmentDate" | "aftercarePlan" | "familyHandoverDetails" | "createdById" | "updatedById" | "createdAt" | "updatedAt" | "patientAccountId" | "currentEpisodeId" | "needsDateReview" | "dateReviewNote", ExtArgs["result"]["patientAdmission"]>
+export type PatientAdmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"patientName" | "patientId" | "fatherName" | "age" | "gender" | "dateOfBirth" | "patientMobileNumber" | "fullAddress" | "occupation" | "maritalStatus" | "guardianName" | "guardianPhoneNumber" | "guardianEmail" | "guardianEmailVerified" | "guardianEmailVerifiedAt" | "guardianEmailVerificationNote" | "guardianEmailVerifiedById" | "statementEmailExcluded" | "statementEmailExclusionReason" | "lastSettledCutoffAt" | "patientPhotoUrl" | "patientPhotoKey" | "admissionDate" | "admissionTime" | "referredBy" | "admissionType" | "admissionStatus" | "mainAddiction" | "durationOfAddiction" | "previousRehabHistory" | "reasonForAdmission" | "assignedCounsellor" | "assignedRoomBedNo" | "alcoholConsumptionHistory" | "drugConsumptionHistory" | "substanceType" | "dailyConsumptionQuantity" | "consumptionFrequency" | "ageAtFirstUse" | "lastConsumptionDate" | "withdrawalSymptoms" | "previousRelapseHistory" | "familyAddictionHistory" | "previousMedicalIllness" | "currentMedicalProblems" | "previousSurgery" | "currentMedications" | "allergies" | "psychiatricHistory" | "sleepPattern" | "appetite" | "mentalHealthAssessment" | "doctorObservations" | "emergencyMedicalNotes" | "initialAssessmentDate" | "individualCounsellingSessions" | "familyCounsellingSessions" | "psychiatristConsultation" | "generalPhysicianConsultation" | "dailyProgressReport" | "behaviouralObservations" | "treatmentPlan" | "medicationRecords" | "recoveryProgress" | "dischargeDate" | "totalTreatmentDays" | "reasonForDischarge" | "counsellorFinalRemarks" | "doctorFinalRemarks" | "followUpAppointmentDate" | "aftercarePlan" | "familyHandoverDetails" | "previousTreatmentPeriods" | "createdById" | "updatedById" | "createdAt" | "updatedAt" | "patientAccountId" | "currentEpisodeId" | "needsDateReview" | "dateReviewNote", ExtArgs["result"]["patientAdmission"]>
 export type PatientAdmissionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
@@ -4802,6 +4847,7 @@ export type $PatientAdmissionPayload<ExtArgs extends runtime.Types.Extensions.In
     followUpAppointmentDate: Date | null
     aftercarePlan: string | null
     familyHandoverDetails: string | null
+    previousTreatmentPeriods: runtime.JsonValue | null
     createdById: string | null
     updatedById: string | null
     createdAt: Date
@@ -5309,6 +5355,7 @@ export interface PatientAdmissionFieldRefs {
   readonly followUpAppointmentDate: Prisma.FieldRef<"PatientAdmission", 'DateTime'>
   readonly aftercarePlan: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly familyHandoverDetails: Prisma.FieldRef<"PatientAdmission", 'String'>
+  readonly previousTreatmentPeriods: Prisma.FieldRef<"PatientAdmission", 'Json'>
   readonly createdById: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly updatedById: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly createdAt: Prisma.FieldRef<"PatientAdmission", 'DateTime'>

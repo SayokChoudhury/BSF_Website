@@ -1,3 +1,8 @@
+import {
+  DeleteObjectsCommand,
+  ListObjectVersionsCommand,
+  type S3Client,
+} from '@aws-sdk/client-s3';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +23,7 @@ import {
   encryptBackupStream,
 } from '../../src/infrastructure/backup/backup-crypto.util.js';
 import { selectBackupsToPrune } from '../../src/infrastructure/backup/backup-retention.util.js';
-import type { BackupStorageService } from '../../src/infrastructure/backup/backup-storage.service.js';
+import { BackupStorageService } from '../../src/infrastructure/backup/backup-storage.service.js';
 import {
   BackupService,
   buildSanitizedPgSpawnParams,
@@ -378,5 +383,98 @@ describe('Step 63 — Backup Env, AES-256-GCM Streaming Crypto & GFS Retention',
     expect(filtered).toContain('CONSTRAINT public admin_users_pkey');
     expect(filtered).toContain('FK CONSTRAINT public auth_sessions_user_id_fkey');
     expect(filtered).toContain('INDEX public idx_admin_users_email');
+  });
+
+  it('permanently deletes exact-match backup versions and delete markers from B2 and surfaces delete errors', async () => {
+    const cfg: BackupEnvConfig = {
+      databaseUrl: 'postgresql://bsf:pass@localhost:5432/bsf_prod_target',
+      encryptionKey: parseBackupEncryptionKey(TEST_HEX_KEY),
+      s3Endpoint: 'https://s3.us-east-005.backblazeb2.com',
+      s3Region: 'us-east-005',
+      s3Bucket: 'bsf-db-backups-preprod',
+      s3AccessKey: 'k',
+      s3SecretKey: 's',
+      keyPrefix: 'backups/postgres',
+      retentionDays: 5,
+      retentionWeeks: 0,
+      retentionMonths: 1,
+      pgDumpBin: 'pg_dump',
+      pgRestoreBin: 'pg_restore',
+    };
+
+    const sent: unknown[] = [];
+    const mockClient = {
+      send: vi.fn(async (cmd: unknown) => {
+        sent.push(cmd);
+        if (cmd instanceof ListObjectVersionsCommand) {
+          return {
+            IsTruncated: false,
+            Versions: [
+              { Key: 'backups/postgres/old.dump.enc', VersionId: 'v1' },
+              { Key: 'backups/postgres/old.dump.enc.keep', VersionId: 'other' },
+            ],
+            DeleteMarkers: [
+              { Key: 'backups/postgres/old.dump.enc', VersionId: 'dm1' },
+            ],
+          };
+        }
+        if (cmd instanceof DeleteObjectsCommand) {
+          return {
+            Deleted: cmd.input.Delete?.Objects?.map((o) => ({
+              Key: o.Key,
+              VersionId: o.VersionId,
+            })),
+            Errors: [],
+          };
+        }
+        return {};
+      }),
+    } as unknown as S3Client;
+
+    const storage = new BackupStorageService(cfg, mockClient);
+    const deletedCount = await storage.deleteObjects([
+      'backups/postgres/old.dump.enc',
+    ]);
+    expect(deletedCount).toBe(1);
+
+    const deleteCmd = sent.find(
+      (c): c is DeleteObjectsCommand => c instanceof DeleteObjectsCommand,
+    );
+    expect(deleteCmd?.input.Delete?.Objects).toEqual([
+      { Key: 'backups/postgres/old.dump.enc', VersionId: 'v1' },
+      { Key: 'backups/postgres/old.dump.enc', VersionId: 'dm1' },
+    ]);
+    expect(deleteCmd?.input.Delete?.Quiet).toBe(false);
+
+    // Partial failure in DeleteObjects response must throw instead of silently succeeding
+    const failingClient = {
+      send: vi.fn(async (cmd: unknown) => {
+        if (cmd instanceof ListObjectVersionsCommand) {
+          return {
+            IsTruncated: false,
+            Versions: [
+              { Key: 'backups/postgres/old.dump.enc', VersionId: 'v1' },
+            ],
+            DeleteMarkers: [],
+          };
+        }
+        return {
+          Deleted: [],
+          Errors: [
+            {
+              Key: 'backups/postgres/old.dump.enc',
+              VersionId: 'v1',
+              Code: 'AccessDenied',
+              Message: 'Access Denied',
+            },
+          ],
+        };
+      }),
+    } as unknown as S3Client;
+
+    const failingStorage = new BackupStorageService(cfg, failingClient);
+    await expect(
+      failingStorage.deleteObjects(['backups/postgres/old.dump.enc']),
+    ).rejects.toThrow(/AccessDenied/);
   });
 });

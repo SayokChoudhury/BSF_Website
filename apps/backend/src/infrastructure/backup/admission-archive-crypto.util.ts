@@ -101,6 +101,10 @@ function formatSqlValue(value: unknown): string {
   if (value instanceof Date) {
     return `'${value.toISOString()}'`;
   }
+  if (typeof value === 'object') {
+    const json = JSON.stringify(value);
+    return `'${json.replaceAll("'", "''")}'::jsonb`;
+  }
   const str = String(value);
   return `'${str.replaceAll("'", "''")}'`;
 }
@@ -206,6 +210,7 @@ const ADMISSION_SQL_COLUMNS: ReadonlyArray<{
   { prop: 'followUpAppointmentDate', col: 'follow_up_appointment_date' },
   { prop: 'aftercarePlan', col: 'aftercare_plan' },
   { prop: 'familyHandoverDetails', col: 'family_handover_details' },
+  { prop: 'previousTreatmentPeriods', col: 'previous_treatment_periods' },
   { prop: 'patientAccountId', col: 'patient_account_id' },
   { prop: 'currentEpisodeId', col: 'current_episode_id' },
   { prop: 'needsDateReview', col: 'needs_date_review' },

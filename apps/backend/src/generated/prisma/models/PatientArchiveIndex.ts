@@ -374,7 +374,6 @@ export type PatientArchiveIndexOrderByWithRelationInput = {
 export type PatientArchiveIndexWhereUniqueInput = Prisma.AtLeast<{
   id?: string
   episodeId?: string
-  archiveKey?: string
   AND?: Prisma.PatientArchiveIndexWhereInput | Prisma.PatientArchiveIndexWhereInput[]
   OR?: Prisma.PatientArchiveIndexWhereInput[]
   NOT?: Prisma.PatientArchiveIndexWhereInput | Prisma.PatientArchiveIndexWhereInput[]
@@ -386,6 +385,7 @@ export type PatientArchiveIndexWhereUniqueInput = Prisma.AtLeast<{
   admissionDate?: Prisma.DateTimeFilter<"PatientArchiveIndex"> | Date | string
   dischargeDate?: Prisma.DateTimeFilter<"PatientArchiveIndex"> | Date | string
   archiveBucket?: Prisma.StringFilter<"PatientArchiveIndex"> | string
+  archiveKey?: Prisma.StringFilter<"PatientArchiveIndex"> | string
   sidecarKey?: Prisma.StringNullableFilter<"PatientArchiveIndex"> | string | null
   archiveStatus?: Prisma.EnumAdmissionArchiveStatusFilter<"PatientArchiveIndex"> | $Enums.AdmissionArchiveStatus
   archiveChecksumSha256?: Prisma.StringNullableFilter<"PatientArchiveIndex"> | string | null
@@ -403,7 +403,7 @@ export type PatientArchiveIndexWhereUniqueInput = Prisma.AtLeast<{
   episode?: Prisma.XOR<Prisma.AdmissionEpisodeNullableScalarRelationFilter, Prisma.AdmissionEpisodeWhereInput> | null
   archivedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   restoredBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
-}, "id" | "episodeId" | "archiveKey">
+}, "id" | "episodeId">
 
 export type PatientArchiveIndexOrderByWithAggregationInput = {
   id?: Prisma.SortOrder

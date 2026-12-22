@@ -62,6 +62,8 @@ import {
   type ListAdmissionsQuery,
   listAdmissionsQuerySchema,
   patientNameParamSchema,
+  type RestoreAdmissionArchiveInput,
+  restoreAdmissionArchiveSchema,
   type UpdateAdmissionInput,
   updateAdmissionSchema,
   type UpdateGuardianEmailPreferencesInput,
@@ -146,6 +148,8 @@ export class AdmissionsController {
   async restoreArchive(
     @Param('archiveId', new ZodValidationPipe(archiveUuidParamSchema))
     archiveId: string,
+    @Body(new ZodValidationPipe(restoreAdmissionArchiveSchema))
+    body: RestoreAdmissionArchiveInput,
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
   ) {
@@ -153,6 +157,7 @@ export class AdmissionsController {
       archiveId,
       actor,
       extractRequestClientInfo(request),
+      body,
     );
   }
 

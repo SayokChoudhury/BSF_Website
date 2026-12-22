@@ -25,17 +25,18 @@ import {
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
 } from './admission-export.util.js';
-import type {
-  AdmissionExportQuery,
-  AdmissionSuggestionsQuery,
-  AdmissionSuggestionView,
-  CreateAdmissionInput,
-  ListAdmissionsQuery,
-  PatientAdmissionDetailView,
-  PatientAdmissionListItemView,
-  UpdateAdmissionInput,
-  UpdateGuardianEmailPreferencesInput,
-  VerifyGuardianEmailInput,
+import {
+  normalizePreviousTreatmentPeriods,
+  type AdmissionExportQuery,
+  type AdmissionSuggestionsQuery,
+  type AdmissionSuggestionView,
+  type CreateAdmissionInput,
+  type ListAdmissionsQuery,
+  type PatientAdmissionDetailView,
+  type PatientAdmissionListItemView,
+  type UpdateAdmissionInput,
+  type UpdateGuardianEmailPreferencesInput,
+  type VerifyGuardianEmailInput,
 } from './dto/admissions.dto.js';
 
 const MAX_ID_RETRIES = 5;
@@ -194,6 +195,9 @@ function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
     followUpAppointmentDate: toDateOnly(row.followUpAppointmentDate),
     aftercarePlan: row.aftercarePlan,
     familyHandoverDetails: row.familyHandoverDetails,
+    previousTreatmentPeriods: normalizePreviousTreatmentPeriods(
+      row.previousTreatmentPeriods,
+    ),
     createdById: row.createdById,
     updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
@@ -353,6 +357,14 @@ function buildAdmissionDataPayload(
     ...(input.aftercarePlan !== undefined ? { aftercarePlan: input.aftercarePlan } : {}),
     ...(input.familyHandoverDetails !== undefined
       ? { familyHandoverDetails: input.familyHandoverDetails }
+      : {}),
+    ...(input.previousTreatmentPeriods !== undefined
+      ? {
+          previousTreatmentPeriods:
+            input.previousTreatmentPeriods === null
+              ? Prisma.DbNull
+              : (input.previousTreatmentPeriods as unknown as Prisma.InputJsonValue),
+        }
       : {}),
   };
 }

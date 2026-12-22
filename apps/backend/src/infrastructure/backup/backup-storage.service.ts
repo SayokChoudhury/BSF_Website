@@ -7,6 +7,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   ListObjectsV2Command,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   S3Client,
   type _Object,
@@ -160,25 +161,99 @@ export class BackupStorageService {
   }
 
   async deleteObjects(keys: readonly string[]): Promise<number> {
-    const normalized = keys
-      .map((k) => k.replace(/^\/+/, ''))
-      .filter((k) => k.length > 0);
+    const normalized = Array.from(
+      new Set(
+        keys.map((k) => k.replace(/^\/+/, '')).filter((k) => k.length > 0),
+      ),
+    );
     if (normalized.length === 0) return 0;
 
-    let deleted = 0;
-    for (let i = 0; i < normalized.length; i += 1000) {
-      const batch = normalized.slice(i, i + 1000);
-      await this.client.send(
+    const toDelete: Array<{ Key: string; VersionId?: string }> = [];
+    const deletedKeys = new Set<string>();
+
+    for (const key of normalized) {
+      let listedOk = false;
+      try {
+        let keyMarker: string | undefined;
+        let versionIdMarker: string | undefined;
+
+        do {
+          const page = await this.client.send(
+            new ListObjectVersionsCommand({
+              Bucket: this.bucket,
+              Prefix: key,
+              KeyMarker: keyMarker,
+              VersionIdMarker: versionIdMarker,
+            }),
+          );
+          for (const version of page.Versions ?? []) {
+            if (version.Key === key && version.VersionId) {
+              toDelete.push({ Key: key, VersionId: version.VersionId });
+            }
+          }
+          for (const marker of page.DeleteMarkers ?? []) {
+            if (marker.Key === key && marker.VersionId) {
+              toDelete.push({ Key: key, VersionId: marker.VersionId });
+            }
+          }
+          if (!page.IsTruncated) break;
+          const nextKeyMarker = page.NextKeyMarker;
+          const nextVersionIdMarker = page.NextVersionIdMarker;
+          if (
+            nextKeyMarker === keyMarker &&
+            nextVersionIdMarker === versionIdMarker
+          ) {
+            break;
+          }
+          keyMarker = nextKeyMarker;
+          versionIdMarker = nextVersionIdMarker;
+        } while (keyMarker || versionIdMarker);
+        listedOk = true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[BackupStorageService] ListObjectVersions failed for "${key}" (${msg}); falling back to unversioned delete.`,
+        );
+      }
+
+      if (!listedOk) {
+        toDelete.push({ Key: key });
+      }
+    }
+
+    const errors: string[] = [];
+    for (let i = 0; i < toDelete.length; i += 1000) {
+      const batch = toDelete.slice(i, i + 1000);
+      const resp = await this.client.send(
         new DeleteObjectsCommand({
           Bucket: this.bucket,
           Delete: {
-            Objects: batch.map((Key) => ({ Key })),
-            Quiet: true,
+            Objects: batch,
+            Quiet: false,
           },
         }),
       );
-      deleted += batch.length;
+      for (const ok of resp.Deleted ?? []) {
+        if (ok.Key) deletedKeys.add(ok.Key);
+      }
+      if (!resp.Deleted && (!resp.Errors || resp.Errors.length === 0)) {
+        for (const item of batch) {
+          deletedKeys.add(item.Key);
+        }
+      }
+      for (const err of resp.Errors ?? []) {
+        errors.push(
+          `${err.Key ?? 'unknown'}${err.VersionId ? `@${err.VersionId}` : ''}: ${err.Code ?? 'Error'} ${err.Message ?? ''}`.trim(),
+        );
+      }
     }
-    return deleted;
+
+    if (errors.length > 0) {
+      throw new Error(
+        `Failed permanently deleting ${String(errors.length)} backup object(s) from "${this.bucket}": ${errors.join('; ')}`,
+      );
+    }
+
+    return deletedKeys.size;
   }
 }
