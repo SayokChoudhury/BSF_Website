@@ -395,6 +395,21 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
   });
 
   it('Phase E: writes invoices under <PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf and executes 3-calendar-month dry-run + live S3 retention purge', async () => {
+    await prisma.patientFinancialTransaction.create({
+      data: {
+        patientName: activeDueName,
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        currency: 'INR',
+        transactionAmountInr: '1000.00',
+        transactionDate: new Date('2026-08-15T00:00:00.000Z'),
+        transactionReason: 'Phase E August statement fixture',
+        status: 'COMPLETED',
+        isSettled: true,
+        settledAt: new Date('2026-08-15T00:00:00.000Z'),
+      },
+    });
+
     const queued = await batchProcessor.createSinglePatientStatementJob({
       patientName: activeDueName,
       preset: 'custom',

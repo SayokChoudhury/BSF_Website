@@ -687,7 +687,27 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
         create: vi.fn().mockResolvedValue({ id: 'job-unv-1' }),
       },
       patientFinancialTransaction: {
-        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(1),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-unv-1',
+            patientName: 'Unverified Guardian Patient',
+            transactionType: 'BILL',
+            category: 'TREATMENT_FEE',
+            currency: 'INR',
+            transactionAmountInr: '2000.00',
+            transactionDate: new Date('2026-10-15T00:00:00.000Z'),
+            transactionReason: 'Monthly fee',
+            paymentMethod: null,
+            referenceNo: null,
+            status: 'COMPLETED',
+            isSettled: true,
+            settledAt: new Date('2026-10-15T00:00:00.000Z'),
+            cancelledOrRefundedAt: null,
+            statusNote: null,
+            createdAt: new Date('2026-10-15T00:00:00.000Z'),
+          },
+        ]),
       },
       invoiceBatch: {
         create: vi.fn().mockResolvedValue({ id: 'batch-unv-1' }),
@@ -726,5 +746,58 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     expect(queued.created).toBe(true);
     expect(queued.batchId).toBe('batch-unv-1');
     expect(queued.statementId).toBe('stmt-unv-1');
+  });
+
+  it('rejects Queue PDF for any patient with zero transactions in the selected period (even when admitted before the period)', async () => {
+    const activePatient = {
+      patientName: 'No Tx Patient',
+      patientId: 'BSF-PAT-2026-0088',
+      admissionDate: new Date('2026-09-01T00:00:00.000Z'),
+      admissionStatus: 'Admitted',
+      assignedRoomBedNo: null,
+      dischargeDate: null,
+      lastSettledCutoffAt: null,
+      guardianEmail: 'g@example.com',
+      guardianEmailVerified: true,
+    };
+
+    const prismaMock = {
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue(activePatient),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(activePatient),
+      },
+      patientFinancialTransaction: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+    } as unknown as PrismaService;
+
+    const service = new FinanceStatementsService(
+      prismaMock,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { dispatchStatementWorker: vi.fn() } as unknown as GithubActionsDispatchService,
+    );
+
+    await expect(
+      service.generateSingleStatement(
+        {
+          patientName: 'No Tx Patient',
+          preset: 'custom',
+          fromDate: '2026-11-01',
+          toDate: '2026-11-30',
+          dispatchWorker: false,
+        },
+        actor,
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(/No financial transactions exist.*2026-11-01 to 2026-11-30/i);
+
+    await expect(
+      createSinglePatientStatementJobInDb(prismaMock as never, {
+        patientName: 'No Tx Patient',
+        preset: 'previous_month',
+        now: new Date('2026-12-18T10:00:00.000Z'),
+      }),
+    ).rejects.toThrow(/No financial transactions exist.*2026-11-01 to 2026-11-30/i);
   });
 });

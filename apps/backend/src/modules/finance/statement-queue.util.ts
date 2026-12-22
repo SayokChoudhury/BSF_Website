@@ -725,8 +725,9 @@ export async function createSinglePatientStatementJobInDb(
   });
 
   const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
+  const periodStartDateOnly = formatIstYyyyMmDd(period.periodStart);
   const periodEndDateOnly = formatIstYyyyMmDd(period.periodEnd);
-  if (!isFinalSettlement && admissionDateOnly > periodEndDateOnly) {
+  if (!isFinalSettlement) {
     const txCountInPeriod = await prisma.patientFinancialTransaction.count({
       where: {
         patientName: patient.patientName,
@@ -737,8 +738,13 @@ export async function createSinglePatientStatementJobInDb(
       },
     });
     if (txCountInPeriod === 0) {
+      if (admissionDateOnly > periodEndDateOnly) {
+        throw new Error(
+          `Patient "${patient.patientName}" was admitted on ${admissionDateOnly}, which is after the statement period ending ${periodEndDateOnly}, and has no financial transactions in that period. Only patients admitted on or before the selected month/period (or with prior transactions in that period) can be included.`,
+        );
+      }
       throw new Error(
-        `Patient "${patient.patientName}" was admitted on ${admissionDateOnly}, which is after the statement period ending ${periodEndDateOnly}, and has no financial transactions in that period. Only patients admitted on or before the selected month/period (or with prior transactions in that period) can be included.`,
+        `No financial transactions exist for patient "${patient.patientName}" in the selected period (${periodStartDateOnly} to ${periodEndDateOnly}). Queue PDF requires at least 1 transaction in the selected period.`,
       );
     }
   }

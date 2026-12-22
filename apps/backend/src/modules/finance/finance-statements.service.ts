@@ -449,23 +449,27 @@ export class FinanceStatementsService {
         lastSettledCutoffAt: exists.lastSettledCutoffAt,
       });
       const admissionDateOnly = exists.admissionDate.toISOString().slice(0, 10);
+      const periodStartDateOnly = formatIstYyyyMmDd(resolvedPeriod.periodStart);
       const periodEndDateOnly = formatIstYyyyMmDd(resolvedPeriod.periodEnd);
-      if (admissionDateOnly > periodEndDateOnly) {
-        const txCountInPeriod =
-          await this.prisma.patientFinancialTransaction.count({
-            where: {
-              patientName: exists.patientName,
-              transactionDate: {
-                gte: resolvedPeriod.periodStart,
-                lte: resolvedPeriod.periodEnd,
-              },
+      const txCountInPeriod =
+        await this.prisma.patientFinancialTransaction.count({
+          where: {
+            patientName: exists.patientName,
+            transactionDate: {
+              gte: resolvedPeriod.periodStart,
+              lte: resolvedPeriod.periodEnd,
             },
-          });
-        if (txCountInPeriod === 0) {
+          },
+        });
+      if (txCountInPeriod === 0) {
+        if (admissionDateOnly > periodEndDateOnly) {
           throw new BadRequestException(
             `Patient "${exists.patientName}" was admitted on ${admissionDateOnly}, which is after the selected statement period ending ${periodEndDateOnly}, and has no financial transactions in that period. Only patients admitted on or before the selected month/period (or with prior transactions in that period) can be queued.`,
           );
         }
+        throw new BadRequestException(
+          `No financial transactions exist for patient "${exists.patientName}" in the selected period (${periodStartDateOnly} to ${periodEndDateOnly}). Queue PDF requires at least 1 transaction in the selected period.`,
+        );
       }
     }
 

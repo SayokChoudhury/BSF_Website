@@ -39,6 +39,9 @@ describe('Step 64 Milestone 6 — Private S3 Invoice Bucket, Presigned URLs & UP
     await prisma.patientStatement.deleteMany({
       where: { patientName: syntheticPatientName },
     });
+    await prisma.patientFinancialTransaction.deleteMany({
+      where: { patientName: syntheticPatientName },
+    });
     await prisma.patientAdmission.deleteMany({
       where: { patientName: syntheticPatientName },
     });
@@ -74,6 +77,21 @@ describe('Step 64 Milestone 6 — Private S3 Invoice Bucket, Presigned URLs & UP
         admissionDate: new Date('2021-01-04'),
         admissionStatus: 'Admitted',
         patientPhotoKey: uploadedPhotoKey,
+      },
+    });
+
+    await prisma.patientFinancialTransaction.create({
+      data: {
+        patientName: syntheticPatientName,
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        currency: 'INR',
+        transactionAmountInr: '1500.00',
+        transactionDate: new Date('2021-02-01T00:00:00.000Z'),
+        transactionReason: 'E2E M6 treatment charge',
+        status: 'COMPLETED',
+        isSettled: true,
+        settledAt: new Date('2021-02-01T00:00:00.000Z'),
       },
     });
   });
