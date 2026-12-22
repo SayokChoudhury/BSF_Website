@@ -79,7 +79,7 @@ jobs:
           BSF_SUPABASE_MEDIA_BUCKET: ${{ secrets.BSF_SUPABASE_MEDIA_BUCKET }}
           BSF_SUPABASE_INVOICE_BUCKET: ${{ secrets.BSF_SUPABASE_INVOICE_BUCKET }}
           BSF_RESEND_API_KEY: ${{ secrets.BSF_RESEND_API_KEY }}
-          BSF_MAIL_FROM: ${{ vars.BSF_MAIL_FROM || 'Bolpur Shanti Foundation <onboarding@resend.dev>' }}
+          BSF_MAIL_FROM: ${{ secrets.BSF_MAIL_FROM || vars.BSF_MAIL_FROM || 'Bolpur Shanti Foundation <onboarding@resend.dev>' }}
           DATABASE_STORAGE_LIMIT_MB: ${{ vars.DATABASE_STORAGE_LIMIT_MB || '500' }}
           OBJECT_STORAGE_LIMIT_MB: ${{ vars.OBJECT_STORAGE_LIMIT_MB || '1000' }}
           STORAGE_MONITOR_COOLDOWN_HOURS: ${{ vars.STORAGE_MONITOR_COOLDOWN_HOURS || '24' }}

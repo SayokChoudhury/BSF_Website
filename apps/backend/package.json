@@ -6,6 +6,9 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "scripts": {
     "build": "nest build && node -e \"require('fs').cpSync('assets','dist/assets',{recursive:true})\" && npm --prefix admin-ui run build",
     "build:api": "nest build && node -e \"require('fs').cpSync('assets','dist/assets',{recursive:true})\"",
