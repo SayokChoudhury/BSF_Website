@@ -3,9 +3,9 @@
 
 | Metadata | Details |
 | :--- | :--- |
-| **Document Status** | Proposed — Pending Stakeholder Review & Approval |
-| **Version** | 2.0 (Detailed Technical Specification) |
-| **Date** | 2026-12-01 |
+| **Document Status** | Approved & Implemented (`Stages 0–8`, `Step 42B`, `Steps 62–64 Milestones 1–10`; Phase 1 Pre-Prod & Phase 2 Prod Deployment Next) |
+| **Version** | 2.1 (Synchronized with Implemented Codebase) |
+| **Date** | 2026-12-17 |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md) |
 | **Scope** | Full-Stack Decoupled Web Platform (Public Website + Backend Admin/API) |
 | **Execution Gate** | **No application code is written until this plan and Section 13 decisions/assumptions are approved.** |
@@ -47,7 +47,7 @@ Final confirmation of items tagged `DEC-*` occurs in Phase 2 prior to Phase 3/4 
 | **Email Transport** | **Resend HTTPS API (`resend` SDK via existing `ResendMailProvider`) & Optional Nodemailer SMTP (`MAIL_PROVIDER=smtp` dev fallback)** | Transactional password-reset links, enquiry alerts, and monthly PDF guardian statements over HTTPS port `443` (`ResendMailProvider` with custom domain `SPF`/`DKIM`/`DMARC` verified once for external Gmail/Yahoo/Rediffmail delivery; `SmtpMailProvider` kept strictly for local Mailpit / optional SMTP). | SMTP-only (blocked on Railway/VPS) |
 | **Observability** | **Pino (JSON logs with PII redaction) + Sentry** | Redacts `password`, `token`, `phone`, `email`, `message` fields automatically while capturing latency and errors. | Winston |
 | **Testing Stack** | **Vitest + Supertest + Playwright + `@axe-core/playwright` + Lighthouse CI** | Covers unit tests, API/RBAC integration tests against test PostgreSQL, E2E journeys, and automated WCAG 2.2 AA gates. | Jest + Cypress |
-| **Hosting & Infra** | **Frontend:** Vercel · **Backend:** Render / Railway (Phase 1) & GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS (+ 3 GB Swap, Phase 2) · **Database (Phase 1 & 2):** Separate Free No-Card Asia Managed PostgreSQL (Supabase `ap-south-1`/`ap-southeast-1` or Prisma Postgres `ap-southeast-1`) · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, zero DB RAM/backup load on VPS, free no-card managed PostgreSQL in Asia, reproducible local dev, and low-memory production footprint. (`DEC-04`) | Self-managed 4 GB VPS / Local VPS Postgres |
+| **Hosting & Infra** | **Phase 1 (Pre-Prod):** Frontend on Vercel · Backend + Admin UI on Railway · **Phase 2 (Production):** Both Frontend (`Next.js`) & Backend + Admin UI (`NestJS`) on GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS (+ 3 GB Swap, Nginx/PM2) · **Database (Phase 1 & 2):** Separate Free No-Card Asia Managed PostgreSQL (Supabase `ap-south-1`/`ap-southeast-1` or Prisma Postgres `ap-southeast-1`) · **Local Dev:** Docker Compose (Postgres + RustFS + Mailpit) | Independent scaling, zero DB/PDF worker load on VPS, free no-card managed PostgreSQL in Asia, reproducible local dev, and low-memory production footprint. (`DEC-04`) | Self-managed 4 GB VPS / Local VPS Postgres |
 
 ---
 
@@ -65,7 +65,7 @@ Final confirmation of items tagged `DEC-*` occurs in Phase 2 prior to Phase 3/4 
                      v                 |                 v
 +----------------------------------+   |   +-----------------------------------+
 |      PUBLIC FRONTEND APP         |   |   |    BACKEND MANAGEMENT APP         |
-|  (Next.js App Router - Vercel)   |   |   |  (Independent Node.js Hosting)    |
+|  (Next.js: Vercel / GoDaddy VPS) |   |   |  (Railway Pre-Prod / GoDaddy VPS) |
 |                                  |   |   |                                   |
 |  - SSR / ISR Public Pages        |   |   |  +-----------------------------+  |
 |  - Dynamic SEO / JSON-LD         |   |   |  |  Admin Panel UI (/admin)    |  |
@@ -238,7 +238,7 @@ erDiagram
 20. **`website_settings`**
     - `id` UUID PK, `key` VARCHAR(100) UNIQUE NOT NULL, `value_json` JSONB NOT NULL, `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_at` TIMESTAMPTZ.
     - *Standard Setting Keys & `value_json` Shapes:*
-      - `site_identity`: `{ "name": string, "tagline": string, "establishedYear": 2018, "logoMediaId": uuid|null, "faviconMediaId": uuid|null }`
+      - `site_identity`: `{ "name": string, "tagline": string, "establishedYear": 2018, "logoMediaId": uuid|null, "faviconMediaId": uuid|null, "chairmanName": string|null, "chairmanSignatureMediaId": uuid|null }` *(Chairman name & signature render on `SF-REP-04` PDF footer above `Authorised by`)*
       - `contact_info`: `{ "address": string, "city": "Bolpur", "district": "Birbhum", "state": "West Bengal", "phones": string[], "whatsappNumber": string, "email": string, "officeHours": string, "googleMapsEmbedUrl": string, "googleMapsLink": string }`
       - `social_links`: `{ "facebook": string|null, "instagram": string|null, "youtube": string|null, "linkedin": string|null }`
       - `seo_defaults`: `{ "defaultTitle": string, "titleTemplate": string, "defaultDescription": string, "ogImageMediaId": uuid|null }`
@@ -260,7 +260,7 @@ erDiagram
 23. **`patient_financial_transactions`** *(Step 42B Admin-Only INR Patient Finance Ledger)*
     - `id` UUID PK
     - `patient_name` VARCHAR(160) NOT NULL FK -> `patient_admissions.patient_name` (`ON UPDATE CASCADE ON DELETE RESTRICT`) — links every transaction to the Patient Account (`PATIENT_NAME` PK).
-    - `transaction_type` VARCHAR(30) NOT NULL (`BILL`, `PAYMENT`, `REFUND`; legacy types preserved in enum)
+    - `transaction_type` VARCHAR(30) NOT NULL (`BILL`, `PAYMENT`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`, `REFUND`)
     - `category` VARCHAR(40) NOT NULL (`TREATMENT_FEE`, `MEDICINE`, `DOCTOR_VISIT`, `ROOM_BOARD`, `DIAGNOSTICS`, `ADMISSION_ADVANCE`, `OTHER`)
     - `currency` VARCHAR(3) NOT NULL DEFAULT `'INR'` (`CHECK (currency = 'INR')`)
     - `transaction_amount_inr` NUMERIC(12, 2) NOT NULL (`CHECK (transaction_amount_inr > 0)`)
@@ -277,7 +277,7 @@ erDiagram
     - *Indexes:* `(patient_name, transaction_date DESC)`, `(status, transaction_date DESC)`, `(transaction_type)`.
 24. **Financial Statements, Durable Queue & Guardian Email Automation** *(Step 64 / Phase 0–13 Spec — see [`docs/financial-automation/database-design.md`](file:///d:/BSF%20Website/docs/financial-automation/database-design.md))*
     - Additive `patient_admissions` fields: `guardian_name`, `guardian_email_verified`, `guardian_email_verified_at`, `guardian_email_verification_method`, `guardian_email_verified_by`, `guardian_email_token_hash`, `guardian_email_token_expires_at`, `statement_email_excluded`, `statement_email_exclusion_reason`, `last_settled_cutoff_at`.
-    - `invoice_batches` (`idempotency_key UNIQUE`, partial unique index on `billing_year_month` for active monthly batches), `patient_statements` (`statement_number UNIQUE`, `is_final_settlement`), `patient_statement_versions` (immutable INR snapshot + `artifact_status`: `PENDING`/`GENERATING`/`UPLOADING`/`READY`/`FAILED` + private Supabase S3 metadata + `sha256_checksum`), `invoice_jobs` (`FOR UPDATE SKIP LOCKED` queue with lock expiry & exponential backoff), `email_campaigns`, and `email_delivery_jobs` (recipient snapshot, verified timestamp snapshot, `resend_sequence`, `provider_message_id`, partial unique index preventing duplicate initial sends).
+    - `invoice_batches` (`idempotency_key UNIQUE`, partial unique index `uq_monthly_invoice_batch_active` on `billing_year_month` WHERE `status IN ('PENDING', 'PROCESSING')` per migration `20261217160000_allow_reissued_monthly_batches` so completed monthly runs allow `reissue_existing` versioning), `patient_statements` (`statement_number UNIQUE`, `is_final_settlement`), `patient_statement_versions` (immutable INR snapshot + `artifact_status`: `PENDING`/`GENERATING`/`UPLOADING`/`READY`/`FAILED` + private Supabase S3 `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v<VERSION>.pdf` + `sha256_checksum`), `invoice_jobs` (`FOR UPDATE SKIP LOCKED` queue with lock expiry & exponential backoff), `email_campaigns`, and `email_delivery_jobs` (guardian-addressed recipient snapshot, verified timestamp snapshot, `resend_sequence`, `provider_message_id`, `Send Again` manual/campaign support).
 
 ### 4.4 RBAC Role-to-Permission Matrix
 
@@ -616,14 +616,14 @@ BSF Website/
   - **Low-Cost Compute Discipline:** `HealthController` executes a zero-write `SELECT 1` with `Cache-Control: no-store, no-cache, must-revalidate` (preventing CDN/proxy caching without writing WAL bloat). Polling every 6–12 hours keeps pause-on-inactivity providers (e.g. Supabase 7-day window) awake indefinitely while avoiding continuous 5-minute pings that would exhaust Neon's monthly compute-hour cap.
   - **Optional In-Process Timer:** Configurable `DB_KEEPALIVE_INTERVAL_MINUTES` (default `0` disabled; e.g. `720` when backend runs 24/7 on GoDaddy VPS PM2) using NestJS lifecycle hooks as an internal fallback.
 - **Free-of-Cost, No-Credit-Card Encrypted Database Backup & Restore Architecture:**
-  - **Isolated Private Object Storage (`$0/month`, No Credit Card Required):** Dedicated **private Backblaze B2 bucket** (`bsf-db-backups`, **10 GB always-free**, no credit card required to sign up and use private buckets, S3-compatible endpoint `https://s3.<region>.backblazeb2.com`, free egress up to 3× average monthly storage; strictly separate from public `bsf-media` / `bsf-prod-media` buckets and credentials). *(Zero-card alternatives: a separate private **Supabase Storage** S3-compatible bucket [`1 GB` free, no card] or **GitHub Actions Artifacts** [`500 MB` free, no card] if avoiding any extra vendor account.)*
+  - **Isolated Private Object Storage (`$0/month`, No Credit Card Required):** Dedicated **private Backblaze B2 buckets** — `bsf-db-backups-preprod` for Phase 1 Pre-Production and `bsf-db-backups-prod` for Phase 2 Production (**10 GB always-free**, no credit card required to sign up and use private buckets, S3-compatible endpoint `https://s3.<region>.backblazeb2.com`, free egress up to 3× average monthly storage; strictly separate from `bsf-preprod-media` / `bsf-prod-media` and `bsf-preprod-invoices` / `bsf-prod-invoices` buckets and credentials). *(Zero-card alternatives: a separate private **Supabase Storage** S3-compatible bucket [`1 GB` free, no card] or **GitHub Actions Artifacts** [`500 MB` free, no card] if avoiding any extra vendor account.)*
   - **Encryption & Privacy Safeguard (Mandatory for Step 42B & Enquiry PII):** `pg_dump --format=custom --no-owner --no-acl` streams directly through Node `crypto` **AES-256-GCM** encryption (`BACKUP_ENCRYPTION_KEY`, random 12-byte IV, 16-byte auth tag) and SHA-256 checksum calculation using `stream.pipeline` (constant low RAM footprint safe on `1 vCPU / 2 GB` VPS). Raw unencrypted `.sql`/`.dump` files are never uploaded.
   - **Backup Key Layout & GFS Retention:** Stored under `backups/postgres/daily/YYYY/MM/bsf_db_<timestamp>.dump.enc` + companion non-PII `.meta.json` (SHA-256, size, Prisma migration head, timestamp). Automated retention prunes objects beyond **14 daily**, **4 weekly** (Sundays), and **3 monthly** (1st of month) snapshots so usage stays well inside the 10 GB free tier.
-  - **Automated Schedule & Manual Trigger (GitHub Actions for Both Phase 1 & Phase 2):** Daily GitHub Actions backup workflow (`.github/workflows/db-backup.yml` at `02:00 AM IST` + `workflow_dispatch` before schema migrations) backs up the separate managed Asia PostgreSQL database with **zero CPU/RAM load on the GoDaddy VPS**. Workflow installs `postgresql-client-17` and connects over IPv4 TLS using `BACKUP_DATABASE_URL` (Supabase **IPv4 Session Pooler `:5432`** with `?sslmode=require&uselibpqcompat=true` because Supabase direct host is IPv6-only on free tier and Transaction Pooler `:6543` breaks `pg_dump`, or Prisma Postgres **Direct URL** `db.prisma.io:5432`).
+  - **Automated Schedule & Manual Trigger (GitHub Actions for Both Phase 1 & Phase 2):** Daily GitHub Actions backup workflow (`.github/workflows/db-backup.yml` at `02:00 AM IST` + `workflow_dispatch` before schema migrations) backs up the separate managed Asia PostgreSQL database with **zero CPU/RAM load on the GoDaddy VPS**. Workflow installs `postgresql-client-17` and connects over IPv4 TLS using `BACKUP_DATABASE_URL` (Supabase **IPv4 Session Pooler `:5432`** with `?sslmode=require`, or Prisma Postgres **Direct URL** `db.prisma.io:5432`; `db:backup` automatically strips unsupported libpq query parameters such as `uselibpqcompat` before spawning `pg_dump`).
   - **Safe Restore Service & Free Monthly Verification Drill:**
-    - `db:restore` CLI downloads target `.dump.enc` + `.meta.json`, verifies SHA-256 checksum and AES-256-GCM auth tag **before** touching any DB, requires explicit `--confirm-target=<db_name>` safety guard to prevent accidental production overwrite, streams decrypted output into `pg_restore --clean --if-exists --no-owner --no-acl`, and validates `_prisma_migrations` + core row counts. (Destructive restores remain CLI/SSH-only, never exposed as an HTTP web endpoint.)
+    - `db:restore` CLI downloads target `.dump.enc` + `.meta.json`, verifies SHA-256 checksum and AES-256-GCM auth tag **before** touching any DB, requires explicit `--confirm-target=<db_name>` safety guard to prevent accidental production overwrite, streams decrypted output into `pg_restore --clean --if-exists --no-owner --no-acl`, gracefully ignores benign Supabase-managed extension/role DDL during standard PostgreSQL container drills (e.g., `supabase_vault`), and validates `_prisma_migrations` + core row counts. (Destructive restores remain CLI/SSH-only, never exposed as an HTTP web endpoint.)
     - Monthly GitHub Actions restore-drill workflow (`.github/workflows/db-restore-drill.yml`, + `workflow_dispatch`) restores the latest encrypted B2 backup into an ephemeral `postgres:16-alpine` service container in CI (`$0`, no card) and verifies `prisma migrate status` and table integrity.
-- **Rollback Strategy:** Zero-downtime deployment with immutable previous artifacts on Vercel and Backend host; expand-and-contract migrations only (no destructive column drops in the same release as code changes).
+- **Rollback Strategy:** Zero-downtime deployment with immutable previous artifacts on Vercel/Railway (Pre-Prod) and GoDaddy VPS release-tag rollback via PM2 (Prod); expand-and-contract migrations only (no destructive column drops in the same release as code changes).
 
 ---
 
@@ -638,30 +638,30 @@ Designed cleanly without complicating Release 1:
 
 ## 11. PHASE-BY-PHASE IMPLEMENTATION ROADMAP
 
-1. **Phase 1: Requirement Analysis** *(Current)* — Confirm `INF-01`–`INF-05` inputs or approve structured placeholders.
-2. **Phase 2: System Architecture** — Approve this `architecturePlan.md` and `DEC-01`–`DEC-04`; generate formal `schema.prisma` and OpenAPI skeleton.
-3. **Phase 3: UI/UX Development** — Finalise calm design tokens, typography, responsive wireframes, and WCAG-compliant component specs.
-4. **Phase 4: Frontend Development** — Implement `apps/frontend` routes, SEO/JSON-LD, forms, and typed API client with graceful fallbacks.
-5. **Phase 5: Backend Development** — Implement `apps/backend` auth, RBAC, dashboard, enquiry workflow, CMS, media pipeline, settings, audit logs, and Admin UI.
-6. **Phase 6: Database Integration** — Finalise migrations, indexes, `CHECK` constraints, and `prisma/seed.ts`.
-7. **Phase 7: Integration** — Wire local/staging frontend and backend, verify CORS, cookies/tokens, preview tokens, and on-demand ISR revalidation.
-8. **Phase 8: Quality Assurance** — Execute Vitest, Supertest, Playwright E2E, Axe WCAG 2.2 AA, OWASP security checks, and Lighthouse Core Web Vitals.
-9. **Phase 9: Deployment** — Deploy `apps/frontend` and `apps/backend` independently with SSL, managed PostgreSQL, and object storage.
-10. **Phase 10: Production Verification** — Smoke-test live pages, `/api/v1/health`, enquiry submission, RBAC enforcement, backups, and Sentry alerts.
+1. **Phase 1: Requirement Analysis** *(Completed)* — Confirmed initial decisions `DEC-01`–`DEC-07` and structured placeholders `INF-01`–`INF-05`.
+2. **Phase 2: System Architecture** *(Completed)* — Approved `architecturePlan.md`, `schema.prisma`, RBAC matrix, and OpenAPI baseline.
+3. **Phase 3: UI/UX Development** *(Completed)* — Calm design tokens, responsive Stitch layouts, and WCAG 2.2 AA primitives.
+4. **Phase 4: Frontend Development** *(Completed)* — Implemented `apps/frontend` routes, SEO/JSON-LD, forms, and typed API client with graceful fallbacks.
+5. **Phase 5: Backend Development** *(Completed)* — Implemented `apps/backend` auth, RBAC, dashboard, enquiry workflow, CMS, media pipeline, settings, audit logs, Admin UI, Step 42B Admissions/Finance, and Step 64 automated `SF-REP-04` PDF/email workers.
+6. **Phase 6: Database Integration** *(Completed)* — Applied 7 Prisma migrations, partial indexes, `CHECK` constraints, and `prisma/seed.ts`.
+7. **Phase 7: Integration** *(Completed)* — Wired frontend/backend CORS, cookies/CSRF, preview tokens, ISR revalidation, S3 media/invoices, and Resend HTTPS email + webhooks.
+8. **Phase 8: Quality Assurance** *(Implemented & Unit-Verified)* — Executed Vitest unit suites (`31/31` backend files / `177` tests; `7/7` frontend files / `24` tests), `oxlint` (`0` warnings/errors), integration suites, Playwright E2E, and Axe WCAG checks (`Step 54–56`).
+9. **Phase 9: Deployment** *(Next — Pre-Prod → Sign-Off → Production)* — Deploy Phase 1 (Vercel + Railway + `bsf-preprod` + `bsf-db-backups-preprod`), complete sign-off, then deploy Phase 2 Production (`apps/frontend` + `apps/backend` on GoDaddy VPS + `bsf-prod` + `bsf-db-backups-prod`).
+10. **Phase 10: Production Verification** *(Pending Phase 2 Go-Live)* — Smoke-test live pages, `/api/v1/health`, enquiry submission, RBAC enforcement, off-VPS monthly financial schedulers, encrypted B2 backups/restore drills, and Sentry alerts.
 
 ---
 
 ## 12. DELIVERABLES CHECKLIST (MAPPING TO PROBLEM STATEMENT SECTION 15)
 
-- [ ] Responsive Public Website (`apps/frontend`)
-- [ ] Independently Deployed Backend Management App (`apps/backend`)
-- [ ] Administrative Dashboard, CMS, Enquiry, Staff, Media, Announcement, Blog & FAQ Modules
-- [ ] PostgreSQL Schema, Migrations & Seed Scripts
-- [ ] OpenAPI/Swagger Documentation
-- [ ] Server-Enforced Auth, RBAC & Immutable Audit Logs
-- [ ] Vitest, API Integration & Playwright E2E Test Suites
-- [ ] SEO (`sitemap.xml`, `robots.txt`, JSON-LD) & WCAG 2.2 AA Implementation
-- [ ] `.env.example` Templates, Deployment, Backup/Recovery & Maintenance Docs
+- [x] Responsive Public Website (`apps/frontend`)
+- [x] Independently Deployed Backend Management App (`apps/backend`)
+- [x] Administrative Dashboard, CMS, Enquiry, Staff, Media, Announcement, Blog, FAQ, Admissions & Patient Finance (`Step 42B` + `Step 64`) Modules
+- [x] PostgreSQL Schema, 7 Versioned Migrations & Idempotent Seed Scripts
+- [x] OpenAPI/Swagger Documentation (`NODE_ENV !== 'production'`)
+- [x] Server-Enforced Auth (`HttpOnly` sessions + CSRF), RBAC & Immutable Audit Logs
+- [x] Vitest Unit, API Integration & Playwright E2E / Axe Test Suites
+- [x] SEO (`sitemap.xml`, `robots.txt`, JSON-LD) & WCAG 2.2 AA Implementation
+- [x] `.env.example` Templates, Deployment (`deploymentPlan.md`), Backup/Recovery & Financial Runbook Docs (`docs/financial-automation/`)
 
 ---
 
@@ -672,7 +672,7 @@ Designed cleanly without complicating Release 1:
 1. **`DEC-01` Repository Layout — `Approved`:** Independent directories `apps/frontend` and `apps/backend` inside `d:\BSF Website` (separate `package.json`, `.env`, CI workflows, and deploys, zero shared runtime code).
 2. **`DEC-02` Backend Stack Choice — `Approved`:** **Option A — NestJS REST API + co-hosted React/Vite Admin SPA** (`/admin`).
 3. **`DEC-03` Auth Transport Strategy — `Approved`:** **`HttpOnly` Secure session cookies** backed by `auth_sessions` in PostgreSQL with CSRF protection (designed for custom domain + `admin.` subdomain).
-4. **`DEC-04` Hosting Providers — `Approved`:** **Vercel** (Frontend), **Railway** (Phase 1 Backend) / **GoDaddy 2 GB VPS** (Phase 2 App Host), **Separate Free No-Card Managed PostgreSQL in Asia** (Supabase `ap-south-1`/`ap-southeast-1` or Prisma Postgres `ap-southeast-1`, isolated `bsf-preprod` & `bsf-prod` projects — never on Railway Postgres or GoDaddy VPS), and **Supabase Storage / Cloudflare R2** (Media Storage).
+4. **`DEC-04` Hosting Providers — `Approved`:** **Vercel + Railway** (Phase 1 Pre-Production Frontend & Backend), **GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS** (Phase 2 Production Frontend + Backend + Admin UI behind Nginx/PM2; off-VPS financial PDF/Email workers on GitHub Actions), **Separate Free No-Card Managed PostgreSQL in Asia** (Supabase `ap-south-1`/`ap-southeast-1` or Prisma Postgres `ap-southeast-1`, isolated `bsf-preprod` & `bsf-prod` projects — never on Railway Postgres or GoDaddy VPS), and **Supabase Storage / Cloudflare R2** (Media & Private Invoice Storage).
 5. **`DEC-06` Free-Cost, No-Card DB Keepalive & Encrypted Backup/Restore — `Approved`:** Zero-cost keepalive polling via scheduled GitHub Actions / `cron-job.org` targeting `GET /api/v1/health` (`SELECT 1`, `Cache-Control: no-store`), plus streaming AES-256-GCM encrypted `pg_dump` backups to a private **Backblaze B2** bucket (`10 GB` free, **no credit card required**, S3-compatible; with private Supabase Storage `1 GB` or GitHub Actions artifacts `500 MB` as zero-card alternatives) with GFS pruning, guarded CLI `pg_restore`, and free CI ephemeral restore drills.
 6. **`DEC-07` Off-VPS Playwright `SF-REP-04` PDF Generation, Private Supabase S3 Storage, PostgreSQL `SKIP LOCKED` Queue & Verified Guardian Email — `Approved (Phase 0 Locked 2026-12-15)`:** Full specification documented in [`docs/financial-automation/`](file:///d:/BSF%20Website/docs/financial-automation/discovery-report.md). Uses Option A Wallet math (`BigInt` paise, 6 transaction types), offloads Playwright/Chromium `SF-REP-04` rendering (`CONCURRENCY=1`, public repo, zero-PII logs) to GitHub Actions, archives issued monthly & discharge PDFs in strictly private Supabase S3 (`bsf-preprod-invoices` in `ap-northeast-1` / `bsf-prod-invoices`) accessed via `60–300s` Admin presigned URLs while keeping ad-hoc Custom/Overall Admin Finance views unstored, requires Admin manual guardian verification + opt-out, attaches PDFs directly via Resend (`<= 90/day` throttle), and runs 1st-of-month IST schedulers (`10:30 AM` & `12:00 PM IST`).
 

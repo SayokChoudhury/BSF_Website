@@ -633,12 +633,12 @@ model PatientAdmission {
   age                           Int?
   gender                        String?   @db.VarChar(40)
   dateOfBirth                   DateTime? @map("date_of_birth") @db.Date
-  mobileNumber                  String?   @map("mobile_number") @db.VarChar(40)
+  patientMobileNumber           String?   @map("patient_mobile_number") @db.VarChar(40)
   fullAddress                   String?   @map("full_address") @db.Text
   occupation                    String?   @db.VarChar(120)
   maritalStatus                 String?   @map("marital_status") @db.VarChar(40)
-  emergencyContactNumber        String?   @map("emergency_contact_number") @db.VarChar(40)
   guardianName                  String?   @map("guardian_name") @db.VarChar(160)
+  guardianPhoneNumber           String?   @map("guardian_phone_number") @db.VarChar(40)
   guardianEmail                 String?   @map("guardian_email") @db.VarChar(255)
   guardianEmailVerified         Boolean   @default(false) @map("guardian_email_verified")
   guardianEmailVerifiedAt       DateTime? @map("guardian_email_verified_at") @db.Timestamptz

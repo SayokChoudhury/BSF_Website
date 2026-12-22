@@ -455,13 +455,16 @@ export async function ensureMonthlyBatchInDb(
   let newlyQueuedCount = 0;
   let reissuedCount = 0;
 
+  const periodEndDateOnly = formatIstYyyyMmDd(period.periodEnd);
+
   for (const patient of verifiedPatients) {
     if (!patient.guardianEmail?.trim()) {
       continue;
     }
     verifiedPatientsInDb += 1;
 
-    if (patient.admissionDate > period.periodEnd) {
+    const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
+    if (admissionDateOnly > periodEndDateOnly) {
       skippedPostPeriodAdmission += 1;
       continue;
     }
@@ -713,6 +716,14 @@ export async function createSinglePatientStatementJobInDb(
     lastSettledCutoffAt: patient.lastSettledCutoffAt,
     referenceDate: now,
   });
+
+  const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
+  const periodEndDateOnly = formatIstYyyyMmDd(period.periodEnd);
+  if (!isFinalSettlement && admissionDateOnly > periodEndDateOnly) {
+    throw new Error(
+      `Patient "${patient.patientName}" was admitted on ${admissionDateOnly}, which is after the statement period ending ${periodEndDateOnly}. Only patients admitted on or before the selected month/period can be included.`,
+    );
+  }
 
   const stmtIdempotencyKey = isFinalSettlement
     ? `STMT:DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(period.periodEnd)}`

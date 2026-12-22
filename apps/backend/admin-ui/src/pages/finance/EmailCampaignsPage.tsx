@@ -126,6 +126,8 @@ export function EmailCampaignsPage() {
   );
   const [batches, setBatches] = React.useState<InvoiceBatchSummaryView[]>([]);
   const [selectedBatchId, setSelectedBatchId] = React.useState('');
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
   const [preview, setPreview] =
     React.useState<BatchRecipientPreviewResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -143,10 +145,11 @@ export function EmailCampaignsPage() {
     setError(null);
     try {
       const [campRes, batchRes] = await Promise.all([
-        fetchEmailCampaigns({ page: 1, limit: 5 }),
+        fetchEmailCampaigns({ page, limit: 5 }),
         fetchInvoiceBatches({ page: 1, limit: 25 }),
       ]);
       setCampaigns(campRes.data.items);
+      setTotalPages(Math.max(1, campRes.data.meta.totalPages || 1));
       setBatches(batchRes.data.items);
       if (!selectedBatchId && batchRes.data.items[0]) {
         setSelectedBatchId(batchRes.data.items[0].id);
@@ -160,7 +163,7 @@ export function EmailCampaignsPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedBatchId]);
+  }, [page, selectedBatchId]);
 
   React.useEffect(() => {
     void loadData();
@@ -422,7 +425,7 @@ export function EmailCampaignsPage() {
         <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F4] pb-3">
           <CardTitle className="text-base">Statement Email Campaigns</CardTitle>
           <span className="text-xs text-[#4A5D5B]">
-            Showing up to 5 latest campaigns · completed campaigns older than 6
+            Showing 5 campaigns per page · completed campaigns older than 6
             months are automatically pruned
           </span>
         </CardHeader>
@@ -458,7 +461,7 @@ export function EmailCampaignsPage() {
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1A2423]">
                           <span>{formatCampaignTitle(camp)}</span>
-                          {idx === 0 ? (
+                          {page === 1 && idx === 0 ? (
                             <Badge variant="brand">Latest</Badge>
                           ) : null}
                         </div>
@@ -576,6 +579,33 @@ export function EmailCampaignsPage() {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-between border-t border-[#F1F5F4] px-4 py-3 text-xs">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
       <ExpensiveActionConfirmModal

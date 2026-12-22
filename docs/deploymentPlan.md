@@ -13,9 +13,9 @@
 | **Deployment Strategy** | **2-Phase Rollout:** Phase 1 Pre-Production (Vercel + Railway) → Sign-Off → Phase 2 Production (GoDaddy VPS) |
 | **Phase 1 Status** | `[ ] Not Started` (Pre-Production: Frontend on Vercel, Backend + Admin UI on Railway, DB on Free Asia Managed PostgreSQL) |
 | **Phase 1 Sign-Off** | `[ ] Pending Verification & Stakeholder Approval` |
-| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy VPS for Apps + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups) |
-| **Document Version** | `1.6` |
-| **Last Updated** | `2026-12-16` |
+| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy 1 vCPU / 2 GB RAM VPS for Frontend + Backend + Admin UI + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups & Financial Workers) |
+| **Document Version** | `1.11` |
+| **Last Updated** | `2026-12-17` |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) |
 
 ---
@@ -33,7 +33,7 @@ This project is split into **two independent applications** inside one folder (`
 ### Why Two Deployment Phases?
 
 - **Phase 1 — Pre-Production (Vercel + Railway):**
-  We deploy first to cloud platforms (**Vercel** for the Public Website, **Railway** for the Backend + Admin Portal + PostgreSQL). These platforms handle HTTPS certificates, Node.js runtime, and deployments automatically in minutes so the foundation team can review the live site, test enquiry workflows, upload media, and replace `[PLACEHOLDER]` text safely before public launch.
+  We deploy first to cloud platforms (**Vercel** for the Public Website, **Railway** for the Backend + Admin Portal, and a **separate free Asia Managed PostgreSQL** service for the database). These platforms handle HTTPS certificates, Node.js runtime, and deployments automatically in minutes so the foundation team can review the live site, test enquiry workflows, upload media, and replace `[PLACEHOLDER]` text safely before public launch.
 - **Phase 2 — Production (GoDaddy Virtual Private Server):**
   Only **after Phase 1 is verified and signed off**, we deploy the final production system onto a **GoDaddy VPS** using the foundation's official domain (`https://<foundation-domain>`) and admin subdomain (`https://admin.<foundation-domain>`), with automated HTTPS (Let's Encrypt SSL), firewall rules, process monitoring, and tested backups.
 
@@ -640,7 +640,7 @@ Log in as the `deploy` user on the VPS:
    - Log into the Admin Portal CMS and populate verified official foundation details:
      - Registered name, establishment story (since 2018), vision, mission, and core values.
      - Verified Bolpur street address, phone numbers, WhatsApp number, email, office hours, and Google Maps coordinates.
-     - Verified rehabilitation services (enforcing clinical review flags where applicable), verified team profiles, official brand logo, consent-documented photos/testimonials, and approved privacy/terms/donation copy.
+     - Verified rehabilitation services (enforcing clinical review flags where applicable), verified team profiles, official brand logo, favicon, **Chairman Name & Signature** upload under `/admin/settings` **Identity & Logo** (rendered on `SF-REP-04` PDF invoice footers), consent-documented photos/testimonials, and approved privacy/terms/donation copy.
 3. **Production Smoke Test Checklist:**
    - [ ] `https://<foundation-domain>` and `https://admin.<foundation-domain>` show valid HTTPS padlocks (`www` redirects cleanly to canonical origin).
    - [ ] `https://admin.<foundation-domain>/api/v1/health` returns `200 OK` with `"db": "up"`.
@@ -659,7 +659,7 @@ Log in as the `deploy` user on the VPS:
    - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload all`; note: keep database migrations forward-compatible / non-destructive).
 5. **Documentation & Step 42B Verification:**
    - [ ] Mark all core Phases complete in [context.md](file:///d:/BSF%20Website/docs/context.md) and update the status tables at the top of this file.
-   - [ ] Confirm Step 42B migrations (`patient_admissions` including `admission_status`, `guardian_email`, and S3 `patient_photo_url`/`patient_photo_key` outside `media_assets`, plus `patient_financial_transactions`) are applied via `npx prisma migrate deploy` and `/admin/admissions` + `/admin/finance` work for `SUPER_ADMIN` and `ADMIN`.
+   - [ ] Confirm Step 42B & Step 64 migrations (all 7 Prisma migrations through `20261217160000_allow_reissued_monthly_batches`, including `patient_admissions`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, and `email_delivery_jobs`) are applied via `npx prisma migrate deploy` and `/admin/admissions` + `/admin/finance` work for `SUPER_ADMIN` and `ADMIN`.
 
 #### Phase 2 Production Go-Live Sign-Off Record
 
@@ -894,3 +894,5 @@ You do **not** need Linux or DevOps experience to keep the platform healthy. Fol
 | `1.7` | `2026-12-16` | Sayok | Documented running `npx prisma migrate deploy` before `npx prisma db seed` (fixing `P2021: The table public.permissions does not exist` on fresh Supabase DBs), added Windows `railway.cmd` guidance in **§4.3** & **§6.3**, and clarified Supabase `.storage.supabase.co/storage/v1/s3` (`STORAGE_ENDPOINT`) vs `.supabase.co/storage/v1/object/public/...` (`STORAGE_PUBLIC_BASE_URL`) in **§4.2** & **§6.3**. |
 | `1.8` | `2026-12-16` | Sayok | Separated Backblaze B2 private backup buckets into **`bsf-db-backups-preprod`** (Phase 1 Pre-Production) and **`bsf-db-backups-prod`** (Phase 2 Production, isolated bucket + Application Key) across **§4.4–§4.5**, **§5.4**, **§5.7**, **§6.2.6**, **§6.2.8**, and **§6.3**. |
 | `1.9` | `2026-12-17` | Sayok | Added step-by-step manual testing instructions for **Financial Statement Monthly Scheduler (`financial-statement-scheduler.yml`)** and **Financial Email Monthly Dispatcher (`financial-email-scheduler.yml`)** in **§4.5** (Pre-Production checklist), **§5.7** (Production checklist), and **§6.2.7 F** (detailed non-expert `workflow_dispatch` guide), and noted `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v1.pdf` naming and UI guardian verification visibility. |
+| `1.10` | `2026-12-17` | Sayok | Aligned **Phase 1** vs **Phase 2** hosting descriptions across [`deploymentPlan.md`](file:///d:/BSF%20Website/docs/deploymentPlan.md) and [`architecturePlan.md`](file:///d:/BSF%20Website/docs/architecturePlan.md): **Vercel** (Frontend) + **Railway** (Backend) apply strictly to **Phase 1 Pre-Production**, while **Phase 2 Production** hosts both Public Frontend (`Next.js`) and Backend + Admin UI (`NestJS`) on the **GoDaddy 1 vCPU / 2 GB RAM VPS** with external Free Asia Managed PostgreSQL and GitHub Actions workers/backups. |
+| `1.11` | `2026-12-17` | Sayok | Added **Chairman Name & Signature** upload note (`/admin/settings` → **Identity & Logo** for `SF-REP-04` PDF branding) and synchronized Step 42B / Step 64 migration verification through `20261217160000_allow_reissued_monthly_batches` in **§5.7**. |

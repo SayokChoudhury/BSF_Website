@@ -45,12 +45,12 @@ const SAMPLE_ADMISSION: PatientAdmissionDetailView = {
   age: 32,
   gender: 'Male',
   dateOfBirth: '1994-05-14',
-  mobileNumber: '+91 9876543210',
+  patientMobileNumber: '+91 9876543210',
   fullAddress: 'Bolpur, Birbhum, West Bengal',
   occupation: 'Accountant',
   maritalStatus: 'Married',
-  emergencyContactNumber: '+91 9876543211',
   guardianName: 'Subrata Sen',
+  guardianPhoneNumber: '+91 9876543211',
   guardianEmail: 'guardian.sen@example.com',
   guardianEmailVerified: false,
   guardianEmailVerifiedAt: null,
@@ -131,6 +131,8 @@ describe('Step 42B Admissions DTO & Exporters', () => {
   it('generates Simple Text (.txt) and OpenXML Word (.docx) admission documents with guardianEmail & Admission Status in Section 2', () => {
     const txt = buildAdmissionTextDocument(SAMPLE_ADMISSION).toString('utf8');
     expect(txt).toContain('1. PATIENT PERSONAL INFORMATION');
+    expect(txt).toContain('Patient Mobile Number: +91 9876543210');
+    expect(txt).toContain('Guardian Phone Number: +91 9876543211');
     expect(txt).toContain('Guardian Email Address: guardian.sen@example.com');
     expect(txt).toContain('2. ADMISSION INFORMATION');
     expect(txt).toContain('Admission Status: Active');
@@ -170,12 +172,12 @@ describe('Step 42B Admissions DTO & Exporters', () => {
       age: null,
       gender: null,
       dateOfBirth: null,
-      mobileNumber: null,
+      patientMobileNumber: null,
       fullAddress: null,
       occupation: null,
       maritalStatus: null,
-      emergencyContactNumber: null,
       guardianName: null,
+      guardianPhoneNumber: null,
       guardianEmail: null,
       guardianEmailVerified: false,
       guardianEmailVerifiedAt: null,
@@ -413,14 +415,15 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
       }),
     ).toThrow();
 
-    const validExpense = createFinanceTransactionSchema.parse({
-      patientName: 'Aarav Sen',
-      transactionType: 'EXPENSE',
-      transactionAmountInr: 500,
-      transactionDate: '2026-12-08',
-      transactionReason: 'Pharmacy medicine expense',
-    });
-    expect(validExpense.transactionType).toBe('EXPENSE');
+    expect(() =>
+      createFinanceTransactionSchema.parse({
+        patientName: 'Aarav Sen',
+        transactionType: 'EXPENSE',
+        transactionAmountInr: 500,
+        transactionDate: '2026-12-08',
+        transactionReason: 'Direct Expense removed from entry UI',
+      }),
+    ).toThrow();
 
     const validAdjustment = createFinanceTransactionSchema.parse({
       patientName: 'Aarav Sen',

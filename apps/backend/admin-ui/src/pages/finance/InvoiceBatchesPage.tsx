@@ -40,6 +40,8 @@ export function InvoiceBatchesPage() {
 
   const [items, setItems] = React.useState<InvoiceBatchSummaryView[]>([]);
   const [statusFilter, setStatusFilter] = React.useState<StatementBatchStatus | ''>('');
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
   const [selectedBatch, setSelectedBatch] =
     React.useState<InvoiceBatchDetailView | null>(null);
   const [inspectingBatchId, setInspectingBatchId] = React.useState<
@@ -60,11 +62,12 @@ export function InvoiceBatchesPage() {
     setError(null);
     try {
       const res = await fetchInvoiceBatches({
-        page: 1,
-        limit: 100,
+        page,
+        limit: 5,
         status: statusFilter,
       });
       setItems(res.data.items);
+      setTotalPages(Math.max(1, res.data.meta.totalPages || 1));
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -74,7 +77,7 @@ export function InvoiceBatchesPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [page, statusFilter]);
 
   React.useEffect(() => {
     void loadBatches();
@@ -231,17 +234,18 @@ export function InvoiceBatchesPage() {
           <div>
             <CardTitle className="text-base">Statement Batches</CardTitle>
             <p className="mt-0.5 text-xs text-[#4A5D5B]">
-              Showing all non-completed batches plus up to 5 latest completed
-              batches (newest first)
+              Showing 5 entries per page (all non-completed batches plus up to 5
+              latest completed batches, newest first)
             </p>
           </div>
           <select
             aria-label="Filter batches by status"
             className={SELECT_CLASSES}
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as StatementBatchStatus | '')
-            }
+            onChange={(e) => {
+              setStatusFilter(e.target.value as StatementBatchStatus | '');
+              setPage(1);
+            }}
           >
             <option value="">All Statuses</option>
             <option value="PENDING">PENDING</option>
@@ -371,6 +375,33 @@ export function InvoiceBatchesPage() {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-between border-t border-[#F1F5F4] px-4 py-3 text-xs">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

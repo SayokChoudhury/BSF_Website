@@ -90,12 +90,12 @@ const optionalAdmissionFields = {
   age: optionalInt(0, 130),
   gender: optionalTrimmedString(40),
   dateOfBirth: optionalDateOnly(),
-  mobileNumber: optionalTrimmedString(40),
+  patientMobileNumber: optionalTrimmedString(40),
   fullAddress: optionalTrimmedString(2000),
   occupation: optionalTrimmedString(120),
   maritalStatus: optionalTrimmedString(40),
-  emergencyContactNumber: optionalTrimmedString(40),
   guardianName: optionalTrimmedString(160),
+  guardianPhoneNumber: optionalTrimmedString(40),
   guardianEmail: optionalGuardianEmail,
 
   // Admission Information
@@ -242,9 +242,9 @@ export interface PatientAdmissionListItemView {
   age: number | null;
   gender: string | null;
   admissionDate: string;
-  mobileNumber: string | null;
-  emergencyContactNumber: string | null;
+  patientMobileNumber: string | null;
   guardianName: string | null;
+  guardianPhoneNumber: string | null;
   guardianEmail: string | null;
   guardianEmailVerified: boolean;
   statementEmailExcluded: boolean;
@@ -266,12 +266,12 @@ export interface PatientAdmissionDetailView {
   age: number | null;
   gender: string | null;
   dateOfBirth: string | null;
-  mobileNumber: string | null;
+  patientMobileNumber: string | null;
   fullAddress: string | null;
   occupation: string | null;
   maritalStatus: string | null;
-  emergencyContactNumber: string | null;
   guardianName: string | null;
+  guardianPhoneNumber: string | null;
   guardianEmail: string | null;
   guardianEmailVerified: boolean;
   guardianEmailVerifiedAt: string | null;

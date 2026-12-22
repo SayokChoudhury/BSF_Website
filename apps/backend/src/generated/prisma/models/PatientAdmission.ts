@@ -45,12 +45,12 @@ export type PatientAdmissionMinAggregateOutputType = {
   age: number | null
   gender: string | null
   dateOfBirth: Date | null
-  mobileNumber: string | null
+  patientMobileNumber: string | null
   fullAddress: string | null
   occupation: string | null
   maritalStatus: string | null
-  emergencyContactNumber: string | null
   guardianName: string | null
+  guardianPhoneNumber: string | null
   guardianEmail: string | null
   guardianEmailVerified: boolean | null
   guardianEmailVerifiedAt: Date | null
@@ -124,12 +124,12 @@ export type PatientAdmissionMaxAggregateOutputType = {
   age: number | null
   gender: string | null
   dateOfBirth: Date | null
-  mobileNumber: string | null
+  patientMobileNumber: string | null
   fullAddress: string | null
   occupation: string | null
   maritalStatus: string | null
-  emergencyContactNumber: string | null
   guardianName: string | null
+  guardianPhoneNumber: string | null
   guardianEmail: string | null
   guardianEmailVerified: boolean | null
   guardianEmailVerifiedAt: Date | null
@@ -203,12 +203,12 @@ export type PatientAdmissionCountAggregateOutputType = {
   age: number
   gender: number
   dateOfBirth: number
-  mobileNumber: number
+  patientMobileNumber: number
   fullAddress: number
   occupation: number
   maritalStatus: number
-  emergencyContactNumber: number
   guardianName: number
+  guardianPhoneNumber: number
   guardianEmail: number
   guardianEmailVerified: number
   guardianEmailVerifiedAt: number
@@ -296,12 +296,12 @@ export type PatientAdmissionMinAggregateInputType = {
   age?: true
   gender?: true
   dateOfBirth?: true
-  mobileNumber?: true
+  patientMobileNumber?: true
   fullAddress?: true
   occupation?: true
   maritalStatus?: true
-  emergencyContactNumber?: true
   guardianName?: true
+  guardianPhoneNumber?: true
   guardianEmail?: true
   guardianEmailVerified?: true
   guardianEmailVerifiedAt?: true
@@ -375,12 +375,12 @@ export type PatientAdmissionMaxAggregateInputType = {
   age?: true
   gender?: true
   dateOfBirth?: true
-  mobileNumber?: true
+  patientMobileNumber?: true
   fullAddress?: true
   occupation?: true
   maritalStatus?: true
-  emergencyContactNumber?: true
   guardianName?: true
+  guardianPhoneNumber?: true
   guardianEmail?: true
   guardianEmailVerified?: true
   guardianEmailVerifiedAt?: true
@@ -454,12 +454,12 @@ export type PatientAdmissionCountAggregateInputType = {
   age?: true
   gender?: true
   dateOfBirth?: true
-  mobileNumber?: true
+  patientMobileNumber?: true
   fullAddress?: true
   occupation?: true
   maritalStatus?: true
-  emergencyContactNumber?: true
   guardianName?: true
+  guardianPhoneNumber?: true
   guardianEmail?: true
   guardianEmailVerified?: true
   guardianEmailVerifiedAt?: true
@@ -620,12 +620,12 @@ export type PatientAdmissionGroupByOutputType = {
   age: number | null
   gender: string | null
   dateOfBirth: Date | null
-  mobileNumber: string | null
+  patientMobileNumber: string | null
   fullAddress: string | null
   occupation: string | null
   maritalStatus: string | null
-  emergencyContactNumber: string | null
   guardianName: string | null
+  guardianPhoneNumber: string | null
   guardianEmail: string | null
   guardianEmailVerified: boolean
   guardianEmailVerifiedAt: Date | null
@@ -722,12 +722,12 @@ export type PatientAdmissionWhereInput = {
   age?: Prisma.IntNullableFilter<"PatientAdmission"> | number | null
   gender?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   dateOfBirth?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
-  mobileNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  patientMobileNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   fullAddress?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   occupation?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   maritalStatus?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
-  emergencyContactNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianName?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  guardianPhoneNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianEmail?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianEmailVerified?: Prisma.BoolFilter<"PatientAdmission"> | boolean
   guardianEmailVerifiedAt?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
@@ -807,12 +807,12 @@ export type PatientAdmissionOrderByWithRelationInput = {
   age?: Prisma.SortOrderInput | Prisma.SortOrder
   gender?: Prisma.SortOrderInput | Prisma.SortOrder
   dateOfBirth?: Prisma.SortOrderInput | Prisma.SortOrder
-  mobileNumber?: Prisma.SortOrderInput | Prisma.SortOrder
+  patientMobileNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   fullAddress?: Prisma.SortOrderInput | Prisma.SortOrder
   occupation?: Prisma.SortOrderInput | Prisma.SortOrder
   maritalStatus?: Prisma.SortOrderInput | Prisma.SortOrder
-  emergencyContactNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   guardianName?: Prisma.SortOrderInput | Prisma.SortOrder
+  guardianPhoneNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   guardianEmail?: Prisma.SortOrderInput | Prisma.SortOrder
   guardianEmailVerified?: Prisma.SortOrder
   guardianEmailVerifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -895,12 +895,12 @@ export type PatientAdmissionWhereUniqueInput = Prisma.AtLeast<{
   age?: Prisma.IntNullableFilter<"PatientAdmission"> | number | null
   gender?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   dateOfBirth?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
-  mobileNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  patientMobileNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   fullAddress?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   occupation?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   maritalStatus?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
-  emergencyContactNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianName?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  guardianPhoneNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianEmail?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianEmailVerified?: Prisma.BoolFilter<"PatientAdmission"> | boolean
   guardianEmailVerifiedAt?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
@@ -980,12 +980,12 @@ export type PatientAdmissionOrderByWithAggregationInput = {
   age?: Prisma.SortOrderInput | Prisma.SortOrder
   gender?: Prisma.SortOrderInput | Prisma.SortOrder
   dateOfBirth?: Prisma.SortOrderInput | Prisma.SortOrder
-  mobileNumber?: Prisma.SortOrderInput | Prisma.SortOrder
+  patientMobileNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   fullAddress?: Prisma.SortOrderInput | Prisma.SortOrder
   occupation?: Prisma.SortOrderInput | Prisma.SortOrder
   maritalStatus?: Prisma.SortOrderInput | Prisma.SortOrder
-  emergencyContactNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   guardianName?: Prisma.SortOrderInput | Prisma.SortOrder
+  guardianPhoneNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   guardianEmail?: Prisma.SortOrderInput | Prisma.SortOrder
   guardianEmailVerified?: Prisma.SortOrder
   guardianEmailVerifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -1067,12 +1067,12 @@ export type PatientAdmissionScalarWhereWithAggregatesInput = {
   age?: Prisma.IntNullableWithAggregatesFilter<"PatientAdmission"> | number | null
   gender?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   dateOfBirth?: Prisma.DateTimeNullableWithAggregatesFilter<"PatientAdmission"> | Date | string | null
-  mobileNumber?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
+  patientMobileNumber?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   fullAddress?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   occupation?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   maritalStatus?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
-  emergencyContactNumber?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   guardianName?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
+  guardianPhoneNumber?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   guardianEmail?: Prisma.StringNullableWithAggregatesFilter<"PatientAdmission"> | string | null
   guardianEmailVerified?: Prisma.BoolWithAggregatesFilter<"PatientAdmission"> | boolean
   guardianEmailVerifiedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"PatientAdmission"> | Date | string | null
@@ -1146,12 +1146,12 @@ export type PatientAdmissionCreateInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -1228,12 +1228,12 @@ export type PatientAdmissionUncheckedCreateInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -1310,12 +1310,12 @@ export type PatientAdmissionUpdateInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1392,12 +1392,12 @@ export type PatientAdmissionUncheckedUpdateInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1474,12 +1474,12 @@ export type PatientAdmissionCreateManyInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -1553,12 +1553,12 @@ export type PatientAdmissionUpdateManyMutationInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1629,12 +1629,12 @@ export type PatientAdmissionUncheckedUpdateManyInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1718,12 +1718,12 @@ export type PatientAdmissionCountOrderByAggregateInput = {
   age?: Prisma.SortOrder
   gender?: Prisma.SortOrder
   dateOfBirth?: Prisma.SortOrder
-  mobileNumber?: Prisma.SortOrder
+  patientMobileNumber?: Prisma.SortOrder
   fullAddress?: Prisma.SortOrder
   occupation?: Prisma.SortOrder
   maritalStatus?: Prisma.SortOrder
-  emergencyContactNumber?: Prisma.SortOrder
   guardianName?: Prisma.SortOrder
+  guardianPhoneNumber?: Prisma.SortOrder
   guardianEmail?: Prisma.SortOrder
   guardianEmailVerified?: Prisma.SortOrder
   guardianEmailVerifiedAt?: Prisma.SortOrder
@@ -1803,12 +1803,12 @@ export type PatientAdmissionMaxOrderByAggregateInput = {
   age?: Prisma.SortOrder
   gender?: Prisma.SortOrder
   dateOfBirth?: Prisma.SortOrder
-  mobileNumber?: Prisma.SortOrder
+  patientMobileNumber?: Prisma.SortOrder
   fullAddress?: Prisma.SortOrder
   occupation?: Prisma.SortOrder
   maritalStatus?: Prisma.SortOrder
-  emergencyContactNumber?: Prisma.SortOrder
   guardianName?: Prisma.SortOrder
+  guardianPhoneNumber?: Prisma.SortOrder
   guardianEmail?: Prisma.SortOrder
   guardianEmailVerified?: Prisma.SortOrder
   guardianEmailVerifiedAt?: Prisma.SortOrder
@@ -1882,12 +1882,12 @@ export type PatientAdmissionMinOrderByAggregateInput = {
   age?: Prisma.SortOrder
   gender?: Prisma.SortOrder
   dateOfBirth?: Prisma.SortOrder
-  mobileNumber?: Prisma.SortOrder
+  patientMobileNumber?: Prisma.SortOrder
   fullAddress?: Prisma.SortOrder
   occupation?: Prisma.SortOrder
   maritalStatus?: Prisma.SortOrder
-  emergencyContactNumber?: Prisma.SortOrder
   guardianName?: Prisma.SortOrder
+  guardianPhoneNumber?: Prisma.SortOrder
   guardianEmail?: Prisma.SortOrder
   guardianEmailVerified?: Prisma.SortOrder
   guardianEmailVerifiedAt?: Prisma.SortOrder
@@ -2140,12 +2140,12 @@ export type PatientAdmissionCreateWithoutCreatedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2221,12 +2221,12 @@ export type PatientAdmissionUncheckedCreateWithoutCreatedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2312,12 +2312,12 @@ export type PatientAdmissionCreateWithoutUpdatedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2393,12 +2393,12 @@ export type PatientAdmissionUncheckedCreateWithoutUpdatedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2484,12 +2484,12 @@ export type PatientAdmissionCreateWithoutGuardianEmailVerifiedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2565,12 +2565,12 @@ export type PatientAdmissionUncheckedCreateWithoutGuardianEmailVerifiedByInput =
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2675,12 +2675,12 @@ export type PatientAdmissionScalarWhereInput = {
   age?: Prisma.IntNullableFilter<"PatientAdmission"> | number | null
   gender?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   dateOfBirth?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
-  mobileNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  patientMobileNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   fullAddress?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   occupation?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   maritalStatus?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
-  emergencyContactNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianName?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
+  guardianPhoneNumber?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianEmail?: Prisma.StringNullableFilter<"PatientAdmission"> | string | null
   guardianEmailVerified?: Prisma.BoolFilter<"PatientAdmission"> | boolean
   guardianEmailVerifiedAt?: Prisma.DateTimeNullableFilter<"PatientAdmission"> | Date | string | null
@@ -2786,12 +2786,12 @@ export type PatientAdmissionCreateWithoutTransactionsInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2867,12 +2867,12 @@ export type PatientAdmissionUncheckedCreateWithoutTransactionsInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -2964,12 +2964,12 @@ export type PatientAdmissionUpdateWithoutTransactionsInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3045,12 +3045,12 @@ export type PatientAdmissionUncheckedUpdateWithoutTransactionsInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3126,12 +3126,12 @@ export type PatientAdmissionCreateWithoutStatementsInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -3207,12 +3207,12 @@ export type PatientAdmissionUncheckedCreateWithoutStatementsInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -3304,12 +3304,12 @@ export type PatientAdmissionUpdateWithoutStatementsInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3385,12 +3385,12 @@ export type PatientAdmissionUncheckedUpdateWithoutStatementsInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3466,12 +3466,12 @@ export type PatientAdmissionCreateWithoutEmailDeliveriesInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -3547,12 +3547,12 @@ export type PatientAdmissionUncheckedCreateWithoutEmailDeliveriesInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -3644,12 +3644,12 @@ export type PatientAdmissionUpdateWithoutEmailDeliveriesInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3725,12 +3725,12 @@ export type PatientAdmissionUncheckedUpdateWithoutEmailDeliveriesInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3806,12 +3806,12 @@ export type PatientAdmissionCreateManyCreatedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -3884,12 +3884,12 @@ export type PatientAdmissionCreateManyUpdatedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -3962,12 +3962,12 @@ export type PatientAdmissionCreateManyGuardianEmailVerifiedByInput = {
   age?: number | null
   gender?: string | null
   dateOfBirth?: Date | string | null
-  mobileNumber?: string | null
+  patientMobileNumber?: string | null
   fullAddress?: string | null
   occupation?: string | null
   maritalStatus?: string | null
-  emergencyContactNumber?: string | null
   guardianName?: string | null
+  guardianPhoneNumber?: string | null
   guardianEmail?: string | null
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: Date | string | null
@@ -4040,12 +4040,12 @@ export type PatientAdmissionUpdateWithoutCreatedByInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4121,12 +4121,12 @@ export type PatientAdmissionUncheckedUpdateWithoutCreatedByInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4202,12 +4202,12 @@ export type PatientAdmissionUncheckedUpdateManyWithoutCreatedByInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4280,12 +4280,12 @@ export type PatientAdmissionUpdateWithoutUpdatedByInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4361,12 +4361,12 @@ export type PatientAdmissionUncheckedUpdateWithoutUpdatedByInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4442,12 +4442,12 @@ export type PatientAdmissionUncheckedUpdateManyWithoutUpdatedByInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4520,12 +4520,12 @@ export type PatientAdmissionUpdateWithoutGuardianEmailVerifiedByInput = {
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4601,12 +4601,12 @@ export type PatientAdmissionUncheckedUpdateWithoutGuardianEmailVerifiedByInput =
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4682,12 +4682,12 @@ export type PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByInp
   age?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   gender?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   dateOfBirth?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  mobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientMobileNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   occupation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   maritalStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  emergencyContactNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4809,12 +4809,12 @@ export type PatientAdmissionSelect<ExtArgs extends runtime.Types.Extensions.Inte
   age?: boolean
   gender?: boolean
   dateOfBirth?: boolean
-  mobileNumber?: boolean
+  patientMobileNumber?: boolean
   fullAddress?: boolean
   occupation?: boolean
   maritalStatus?: boolean
-  emergencyContactNumber?: boolean
   guardianName?: boolean
+  guardianPhoneNumber?: boolean
   guardianEmail?: boolean
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: boolean
@@ -4895,12 +4895,12 @@ export type PatientAdmissionSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   age?: boolean
   gender?: boolean
   dateOfBirth?: boolean
-  mobileNumber?: boolean
+  patientMobileNumber?: boolean
   fullAddress?: boolean
   occupation?: boolean
   maritalStatus?: boolean
-  emergencyContactNumber?: boolean
   guardianName?: boolean
+  guardianPhoneNumber?: boolean
   guardianEmail?: boolean
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: boolean
@@ -4977,12 +4977,12 @@ export type PatientAdmissionSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   age?: boolean
   gender?: boolean
   dateOfBirth?: boolean
-  mobileNumber?: boolean
+  patientMobileNumber?: boolean
   fullAddress?: boolean
   occupation?: boolean
   maritalStatus?: boolean
-  emergencyContactNumber?: boolean
   guardianName?: boolean
+  guardianPhoneNumber?: boolean
   guardianEmail?: boolean
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: boolean
@@ -5059,12 +5059,12 @@ export type PatientAdmissionSelectScalar = {
   age?: boolean
   gender?: boolean
   dateOfBirth?: boolean
-  mobileNumber?: boolean
+  patientMobileNumber?: boolean
   fullAddress?: boolean
   occupation?: boolean
   maritalStatus?: boolean
-  emergencyContactNumber?: boolean
   guardianName?: boolean
+  guardianPhoneNumber?: boolean
   guardianEmail?: boolean
   guardianEmailVerified?: boolean
   guardianEmailVerifiedAt?: boolean
@@ -5131,7 +5131,7 @@ export type PatientAdmissionSelectScalar = {
   updatedAt?: boolean
 }
 
-export type PatientAdmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"patientName" | "patientId" | "fatherName" | "age" | "gender" | "dateOfBirth" | "mobileNumber" | "fullAddress" | "occupation" | "maritalStatus" | "emergencyContactNumber" | "guardianName" | "guardianEmail" | "guardianEmailVerified" | "guardianEmailVerifiedAt" | "guardianEmailVerificationNote" | "guardianEmailVerifiedById" | "statementEmailExcluded" | "statementEmailExclusionReason" | "lastSettledCutoffAt" | "patientPhotoUrl" | "patientPhotoKey" | "admissionDate" | "admissionTime" | "referredBy" | "admissionType" | "admissionStatus" | "mainAddiction" | "durationOfAddiction" | "previousRehabHistory" | "reasonForAdmission" | "assignedCounsellor" | "assignedRoomBedNo" | "alcoholConsumptionHistory" | "drugConsumptionHistory" | "substanceType" | "dailyConsumptionQuantity" | "consumptionFrequency" | "ageAtFirstUse" | "lastConsumptionDate" | "withdrawalSymptoms" | "previousRelapseHistory" | "familyAddictionHistory" | "previousMedicalIllness" | "currentMedicalProblems" | "previousSurgery" | "currentMedications" | "allergies" | "psychiatricHistory" | "sleepPattern" | "appetite" | "mentalHealthAssessment" | "doctorObservations" | "emergencyMedicalNotes" | "initialAssessmentDate" | "individualCounsellingSessions" | "familyCounsellingSessions" | "psychiatristConsultation" | "generalPhysicianConsultation" | "dailyProgressReport" | "behaviouralObservations" | "treatmentPlan" | "medicationRecords" | "recoveryProgress" | "dischargeDate" | "totalTreatmentDays" | "reasonForDischarge" | "counsellorFinalRemarks" | "doctorFinalRemarks" | "followUpAppointmentDate" | "aftercarePlan" | "familyHandoverDetails" | "createdById" | "updatedById" | "createdAt" | "updatedAt", ExtArgs["result"]["patientAdmission"]>
+export type PatientAdmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"patientName" | "patientId" | "fatherName" | "age" | "gender" | "dateOfBirth" | "patientMobileNumber" | "fullAddress" | "occupation" | "maritalStatus" | "guardianName" | "guardianPhoneNumber" | "guardianEmail" | "guardianEmailVerified" | "guardianEmailVerifiedAt" | "guardianEmailVerificationNote" | "guardianEmailVerifiedById" | "statementEmailExcluded" | "statementEmailExclusionReason" | "lastSettledCutoffAt" | "patientPhotoUrl" | "patientPhotoKey" | "admissionDate" | "admissionTime" | "referredBy" | "admissionType" | "admissionStatus" | "mainAddiction" | "durationOfAddiction" | "previousRehabHistory" | "reasonForAdmission" | "assignedCounsellor" | "assignedRoomBedNo" | "alcoholConsumptionHistory" | "drugConsumptionHistory" | "substanceType" | "dailyConsumptionQuantity" | "consumptionFrequency" | "ageAtFirstUse" | "lastConsumptionDate" | "withdrawalSymptoms" | "previousRelapseHistory" | "familyAddictionHistory" | "previousMedicalIllness" | "currentMedicalProblems" | "previousSurgery" | "currentMedications" | "allergies" | "psychiatricHistory" | "sleepPattern" | "appetite" | "mentalHealthAssessment" | "doctorObservations" | "emergencyMedicalNotes" | "initialAssessmentDate" | "individualCounsellingSessions" | "familyCounsellingSessions" | "psychiatristConsultation" | "generalPhysicianConsultation" | "dailyProgressReport" | "behaviouralObservations" | "treatmentPlan" | "medicationRecords" | "recoveryProgress" | "dischargeDate" | "totalTreatmentDays" | "reasonForDischarge" | "counsellorFinalRemarks" | "doctorFinalRemarks" | "followUpAppointmentDate" | "aftercarePlan" | "familyHandoverDetails" | "createdById" | "updatedById" | "createdAt" | "updatedAt", ExtArgs["result"]["patientAdmission"]>
 export type PatientAdmissionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   createdBy?: boolean | Prisma.PatientAdmission$createdByArgs<ExtArgs>
   updatedBy?: boolean | Prisma.PatientAdmission$updatedByArgs<ExtArgs>
@@ -5169,12 +5169,12 @@ export type $PatientAdmissionPayload<ExtArgs extends runtime.Types.Extensions.In
     age: number | null
     gender: string | null
     dateOfBirth: Date | null
-    mobileNumber: string | null
+    patientMobileNumber: string | null
     fullAddress: string | null
     occupation: string | null
     maritalStatus: string | null
-    emergencyContactNumber: string | null
     guardianName: string | null
+    guardianPhoneNumber: string | null
     guardianEmail: string | null
     guardianEmailVerified: boolean
     guardianEmailVerifiedAt: Date | null
@@ -5674,12 +5674,12 @@ export interface PatientAdmissionFieldRefs {
   readonly age: Prisma.FieldRef<"PatientAdmission", 'Int'>
   readonly gender: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly dateOfBirth: Prisma.FieldRef<"PatientAdmission", 'DateTime'>
-  readonly mobileNumber: Prisma.FieldRef<"PatientAdmission", 'String'>
+  readonly patientMobileNumber: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly fullAddress: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly occupation: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly maritalStatus: Prisma.FieldRef<"PatientAdmission", 'String'>
-  readonly emergencyContactNumber: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly guardianName: Prisma.FieldRef<"PatientAdmission", 'String'>
+  readonly guardianPhoneNumber: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly guardianEmail: Prisma.FieldRef<"PatientAdmission", 'String'>
   readonly guardianEmailVerified: Prisma.FieldRef<"PatientAdmission", 'Boolean'>
   readonly guardianEmailVerifiedAt: Prisma.FieldRef<"PatientAdmission", 'DateTime'>

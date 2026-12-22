@@ -88,6 +88,16 @@ export class AdmissionsController {
     return this.admissionsService.listSuggestions(query);
   }
 
+  @Get('stats')
+  @RequirePermissions('admission:read')
+  @ApiOperation({
+    summary:
+      'Fetch aggregate patient counts (Current, Discharged, Total)',
+  })
+  async getAdmissionStats() {
+    return this.admissionsService.getAdmissionStats();
+  }
+
   @Get()
   @RequirePermissions('admission:read')
   @ApiOperation({ summary: 'List and search patient admission records' })

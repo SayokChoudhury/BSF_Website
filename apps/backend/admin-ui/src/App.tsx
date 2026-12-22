@@ -17,6 +17,7 @@ import { EmailCampaignsPage } from '@/pages/finance/EmailCampaignsPage';
 import { EmailDeliveryLogsPage } from '@/pages/finance/EmailDeliveryLogsPage';
 import { FinanceStatementsPage } from '@/pages/finance/FinanceStatementsPage';
 import { InvoiceBatchesPage } from '@/pages/finance/InvoiceBatchesPage';
+import { PatientFinanceOverviewPage } from '@/pages/finance/PatientFinanceOverviewPage';
 import { PatientFinancePage } from '@/pages/finance/PatientFinancePage';
 import { StatementSettingsPage } from '@/pages/finance/StatementSettingsPage';
 import { GalleryAdminPage } from '@/pages/gallery/GalleryAdminPage';
@@ -124,6 +125,14 @@ export function App() {
               element={
                 <RequirePermission anyOf={['finance:write']}>
                   <PatientFinancePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/finance/overview"
+              element={
+                <RequirePermission anyOf={['finance:read']}>
+                  <PatientFinanceOverviewPage />
                 </RequirePermission>
               }
             />

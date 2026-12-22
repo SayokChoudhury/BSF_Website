@@ -1,1 +1,0 @@
-ALTER TYPE "FinanceTransactionType" ADD VALUE IF NOT EXISTS 'REFUND';

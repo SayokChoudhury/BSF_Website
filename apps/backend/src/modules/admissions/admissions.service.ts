@@ -19,6 +19,7 @@ import {
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { ObjectStorageService } from '../../infrastructure/storage/object-storage.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import { computeFinanceSummary } from '../finance/finance-summary.util.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import {
@@ -101,12 +102,12 @@ function mapDetail(row: PatientAdmission): PatientAdmissionDetailView {
     age: row.age,
     gender: row.gender,
     dateOfBirth: toDateOnly(row.dateOfBirth),
-    mobileNumber: row.mobileNumber,
+    patientMobileNumber: row.patientMobileNumber,
     fullAddress: row.fullAddress,
     occupation: row.occupation,
     maritalStatus: row.maritalStatus,
-    emergencyContactNumber: row.emergencyContactNumber,
     guardianName: row.guardianName,
+    guardianPhoneNumber: row.guardianPhoneNumber,
     guardianEmail: row.guardianEmail,
     guardianEmailVerified: row.guardianEmailVerified,
     guardianEmailVerifiedAt: row.guardianEmailVerifiedAt?.toISOString() ?? null,
@@ -190,14 +191,16 @@ function buildAdmissionDataPayload(
     ...(input.dateOfBirth !== undefined
       ? { dateOfBirth: parseDateOnlyInput(input.dateOfBirth) }
       : {}),
-    ...(input.mobileNumber !== undefined ? { mobileNumber: input.mobileNumber } : {}),
+    ...(input.patientMobileNumber !== undefined
+      ? { patientMobileNumber: input.patientMobileNumber }
+      : {}),
     ...(input.fullAddress !== undefined ? { fullAddress: input.fullAddress } : {}),
     ...(input.occupation !== undefined ? { occupation: input.occupation } : {}),
     ...(input.maritalStatus !== undefined ? { maritalStatus: input.maritalStatus } : {}),
-    ...(input.emergencyContactNumber !== undefined
-      ? { emergencyContactNumber: input.emergencyContactNumber }
-      : {}),
     ...(input.guardianName !== undefined ? { guardianName: input.guardianName } : {}),
+    ...(input.guardianPhoneNumber !== undefined
+      ? { guardianPhoneNumber: input.guardianPhoneNumber }
+      : {}),
     ...(input.guardianEmail !== undefined
       ? { guardianEmail: input.guardianEmail }
       : {}),
@@ -375,6 +378,47 @@ export class AdmissionsService {
     }));
   }
 
+  async getAdmissionStats(): Promise<{
+    current: number;
+    admitted: number;
+    active: number;
+    followUp: number;
+    discharged: number;
+    total: number;
+  }> {
+    const [admitted, active, followUp, discharged] = await Promise.all([
+      this.prisma.patientAdmission.count({
+        where: { admissionStatus: { equals: 'Admitted', mode: 'insensitive' } },
+      }),
+      this.prisma.patientAdmission.count({
+        where: { admissionStatus: { equals: 'Active', mode: 'insensitive' } },
+      }),
+      this.prisma.patientAdmission.count({
+        where: {
+          OR: [
+            { admissionStatus: { equals: 'Follow-Up', mode: 'insensitive' } },
+            { admissionStatus: { equals: 'Follow Up', mode: 'insensitive' } },
+          ],
+        },
+      }),
+      this.prisma.patientAdmission.count({
+        where: {
+          admissionStatus: { equals: 'Discharged', mode: 'insensitive' },
+        },
+      }),
+    ]);
+
+    const current = admitted + active + followUp;
+    return {
+      current,
+      admitted,
+      active,
+      followUp,
+      discharged,
+      total: current + discharged,
+    };
+  }
+
   async listAdmissions(query: ListAdmissionsQuery): Promise<{
     items: PatientAdmissionListItemView[];
     meta: { page: number; limit: number; total: number; totalPages: number };
@@ -392,7 +436,9 @@ export class AdmissionsService {
             OR: [
               { patientName: { contains: search, mode: 'insensitive' } },
               { patientId: { contains: search, mode: 'insensitive' } },
-              { mobileNumber: { contains: search, mode: 'insensitive' } },
+              { patientMobileNumber: { contains: search, mode: 'insensitive' } },
+              { guardianPhoneNumber: { contains: search, mode: 'insensitive' } },
+              { guardianName: { contains: search, mode: 'insensitive' } },
               { fatherName: { contains: search, mode: 'insensitive' } },
               { assignedCounsellor: { contains: search, mode: 'insensitive' } },
             ],
@@ -418,9 +464,9 @@ export class AdmissionsService {
           age: true,
           gender: true,
           admissionDate: true,
-          mobileNumber: true,
-          emergencyContactNumber: true,
+          patientMobileNumber: true,
           guardianName: true,
+          guardianPhoneNumber: true,
           guardianEmail: true,
           guardianEmailVerified: true,
           statementEmailExcluded: true,
@@ -449,9 +495,9 @@ export class AdmissionsService {
         age: row.age,
         gender: row.gender,
         admissionDate: row.admissionDate.toISOString().slice(0, 10),
-        mobileNumber: row.mobileNumber,
-        emergencyContactNumber: row.emergencyContactNumber,
+        patientMobileNumber: row.patientMobileNumber,
         guardianName: row.guardianName,
+        guardianPhoneNumber: row.guardianPhoneNumber,
         guardianEmail: row.guardianEmail,
         guardianEmailVerified: row.guardianEmailVerified,
         statementEmailExcluded: row.statementEmailExcluded,
@@ -580,6 +626,28 @@ export class AdmissionsService {
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
     const existing = await this.findByPatientNameOrThrow(patientName);
+    if (input.admissionStatus?.trim().toLowerCase() === 'discharged') {
+      const transactions =
+        await this.prisma.patientFinancialTransaction.findMany({
+          where: { patientName: existing.patientName },
+          select: {
+            transactionType: true,
+            transactionAmountInr: true,
+            status: true,
+          },
+        });
+      const financeSummary = computeFinanceSummary(transactions);
+      if (financeSummary.balanceDueInr > 0) {
+        const formattedDue = financeSummary.balanceDueInr.toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+        throw new BadRequestException(
+          `Patient "${existing.patientName}" has pending outstanding dues of ₹${formattedDue} and cannot be marked Discharged. Please clear pending dues first (advance credit is permitted).`,
+        );
+      }
+    }
+
     const commonData = buildAdmissionDataPayload(input);
     const didGuardianEmailChange =
       input.guardianEmail !== undefined &&

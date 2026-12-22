@@ -1,0 +1,410 @@
+import { BadRequestException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import type { MailerService } from '../../src/infrastructure/mailer/mailer.service.js';
+import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
+import type { ObjectStorageService } from '../../src/infrastructure/storage/object-storage.service.js';
+import { AdmissionsService } from '../../src/modules/admissions/admissions.service.js';
+import { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
+import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
+import { FinanceStatementsService } from '../../src/modules/finance/finance-statements.service.js';
+import { FinanceService } from '../../src/modules/finance/finance.service.js';
+import type { GithubActionsDispatchService } from '../../src/modules/finance/github-actions-dispatch.service.js';
+import { createSinglePatientStatementJobInDb } from '../../src/modules/finance/statement-queue.util.js';
+
+const actor: AuthenticatedUserView = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email: 'admin@bsf.local',
+  fullName: 'Test Admin',
+  roles: ['SUPER_ADMIN'],
+  permissions: ['admission:read', 'admission:write', 'finance:read'],
+  lastLoginAt: null,
+};
+
+function makeBaseAdmissionRow(overrides: Record<string, unknown> = {}) {
+  return {
+    patientName: 'Rohan Das',
+    patientId: 'BSF-PAT-2026-0001',
+    fatherName: 'Suresh Das',
+    age: 32,
+    gender: 'Male',
+    dateOfBirth: null,
+    patientMobileNumber: '+91 9800000001',
+    fullAddress: null,
+    occupation: null,
+    maritalStatus: null,
+    guardianName: 'Suresh Das',
+    guardianPhoneNumber: '+91 9800000099',
+    guardianEmail: 'guardian@example.com',
+    guardianEmailVerified: true,
+    guardianEmailVerifiedAt: new Date('2026-12-05T00:00:00.000Z'),
+    guardianEmailVerificationNote: 'Verified',
+    guardianEmailVerifiedById: actor.id,
+    statementEmailExcluded: false,
+    statementEmailExclusionReason: null,
+    lastSettledCutoffAt: null,
+    patientPhotoUrl: null,
+    patientPhotoKey: null,
+    admissionDate: new Date('2026-12-01T00:00:00.000Z'),
+    admissionTime: null,
+    referredBy: null,
+    admissionType: 'Voluntary',
+    admissionStatus: 'Active',
+    mainAddiction: null,
+    durationOfAddiction: null,
+    previousRehabHistory: null,
+    reasonForAdmission: null,
+    assignedCounsellor: null,
+    assignedRoomBedNo: null,
+    alcoholConsumptionHistory: null,
+    drugConsumptionHistory: null,
+    substanceType: null,
+    dailyConsumptionQuantity: null,
+    consumptionFrequency: null,
+    ageAtFirstUse: null,
+    lastConsumptionDate: null,
+    withdrawalSymptoms: null,
+    previousRelapseHistory: null,
+    familyAddictionHistory: null,
+    previousMedicalIllness: null,
+    currentMedicalProblems: null,
+    previousSurgery: null,
+    currentMedications: null,
+    allergies: null,
+    psychiatricHistory: null,
+    sleepPattern: null,
+    appetite: null,
+    mentalHealthAssessment: null,
+    doctorObservations: null,
+    emergencyMedicalNotes: null,
+    initialAssessmentDate: null,
+    individualCounsellingSessions: null,
+    familyCounsellingSessions: null,
+    psychiatristConsultation: null,
+    generalPhysicianConsultation: null,
+    dailyProgressReport: null,
+    behaviouralObservations: null,
+    treatmentPlan: null,
+    medicationRecords: null,
+    recoveryProgress: null,
+    dischargeDate: null,
+    totalTreatmentDays: null,
+    reasonForDischarge: null,
+    counsellorFinalRemarks: null,
+    doctorFinalRemarks: null,
+    followUpAppointmentDate: null,
+    aftercarePlan: null,
+    familyHandoverDetails: null,
+    createdById: actor.id,
+    updatedById: actor.id,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+    ...overrides,
+  };
+}
+
+describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Super Admin Finance Overview', () => {
+  it('computes Current (with Admitted, Active & Follow-Up breakdown), Discharged, and Total admission stats', async () => {
+    const countMock = vi
+      .fn()
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(4);
+    const service = new AdmissionsService(
+      { patientAdmission: { count: countMock } } as unknown as PrismaService,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const stats = await service.getAdmissionStats();
+    expect(stats).toEqual({
+      current: 6,
+      admitted: 3,
+      active: 2,
+      followUp: 1,
+      discharged: 4,
+      total: 10,
+    });
+    expect(countMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('blocks marking a patient Discharged when pending dues exist, while permitting Advance balances', async () => {
+    let row = makeBaseAdmissionRow({ admissionStatus: 'Active' });
+    let txRows: Array<{
+      transactionType: string;
+      transactionAmountInr: string;
+      status: string;
+    }> = [
+      {
+        transactionType: 'BILL',
+        transactionAmountInr: '5000.00',
+        status: 'PENDING',
+      },
+      {
+        transactionType: 'PAYMENT',
+        transactionAmountInr: '2000.00',
+        status: 'COMPLETED',
+      },
+    ];
+
+    const prismaMock = {
+      patientAdmission: {
+        findUnique: vi.fn().mockImplementation(async () => row),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockImplementation(async () => txRows),
+      },
+      $transaction: vi.fn().mockImplementation(async (fn) =>
+        fn({
+          patientAdmission: {
+            update: vi.fn().mockImplementation(async ({ data }) => {
+              row = { ...row, ...data };
+              return row;
+            }),
+          },
+          emailDeliveryJob: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new AdmissionsService(
+      prismaMock,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    // 1. Pending due = 3000 -> MUST throw BadRequestException
+    await expect(
+      service.updateAdmissionByName(
+        'Rohan Das',
+        { admissionStatus: 'Discharged' },
+        actor,
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    // 2. Replace with Advance = 1500 (no due) -> MUST succeed
+    txRows = [
+      {
+        transactionType: 'ADVANCE',
+        transactionAmountInr: '1500.00',
+        status: 'COMPLETED',
+      },
+    ];
+
+    const updated = await service.updateAdmissionByName(
+      'Rohan Das',
+      { admissionStatus: 'Discharged' },
+      actor,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+    expect(updated.admissionStatus).toBe('Discharged');
+  });
+
+  it('rejects single-patient batch queuing if admissionDate is after the selected statement month/period end', async () => {
+    const prismaMock = {
+      patientAdmission: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          patientName: 'December Patient',
+          patientId: 'BSF-PAT-2026-0099',
+          admissionDate: new Date('2026-12-05T00:00:00.000Z'),
+          admissionStatus: 'Admitted',
+          assignedRoomBedNo: null,
+          dischargeDate: null,
+          lastSettledCutoffAt: null,
+        }),
+      },
+    };
+
+    await expect(
+      createSinglePatientStatementJobInDb(prismaMock as never, {
+        patientName: 'December Patient',
+        preset: 'previous_month',
+        now: new Date('2026-12-18T10:00:00.000Z'),
+      }),
+    ).rejects.toThrow(/admitted on 2026-12-05/i);
+  });
+
+  it('aggregates active balances and discharged outstanding settlements and emails SUPER_ADMIN tabular report', async () => {
+    const patients = [
+      {
+        patientName: 'Patient Due',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionStatus: 'Active',
+        admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+        dischargeDate: null,
+        fatherName: 'Father A',
+        guardianName: 'Guardian One',
+        guardianPhoneNumber: '+91 9000000001',
+        guardianEmail: 'g1@example.com',
+        guardianEmailVerified: true,
+        transactions: [
+          {
+            transactionType: 'BILL',
+            transactionAmountInr: '4000.00',
+            status: 'PENDING',
+          },
+        ],
+      },
+      {
+        patientName: 'Patient Advance',
+        patientId: 'BSF-PAT-2026-0002',
+        admissionStatus: 'Admitted',
+        admissionDate: new Date('2026-11-05T00:00:00.000Z'),
+        dischargeDate: null,
+        fatherName: 'Father B',
+        guardianName: 'Guardian Two',
+        guardianPhoneNumber: '+91 9000000002',
+        guardianEmail: null,
+        guardianEmailVerified: false,
+        transactions: [
+          {
+            transactionType: 'ADVANCE',
+            transactionAmountInr: '2500.00',
+            status: 'COMPLETED',
+          },
+        ],
+      },
+      {
+        patientName: 'Patient Discharged Unsettled',
+        patientId: 'BSF-PAT-2026-0003',
+        admissionStatus: 'Discharged',
+        admissionDate: new Date('2026-10-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-12-01T00:00:00.000Z'),
+        fatherName: 'Father C',
+        guardianName: 'Guardian Three',
+        guardianPhoneNumber: '+91 9000000003',
+        guardianEmail: 'g3@example.com',
+        guardianEmailVerified: true,
+        transactions: [
+          {
+            transactionType: 'BILL',
+            transactionAmountInr: '1800.00',
+            status: 'PENDING',
+          },
+        ],
+      },
+      {
+        patientName: 'Patient Discharged Clean',
+        patientId: 'BSF-PAT-2026-0004',
+        admissionStatus: 'Discharged',
+        admissionDate: new Date('2026-09-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-10-15T00:00:00.000Z'),
+        fatherName: 'Father D',
+        guardianName: 'Guardian Four',
+        guardianPhoneNumber: '+91 9000000004',
+        guardianEmail: null,
+        guardianEmailVerified: false,
+        transactions: [],
+      },
+    ];
+
+    const mailerSendMock = vi.fn().mockResolvedValue({
+      recipients: ['owner@bsf.local'],
+      provider: 'resend',
+      messageIds: ['msg_123'],
+    });
+    const auditMock = { record: vi.fn() } as unknown as AuditLogsService;
+
+    const prismaMock = {
+      patientAdmission: {
+        findMany: vi.fn().mockResolvedValue(patients),
+      },
+      adminUser: {
+        findMany: vi.fn().mockResolvedValue([{ email: 'owner@bsf.local' }]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new FinanceService(prismaMock, auditMock, {
+      sendSuperAdminFinanceOverviewEmail: mailerSendMock,
+    } as unknown as MailerService);
+
+    const overview = await service.getPatientsFinanceOverview();
+    expect(overview.summary.activeCount).toBe(2);
+    expect(overview.summary.activeDueCount).toBe(1);
+    expect(overview.summary.activeDueTotalInr).toBe(4000);
+    expect(overview.summary.activeAdvanceCount).toBe(1);
+    expect(overview.summary.activeAdvanceTotalInr).toBe(2500);
+    expect(overview.summary.dischargedOutstandingCount).toBe(1);
+    expect(overview.summary.dischargedOutstandingTotalInr).toBe(1800);
+    expect(overview.dischargedOutstandingPatients[0]?.patientName).toBe(
+      'Patient Discharged Unsettled',
+    );
+    expect(overview.activePatients[1]?.guardianPhoneNumber).toBe(
+      '+91 9000000002',
+    );
+
+    const emailRes = await service.emailSuperAdminFinanceOverview(actor, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(emailRes.sent).toBe(true);
+    expect(emailRes.recipients).toEqual(['owner@bsf.local']);
+    expect(mailerSendMock).toHaveBeenCalledTimes(1);
+    expect(mailerSendMock.mock.calls[0]?.[0].rows).toHaveLength(4);
+  });
+
+  it('permits single-patient archived statement queueing even when guardian email is unverified', async () => {
+    const unverifiedPatient = {
+      patientName: 'Unverified Guardian Patient',
+      patientId: 'BSF-PAT-2026-0077',
+      admissionDate: new Date('2026-10-01T00:00:00.000Z'),
+      admissionStatus: 'Admitted',
+      assignedRoomBedNo: null,
+      dischargeDate: null,
+      lastSettledCutoffAt: null,
+      guardianEmail: null,
+      guardianEmailVerified: false,
+    };
+
+    const prismaMock = {
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue(unverifiedPatient),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(unverifiedPatient),
+      },
+      invoiceJob: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'job-unv-1' }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      invoiceBatch: {
+        create: vi.fn().mockResolvedValue({ id: 'batch-unv-1' }),
+      },
+      patientStatement: {
+        create: vi.fn().mockResolvedValue({
+          id: 'stmt-unv-1',
+          statementNumber: 'BSF-STMT-202611-0077-AAAAAA',
+        }),
+      },
+      patientStatementVersion: {
+        create: vi.fn().mockResolvedValue({ id: 'ver-unv-1' }),
+      },
+      $transaction: vi
+        .fn()
+        .mockImplementation(async (fn) => fn(prismaMock)),
+    } as unknown as PrismaService;
+
+    const service = new FinanceStatementsService(
+      prismaMock,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { dispatchStatementWorker: vi.fn() } as unknown as GithubActionsDispatchService,
+    );
+
+    const queued = await service.generateSingleStatement(
+      {
+        patientName: 'Unverified Guardian Patient',
+        preset: 'overall',
+        dispatchWorker: false,
+      },
+      actor,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+
+    expect(queued.created).toBe(true);
+    expect(queued.batchId).toBe('batch-unv-1');
+    expect(queued.statementId).toBe('stmt-unv-1');
+  });
+});

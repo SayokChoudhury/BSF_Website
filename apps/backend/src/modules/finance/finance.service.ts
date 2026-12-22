@@ -1,7 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import type { PatientFinancialTransaction } from '../../generated/prisma/client.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
+import { MailerService } from '../../infrastructure/mailer/mailer.service.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
@@ -61,6 +68,7 @@ export class FinanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() @Inject(MailerService) private readonly mailer?: MailerService,
   ) {}
 
   async listTransactions(query: ListFinanceQuery): Promise<{
@@ -386,6 +394,278 @@ export class FinanceService {
     return {
       filename: `${safeName}_Finance_${currentDate}.xlsx`,
       workbookBuffer,
+    };
+  }
+
+  async getPatientsFinanceOverview(): Promise<{
+    summary: {
+      activeCount: number;
+      activeDueCount: number;
+      activeDueTotalInr: number;
+      activeAdvanceCount: number;
+      activeAdvanceTotalInr: number;
+      activeSettledCount: number;
+      dischargedOutstandingCount: number;
+      dischargedOutstandingTotalInr: number;
+      totalPatientsCount: number;
+    };
+    activePatients: Array<{
+      patientName: string;
+      patientId: string;
+      admissionStatus: string;
+      admissionDate: string;
+      dischargeDate: string | null;
+      guardianName: string | null;
+      guardianPhoneNumber: string | null;
+      guardianEmail: string | null;
+      guardianEmailVerified: boolean;
+      balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+      outstandingInr: number;
+      advanceInr: number;
+      completedPaidInr: number;
+      pendingCount: number;
+    }>;
+    dischargedOutstandingPatients: Array<{
+      patientName: string;
+      patientId: string;
+      admissionStatus: string;
+      admissionDate: string;
+      dischargeDate: string | null;
+      guardianName: string | null;
+      guardianPhoneNumber: string | null;
+      guardianEmail: string | null;
+      guardianEmailVerified: boolean;
+      balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+      outstandingInr: number;
+      advanceInr: number;
+      completedPaidInr: number;
+      pendingCount: number;
+    }>;
+    allPatientsForReport: Array<{
+      patientName: string;
+      patientId: string;
+      admissionStatus: string;
+      guardianName: string | null;
+      guardianPhoneNumber: string | null;
+      outstandingInr: number;
+      advanceInr: number;
+      balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+    }>;
+  }> {
+    const patients = await this.prisma.patientAdmission.findMany({
+      select: {
+        patientName: true,
+        patientId: true,
+        admissionStatus: true,
+        admissionDate: true,
+        dischargeDate: true,
+        guardianName: true,
+        guardianPhoneNumber: true,
+        guardianEmail: true,
+        guardianEmailVerified: true,
+        transactions: {
+          select: {
+            transactionType: true,
+            transactionAmountInr: true,
+            status: true,
+          },
+        },
+      },
+      orderBy: [{ patientName: 'asc' }],
+    });
+
+    type OverviewRow = {
+      patientName: string;
+      patientId: string;
+      admissionStatus: string;
+      admissionDate: string;
+      dischargeDate: string | null;
+      guardianName: string | null;
+      guardianPhoneNumber: string | null;
+      guardianEmail: string | null;
+      guardianEmailVerified: boolean;
+      balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+      outstandingInr: number;
+      advanceInr: number;
+      completedPaidInr: number;
+      pendingCount: number;
+    };
+
+    const activePatients: OverviewRow[] = [];
+    const dischargedOutstandingPatients: OverviewRow[] = [];
+    const allRows: OverviewRow[] = [];
+
+    let activeDueCount = 0;
+    let activeDueTotalInr = 0;
+    let activeAdvanceCount = 0;
+    let activeAdvanceTotalInr = 0;
+    let activeSettledCount = 0;
+    let dischargedOutstandingTotalInr = 0;
+
+    for (const p of patients) {
+      const ledger = computeFinanceSummary(p.transactions);
+      const balanceState: 'DUE' | 'ADVANCE' | 'SETTLED' =
+        ledger.balanceDueInr > 0
+          ? 'DUE'
+          : ledger.advanceInr > 0
+            ? 'ADVANCE'
+            : 'SETTLED';
+
+      const row: OverviewRow = {
+        patientName: p.patientName,
+        patientId: p.patientId,
+        admissionStatus: p.admissionStatus || 'Admitted',
+        admissionDate: p.admissionDate.toISOString().slice(0, 10),
+        dischargeDate: p.dischargeDate?.toISOString().slice(0, 10) ?? null,
+        guardianName: p.guardianName?.trim() || null,
+        guardianPhoneNumber: p.guardianPhoneNumber?.trim() || null,
+        guardianEmail: p.guardianEmail,
+        guardianEmailVerified: p.guardianEmailVerified,
+        balanceState,
+        outstandingInr: ledger.balanceDueInr,
+        advanceInr: ledger.advanceInr,
+        completedPaidInr: ledger.completedPaidInr,
+        pendingCount: ledger.pendingCount,
+      };
+      allRows.push(row);
+
+      const normalizedStatus = (p.admissionStatus || 'Admitted')
+        .trim()
+        .toLowerCase();
+      const isDischarged = normalizedStatus === 'discharged';
+
+      if (isDischarged) {
+        if (ledger.balanceDueInr > 0) {
+          dischargedOutstandingPatients.push(row);
+          dischargedOutstandingTotalInr += ledger.balanceDueInr;
+        }
+      } else {
+        activePatients.push(row);
+        if (balanceState === 'DUE') {
+          activeDueCount += 1;
+          activeDueTotalInr += ledger.balanceDueInr;
+        } else if (balanceState === 'ADVANCE') {
+          activeAdvanceCount += 1;
+          activeAdvanceTotalInr += ledger.advanceInr;
+        } else {
+          activeSettledCount += 1;
+        }
+      }
+    }
+
+    const roundTwo = (n: number) => Math.round(n * 100) / 100;
+    const sortByDueThenName = (a: OverviewRow, b: OverviewRow) =>
+      b.outstandingInr - a.outstandingInr ||
+      b.advanceInr - a.advanceInr ||
+      a.patientName.localeCompare(b.patientName);
+
+    activePatients.sort(sortByDueThenName);
+    dischargedOutstandingPatients.sort(sortByDueThenName);
+    allRows.sort(sortByDueThenName);
+
+    return {
+      summary: {
+        activeCount: activePatients.length,
+        activeDueCount,
+        activeDueTotalInr: roundTwo(activeDueTotalInr),
+        activeAdvanceCount,
+        activeAdvanceTotalInr: roundTwo(activeAdvanceTotalInr),
+        activeSettledCount,
+        dischargedOutstandingCount: dischargedOutstandingPatients.length,
+        dischargedOutstandingTotalInr: roundTwo(dischargedOutstandingTotalInr),
+        totalPatientsCount: patients.length,
+      },
+      activePatients,
+      dischargedOutstandingPatients,
+      allPatientsForReport: allRows.map((r) => ({
+        patientName: r.patientName,
+        patientId: r.patientId,
+        admissionStatus: r.admissionStatus,
+        guardianName: r.guardianName,
+        guardianPhoneNumber: r.guardianPhoneNumber,
+        outstandingInr: r.outstandingInr,
+        advanceInr: r.advanceInr,
+        balanceState: r.balanceState,
+      })),
+    };
+  }
+
+  async emailSuperAdminFinanceOverview(
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    if (!this.mailer) {
+      throw new BadRequestException('Email service is not configured.');
+    }
+
+    const overview = await this.getPatientsFinanceOverview();
+    const superAdmins = await this.prisma.adminUser.findMany({
+      where: {
+        isActive: true,
+        roles: { some: { role: { name: 'SUPER_ADMIN' } } },
+      },
+      select: { email: true },
+    });
+
+    const nowIst = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date());
+
+    let delivery: {
+      recipients: string[];
+      provider: 'resend' | 'smtp';
+      messageIds: string[];
+    };
+    try {
+      delivery = await this.mailer.sendSuperAdminFinanceOverviewEmail({
+        recipients: superAdmins.map((u) => u.email),
+        generatedAtIst: nowIst,
+        rows: overview.allPatientsForReport,
+        summary: {
+          activeCount: overview.summary.activeCount,
+          activeDueCount: overview.summary.activeDueCount,
+          activeDueTotalInr: overview.summary.activeDueTotalInr,
+          activeAdvanceTotalInr: overview.summary.activeAdvanceTotalInr,
+          dischargedOutstandingCount:
+            overview.summary.dischargedOutstandingCount,
+          dischargedOutstandingTotalInr:
+            overview.summary.dischargedOutstandingTotalInr,
+        },
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw new BadRequestException(
+        `Failed to send Super Admin finance overview email: ${msg}`,
+      );
+    }
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_OVERVIEW_REPORT_EMAILED',
+      resourceType: 'PATIENT_FINANCE_OVERVIEW',
+      resourceId: actor.id,
+      metadata: {
+        recipientCount: delivery.recipients.length,
+        totalPatientsReported: overview.allPatientsForReport.length,
+        activeDueCount: overview.summary.activeDueCount,
+        dischargedOutstandingCount:
+          overview.summary.dischargedOutstandingCount,
+        provider: delivery.provider,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      sent: true,
+      recipients: delivery.recipients,
+      provider: delivery.provider,
+      messageIds: delivery.messageIds,
+      totalPatientsReported: overview.allPatientsForReport.length,
+      summary: overview.summary,
     };
   }
 

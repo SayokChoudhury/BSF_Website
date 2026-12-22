@@ -18,6 +18,7 @@ import { deserializeStatementSnapshotJson } from '../../workers/statement-snapsh
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
+import { computeFinanceSummary } from './finance-summary.util.js';
 import type {
   AdHocStatementPreviewInput,
   GenerateStatementInput,
@@ -408,7 +409,10 @@ export class FinanceStatementsService {
       select: {
         patientName: true,
         patientId: true,
+        admissionDate: true,
         admissionStatus: true,
+        dischargeDate: true,
+        lastSettledCutoffAt: true,
         guardianEmail: true,
         guardianEmailVerified: true,
       },
@@ -428,13 +432,22 @@ export class FinanceStatementsService {
       );
     }
 
-    if (
-      input.preset !== 'discharge_final' &&
-      (!exists.guardianEmailVerified || !exists.guardianEmail?.trim())
-    ) {
-      throw new BadRequestException(
-        'Cannot queue an archived PDF batch for a patient without a verified guardian email address.',
-      );
+    if (input.preset !== 'discharge_final') {
+      const resolvedPeriod = resolveStatementPeriod({
+        preset: input.preset,
+        fromDate: input.fromDate,
+        toDate: input.toDate,
+        admissionDate: exists.admissionDate,
+        dischargeDate: exists.dischargeDate,
+        lastSettledCutoffAt: exists.lastSettledCutoffAt,
+      });
+      const admissionDateOnly = exists.admissionDate.toISOString().slice(0, 10);
+      const periodEndDateOnly = formatIstYyyyMmDd(resolvedPeriod.periodEnd);
+      if (admissionDateOnly > periodEndDateOnly) {
+        throw new BadRequestException(
+          `Patient "${exists.patientName}" was admitted on ${admissionDateOnly}, which is after the selected statement period ending ${periodEndDateOnly}. Only patients admitted on or before the selected month/period can be queued.`,
+        );
+      }
     }
 
     const queued = await createSinglePatientStatementJobInDb(this.prisma, {
@@ -1058,6 +1071,28 @@ export class FinanceStatementsService {
       throw new NotFoundException(
         `Admission record for patient "${patientName}" was not found.`,
       );
+    }
+
+    if (patient.admissionStatus !== 'Discharged') {
+      const transactions =
+        await this.prisma.patientFinancialTransaction.findMany({
+          where: { patientName: patient.patientName },
+          select: {
+            transactionType: true,
+            transactionAmountInr: true,
+            status: true,
+          },
+        });
+      const financeSummary = computeFinanceSummary(transactions);
+      if (financeSummary.balanceDueInr > 0) {
+        const formattedDue = financeSummary.balanceDueInr.toLocaleString(
+          'en-IN',
+          { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+        );
+        throw new BadRequestException(
+          `Patient "${patient.patientName}" has pending outstanding dues of ₹${formattedDue} and cannot be marked Discharged. Please clear pending dues first (advance credit is permitted).`,
+        );
+      }
     }
 
     const dischargeIso =

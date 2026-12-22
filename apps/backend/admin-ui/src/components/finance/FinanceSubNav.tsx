@@ -6,6 +6,7 @@ import {
   Mail,
   ScrollText,
   Settings2,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { cn } from '@/lib/utils';
@@ -18,6 +19,14 @@ const FINANCE_TABS = [
     icon: IndianRupee,
     permission: 'finance:read',
     exact: true,
+  },
+  {
+    id: 'overview',
+    label: 'Patient Balances',
+    to: '/finance/overview',
+    icon: Wallet,
+    permission: 'finance:read',
+    exact: false,
   },
   {
     id: 'statements',

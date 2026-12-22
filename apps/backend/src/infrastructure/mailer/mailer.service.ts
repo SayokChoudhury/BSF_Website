@@ -70,6 +70,17 @@ export function buildGuardianStatementEmailContent(
   return { subject, text, html };
 }
 
+export interface SuperAdminFinanceOverviewRow {
+  patientName: string;
+  patientId: string;
+  admissionStatus: string;
+  guardianName: string | null;
+  guardianPhoneNumber: string | null;
+  outstandingInr: number;
+  advanceInr: number;
+  balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -243,5 +254,152 @@ export class MailerService {
         ? { idempotencyKey: input.idempotencyKey }
         : {}),
     });
+  }
+
+  async sendSuperAdminFinanceOverviewEmail(input: {
+    recipients: string[];
+    generatedAtIst: string;
+    rows: readonly SuperAdminFinanceOverviewRow[];
+    summary: {
+      activeCount: number;
+      activeDueCount: number;
+      activeDueTotalInr: number;
+      activeAdvanceTotalInr: number;
+      dischargedOutstandingCount: number;
+      dischargedOutstandingTotalInr: number;
+    };
+  }): Promise<{
+    recipients: string[];
+    provider: 'resend' | 'smtp';
+    messageIds: string[];
+  }> {
+    const targets = [
+      ...new Set(
+        input.recipients
+          .map((e) => e.trim())
+          .filter((e) => e.length > 0),
+      ),
+    ];
+    if (targets.length === 0 && this.config.adminNotificationEmail.trim()) {
+      targets.push(this.config.adminNotificationEmail.trim());
+    }
+    if (targets.length === 0) {
+      throw new Error(
+        'No active SUPER_ADMIN email address or ADMIN_NOTIFICATION_EMAIL is configured.',
+      );
+    }
+
+    const fmtInr = (n: number) =>
+      `₹${n.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+
+    const formatBalanceLabel = (row: SuperAdminFinanceOverviewRow) => {
+      if (row.outstandingInr > 0) {
+        return `${fmtInr(row.outstandingInr)} Due`;
+      }
+      if (row.advanceInr > 0) {
+        return `₹0.00 (Advance: ${fmtInr(row.advanceInr)})`;
+      }
+      return '₹0.00 (Settled)';
+    };
+
+    const subject = `Patient Finance & Outstanding Settlements Report — ${input.generatedAtIst} (Bolpur Shanti Foundation)`;
+
+    const textLines = [
+      'Bolpur Shanti Foundation — Patient Finance & Outstanding Settlements Report',
+      `Generated (IST): ${input.generatedAtIst}`,
+      `Active Patients: ${String(input.summary.activeCount)} (${String(input.summary.activeDueCount)} with pending dues totaling ${fmtInr(input.summary.activeDueTotalInr)}, active advance total ${fmtInr(input.summary.activeAdvanceTotalInr)})`,
+      `Discharged w/ Pending Settlements: ${String(input.summary.dischargedOutstandingCount)} (${fmtInr(input.summary.dischargedOutstandingTotalInr)})`,
+      '',
+      'Patient Name | Admission Status | Guardian Name | Guardian Phone | Outstanding Amount',
+      '---',
+      ...input.rows.map(
+        (r) =>
+          `${r.patientName} (${r.patientId}) | ${r.admissionStatus} | ${r.guardianName ?? '—'} | ${r.guardianPhoneNumber ?? '—'} | ${formatBalanceLabel(r)}`,
+      ),
+    ];
+
+    const tableRowsHtml =
+      input.rows.length === 0
+        ? `<tr><td colspan="5" style="padding:14px;text-align:center;color:#4A5D5B;">No patient records found.</td></tr>`
+        : input.rows
+            .map((r) => {
+              const dueStyle =
+                r.outstandingInr > 0
+                  ? 'color:#BA1A1A;font-weight:700;'
+                  : r.advanceInr > 0
+                    ? 'color:#1E5F5B;font-weight:600;'
+                    : 'color:#4A5D5B;';
+              return `
+                <tr style="border-bottom:1px solid #E5ECEA;">
+                  <td style="padding:10px 12px;font-weight:600;color:#1A2423;">
+                    ${escapeHtml(r.patientName)}
+                    <div style="font-size:11px;font-weight:400;color:#4A5D5B;">${escapeHtml(r.patientId)}</div>
+                  </td>
+                  <td style="padding:10px 12px;color:#1A2423;">${escapeHtml(r.admissionStatus)}</td>
+                  <td style="padding:10px 12px;color:#1A2423;">${escapeHtml(r.guardianName ?? '—')}</td>
+                  <td style="padding:10px 12px;color:#1A2423;white-space:nowrap;">${escapeHtml(r.guardianPhoneNumber ?? '—')}</td>
+                  <td style="padding:10px 12px;text-align:right;white-space:nowrap;${dueStyle}">${escapeHtml(formatBalanceLabel(r))}</td>
+                </tr>
+              `;
+            })
+            .join('');
+
+    const html = `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.5;color:#1A2423;max-width:780px;">
+        <h2 style="color:#1E5F5B;margin:0 0 6px 0;">Bolpur Shanti Foundation — Patient Outstanding &amp; Settlement Report</h2>
+        <p style="margin:0 0 14px 0;font-size:13px;color:#4A5D5B;">
+          Generated on ${escapeHtml(input.generatedAtIst)} IST · Total Patients Listed: <strong>${String(input.rows.length)}</strong>
+        </p>
+        <div style="background:#F4F7F6;border:1px solid #D8E3E1;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:13px;">
+          <div><strong>Active Patients:</strong> ${String(input.summary.activeCount)} &nbsp;|&nbsp; <strong>Active Pending Dues:</strong> ${String(input.summary.activeDueCount)} (${escapeHtml(fmtInr(input.summary.activeDueTotalInr))}) &nbsp;|&nbsp; <strong>Active Advances:</strong> ${escapeHtml(fmtInr(input.summary.activeAdvanceTotalInr))}</div>
+          <div style="margin-top:4px;"><strong>Discharged with Pending Settlements:</strong> ${String(input.summary.dischargedOutstandingCount)} (${escapeHtml(fmtInr(input.summary.dischargedOutstandingTotalInr))})</div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;border:1px solid #D8E3E1;font-size:13px;">
+          <thead>
+            <tr style="background:#1E5F5B;color:#FFFFFF;text-align:left;">
+              <th style="padding:10px 12px;">Patient Name</th>
+              <th style="padding:10px 12px;">Admission Status</th>
+              <th style="padding:10px 12px;">Guardian Name</th>
+              <th style="padding:10px 12px;">Guardian Phone</th>
+              <th style="padding:10px 12px;text-align:right;">Outstanding Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+          </tbody>
+        </table>
+        <p style="margin-top:16px;font-size:12px;color:#4A5D5B;">
+          Sent from the Bolpur Shanti Foundation Administrative Portal. Manage patient ledgers confidentially in Admin Finance.
+        </p>
+      </div>
+    `;
+
+    const messageIds: string[] = [];
+    for (const email of targets) {
+      const result = await this.transport.send({
+        from: this.config.mailFrom,
+        to: email,
+        ...(this.config.mailReplyTo ? { replyTo: this.config.mailReplyTo } : {}),
+        subject,
+        text: textLines.join('\n'),
+        html,
+      });
+      if (result.messageId) {
+        messageIds.push(result.messageId);
+      }
+    }
+
+    this.logger.log(
+      `Super Admin patient finance report sent recipients=${String(targets.length)} rows=${String(input.rows.length)} provider=${this.transport.providerName}`,
+    );
+
+    return {
+      recipients: targets,
+      provider: this.transport.providerName,
+      messageIds,
+    };
   }
 }

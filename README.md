@@ -53,9 +53,14 @@ flowchart LR
     AdminUI -->|"Authenticated API + CSRF"| API
     API -->|"On-Demand Cache Revalidation & Signed Preview"| Frontend
 
-    API --> DB["PostgreSQL Database"]
-    API --> Storage["S3-Compatible Object Storage"]
-    API --> Mail["Resend HTTPS Email API (or Local Mailpit SMTP)"]
+    API --> DB["External Free Asia Managed PostgreSQL"]
+    API --> MediaS3["Public Media S3 Bucket (bsf-*-media)"]
+    API --> InvoiceS3["Private Invoice S3 Bucket (bsf-*-invoices)"]
+    API --> Mail["Resend HTTPS Email API (<= 90/day) / Local Mailpit"]
+    API -->|"workflow_dispatch (No PAT in UI)"| GHWorkers["GitHub Actions Off-VPS Workers & Backups"]
+    GHWorkers -->|"SF-REP-04 PDFs (CONCURRENCY=1)"| InvoiceS3
+    GHWorkers -->|"Encrypted AES-256-GCM pg_dump"| B2["Private Backblaze B2 Bucket (bsf-db-backups-*)"]
+    GHWorkers -->|"Monthly Email Campaigns / Rollover"| Mail
 ```
 
 ### 3.2 Strict Application Boundaries
@@ -90,7 +95,7 @@ flowchart LR
 | **Media & Email** | Sharp, file-type, AWS S3 SDK, Resend SDK, Nodemailer (optional SMTP) | Image sanitisation/optimisation, object storage adapter, HTTPS & SMTP transactional email |
 | **Security & Logging** | Argon2id, Helmet, Pino | Password hashing, DB-backed sessions, CSRF guards, PII-redacting JSON logs |
 | **Testing & QA** | Vitest, Supertest, Playwright, Axe | Unit, API/RBAC integration, end-to-end journeys, WCAG accessibility checks |
-| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), GoDaddy VPS (Prod Apps), Separate Free Asia Managed PostgreSQL (Supabase / Prisma Postgres, No Card), Backblaze B2 (Encrypted Backups), R2/Supabase Storage (Media), Docker Compose | Two-phase rollout (Pre-Production sign-off before Production VPS) with separate off-VPS Asia PostgreSQL & zero-cost GitHub Actions backups |
+| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), GoDaddy VPS (Prod Frontend + Backend + Admin UI), Separate Free Asia Managed PostgreSQL (Supabase / Prisma Postgres, No Card), Backblaze B2 (`bsf-db-backups-*` Encrypted Backups), Supabase Storage / R2 (Media & Private `bsf-*-invoices`), GitHub Actions (CI, Keepalive, Off-VPS Playwright PDF & Email Workers), Docker Compose | Two-phase rollout (Pre-Production sign-off before Production VPS) with separate off-VPS Asia PostgreSQL & zero-cost GitHub Actions workers/backups |
 
 ---
 
@@ -106,8 +111,10 @@ flowchart LR
 - **Operations Dashboard:** Live database-derived metrics for enquiries, content status summaries, and recent administrative activity scoped to the caller's permissions.
 - **Enquiry Management:** Searchable, filterable enquiry inbox, assignment workflow, status lifecycle tracking, chronological internal follow-up notes, and permission-gated CSV export.
 - **Content Management System (CMS):** Full authoring and publishing workflows for Website Pages/Sections, Services, Staff Profiles, Gallery Items, Testimonials, Announcements, Blog Articles, and FAQs.
-- **Media Library & Global Settings:** Centralised asset library with consent tagging and global configuration for foundation identity, Bolpur contact details, social channels, SEO defaults, donation disclosure state, and site-wide announcement banners.
-- **Governance:** Admin user lifecycle management, role/permission assignment, and searchable audit log inspection.
+- **Media Library & Global Settings:** Centralised asset library with consent tagging and global configuration for foundation identity (including Logo, Favicon, Chairman Name & Signature), Bolpur contact details, social channels, SEO defaults, donation disclosure state, and site-wide announcement banners.
+- **Internal Admissions & Patient Finance (`/admin/admissions`, `/admin/finance`):** Role-gated (`SUPER_ADMIN`, `ADMIN`) 6-section patient admission dossier (`PATIENT_NAME` PK, S3 portrait outside Media Library, `.txt`/`.docx` export, guardian email verification & opt-out) paired with a 6-type INR finance ledger (`BILL`, `PAYMENT`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`, `REFUND`) and `.xlsx` export.
+- **Automated Monthly Statements & Email Campaigns (`/admin/finance/statements`, `/batches`, `/campaigns`, `/deliveries`):** Unstored ad-hoc `SF-REP-04` HTML print previews, immutable versioned S3 PDF generation (`CONCURRENCY=1` off-VPS Playwright, `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v<VERSION>.pdf`, `60–300s` presigned downloads), Chairman signature branding, queue/batch deletion & inspection modals, Resend `90/day` email campaigns (`reissue_existing` + `Send Again` resends), and Svix-verified Resend delivery webhook logs.
+- **Governance:** Admin user lifecycle management (with password visibility toggles across login/users/reset screens), role/permission assignment, and searchable audit log inspection.
 
 ### 5.3 Role-Based Access Control (RBAC)
 Access is enforced strictly on the backend server via granular permissions mapped to roles:
@@ -118,11 +125,12 @@ Access is enforced strictly on the backend server via granular permissions mappe
 - **Planned Expansion (`STAFF` & Custom Roles):** Extensible RBAC matrix supporting `STAFF` and custom super-admin-assigned permissions for upcoming internal operational modules.
 
 ### 5.4 Logical Data Domains
-The PostgreSQL data model is organised into four cohesive domains:
-1. **Identity, Sessions & Access Control:** Admin users, roles, granular permissions, assignments, revocable server-side sessions, and single-use password reset tokens.
+The PostgreSQL data model is organised into five cohesive domains across 7 Prisma migrations:
+1. **Identity, Sessions & Access Control:** Admin users, roles, granular permissions (including Step 42B & Step 64 permissions), assignments, revocable server-side sessions, and single-use password reset tokens.
 2. **Enquiries & Follow-Up Tracking:** Public enquiry submissions (with consent timestamps and retention tracking) and internal staff follow-up timelines.
-3. **CMS & Public Information:** Website pages and structured sections, services, staff members, gallery items, testimonials, announcements, blog articles, and FAQ categories/entries.
+3. **CMS & Public Information:** Website pages and structured sections (with `publishedSnapshotJson` snapshots), services, staff members, gallery items, testimonials, announcements, blog articles, and FAQ categories/entries.
 4. **Media, Settings & Governance:** Object-storage media asset records, global website configuration entries, and append-only audit logs.
+5. **Admissions, Patient Finance & Statement Automation:** Patient admission dossiers (`patient_admissions` w/ guardian verification & exclusion state), 6-type INR financial ledger (`patient_financial_transactions`), idempotent statement batches (`invoice_batches`), versioned `SF-REP-04` statement metadata (`patient_statements`, `patient_statement_versions`), `FOR UPDATE SKIP LOCKED` job queues (`invoice_jobs`), and audited email delivery campaigns (`email_campaigns`, `email_delivery_jobs`).
 
 ---
 
@@ -141,11 +149,16 @@ The PostgreSQL data model is organised into four cohesive domains:
 BSF Website/
 ├── apps/
 │   ├── frontend/          # Independent Next.js public website
-│   └── backend/           # Independent NestJS REST API, Prisma schema & co-hosted Admin SPA
-│       └── admin-ui/      # React/Vite Administrative Portal UI
-├── docs/                  # Living requirements, context, architecture & implementation plans
-├── .github/workflows/     # Path-filtered CI/CD pipelines (frontend-ci.yml, backend-ci.yml)
-└── docker-compose.dev.yml # Local PostgreSQL, S3-compatible object storage, and test SMTP stack
+│   └── backend/           # Independent NestJS REST API, Prisma schema, workers & Admin SPA
+│       ├── admin-ui/      # React/Vite Administrative Portal UI (/admin)
+│       └── src/workers/   # Standalone off-VPS financial PDF & email worker CLI
+├── docs/                  # Living architecture, implementation, deployment, context & financial specs
+│   └── financial-automation/ # 12-document Step 64 financial automation architecture pack
+├── .github/workflows/     # 9 pipelines: CI (frontend/backend), DB keepalive/backup/restore-drill, financial schedulers & workers
+├── .gitattributes         # Cross-platform LF normalization (Windows/Linux/macOS consistent Git diffs)
+├── .editorconfig          # Consistent editor indentation & LF defaults
+├── ecosystem.config.cjs   # GoDaddy VPS PM2 process definitions (bsf-frontend + bsf-backend)
+└── docker-compose.dev.yml # Local PostgreSQL, S3-compatible object storage (RustFS), and Mailpit SMTP stack
 ```
 
 ---
@@ -154,15 +167,16 @@ BSF Website/
 
 The platform follows a staged, phase-gated engineering roadmap:
 
-- **Completed (Stages 0–7):**
-  - **Architecture & Local Infrastructure:** Architectural decisions, project skeletons, strict environment validation, and local containerised backing services.
-  - **Database & Security Foundation:** Full PostgreSQL/Prisma schema, constraints, idempotent seed data, security middleware, response/error standards, audit logging, email/revalidation adapters, session authentication, and RBAC guards.
-  - **Backend APIs & Admin Portal:** Full REST API coverage across all public and administrative modules, plus the responsive React/Vite Admin SPA.
-  - **Public Website & SEO:** Complete public Next.js website covering all institutional, awareness, enquiry, preview, revalidation, and SEO routes.
-- **Upcoming Core Verification & Launch (Stages 8–9):**
-  - Automated end-to-end, accessibility, security, and performance verification suites, CI/CD workflow enforcement, **Phase 1 Pre-Production deployment** (Vercel + Railway) with stakeholder sign-off, **Phase 2 Production deployment** (GoDaddy VPS) with backup drills, and replacement of approved placeholders with verified foundation data.
-- **Independent Extension Track (Step 42B — Scheduled Separately / Handle Later):**
-  - **Internal Admin Portal Only (Non-Blocking):** Admission Details (`patient_admissions` 6-section intake, `PATIENT_NAME` PK lookup dashboard, and Simple Text `.txt` / Word `.docx` / CSV export) and Patient Account / Finance Management (`patient_financial_transactions` INR ledger linked to `PATIENT_NAME`, pending/completed check-uncheck & cancelled/refunded toggles, dashboard edits, and Excel-compatible CSV export), governed by `SUPER_ADMIN` & `ADMIN` RBAC permissions. Designed to roll out independently at any time via additive backend migration and `/admin` rebuild with zero impact on the public website or core launch timeline.
+- **Completed (`Stages 0–8`, `Step 57`, `Step 42B`, `Step 62`, `Step 63`, `Step 64 Milestones 1–10`):**
+  - **Architecture & Local Infrastructure:** Architectural decisions, project skeletons, strict environment validation, cross-platform LF `.gitattributes`/`.editorconfig`, and local containerised backing services.
+  - **Database & Security Foundation:** Full PostgreSQL/Prisma schema across 7 migrations, constraints, idempotent seed data, security middleware, audit logging, Resend HTTPS email + Svix webhook verification, session authentication, and RBAC guards.
+  - **Backend APIs & Admin Portal:** Complete REST API coverage across all public and administrative modules, plus the responsive React/Vite Admin SPA (`/admin`).
+  - **Public Website & SEO:** Complete public Next.js website covering all institutional, awareness, donation, enquiry, preview, revalidation, and SEO routes.
+  - **Admissions, Finance & Automated Statement Pipeline (`Step 42B` + `Step 64`):** Internal 6-section admission dossier, 6-type INR finance ledger, off-VPS Playwright `SF-REP-04` PDF worker (`CONCURRENCY=1`), private Supabase S3 archive storage, monthly IST schedulers (`10:30 AM` statement batcher & `12:00 PM` email dispatcher), and Chairman signatory branding.
+  - **Ops Resilience & QA Suites (`Steps 54–57`, `62–63`):** Automated unit, integration, Playwright E2E, Axe WCAG 2.2 AA suites, path-filtered CI pipelines, DB keepalive workflow, and AES-256-GCM Backblaze B2 encrypted backup & ephemeral restore drill workflows (`bsf-db-backups-preprod` / `bsf-db-backups-prod`).
+- **Next / Launch Track (`Steps 58–61` & `Step 64 Milestones 11–12`):**
+  - **Phase 1 Pre-Production Deployment & Sign-Off:** Deploy `apps/frontend` (Vercel) + `apps/backend` (Railway) + Pre-Prod Supabase Postgres (`ap-northeast-1`) + Backblaze B2 (`bsf-db-backups-preprod`) + GitHub `preprod` environment workflows, execute live smoke verification, and record stakeholder sign-off (`Milestone 11`).
+  - **Phase 2 Production Go-Live:** Provision & harden the GoDaddy VPS (`apps/frontend` + `apps/backend` via PM2 & Nginx SSL), switch to Production Supabase Postgres & `bsf-db-backups-prod`, replace approved `[PLACEHOLDER]` copy with verified foundation records, and run production launch checks (`Milestone 12`).
 - **Future Expansion Hooks (Phase 2+):**
   - Designed to cleanly accommodate bilingual (Bengali/English) CMS content, WhatsApp Business API notifications, volunteer/appointment workflows, and verified donation payment integration.
 
@@ -176,5 +190,7 @@ Detailed specifications and planning records are maintained in the `docs/` direc
 - [Project Context](docs/context.md) — Living record of confirmed architectural decisions (`DEC-01`–`DEC-05`), placeholder rules (`INF-01`–`INF-05`), and progress log.
 - [Architecture Plan](docs/architecturePlan.md) — Detailed system design, database architecture, API conventions, security matrix, and testing/operations blueprint.
 - [Implementation Plan](docs/implementationPlan.md) — Staged, step-by-step build tracker across all 10 stages (including Step 42B).
-- [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production on GoDaddy VPS).
+- [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production Frontend + Backend on GoDaddy VPS + external Free Asia PostgreSQL + Backblaze B2 backups).
+- [Financial Automation Specification Pack](docs/financial-automation/discovery-report.md) — 12-document architecture, DB schema, calculation rules (`Option A`), PDF rendering, worker queue, GitHub Actions, Resend email, security, testing, and runbook pack (`Step 64`).
+- [Edge Cases & Fixes Log](docs/edgeCases.md) — Catalogued edge-case hardening and UI/API resolution history.
 - [Project To-Do List](docs/todoList.txt) — Admin portal expansion requirements (`PART 0`) and QA, CI/CD, deployment, and handover checklist.

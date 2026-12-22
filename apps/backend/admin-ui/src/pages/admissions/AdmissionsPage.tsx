@@ -38,7 +38,9 @@ import {
   deleteAdmissionPatientPhoto,
   exportAdmissionDocument,
   fetchAdminAdmissionByName,
+  fetchAdminAdmissionStats,
   fetchAdminAdmissions,
+  fetchPatientFinanceDashboard,
   triggerDischargeSettlement,
   updateAdminAdmission,
   updateAdmissionGuardianPreferences,
@@ -50,6 +52,8 @@ import { cn } from '@/lib/utils';
 import type {
   PatientAdmissionDetailView,
   PatientAdmissionListItemView,
+  PatientAdmissionStatsView,
+  PatientFinanceSummaryView,
 } from '@/types/step42b';
 import {
   ADMISSION_SECTIONS,
@@ -127,6 +131,11 @@ export function AdmissionsPage() {
   const [selectedRecord, setSelectedRecord] =
     React.useState<PatientAdmissionDetailView | null>(null);
   const [loadingDetail, setLoadingDetail] = React.useState(false);
+  const [stats, setStats] = React.useState<PatientAdmissionStatsView | null>(
+    null,
+  );
+  const [linkedFinanceSummary, setLinkedFinanceSummary] =
+    React.useState<PatientFinanceSummaryView | null>(null);
 
   // Create / Edit 6-section intake form
   const [editingFromDossier, setEditingFromDossier] = React.useState(false);
@@ -186,25 +195,44 @@ export function AdmissionsPage() {
     }
   }, [page, appliedSearch, fromDate, toDate]);
 
-  const loadDetail = React.useCallback(async (patientName: string) => {
-    setLoadingDetail(true);
-    setError(null);
+  const loadStats = React.useCallback(async () => {
     try {
-      const detail = await fetchAdminAdmissionByName(patientName);
-      setSelectedRecord(detail);
-      setAutocompleteValue(detail.patientName);
-      setEditingFromDossier(false);
-    } catch (err) {
-      setSelectedRecord(null);
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Unable to load patient admission record.',
-      );
-    } finally {
-      setLoadingDetail(false);
+      const next = await fetchAdminAdmissionStats();
+      setStats(next);
+    } catch {
+      // Summary count strip degrades silently if stats fetch fails
     }
   }, []);
+
+  const loadDetail = React.useCallback(
+    async (patientName: string) => {
+      setLoadingDetail(true);
+      setError(null);
+      try {
+        const [detail, financeRes] = await Promise.all([
+          fetchAdminAdmissionByName(patientName),
+          canViewFinance
+            ? fetchPatientFinanceDashboard(patientName).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        setSelectedRecord(detail);
+        setLinkedFinanceSummary(financeRes?.summary ?? null);
+        setAutocompleteValue(detail.patientName);
+        setEditingFromDossier(false);
+      } catch (err) {
+        setSelectedRecord(null);
+        setLinkedFinanceSummary(null);
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to load patient admission record.',
+        );
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [canViewFinance],
+  );
 
   const clearSearchResults = React.useCallback(() => {
     setHasSearched(false);
@@ -249,6 +277,12 @@ export function AdmissionsPage() {
       photoInputRef.current.value = '';
     }
   }, []);
+
+  React.useEffect(() => {
+    if (!isFormView && !selectedRouteName) {
+      void loadStats();
+    }
+  }, [isFormView, selectedRouteName, loadStats]);
 
   React.useEffect(() => {
     if (!isFormView && !selectedRouteName && hasSearched) {
@@ -363,6 +397,20 @@ export function AdmissionsPage() {
     }
     if (!formValues.admissionStatus.trim()) {
       setError('Admission Status is required.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (
+      editingFromDossier &&
+      selectedRecord &&
+      formValues.admissionStatus.trim().toLowerCase() === 'discharged' &&
+      linkedFinanceSummary &&
+      linkedFinanceSummary.balanceDueInr > 0
+    ) {
+      setError(
+        `Patient "${selectedRecord.patientName}" has pending outstanding dues of ₹${linkedFinanceSummary.balanceDueInr.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} and cannot be marked Discharged. Clear pending dues first (advance credit is permitted).`,
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     const emailCandidate = formValues.guardianEmail.trim();
@@ -425,6 +473,7 @@ export function AdmissionsPage() {
         setSelectedRecord(updated);
         setEditingFromDossier(false);
         setNotice(`Updated admission details for "${updated.patientName}".`);
+        void loadStats();
         if (updated.patientName !== selectedRecord.patientName) {
           preserveNoticeOnNextRouteRef.current = true;
           navigate(`/admissions/${encodeURIComponent(updated.patientName)}`, {
@@ -438,6 +487,7 @@ export function AdmissionsPage() {
           ? err.message
           : 'Unable to save admission record.',
       );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
     }
@@ -627,6 +677,27 @@ export function AdmissionsPage() {
                   </Badge>
                 </CardHeader>
                 <CardContent className="grid gap-4 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {section.id === 'admission' &&
+                  editingFromDossier &&
+                  formValues.admissionStatus.trim().toLowerCase() ===
+                    'discharged' &&
+                  linkedFinanceSummary &&
+                  linkedFinanceSummary.balanceDueInr > 0 ? (
+                    <div className="sm:col-span-2 lg:col-span-3">
+                      <Alert variant="destructive">
+                        This patient has pending outstanding dues of ₹
+                        {linkedFinanceSummary.balanceDueInr.toLocaleString(
+                          'en-IN',
+                          {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          },
+                        )}{' '}
+                        and cannot be marked Discharged until pending dues are
+                        settled (advance credit is permitted).
+                      </Alert>
+                    </div>
+                  ) : null}
                   {section.id === 'personal' ? (
                     <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1199,7 +1270,21 @@ export function AdmissionsPage() {
             ) : null}
 
             {guardianPanelMode === 'discharge' ? (
-              <div className="border-t border-[#D8E3E1] bg-[#F8FAF9] px-5 py-4">
+              <div className="space-y-3 border-t border-[#D8E3E1] bg-[#F8FAF9] px-5 py-4">
+                {selectedRecord.admissionStatus !== 'Discharged' &&
+                linkedFinanceSummary &&
+                linkedFinanceSummary.balanceDueInr > 0 ? (
+                  <Alert variant="destructive">
+                    Patient &ldquo;{selectedRecord.patientName}&rdquo; has
+                    pending outstanding dues of ₹
+                    {linkedFinanceSummary.balanceDueInr.toLocaleString(
+                      'en-IN',
+                      { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+                    )}{' '}
+                    and cannot be marked Discharged. Clear pending dues in
+                    Patient Finance first (advance credit is permitted).
+                  </Alert>
+                ) : null}
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="space-y-1">
                     <Label htmlFor="discharge-cutoff-date">
@@ -1215,7 +1300,12 @@ export function AdmissionsPage() {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={guardianBusy || !dischargeDateInput}
+                    disabled={
+                      guardianBusy ||
+                      !dischargeDateInput ||
+                      (selectedRecord.admissionStatus !== 'Discharged' &&
+                        (linkedFinanceSummary?.balanceDueInr ?? 0) > 0)
+                    }
                     onClick={() => setConfirmDischargeOpen(true)}
                   >
                     Generate Final Settlement PDF
@@ -1273,6 +1363,60 @@ export function AdmissionsPage() {
         /* VIEW 3: SEARCH & RECORDS DASHBOARD (/admissions)                */
         /* =============================================================== */
         <div className="space-y-5">
+          {/* Patient Census Count Summary */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Card className="border-[#D8E3E1]">
+              <CardContent className="p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
+                  Current Patients (Admitted + Active + Follow-Up)
+                </p>
+                <p className="mt-1.5 text-2xl font-bold text-[#1E5F5B] tabular-nums">
+                  {stats ? stats.current : '—'}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4A5D5B] tabular-nums">
+                  <span>
+                    Admitted:{' '}
+                    <strong className="text-[#1A2423]">
+                      {stats ? stats.admitted : '—'}
+                    </strong>
+                  </span>
+                  <span>
+                    Active:{' '}
+                    <strong className="text-[#1A2423]">
+                      {stats ? stats.active : '—'}
+                    </strong>
+                  </span>
+                  <span>
+                    Follow-Up:{' '}
+                    <strong className="text-[#1A2423]">
+                      {stats ? stats.followUp : '—'}
+                    </strong>
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="border-[#D8E3E1]">
+              <CardContent className="p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#4A5D5B]">
+                  Discharged Patients
+                </p>
+                <p className="mt-1.5 text-2xl font-bold text-[#191C1C] tabular-nums">
+                  {stats ? stats.discharged : '—'}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="border-[#D8E3E1] bg-[#EEF4F3]/40">
+              <CardContent className="p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#1E5F5B]">
+                  Total Patients (Current + Discharged)
+                </p>
+                <p className="mt-1.5 text-2xl font-bold text-[#1E5F5B] tabular-nums">
+                  {stats ? stats.total : '—'}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
           {/* Multi-Column Search Card */}
           <Card>
             <CardContent className="pt-5">
@@ -1483,9 +1627,13 @@ export function AdmissionsPage() {
                               </td>
                               <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
                                 <span className="block font-medium text-[#1A2423]">
-                                  {item.fatherName || 'Guardian —'}
+                                  {item.guardianName || item.fatherName || 'Guardian —'}
                                 </span>
-                                <span>{item.mobileNumber || item.emergencyContactNumber || '—'}</span>
+                                <span>
+                                  {item.guardianPhoneNumber ||
+                                    item.patientMobileNumber ||
+                                    '—'}
+                                </span>
                               </td>
                               <td className="px-4 py-3 text-xs text-[#4A5D5B]">
                                 <span className="block font-medium text-[#1A2423]">
@@ -1586,7 +1734,9 @@ export function AdmissionsPage() {
                         </div>
                         <p className="text-xs text-[#4A5D5B] tabular-nums">
                           Admitted {item.admissionDate}
-                          {item.mobileNumber ? ` · ${item.mobileNumber}` : ''}
+                          {item.guardianPhoneNumber || item.patientMobileNumber
+                            ? ` · ${item.guardianPhoneNumber || item.patientMobileNumber}`
+                            : ''}
                         </p>
                         <div className="flex flex-wrap gap-2 pt-1">
                           <Button
@@ -1740,15 +1890,23 @@ export function AdmissionsPage() {
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Father / Guardian:</span>
+                      <span className="text-[#4A5D5B]">Guardian Name:</span>
                       <span className="font-medium text-[#1A2423]">
-                        {previewListItem.fatherName || '—'}
+                        {previewListItem.guardianName ||
+                          previewListItem.fatherName ||
+                          '—'}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#4A5D5B]">Mobile:</span>
+                      <span className="text-[#4A5D5B]">Guardian Phone:</span>
                       <span className="font-medium text-[#1A2423] tabular-nums">
-                        {previewListItem.mobileNumber || '—'}
+                        {previewListItem.guardianPhoneNumber || '—'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#4A5D5B]">Patient Mobile:</span>
+                      <span className="font-medium text-[#1A2423] tabular-nums">
+                        {previewListItem.patientMobileNumber || '—'}
                       </span>
                     </div>
                   </div>
@@ -1814,6 +1972,7 @@ export function AdmissionsPage() {
                 },
               );
               await loadDetail(selectedRecord.patientName);
+              void loadStats();
               setGuardianPanelMode(null);
               setNotice(
                 `Final settlement ${res.statementNumber} queued (Discharge ${res.dischargeDate}). ${res.dispatch?.message ?? ''}`,
@@ -1824,7 +1983,9 @@ export function AdmissionsPage() {
                   ? err.message
                   : 'Failed to generate final discharge settlement.',
               );
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             } finally {
+              setConfirmDischargeOpen(false);
               setGuardianBusy(false);
             }
           })();

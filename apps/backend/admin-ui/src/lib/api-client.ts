@@ -66,13 +66,16 @@ import type {
   InvoiceBatchSummaryView,
   PatientAdmissionDetailView,
   PatientAdmissionListItemView,
+  PatientAdmissionStatsView,
   PatientFinanceDashboardResponse,
+  PatientFinanceOverviewResponse,
   PatientFinanceSummaryView,
   PatientStatementListItemView,
   StatementBatchStatus,
   StatementDownloadUrlResponse,
   StatementPeriodPreset,
   StoredStatementPreviewResponse,
+  SuperAdminFinanceEmailResponse,
 } from '@/types/step42b';
 
 export const CSRF_COOKIE_NAME = 'bsf_csrf';
@@ -1334,6 +1337,13 @@ export async function fetchAdmissionSuggestions(
   return res.data;
 }
 
+export async function fetchAdminAdmissionStats(): Promise<PatientAdmissionStatsView> {
+  const res = await apiFetch<PatientAdmissionStatsView>(
+    '/api/v1/admin/admissions/stats',
+  );
+  return res.data;
+}
+
 export async function fetchAdminAdmissions(filters: {
   page?: number;
   limit?: number;
@@ -1484,6 +1494,21 @@ export async function fetchAdminFinanceList(filters: {
     summary: PatientFinanceSummaryView;
     meta: { page: number; limit: number; total: number; totalPages: number };
   }>(`/api/v1/admin/finance${qs ? `?${qs}` : ''}`);
+}
+
+export async function fetchPatientFinanceOverview(): Promise<PatientFinanceOverviewResponse> {
+  const res = await apiFetch<PatientFinanceOverviewResponse>(
+    '/api/v1/admin/finance/overview',
+  );
+  return res.data;
+}
+
+export async function emailSuperAdminFinanceOverview(): Promise<SuperAdminFinanceEmailResponse> {
+  const res = await apiFetch<SuperAdminFinanceEmailResponse>(
+    '/api/v1/admin/finance/overview/email-super-admin',
+    { method: 'POST', body: {} },
+  );
+  return res.data;
 }
 
 export async function fetchPatientFinanceDashboard(

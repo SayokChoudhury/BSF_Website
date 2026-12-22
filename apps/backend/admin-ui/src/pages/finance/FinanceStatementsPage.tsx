@@ -211,12 +211,6 @@ export function FinanceStatementsPage() {
         );
         return;
       }
-      if (!admission.guardianEmail?.trim() || !admission.guardianEmailVerified) {
-        setError(
-          'Cannot queue an archived PDF batch because this patient does not have an Admin-verified guardian email address in the database.',
-        );
-        return;
-      }
       setConfirmAction({
         label: `Queue archived PDF batch for ${admission.patientName}`,
         run: () => void executeGenerateArchived(admission.patientName),
@@ -225,7 +219,7 @@ export function FinanceStatementsPage() {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : 'Failed to verify patient guardian email eligibility.',
+          : 'Failed to check patient admission status.',
       );
     } finally {
       setSubmitting(false);

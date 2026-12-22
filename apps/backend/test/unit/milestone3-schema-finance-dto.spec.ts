@@ -13,11 +13,10 @@ import {
 } from '../../src/modules/finance/dto/finance.dto.js';
 
 describe('Step 64 Milestone 3 — Finance DTO Types, Guardian Verification Reset & PII Redaction', () => {
-  it('permits all 6 DEC-07 FinanceTransactionType values on creation and rejects unsupported types', () => {
+  it('permits 5 active DEC-07 FinanceTransactionType values and rejects EXPENSE and unsupported types', () => {
     expect([...LEDGER_TRANSACTION_TYPES]).toEqual([
       'BILL',
       'PAYMENT',
-      'EXPENSE',
       'ADVANCE',
       'ADJUSTMENT',
       'REFUND',
@@ -38,6 +37,16 @@ describe('Step 64 Milestone 3 — Finance DTO Types, Guardian Verification Reset
     expect(() =>
       createFinanceTransactionSchema.parse({
         patientName: 'Synthetic Patient',
+        transactionType: 'EXPENSE',
+        transactionAmountInr: 100,
+        transactionDate: '2026-12-15',
+        transactionReason: 'Deprecated Direct Expense',
+      }),
+    ).toThrow();
+
+    expect(() =>
+      createFinanceTransactionSchema.parse({
+        patientName: 'Synthetic Patient',
         transactionType: 'CRYPTO',
         transactionAmountInr: 100,
         transactionDate: '2026-12-15',
@@ -54,12 +63,12 @@ describe('Step 64 Milestone 3 — Finance DTO Types, Guardian Verification Reset
       age: 30,
       gender: 'Male',
       dateOfBirth: null,
-      mobileNumber: null,
+      patientMobileNumber: null,
       fullAddress: null,
       occupation: null,
       maritalStatus: null,
-      emergencyContactNumber: null,
       guardianName: 'Guardian Name',
+      guardianPhoneNumber: null,
       guardianEmail: 'old.guardian@example.com',
       guardianEmailVerified: true,
       guardianEmailVerifiedAt: new Date('2026-12-10T10:00:00.000Z'),

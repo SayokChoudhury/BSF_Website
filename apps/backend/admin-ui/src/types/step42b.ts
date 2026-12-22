@@ -15,9 +15,9 @@ export interface PatientAdmissionListItemView {
   age: number | null;
   gender: string | null;
   admissionDate: string;
-  mobileNumber: string | null;
-  emergencyContactNumber: string | null;
+  patientMobileNumber: string | null;
   guardianName: string | null;
+  guardianPhoneNumber: string | null;
   guardianEmail: string | null;
   guardianEmailVerified: boolean;
   statementEmailExcluded: boolean;
@@ -39,12 +39,12 @@ export interface PatientAdmissionDetailView {
   age: number | null;
   gender: string | null;
   dateOfBirth: string | null;
-  mobileNumber: string | null;
+  patientMobileNumber: string | null;
   fullAddress: string | null;
   occupation: string | null;
   maritalStatus: string | null;
-  emergencyContactNumber: string | null;
   guardianName: string | null;
+  guardianPhoneNumber: string | null;
   guardianEmail: string | null;
   guardianEmailVerified: boolean;
   guardianEmailVerifiedAt: string | null;
@@ -424,4 +424,54 @@ export interface EmailQuotaStatusView {
   remainingToday: number;
   utcDate: string;
   resetsAtUtcIso: string;
+}
+
+export interface PatientAdmissionStatsView {
+  current: number;
+  admitted: number;
+  active: number;
+  followUp: number;
+  discharged: number;
+  total: number;
+}
+
+export interface PatientFinanceOverviewRow {
+  patientName: string;
+  patientId: string;
+  admissionStatus: string;
+  admissionDate: string;
+  dischargeDate: string | null;
+  guardianName: string | null;
+  guardianPhoneNumber: string | null;
+  guardianEmail: string | null;
+  guardianEmailVerified: boolean;
+  balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+  outstandingInr: number;
+  advanceInr: number;
+  completedPaidInr: number;
+  pendingCount: number;
+}
+
+export interface PatientFinanceOverviewResponse {
+  summary: {
+    activeCount: number;
+    activeDueCount: number;
+    activeDueTotalInr: number;
+    activeAdvanceCount: number;
+    activeAdvanceTotalInr: number;
+    activeSettledCount: number;
+    dischargedOutstandingCount: number;
+    dischargedOutstandingTotalInr: number;
+    totalPatientsCount: number;
+  };
+  activePatients: PatientFinanceOverviewRow[];
+  dischargedOutstandingPatients: PatientFinanceOverviewRow[];
+}
+
+export interface SuperAdminFinanceEmailResponse {
+  sent: boolean;
+  recipients: string[];
+  provider: 'resend' | 'smtp';
+  messageIds: string[];
+  totalPatientsReported: number;
 }

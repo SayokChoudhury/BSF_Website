@@ -35,7 +35,6 @@ const dateOrIsoSchema = z
 export const LEDGER_TRANSACTION_TYPES = [
   FinanceTransactionType.BILL,
   FinanceTransactionType.PAYMENT,
-  FinanceTransactionType.EXPENSE,
   FinanceTransactionType.ADVANCE,
   FinanceTransactionType.ADJUSTMENT,
   FinanceTransactionType.REFUND,
@@ -77,7 +76,7 @@ export type CreateFinanceTransactionInput = z.infer<
 
 export const updateFinanceTransactionSchema = z
   .object({
-    transactionType: z.nativeEnum(FinanceTransactionType).optional(),
+    transactionType: z.enum(LEDGER_TRANSACTION_TYPES).optional(),
     category: z.nativeEnum(FinanceCategory).optional(),
     currency: z.literal('INR').optional(),
     transactionAmountInr: z.coerce

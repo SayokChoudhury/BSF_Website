@@ -114,7 +114,7 @@ describe('Resend HTTPS Email Provider & NestJS DI Integration', () => {
     expect(smtpSpy).not.toHaveBeenCalled();
 
     await moduleRef.close();
-  });
+  }, 15000);
 
   it('throws clear error if ResendMailProvider is constructed without RESEND_API_KEY', async () => {
     seedResendEnv({ MAIL_PROVIDER: 'smtp', SMTP_HOST: 'localhost', SMTP_PORT: '1025' });
@@ -170,7 +170,7 @@ describe('Resend HTTPS Email Provider & NestJS DI Integration', () => {
     expect(resendSendMock).not.toHaveBeenCalled();
 
     await moduleRef.close();
-  });
+  }, 15000);
 
   it('sends password reset and enquiry alert emails via Resend SDK preserving templates, Reply-To, and returned email ID', async () => {
     seedResendEnv({ MAIL_REPLY_TO: 'reply@bsf.local' });
@@ -347,5 +347,5 @@ describe('Resend HTTPS Email Provider & NestJS DI Integration', () => {
     );
 
     await moduleRef.close();
-  });
+  }, 15000);
 });

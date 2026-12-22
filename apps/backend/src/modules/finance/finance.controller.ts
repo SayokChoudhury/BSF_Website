@@ -43,6 +43,33 @@ import { FinanceService } from './finance.service.js';
 export class FinanceController {
   constructor(private readonly financeService: FinanceService) {}
 
+  @Get('finance/overview')
+  @RequirePermissions('finance:read')
+  @ApiOperation({
+    summary:
+      'Fetch all active patient financial balances (dues/advance/settled) and discharged patients with pending settlements',
+  })
+  async getPatientsOverview() {
+    return this.financeService.getPatientsFinanceOverview();
+  }
+
+  @Post('finance/overview/email-super-admin')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('finance:read')
+  @ApiOperation({
+    summary:
+      'Email tabular patient finance & outstanding balances summary to all active SUPER_ADMIN addresses',
+  })
+  async emailSuperAdminOverview(
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.financeService.emailSuperAdminFinanceOverview(
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
   @Get('finance')
   @RequirePermissions('finance:read')
   @ApiOperation({

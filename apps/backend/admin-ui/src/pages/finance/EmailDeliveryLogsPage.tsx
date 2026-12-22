@@ -44,6 +44,8 @@ export function EmailDeliveryLogsPage() {
   const [campaignId, setCampaignId] = React.useState(initialCampaignId);
   const [statusFilter, setStatusFilter] = React.useState<EmailDeliveryStatus | ''>('');
   const [patientFilter, setPatientFilter] = React.useState('');
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
 
@@ -64,13 +66,14 @@ export function EmailDeliveryLogsPage() {
     setError(null);
     try {
       const res = await fetchEmailDeliveryLogs({
-        page: 1,
-        limit: 50,
+        page,
+        limit: 5,
         campaignId,
         deliveryStatus: statusFilter,
         patientName: patientFilter,
       });
       setItems(res.data.items);
+      setTotalPages(Math.max(1, res.data.meta.totalPages || 1));
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -80,7 +83,7 @@ export function EmailDeliveryLogsPage() {
     } finally {
       setLoading(false);
     }
-  }, [campaignId, statusFilter, patientFilter]);
+  }, [page, campaignId, statusFilter, patientFilter]);
 
   React.useEffect(() => {
     void loadLogs();
@@ -209,22 +212,29 @@ export function EmailDeliveryLogsPage() {
               placeholder="Exact patient name..."
               className="h-9 w-48 text-xs"
               value={patientFilter}
-              onChange={(e) => setPatientFilter(e.target.value)}
+              onChange={(e) => {
+                setPatientFilter(e.target.value);
+                setPage(1);
+              }}
             />
             <Input
               aria-label="Filter by campaign UUID"
               placeholder="Campaign UUID..."
               className="h-9 w-44 text-xs"
               value={campaignId}
-              onChange={(e) => setCampaignId(e.target.value)}
+              onChange={(e) => {
+                setCampaignId(e.target.value);
+                setPage(1);
+              }}
             />
             <select
               aria-label="Filter delivery status"
               className={SELECT_CLASSES}
               value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as EmailDeliveryStatus | '')
-              }
+              onChange={(e) => {
+                setStatusFilter(e.target.value as EmailDeliveryStatus | '');
+                setPage(1);
+              }}
             >
               <option value="">All Statuses</option>
               <option value="PENDING">PENDING</option>
@@ -240,7 +250,10 @@ export function EmailDeliveryLogsPage() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => void loadLogs()}
+              onClick={() => {
+                setPage(1);
+                void loadLogs();
+              }}
             >
               <Search className="h-3.5 w-3.5" />
               <span>Filter</span>
@@ -346,6 +359,33 @@ export function EmailDeliveryLogsPage() {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-between border-t border-[#F1F5F4] px-4 py-3 text-xs">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
       <ExpensiveActionConfirmModal

@@ -19,6 +19,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
@@ -78,7 +79,6 @@ const TRANSACTION_TYPES: readonly { value: FinanceTransactionType; label: string
   { value: 'BILL', label: 'Bill / Charge' },
   { value: 'PAYMENT', label: 'Payment Received' },
   { value: 'ADVANCE', label: 'Advance Deposit' },
-  { value: 'EXPENSE', label: 'Direct Expense' },
   { value: 'ADJUSTMENT', label: 'Credit Adjustment' },
   { value: 'REFUND', label: 'Payment Refunded' },
 ];
@@ -651,7 +651,7 @@ export function PatientFinancePage() {
           </h1>
           <p className="mt-1 text-sm text-[#4A5D5B]">
             {isFormView
-              ? 'Record INR (₹) bills, payments, advances, or expenses linked to PATIENT_NAME with pending/completed controls.'
+              ? 'Record INR (₹) bills, payments, advances, or adjustments linked to PATIENT_NAME with pending/completed controls.'
               : 'Search patient accounts via autocomplete, toggle pending vs. completed transactions, and export formatted Excel (.xlsx) histories.'}
           </p>
         </div>
@@ -753,6 +753,17 @@ export function PatientFinancePage() {
                 >
                   <ChevronLeft className="h-4 w-4" />
                   <span>All Ledgers</span>
+                </Button>
+              ) : null}
+              {!dashboard ? (
+                <Button
+                  key="fin-btn-overview"
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate('/finance/overview')}
+                >
+                  <Wallet className="h-4 w-4" />
+                  <span>All Patient Balances</span>
                 </Button>
               ) : null}
               {dashboard && canViewAdmissions ? (
@@ -970,12 +981,16 @@ export function PatientFinancePage() {
                         </p>
                       </div>
                       <div>
-                        <span className="text-[#4A5D5B]">Guardian / Mobile</span>
+                        <span className="text-[#4A5D5B]">Guardian / Phone</span>
                         <p className="mt-0.5 font-medium text-[#1A2423] tabular-nums">
-                          {linkedPatientInfo?.fatherName || '—'}
-                          {linkedPatientInfo?.mobileNumber
-                            ? ` (${linkedPatientInfo.mobileNumber})`
-                            : ''}
+                          {linkedPatientInfo?.guardianName ||
+                            linkedPatientInfo?.fatherName ||
+                            '—'}
+                          {linkedPatientInfo?.guardianPhoneNumber
+                            ? ` (${linkedPatientInfo.guardianPhoneNumber})`
+                            : linkedPatientInfo?.patientMobileNumber
+                              ? ` (${linkedPatientInfo.patientMobileNumber})`
+                              : ''}
                         </p>
                       </div>
                       <div>
