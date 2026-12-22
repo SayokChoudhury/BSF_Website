@@ -258,6 +258,9 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     let currentAdmissionRow = { ...admissionRow };
     const createdAdmissions: Array<Record<string, unknown>> = [];
     const episodeUpdates: Array<Record<string, unknown>> = [];
+    const indexRows = new Map<string, Record<string, unknown>>([
+      ['arc-1', indexState],
+    ]);
     const prisma = {
       patientAdmission: {
         findUnique: vi.fn(async () =>
@@ -281,25 +284,39 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
         upsert: vi.fn().mockResolvedValue({ id: 'acct-1' }),
       },
       admissionEpisode: {
-        findUnique: vi.fn().mockResolvedValue({
-          id: 'ep-1',
-          episodeSequence: 1,
-        }),
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          episodeSequence: Number(where.id.replace('ep-', '')) || 1,
+        })),
         update: vi.fn(async (args: Record<string, unknown>) => {
           episodeUpdates.push(args);
           return {};
         }),
       },
       patientArchiveIndex: {
-        upsert: vi.fn(async ({ create, update }: { create: Record<string, unknown>; update: Record<string, unknown> }) => {
-          indexState = { ...indexState, ...create, ...update };
-          return indexState;
+        findFirst: vi.fn(async ({ where }: { where: { episodeId?: string; patientId?: string } }) => {
+          for (const row of indexRows.values()) {
+            if (where.episodeId && row.episodeId === where.episodeId) return row;
+            if (where.patientId && row.patientId === where.patientId) return row;
+          }
+          return null;
         }),
-        update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
-          indexState = { ...indexState, ...data };
-          return indexState;
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+          const created = { ...indexState, ...data, id: `arc-${indexRows.size + 1}` };
+          indexRows.set(created.id as string, created);
+          indexState = created;
+          return created;
         }),
-        findUnique: vi.fn(async () => indexState),
+        update: vi.fn(async ({ where, data }: { where?: { id: string }; data: Record<string, unknown> }) => {
+          const targetId = where?.id ?? (indexState.id as string);
+          const updated = { ...(indexRows.get(targetId) ?? indexState), ...data };
+          indexRows.set(targetId, updated);
+          indexState = updated;
+          return updated;
+        }),
+        findUnique: vi.fn(async ({ where }: { where?: { id: string } }) =>
+          where?.id ? (indexRows.get(where.id) ?? indexState) : indexState,
+        ),
       },
       patientFinancialTransaction: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -404,7 +421,8 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
         reasonForDischarge: 'Completed',
       },
     ]);
-    // Archive step updated ep-1 to inactive, restore step MUST NOT reactivate ep-1
+    // Archive step updated each episode to inactive (3 times across ep-1, ep-2, ep-3);
+    // restore step MUST NOT reactivate an archived episode.
     expect(episodeUpdates).toHaveLength(1);
 
     // Idempotent second restore click succeeds safely
@@ -483,8 +501,10 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     expect(
       (createdAdmissions[2].dischargeDate as Date).toISOString().slice(0, 10),
     ).toBe('2027-03-10');
-    expect(createdAdmissions[2].currentEpisodeId).toBe('ep-1');
+    expect(createdAdmissions[2].currentEpisodeId).toBe('ep-3');
     expect(createdAdmissions[2].previousTreatmentPeriods).toHaveLength(2);
+    // Re-archiving across multiple treatment episodes MUST keep strictly 1 index entry per patient
+    expect(indexRows.size).toBe(1);
 
     // Conflict if ARCHIVED row tries to overwrite a different existing active patient row
     indexState.archiveStatus = AdmissionArchiveStatus.ARCHIVED;
@@ -618,5 +638,193 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       'archives/preprod/2026/12/P1/admission.sql.zst.enc',
     ]);
     expect(res.failedKeys).toEqual([]);
+  });
+
+  it('syncs opt-out/cutoff/photo fields on archive upsert, exposes hasFinanceArchive, and decrypts finance-ledger.json.enc read-only', async () => {
+    const { encryptArchiveBuffer } = await import(
+      '../../src/infrastructure/backup/admission-archive-crypto.util.js'
+    );
+    const encKey = parseAdmissionArchiveEncryptionKey('e'.repeat(64));
+    const upsertSpy = vi.fn().mockResolvedValue({ id: 'acct-sync' });
+    const dischargeDate = new Date('2026-08-10T00:00:00.000Z');
+    const cutoff = new Date('2026-08-10T18:29:59.999Z');
+
+    const admissionRow = {
+      patientName: 'Synced Patient',
+      patientId: 'BSF-PAT-2026-0077',
+      fatherName: null,
+      guardianName: 'Guardian A',
+      guardianPhoneNumber: '9876543210',
+      guardianEmail: 'g@example.org',
+      guardianEmailVerified: true,
+      guardianEmailVerifiedAt: new Date('2026-07-01T00:00:00.000Z'),
+      guardianEmailVerificationNote: 'Verified manually',
+      guardianEmailVerifiedById: ACTOR.id,
+      statementEmailExcluded: true,
+      statementEmailExclusionReason: 'Requested opt-out',
+      lastSettledCutoffAt: cutoff,
+      patientPhotoUrl: null,
+      patientPhotoKey: 'patient-photos/synced.webp',
+      admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+      dischargeDate,
+      admissionStatus: 'Discharged',
+      fullAddress: 'Bolpur',
+      assignedRoomBedNo: 'B1',
+      currentEpisodeId: 'ep-sync',
+    };
+
+    const sidecarPayload = {
+      archiveFormatVersion: 'v1',
+      encryptionKeyId: 'BSFARC01',
+      archivedAtIso: '2026-12-20T00:00:00.000Z',
+      patient: admissionRow,
+      episode: null,
+    };
+    const encryptedSidecar = encryptArchiveSidecar(sidecarPayload, encKey);
+    const financePayload = {
+      archiveFormatVersion: 'v1',
+      exportedAtIso: '2026-12-22T05:00:00.000Z',
+      previousExportedAtIso: '2026-11-22T05:00:00.000Z',
+      mergedFromExistingArchive: true,
+      environment: 'preprod',
+      profile: {
+        id: 'acct-sync',
+        patientId: admissionRow.patientId,
+        patientName: admissionRow.patientName,
+        admissionStatus: 'Discharged',
+        admissionDate: '2026-06-01',
+        dischargeDate: '2026-08-10',
+        lastSettledCutoffAt: cutoff.toISOString(),
+      },
+      financeSummary: {
+        totalBilledInr: 1000,
+        completedPaidInr: 1000,
+        advanceInr: 0,
+        totalAdjustmentsInr: 0,
+        totalRefundedInr: 0,
+        balanceDueInr: 0,
+        pendingCount: 0,
+        completedCount: 1,
+        refundedCount: 0,
+        cancelledCount: 0,
+        totalCount: 1,
+      },
+      transactions: [{ id: 'tx-1', transactionAmountInr: '1000.00' }],
+      statements: [{ id: 'st-1' }],
+      emailDeliveriesCount: 2,
+    };
+    const encryptedFinance = encryptArchiveBuffer(
+      Buffer.from(JSON.stringify(financePayload), 'utf8'),
+      encKey,
+    );
+    const financeKey =
+      'finance-archives/preprod/2026/08/Synced_Patient_BSF-PAT-2026-0077/finance-ledger.json.enc';
+
+    const indexRow = {
+      id: 'arc-sync',
+      episodeId: 'ep-sync',
+      patientAccountId: 'acct-sync',
+      patientId: admissionRow.patientId,
+      patientName: admissionRow.patientName,
+      guardianName: 'Guardian A',
+      guardianPhoneNumber: '9876543210',
+      admissionDate: admissionRow.admissionDate,
+      dischargeDate,
+      archiveBucket: 'bsf-patient-admission-archive-preprod',
+      archiveKey: 'archives/preprod/2026/08/Synced_Patient_BSF-PAT-2026-0077/admission_ep1.sql.zst.enc',
+      sidecarKey: 'archives/preprod/2026/08/Synced_Patient_BSF-PAT-2026-0077/metadata_ep1.json.enc',
+      archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+      archiveChecksumSha256: 'x',
+      sidecarChecksumSha256: encryptedSidecar.encryptedSha256,
+      archiveFormatVersion: 'v1',
+      encryptionKeyId: 'BSFARC01',
+      archivedAt: new Date('2026-12-20T00:00:00.000Z'),
+      restoredAt: null,
+      updatedAt: new Date('2026-12-20T00:00:00.000Z'),
+    };
+
+    const prisma = {
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue(admissionRow),
+        delete: vi.fn().mockResolvedValue(admissionRow),
+      },
+      patientFinanceProfile: { upsert: upsertSpy },
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'ep-sync', episodeSequence: 1 }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      patientArchiveIndex: {
+        findFirst: vi.fn().mockResolvedValue(indexRow),
+        create: vi.fn().mockResolvedValue(indexRow),
+        update: vi.fn().mockResolvedValue(indexRow),
+        findUnique: vi.fn().mockResolvedValue(indexRow),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma)),
+    } as unknown as PrismaService;
+
+    const archiveStorage = {
+      loadConfig: vi.fn().mockReturnValue({
+        environment: 'preprod',
+        bucket: 'bsf-patient-admission-archive-preprod',
+        endpoint: 'https://s3.us-west-000.backblazeb2.com',
+        region: 'us-west-000',
+        accessKeyId: 'k',
+        secretAccessKey: 's',
+        encryptionKey: encKey,
+      }),
+      uploadArchivePair: vi.fn().mockResolvedValue(undefined),
+      archiveObjectExists: vi.fn(async (_cfg, key) => key === financeKey),
+      downloadArchiveObject: vi.fn().mockResolvedValue(encryptedSidecar.encryptedBuffer),
+      downloadArchiveObjectIfExists: vi.fn(async (_cfg, key) =>
+        key === financeKey ? encryptedFinance : null,
+      ),
+      deleteArchivePair: vi.fn().mockResolvedValue({ deletedKeys: [], deletedVersionsCount: 0, failedKeys: [] }),
+    } as unknown as AdmissionArchiveStorageService;
+
+    const auditRecord = vi.fn().mockResolvedValue(undefined);
+    const service = new AdmissionArchiveService(
+      prisma,
+      archiveStorage,
+      { record: auditRecord } as unknown as AuditLogsService,
+    );
+
+    await service.archivePatientByName('Synced Patient', {}, ACTOR, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(upsertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          statementEmailExcluded: true,
+          statementEmailExclusionReason: 'Requested opt-out',
+          lastSettledCutoffAt: cutoff,
+          patientPhotoKey: 'patient-photos/synced.webp',
+          guardianEmailVerificationNote: 'Verified manually',
+        }),
+      }),
+    );
+
+    const detail = await service.viewArchiveDossier('arc-sync', ACTOR, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(detail.hasFinanceArchive).toBe(true);
+    expect(detail.liveTransactionsCount).toBe(0);
+
+    const ledger = await service.getArchivedFinanceLedger('arc-sync', ACTOR, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(ledger.readOnly).toBe(true);
+    expect(ledger.mergedFromExistingArchive).toBe(true);
+    expect(ledger.transactions).toHaveLength(1);
+    expect(ledger.statementsCount).toBe(1);
+    expect(ledger.emailDeliveriesCount).toBe(2);
+    expect(auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'ADMISSION_FINANCE_ARCHIVE_VIEWED' }),
+    );
   });
 });

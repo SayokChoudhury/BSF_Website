@@ -1,6 +1,11 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { NestFactory } from '@nestjs/core';
 import nodemailer from 'nodemailer';
 import {
@@ -10,7 +15,12 @@ import {
   AdmissionArchiveStorageService,
   assertPrivateArchiveBucket,
 } from '../infrastructure/backup/admission-archive-storage.service.js';
-import { listPrivateObjects } from '../infrastructure/storage/invoice-s3.util.js';
+import {
+  isS3NotFoundError,
+  listPrivateObjects,
+  MAX_STATEMENT_PDF_BYTES,
+  readS3StreamToBuffer,
+} from '../infrastructure/storage/invoice-s3.util.js';
 
 import { EmailCampaignProcessor } from './email-campaign.processor.js';
 import { EmailDeliveryProcessor } from './email-delivery.processor.js';
@@ -552,6 +562,25 @@ async function main(): Promise<void> {
               ? (pdfBucket, pdfKey) =>
                   statementStorage.deleteStatementObject!(pdfBucket, pdfKey)
               : undefined,
+          downloadExistingArchive: async (archiveBucket, archiveKey) => {
+            try {
+              const existing = await b2Client.send(
+                new GetObjectCommand({
+                  Bucket: archiveBucket,
+                  Key: archiveKey,
+                }),
+              );
+              return await readS3StreamToBuffer(
+                existing.Body,
+                MAX_STATEMENT_PDF_BYTES,
+              );
+            } catch (err) {
+              if (isS3NotFoundError(err)) {
+                return null;
+              }
+              throw err;
+            }
+          },
           uploadAndVerifyArchive: async (target) => {
             await b2Client.send(
               new PutObjectCommand({

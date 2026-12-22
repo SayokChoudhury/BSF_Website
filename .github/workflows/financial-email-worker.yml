@@ -85,6 +85,7 @@ jobs:
           BSF_EMAIL_PROVIDER: ${{ secrets.BSF_EMAIL_PROVIDER || 'resend' }}
           BSF_RESEND_API_KEY: ${{ secrets.BSF_RESEND_API_KEY }}
           BSF_MAIL_FROM: ${{ secrets.BSF_MAIL_FROM }}
+          BSF_MAIL_REPLY_TO: ${{ secrets.BSF_MAIL_REPLY_TO || vars.BSF_MAIL_REPLY_TO || '' }}
           BSF_RESEND_DAILY_SEND_LIMIT: ${{ vars.RESEND_DAILY_SEND_LIMIT || '90' }}
         run: |
           npm run worker:emails -- \

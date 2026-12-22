@@ -92,7 +92,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         statements: [],
         emailDeliveries: [],
       },
-      // 3. Eligible: Still has READY/in-flight PDF & pending jobs -> cleared automatically
+      // 3. Eligible: Still has READY/UPLOADING PDF with completed jobs -> cleared automatically
       {
         id: 'prof-ready-pdf',
         patientId: 'BSF-PAT-2026-0003',
@@ -127,12 +127,52 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
                 storageKey: 'invoices/preprod/2026/08/Ready_Pdf_Patient_BSF-PAT-2026-0003/discharge-settlement.pdf',
               },
             ],
-            invoiceJobs: [{ id: 'ij-2', status: JobQueueStatus.PENDING }],
+            invoiceJobs: [{ id: 'ij-2', status: JobQueueStatus.COMPLETED }],
           },
         ],
         emailDeliveries: [
           {
             id: 'ed-2',
+            queueStatus: JobQueueStatus.COMPLETED,
+            deliveryStatus: EmailDeliveryStatus.DELIVERED,
+          },
+        ],
+      },
+      // 3b. Skip: Has an active/in-flight PENDING or PROCESSING email/invoice job
+      {
+        id: 'prof-active-job',
+        patientId: 'BSF-PAT-2026-0005',
+        patientName: 'Active Job Patient',
+        admissionStatus: 'Discharged',
+        admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+        lastSettledCutoffAt: null,
+        admissions: [],
+        transactions: [
+          {
+            id: 'tx-active-1',
+            transactionType: 'BILL',
+            transactionAmountInr: '500.00',
+            status: 'COMPLETED',
+          },
+        ],
+        statements: [
+          {
+            id: 'st-active-1',
+            versions: [
+              {
+                id: 'v-active-1',
+                artifactStatus: StatementArtifactStatus.READY,
+                storageBucket: 'bsf-preprod-invoices',
+                storageKey: 'invoices/preprod/2026/08/Active_Job_Patient_BSF-PAT-2026-0005/monthly-statement.pdf',
+              },
+            ],
+            invoiceJobs: [{ id: 'ij-active-1', status: JobQueueStatus.PROCESSING }],
+          },
+        ],
+        emailDeliveries: [
+          {
+            id: 'ed-active-1',
             queueStatus: JobQueueStatus.RETRY,
             deliveryStatus: EmailDeliveryStatus.PENDING,
           },
@@ -219,7 +259,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
     expect(dry.cleanedCount).toBe(0);
     expect(dry.clearedPdfObjectsCount).toBe(2);
     expect(dry.skippedUnsettledOrAdvanceCount).toBe(1);
-    expect(dry.skippedActiveQueueOrPdfCount).toBe(0);
+    expect(dry.skippedActiveQueueOrPdfCount).toBe(1);
     expect(uploadedArchives).toHaveLength(0);
     expect(deletedPdfObjects).toHaveLength(0);
     expect(deletedTransactionNames).toHaveLength(0);
@@ -274,6 +314,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
     expect(execRun.clearedPdfObjectsCount).toBe(2);
     expect(execRun.failedCount).toBe(0);
     expect(execRun.skippedUnsettledOrAdvanceCount).toBe(1);
+    expect(execRun.skippedActiveQueueOrPdfCount).toBe(1);
     expect(uploadedArchives).toHaveLength(3);
     expect(uploadedArchives[0]?.key).toBe(
       'finance-archives/preprod/2026/08/Eligible_Patient_BSF-PAT-2026-0001/finance-ledger.json.enc',
@@ -420,5 +461,144 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         }),
       }),
     );
+  });
+
+  it('merges subsequent settled transactions into the single per-patient B2 archive without overwriting prior history, and aborts on corrupt prior archive', async () => {
+    const encKey = parseAdmissionArchiveEncryptionKey('c'.repeat(64));
+    const store = new Map<string, Buffer>();
+    const deletedTxNames: string[] = [];
+
+    const makeProfile = (txs: Array<Record<string, unknown>>, emailCount: number) => ({
+      id: 'prof-merge',
+      patientId: 'BSF-PAT-2026-0099',
+      patientName: 'Merge Patient',
+      admissionStatus: 'Discharged',
+      admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+      dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+      lastSettledCutoffAt: null,
+      admissions: [],
+      transactions: txs,
+      statements: [
+        {
+          id: emailCount === 2 ? 'st-old' : 'st-new',
+          versions: [],
+          invoiceJobs: [],
+        },
+      ],
+      emailDeliveries: Array.from({ length: emailCount }, (_, idx) => ({
+        id: `ed-${emailCount}-${idx}`,
+        queueStatus: JobQueueStatus.COMPLETED,
+        deliveryStatus: EmailDeliveryStatus.DELIVERED,
+      })),
+    });
+
+    const prisma = {
+      patientFinanceProfile: {
+        findMany: vi.fn().mockResolvedValueOnce([
+          makeProfile(
+            [
+              {
+                id: 'tx-old',
+                transactionType: 'PAYMENT',
+                transactionAmountInr: '5000.00',
+                transactionDate: '2026-07-01T00:00:00.000Z',
+                createdAt: '2026-07-01T01:00:00.000Z',
+                status: 'COMPLETED',
+              },
+            ],
+            2,
+          ),
+        ]).mockResolvedValueOnce([
+          makeProfile(
+            [
+              {
+                id: 'tx-new',
+                transactionType: 'PAYMENT',
+                transactionAmountInr: '1500.00',
+                transactionDate: '2026-08-05T00:00:00.000Z',
+                createdAt: '2026-08-05T01:00:00.000Z',
+                status: 'COMPLETED',
+              },
+            ],
+            1,
+          ),
+        ]).mockResolvedValueOnce([
+          makeProfile(
+            [
+              {
+                id: 'tx-corrupt-test',
+                transactionType: 'PAYMENT',
+                transactionAmountInr: '100.00',
+                transactionDate: '2026-08-06T00:00:00.000Z',
+                createdAt: '2026-08-06T01:00:00.000Z',
+                status: 'COMPLETED',
+              },
+            ],
+            0,
+          ),
+        ]),
+      },
+      emailDeliveryJob: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      patientStatement: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      patientFinancialTransaction: {
+        deleteMany: vi.fn(async ({ where }: { where: { patientName: string } }) => {
+          deletedTxNames.push(where.patientName);
+          return { count: 1 };
+        }),
+      },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<void>) =>
+        cb(prisma),
+      ),
+    } as unknown as WorkerPrismaService;
+
+    const deps = {
+      bucket: 'bsf-patient-admission-archive-preprod',
+      encryptionKey: encKey,
+      downloadExistingArchive: vi.fn(async (_b: string, key: string) =>
+        store.get(key) ?? null,
+      ),
+      uploadAndVerifyArchive: vi.fn(async (t: { key: string; encryptedBuffer: Buffer }) => {
+        store.set(t.key, t.encryptedBuffer);
+      }),
+    };
+
+    const opts = {
+      dryRun: false,
+      environment: 'preprod' as const,
+      referenceDate: new Date('2026-12-22T06:00:00.000Z'),
+    };
+
+    await runFinanceRetentionCleanup(prisma, deps, opts);
+    expect(store.size).toBe(1);
+
+    await runFinanceRetentionCleanup(prisma, deps, opts);
+    // Still strictly 1 B2 archive object per patient!
+    expect(store.size).toBe(1);
+    const key =
+      'finance-archives/preprod/2026/08/Merge_Patient_BSF-PAT-2026-0099/finance-ledger.json.enc';
+    const merged = JSON.parse(
+      decryptArchiveBuffer(store.get(key)!, encKey).toString('utf8'),
+    ) as {
+      mergedFromExistingArchive: boolean;
+      emailDeliveriesCount: number;
+      financeSummary: { completedPaidInr: number };
+      transactions: Array<{ id: string }>;
+      statements: Array<{ id: string }>;
+    };
+    expect(merged.mergedFromExistingArchive).toBe(true);
+    expect(merged.transactions.map((t) => t.id)).toEqual(['tx-old', 'tx-new']);
+    expect(merged.statements.map((s) => s.id)).toEqual(['st-old', 'st-new']);
+    expect(merged.financeSummary.completedPaidInr).toBe(6500);
+    expect(merged.emailDeliveriesCount).toBe(3);
+
+    // Corrupt prior archive MUST fail safely without overwriting or deleting DB rows
+    store.set(key, Buffer.from('corrupt-bytes'));
+    const beforeDeleteCount = deletedTxNames.length;
+    const corruptRun = await runFinanceRetentionCleanup(prisma, deps, opts);
+    expect(corruptRun.failedCount).toBe(1);
+    expect(corruptRun.cleanedCount).toBe(0);
+    expect(deletedTxNames.length).toBe(beforeDeleteCount);
+    expect(store.get(key)!.toString('utf8')).toBe('corrupt-bytes');
   });
 });

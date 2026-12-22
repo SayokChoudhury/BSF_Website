@@ -15,6 +15,7 @@ import {
   buildDeterministicAdmissionSql,
   compressAndEncryptAdmissionSql,
   decryptAndDecompressAdmissionSql,
+  decryptArchiveBuffer,
   decryptArchiveSidecar,
   encryptArchiveSidecar,
   type ArchiveSidecarPayload,
@@ -24,6 +25,10 @@ import {
   buildAdmissionArchiveKeys,
 } from '../../infrastructure/backup/admission-archive-storage.service.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import {
+  buildFinanceRetentionArchiveKey,
+  type FinanceRetentionArchivePayload,
+} from '../../workers/finance-retention-cleanup.util.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
@@ -173,6 +178,14 @@ export class AdmissionArchiveService {
           guardianPhoneNumber: record.guardianPhoneNumber,
           guardianEmail: record.guardianEmail,
           guardianEmailVerified: record.guardianEmailVerified,
+          guardianEmailVerifiedAt: record.guardianEmailVerifiedAt,
+          guardianEmailVerificationNote: record.guardianEmailVerificationNote,
+          guardianEmailVerifiedById: record.guardianEmailVerifiedById,
+          statementEmailExcluded: record.statementEmailExcluded,
+          statementEmailExclusionReason: record.statementEmailExclusionReason,
+          lastSettledCutoffAt: record.lastSettledCutoffAt,
+          patientPhotoUrl: record.patientPhotoUrl,
+          patientPhotoKey: record.patientPhotoKey,
         },
       });
 
@@ -249,38 +262,50 @@ export class AdmissionArchiveService {
       storageCfg.encryptionKey,
     );
 
-    const indexRow = await this.prisma.patientArchiveIndex.upsert({
+    // Maintain strictly 1 archive index entry per patient (reusing any existing
+    // row for this patientId on re-admission/re-archive cycles, while checking
+    // episodeId first to respect the unique episode_id constraint).
+    const existingByEpisode = await this.prisma.patientArchiveIndex.findFirst({
       where: { episodeId: episode.id },
-      create: {
-        patientAccountId: profile.id,
-        episodeId: episode.id,
-        patientId: record.patientId,
-        patientName: record.patientName,
-        guardianName: record.guardianName,
-        guardianPhoneNumber: record.guardianPhoneNumber,
-        admissionDate: record.admissionDate,
-        dischargeDate: effectiveDischargeDate,
-        archiveBucket: storageCfg.bucket,
-        archiveKey,
-        sidecarKey,
-        archiveStatus: AdmissionArchiveStatus.ARCHIVING,
-        archiveChecksumSha256: encryptedSql.encryptedSha256,
-        sidecarChecksumSha256: encryptedSidecar.encryptedSha256,
-        archiveFormatVersion: ARCHIVE_FORMAT_VERSION,
-        encryptionKeyId: ARCHIVE_ENCRYPTION_KEY_ID,
-        archivedById: actor.id,
-      },
-      update: {
-        archiveBucket: storageCfg.bucket,
-        archiveKey,
-        sidecarKey,
-        archiveStatus: AdmissionArchiveStatus.ARCHIVING,
-        archiveChecksumSha256: encryptedSql.encryptedSha256,
-        sidecarChecksumSha256: encryptedSidecar.encryptedSha256,
-        errorMessage: null,
-        archivedById: actor.id,
-      },
     });
+    const existingIndex =
+      existingByEpisode ??
+      (await this.prisma.patientArchiveIndex.findFirst({
+        where: { patientId: record.patientId },
+        orderBy: { updatedAt: 'desc' },
+      }));
+
+    const indexData = {
+      patientAccountId: profile.id,
+      episodeId: episode.id,
+      patientId: record.patientId,
+      patientName: record.patientName,
+      guardianName: record.guardianName,
+      guardianPhoneNumber: record.guardianPhoneNumber,
+      admissionDate: record.admissionDate,
+      dischargeDate: effectiveDischargeDate,
+      archiveBucket: storageCfg.bucket,
+      archiveKey,
+      sidecarKey,
+      archiveStatus: AdmissionArchiveStatus.ARCHIVING,
+      archiveChecksumSha256: encryptedSql.encryptedSha256,
+      sidecarChecksumSha256: encryptedSidecar.encryptedSha256,
+      archiveFormatVersion: ARCHIVE_FORMAT_VERSION,
+      encryptionKeyId: ARCHIVE_ENCRYPTION_KEY_ID,
+      errorMessage: null,
+      restoredAt: null,
+      restoredById: null,
+      archivedById: actor.id,
+    };
+
+    const indexRow = existingIndex
+      ? await this.prisma.patientArchiveIndex.update({
+          where: { id: existingIndex.id },
+          data: indexData,
+        })
+      : await this.prisma.patientArchiveIndex.create({
+          data: indexData,
+        });
 
     try {
       await this.archiveStorage.uploadArchivePair(storageCfg, {
@@ -460,6 +485,19 @@ export class AdmissionArchiveService {
     });
     const financeSummary = computeFinanceSummary(txRows);
 
+    let hasFinanceArchive = false;
+    if (typeof this.archiveStorage.archiveObjectExists === 'function') {
+      const financeArchiveKey = buildFinanceRetentionArchiveKey({
+        environment: storageCfg.environment,
+        dischargeDate: indexRow.dischargeDate,
+        patientName: indexRow.patientName,
+        patientId: indexRow.patientId,
+      });
+      hasFinanceArchive = await this.archiveStorage
+        .archiveObjectExists(cfgForRead, financeArchiveKey)
+        .catch(() => false);
+    }
+
     await this.auditLogs.record({
       actorId: actor.id,
       actorEmail: actor.email,
@@ -480,7 +518,79 @@ export class AdmissionArchiveService {
       archivedAtIso: sidecar.archivedAtIso,
       episode: sidecar.episode,
       financeSummary,
+      liveTransactionsCount: txRows.length,
+      hasFinanceArchive,
       patient: sidecar.patient,
+    };
+  }
+
+  async getArchivedFinanceLedger(
+    archiveId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const indexRow = await this.prisma.patientArchiveIndex.findUnique({
+      where: { id: archiveId },
+    });
+    if (!indexRow) {
+      throw new NotFoundException(`Archive "${archiveId}" was not found.`);
+    }
+
+    const storageCfg = this.archiveStorage.loadConfig();
+    const cfgForRead = { ...storageCfg, bucket: indexRow.archiveBucket };
+    const financeArchiveKey = buildFinanceRetentionArchiveKey({
+      environment: storageCfg.environment,
+      dischargeDate: indexRow.dischargeDate,
+      patientName: indexRow.patientName,
+      patientId: indexRow.patientId,
+    });
+
+    const encrypted = await this.archiveStorage.downloadArchiveObjectIfExists(
+      cfgForRead,
+      financeArchiveKey,
+    );
+    if (!encrypted) {
+      throw new NotFoundException(
+        `No archived finance ledger found in B2 for "${indexRow.patientName}" (${indexRow.patientId}).`,
+      );
+    }
+
+    const decryptedRaw = decryptArchiveBuffer(
+      encrypted,
+      storageCfg.encryptionKey,
+    );
+    const payload = JSON.parse(
+      decryptedRaw.toString('utf8'),
+    ) as FinanceRetentionArchivePayload;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ADMISSION_FINANCE_ARCHIVE_VIEWED',
+      resourceType: 'PATIENT_ADMISSION_ARCHIVE',
+      resourceId: indexRow.id,
+      metadata: {
+        patientId: indexRow.patientId,
+        transactionsCount: Array.isArray(payload.transactions)
+          ? payload.transactions.length
+          : 0,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      archive: mapArchiveListItem(indexRow),
+      readOnly: true as const,
+      exportedAtIso: payload.exportedAtIso,
+      previousExportedAtIso: payload.previousExportedAtIso ?? null,
+      mergedFromExistingArchive: Boolean(payload.mergedFromExistingArchive),
+      financeSummary: payload.financeSummary,
+      transactions: payload.transactions ?? [],
+      statementsCount: Array.isArray(payload.statements)
+        ? payload.statements.length
+        : 0,
+      emailDeliveriesCount: payload.emailDeliveriesCount ?? 0,
     };
   }
 

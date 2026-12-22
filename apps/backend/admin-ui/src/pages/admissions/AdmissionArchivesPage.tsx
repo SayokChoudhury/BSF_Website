@@ -21,11 +21,13 @@ import {
   ApiClientError,
   fetchAdmissionArchiveDetail,
   fetchAdmissionArchives,
+  fetchArchivedFinanceLedger,
   restoreAdmissionArchive,
 } from '@/lib/api-client';
 import type {
   AdmissionArchiveDetailResponse,
   AdmissionArchiveListItemView,
+  ArchivedFinanceLedgerResponse,
 } from '@/types/step42b';
 
 function archiveStatusBadgeVariant(status: AdmissionArchiveListItemView['archiveStatus']) {
@@ -61,6 +63,10 @@ export function AdmissionArchivesPage() {
 
   const [viewingDetail, setViewingDetail] =
     React.useState<AdmissionArchiveDetailResponse | null>(null);
+  const [archivedFinance, setArchivedFinance] =
+    React.useState<ArchivedFinanceLedgerResponse | null>(null);
+  const [loadingArchivedFinance, setLoadingArchivedFinance] =
+    React.useState(false);
   const [loadingDetail, setLoadingDetail] = React.useState(false);
   const [restoreTarget, setRestoreTarget] =
     React.useState<AdmissionArchiveListItemView | null>(null);
@@ -96,6 +102,7 @@ export function AdmissionArchivesPage() {
 
   async function handleInspect(archiveId: string) {
     setLoadingDetail(true);
+    setArchivedFinance(null);
     setError(null);
     try {
       const detail = await fetchAdmissionArchiveDetail(archiveId);
@@ -108,6 +115,23 @@ export function AdmissionArchivesPage() {
       );
     } finally {
       setLoadingDetail(false);
+    }
+  }
+
+  async function handleLoadArchivedFinance(archiveId: string) {
+    setLoadingArchivedFinance(true);
+    setError(null);
+    try {
+      const ledger = await fetchArchivedFinanceLedger(archiveId);
+      setArchivedFinance(ledger);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to decrypt archived finance ledger.',
+      );
+    } finally {
+      setLoadingArchivedFinance(false);
     }
   }
 
@@ -254,7 +278,10 @@ export function AdmissionArchivesPage() {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setViewingDetail(null)}
+              onClick={() => {
+                setViewingDetail(null);
+                setArchivedFinance(null);
+              }}
             >
               <X className="h-4 w-4" />
               <span>Close Preview</span>
@@ -262,22 +289,137 @@ export function AdmissionArchivesPage() {
           </CardHeader>
           <CardContent className="space-y-4 pt-4">
             {viewingDetail.financeSummary ? (
-              <div className="rounded-lg border border-[#D8E3E1] bg-[#EEF4F3] p-3 text-xs">
-                <span className="font-semibold text-[#1E5F5B]">
-                  Linked Finance Profile Summary:
-                </span>{' '}
-                Pending Dues ₹
-                {viewingDetail.financeSummary.balanceDueInr.toLocaleString('en-IN', {
-                  minimumFractionDigits: 2,
-                })}{' '}
-                · Advance ₹
-                {viewingDetail.financeSummary.advanceInr.toLocaleString('en-IN', {
-                  minimumFractionDigits: 2,
-                })}{' '}
-                · Paid ₹
-                {viewingDetail.financeSummary.completedPaidInr.toLocaleString('en-IN', {
-                  minimumFractionDigits: 2,
-                })}
+              <div className="space-y-2 rounded-lg border border-[#D8E3E1] bg-[#EEF4F3] p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-[#1E5F5B]">
+                      Linked Live Finance Profile Summary:
+                    </span>{' '}
+                    Pending Dues ₹
+                    {viewingDetail.financeSummary.balanceDueInr.toLocaleString('en-IN', {
+                      minimumFractionDigits: 2,
+                    })}{' '}
+                    · Advance ₹
+                    {viewingDetail.financeSummary.advanceInr.toLocaleString('en-IN', {
+                      minimumFractionDigits: 2,
+                    })}{' '}
+                    · Paid ₹
+                    {viewingDetail.financeSummary.completedPaidInr.toLocaleString('en-IN', {
+                      minimumFractionDigits: 2,
+                    })}
+                    {typeof viewingDetail.liveTransactionsCount === 'number'
+                      ? ` (${viewingDetail.liveTransactionsCount} live DB row${viewingDetail.liveTransactionsCount === 1 ? '' : 's'})`
+                      : ''}
+                  </div>
+                  {canViewFinance && viewingDetail.hasFinanceArchive ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={loadingArchivedFinance}
+                      onClick={() =>
+                        void handleLoadArchivedFinance(viewingDetail.archive.id)
+                      }
+                    >
+                      <IndianRupee className="h-3.5 w-3.5" />
+                      <span>
+                        {loadingArchivedFinance
+                          ? 'Decrypting...'
+                          : archivedFinance
+                            ? 'Refresh Archived Ledger'
+                            : 'View Archived Finance Ledger (B2)'}
+                      </span>
+                    </Button>
+                  ) : null}
+                </div>
+                {viewingDetail.hasFinanceArchive ? (
+                  <p className="text-[11px] text-[#4A5D5B]">
+                    Historical settled finance records are archived in encrypted
+                    Backblaze B2 (<code>finance-ledger.json.enc</code>).
+                    {viewingDetail.liveTransactionsCount === 0
+                      ? ' Live PostgreSQL totals above show ₹0 because prior ledger rows were cleaned after B2 verification.'
+                      : ''}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {archivedFinance ? (
+              <div className="space-y-2 rounded-lg border border-[#D8E3E1] bg-white p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-[#1A2423]">
+                    Read-Only Archived Finance Ledger (B2)
+                    {archivedFinance.mergedFromExistingArchive ? (
+                      <Badge variant="neutral" className="ml-2">
+                        Merged Archive
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <span className="text-[11px] text-[#4A5D5B]">
+                    Exported{' '}
+                    {new Date(archivedFinance.exportedAtIso).toLocaleString(
+                      'en-IN',
+                      { timeZone: 'Asia/Kolkata' },
+                    )}{' '}
+                    · {archivedFinance.transactions.length} tx ·{' '}
+                    {archivedFinance.statementsCount} stmt(s) ·{' '}
+                    {archivedFinance.emailDeliveriesCount} email(s)
+                  </span>
+                </div>
+                <div className="text-[#4A5D5B]">
+                  Archived Totals — Paid ₹
+                  {archivedFinance.financeSummary.completedPaidInr.toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                  })}{' '}
+                  · Advance ₹
+                  {archivedFinance.financeSummary.advanceInr.toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                  })}{' '}
+                  · Pending ₹
+                  {archivedFinance.financeSummary.balanceDueInr.toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                  })}
+                </div>
+                {archivedFinance.transactions.length > 0 ? (
+                  <div className="max-h-60 overflow-auto rounded border border-[#F1F5F4]">
+                    <table className="w-full text-left text-[11px]">
+                      <thead>
+                        <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] text-[#4A5D5B]">
+                          <th className="px-2.5 py-1.5">Date</th>
+                          <th className="px-2.5 py-1.5">Type</th>
+                          <th className="px-2.5 py-1.5">Reason</th>
+                          <th className="px-2.5 py-1.5">Status</th>
+                          <th className="px-2.5 py-1.5 text-right">Amount (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F5F4]">
+                        {archivedFinance.transactions.map((tx, idx) => (
+                          <tr key={String(tx.id ?? idx)}>
+                            <td className="px-2.5 py-1.5 font-mono tabular-nums">
+                              {String(tx.transactionDate ?? '').slice(0, 10) ||
+                                '—'}
+                            </td>
+                            <td className="px-2.5 py-1.5">
+                              {String(tx.transactionType ?? '—')}
+                            </td>
+                            <td className="px-2.5 py-1.5">
+                              {String(tx.transactionReason ?? '—')}
+                            </td>
+                            <td className="px-2.5 py-1.5">
+                              {String(tx.status ?? '—')}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
+                              {Number(tx.transactionAmountInr ?? 0).toLocaleString(
+                                'en-IN',
+                                { minimumFractionDigits: 2 },
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

@@ -10,6 +10,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  isS3NotFoundError,
   MAX_STATEMENT_PDF_BYTES,
   normalizeObjectKey,
   readS3StreamToBuffer,
@@ -256,6 +257,48 @@ export class AdmissionArchiveStorageService {
       }),
     );
     return readS3StreamToBuffer(resp.Body, MAX_STATEMENT_PDF_BYTES);
+  }
+
+  async archiveObjectExists(
+    cfg: AdmissionArchiveRuntimeConfig,
+    key: string,
+  ): Promise<boolean> {
+    const client = this.getClient(cfg);
+    try {
+      await client.send(
+        new HeadObjectCommand({
+          Bucket: cfg.bucket,
+          Key: normalizeObjectKey(key),
+        }),
+      );
+      return true;
+    } catch (err) {
+      if (isS3NotFoundError(err)) {
+        return false;
+      }
+      throw err;
+    }
+  }
+
+  async downloadArchiveObjectIfExists(
+    cfg: AdmissionArchiveRuntimeConfig,
+    key: string,
+  ): Promise<Buffer | null> {
+    const client = this.getClient(cfg);
+    try {
+      const resp = await client.send(
+        new GetObjectCommand({
+          Bucket: cfg.bucket,
+          Key: normalizeObjectKey(key),
+        }),
+      );
+      return readS3StreamToBuffer(resp.Body, MAX_STATEMENT_PDF_BYTES);
+    } catch (err) {
+      if (isS3NotFoundError(err)) {
+        return null;
+      }
+      throw err;
+    }
   }
 
   async deleteArchivePair(

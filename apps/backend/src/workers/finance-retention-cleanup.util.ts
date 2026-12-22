@@ -1,7 +1,11 @@
 import { Logger } from '@nestjs/common';
-import { StatementArtifactStatus } from '../generated/prisma/client.js';
+import {
+  JobQueueStatus,
+  StatementArtifactStatus,
+} from '../generated/prisma/client.js';
 import {
   computeSha256Hex,
+  decryptArchiveBuffer,
   encryptArchiveBuffer,
 } from '../infrastructure/backup/admission-archive-crypto.util.js';
 import {
@@ -45,14 +49,104 @@ export interface FinanceRetentionExportTarget {
   encryptedSha256: string;
 }
 
+export interface FinanceRetentionArchivePayload {
+  archiveFormatVersion: string;
+  exportedAtIso: string;
+  previousExportedAtIso?: string | null;
+  mergedFromExistingArchive?: boolean;
+  environment: 'preprod' | 'production';
+  profile: {
+    id: string;
+    patientId: string;
+    patientName: string;
+    admissionStatus: string;
+    admissionDate: string;
+    dischargeDate: string;
+    lastSettledCutoffAt: string | null;
+  };
+  financeSummary: ReturnType<typeof computeFinanceSummary>;
+  transactions: Array<Record<string, unknown>>;
+  statements: Array<Record<string, unknown>>;
+  emailDeliveriesCount: number;
+}
+
 export interface FinanceRetentionCleanupDeps {
   bucket: string;
   encryptionKey: Buffer;
   defaultInvoiceBucket?: string;
   deleteStatementObject?: (bucket: string, key: string) => Promise<void>;
+  /**
+   * Optional reader returning the existing encrypted finance-ledger.json.enc
+   * object (or `null` when none exists yet). Used to merge subsequent settled
+   * updates into the single per-patient archive without overwriting prior history.
+   */
+  downloadExistingArchive?: (
+    bucket: string,
+    key: string,
+  ) => Promise<Buffer | null>;
   uploadAndVerifyArchive: (
     target: FinanceRetentionExportTarget,
   ) => Promise<void>;
+}
+
+const ACTIVE_QUEUE_STATUSES = new Set<JobQueueStatus>([
+  JobQueueStatus.PENDING,
+  JobQueueStatus.RETRY,
+  JobQueueStatus.PROCESSING,
+]);
+
+function toTimestampMs(val: unknown): number {
+  if (val instanceof Date) return val.getTime();
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+}
+
+function mergeById(
+  existingItems: ReadonlyArray<Record<string, unknown>>,
+  incomingItems: ReadonlyArray<Record<string, unknown>>,
+  sortByDate?: boolean,
+): Array<Record<string, unknown>> {
+  const merged = new Map<string, Record<string, unknown>>();
+  const unkeyed: Array<Record<string, unknown>> = [];
+
+  for (const item of existingItems) {
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id : null;
+    if (id) {
+      merged.set(id, item);
+    } else {
+      unkeyed.push(item);
+    }
+  }
+  for (const item of incomingItems) {
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id : null;
+    if (id) {
+      merged.set(id, item);
+    } else {
+      unkeyed.push(item);
+    }
+  }
+
+  const combined = [...merged.values(), ...unkeyed];
+  if (sortByDate) {
+    combined.sort((a, b) => {
+      const txDiff =
+        toTimestampMs(a.transactionDate) - toTimestampMs(b.transactionDate);
+      if (txDiff !== 0) return txDiff;
+      return toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt);
+    });
+  }
+  return combined;
+}
+
+function normalizeJsonArray(val: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(val)) return [];
+  return val.filter(
+    (entry): entry is Record<string, unknown> =>
+      Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry),
+  );
 }
 
 export interface FinanceRetentionCleanupSummary {
@@ -190,7 +284,19 @@ export async function runFinanceRetentionCleanup(
       continue;
     }
 
-    // Collect all non-PURGED statement PDF objects (including in-flight/READY) so they
+    // Never delete PDFs or ledger rows while any statement/email job is still queued or running.
+    const hasActiveInvoiceJob = profile.statements.some((stmt) =>
+      stmt.invoiceJobs.some((job) => ACTIVE_QUEUE_STATUSES.has(job.status)),
+    );
+    const hasActiveEmailJob = profile.emailDeliveries.some((job) =>
+      ACTIVE_QUEUE_STATUSES.has(job.queueStatus),
+    );
+    if (hasActiveInvoiceJob || hasActiveEmailJob) {
+      summary.skippedActiveQueueOrPdfCount += 1;
+      continue;
+    }
+
+    // Collect all non-PURGED statement PDF objects (e.g., READY) so they
     // are cleared automatically after the encrypted B2 archive is verified.
     const pdfTargetsMap = new Map<string, { bucket: string; key: string }>();
     for (const stmt of profile.statements) {
@@ -224,9 +330,73 @@ export async function runFinanceRetentionCleanup(
     }
 
     try {
-      const exportPayload = {
+      const key = buildFinanceRetentionArchiveKey({
+        environment: options.environment,
+        dischargeDate: profile.dischargeDate,
+        patientName: profile.patientName,
+        patientId: profile.patientId,
+      });
+
+      // Keep exactly 1 archive object per patient: if a prior finance-ledger.json.enc
+      // exists, decrypt & merge earlier history with the incoming rows before re-uploading.
+      let existingPayload: FinanceRetentionArchivePayload | null = null;
+      if (deps.downloadExistingArchive) {
+        const existingEncrypted = await deps.downloadExistingArchive(
+          deps.bucket,
+          key,
+        );
+        if (existingEncrypted) {
+          const decryptedRaw = decryptArchiveBuffer(
+            existingEncrypted,
+            deps.encryptionKey,
+          );
+          existingPayload = JSON.parse(
+            decryptedRaw.toString('utf8'),
+          ) as FinanceRetentionArchivePayload;
+        }
+      }
+
+      const incomingTransactions = normalizeJsonArray(
+        JSON.parse(JSON.stringify(profile.transactions)),
+      );
+      const incomingStatements = normalizeJsonArray(
+        JSON.parse(JSON.stringify(profile.statements)),
+      );
+
+      const mergedTransactions = existingPayload
+        ? mergeById(
+            normalizeJsonArray(existingPayload.transactions),
+            incomingTransactions,
+            true,
+          )
+        : incomingTransactions;
+      const mergedStatements = existingPayload
+        ? mergeById(
+            normalizeJsonArray(existingPayload.statements),
+            incomingStatements,
+          )
+        : incomingStatements;
+      const mergedFinanceSummary = computeFinanceSummary(
+        mergedTransactions as unknown as Parameters<
+          typeof computeFinanceSummary
+        >[0],
+      );
+      const priorEmailCount =
+        existingPayload &&
+        typeof existingPayload.emailDeliveriesCount === 'number' &&
+        Number.isFinite(existingPayload.emailDeliveriesCount)
+          ? existingPayload.emailDeliveriesCount
+          : 0;
+
+      const exportPayload: FinanceRetentionArchivePayload = {
         archiveFormatVersion: 'v1',
         exportedAtIso: new Date().toISOString(),
+        ...(existingPayload
+          ? {
+              previousExportedAtIso: existingPayload.exportedAtIso ?? null,
+              mergedFromExistingArchive: true,
+            }
+          : {}),
         environment: options.environment,
         profile: {
           id: profile.id,
@@ -238,21 +408,15 @@ export async function runFinanceRetentionCleanup(
           lastSettledCutoffAt:
             profile.lastSettledCutoffAt?.toISOString() ?? null,
         },
-        financeSummary,
-        transactions: profile.transactions,
-        statements: profile.statements,
-        emailDeliveriesCount: profile.emailDeliveries.length,
+        financeSummary: mergedFinanceSummary,
+        transactions: mergedTransactions,
+        statements: mergedStatements,
+        emailDeliveriesCount: priorEmailCount + profile.emailDeliveries.length,
       };
 
       const rawJson = Buffer.from(JSON.stringify(exportPayload), 'utf8');
       const encryptedBuffer = encryptArchiveBuffer(rawJson, deps.encryptionKey);
       const encryptedSha256 = computeSha256Hex(encryptedBuffer);
-      const key = buildFinanceRetentionArchiveKey({
-        environment: options.environment,
-        dischargeDate: profile.dischargeDate,
-        patientName: profile.patientName,
-        patientId: profile.patientId,
-      });
 
       // Step 1 (#6): Export & encrypt to B2 FIRST + verify upload before any deletion
       await deps.uploadAndVerifyArchive({
@@ -340,7 +504,13 @@ export async function runFinanceRetentionCleanup(
           },
         },
       })
-      .catch(() => undefined);
+      .catch((auditErr: unknown) => {
+        const msg =
+          auditErr instanceof Error ? auditErr.message : String(auditErr);
+        log.warn(
+          `Failed recording FINANCE_RETENTION_CLEANUP audit log: ${msg}`,
+        );
+      });
   }
 
   return summary;
@@ -515,7 +685,13 @@ export async function purgeExpiredFinanceB2Archives(
           },
         },
       })
-      .catch(() => undefined);
+      .catch((auditErr: unknown) => {
+        const msg =
+          auditErr instanceof Error ? auditErr.message : String(auditErr);
+        log.warn(
+          `Failed recording FINANCE_B2_ARCHIVES_PURGE audit log: ${msg}`,
+        );
+      });
   }
 
   return summary;

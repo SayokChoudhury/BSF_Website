@@ -529,7 +529,21 @@ export interface AdmissionArchiveDetailResponse {
     dischargeDate: string;
   } | null;
   financeSummary?: PatientFinanceSummaryView;
+  liveTransactionsCount?: number;
+  hasFinanceArchive?: boolean;
   patient: Record<string, unknown>;
+}
+
+export interface ArchivedFinanceLedgerResponse {
+  archive: AdmissionArchiveListItemView;
+  readOnly: true;
+  exportedAtIso: string;
+  previousExportedAtIso: string | null;
+  mergedFromExistingArchive: boolean;
+  financeSummary: PatientFinanceSummaryView;
+  transactions: Array<Record<string, unknown>>;
+  statementsCount: number;
+  emailDeliveriesCount: number;
 }
 
 export interface AdmissionArchiveRestoreResponse {

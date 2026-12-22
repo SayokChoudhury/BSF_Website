@@ -75,7 +75,7 @@ jobs:
         if: steps.check-secrets.outputs.ready == 'true'
         env:
           NODE_ENV: production
-          DRY_RUN: ${{ inputs.dry_run != false && 'true' || 'false' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run != false && 'true' || 'false') || (vars.FINANCE_CLEANUP_DRY_RUN == 'false' && 'false' || 'true') }}
           TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
           FINANCE_B2_ARCHIVE_RETENTION_MONTHS: ${{ vars.FINANCE_B2_ARCHIVE_RETENTION_MONTHS || '24' }}
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}

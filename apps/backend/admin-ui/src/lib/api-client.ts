@@ -1957,6 +1957,15 @@ export async function fetchAdmissionArchiveDetail(archiveId: string) {
   return res.data;
 }
 
+export async function fetchArchivedFinanceLedger(archiveId: string) {
+  const res = await apiFetch<
+    import('@/types/step42b').ArchivedFinanceLedgerResponse
+  >(
+    `/api/v1/admin/admissions/archives/${encodeURIComponent(archiveId)}/finance-ledger`,
+  );
+  return res.data;
+}
+
 export async function restoreAdmissionArchive(
   archiveId: string,
   payload?: { mode?: 'readmission' | 'exact' },

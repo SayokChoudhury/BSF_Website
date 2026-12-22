@@ -120,6 +120,25 @@ export class AdmissionsController {
     return this.admissionArchiveService.listArchives(query);
   }
 
+  @Get('archives/:archiveId/finance-ledger')
+  @RequirePermissions('admission:archive:read', 'finance:read')
+  @ApiOperation({
+    summary:
+      'Decrypt and view the read-only archived finance ledger (finance-ledger.json.enc) in memory without modifying PostgreSQL',
+  })
+  async getArchivedFinanceLedger(
+    @Param('archiveId', new ZodValidationPipe(archiveUuidParamSchema))
+    archiveId: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionArchiveService.getArchivedFinanceLedger(
+      archiveId,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
   @Get('archives/:archiveId')
   @RequirePermissions('admission:archive:read')
   @ApiOperation({
