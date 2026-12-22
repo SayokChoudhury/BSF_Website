@@ -105,8 +105,13 @@ function formatSqlValue(value: unknown): string {
     const json = JSON.stringify(value);
     return `'${json.replaceAll("'", "''")}'::jsonb`;
   }
-  const str = String(value);
-  return `'${str.replaceAll("'", "''")}'`;
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+  if (typeof value === 'string') {
+    return `'${value.replaceAll("'", "''")}'`;
+  }
+  return 'NULL';
 }
 
 export interface ArchiveSidecarPayload {

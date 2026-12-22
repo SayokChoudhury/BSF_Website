@@ -1039,10 +1039,10 @@ export function PatientFinancePage() {
                       <Alert variant="info">
                         <strong>Clinical Dossier Archived:</strong> This patient
                         is not in active Admissions. Transaction updates here
-                        are saved in PostgreSQL only; the single Backblaze B2
-                        finance archive (<code>finance-ledger.json.enc</code>)
-                        merges and updates automatically when settled retention
-                        cleanup runs.
+                        are saved in PostgreSQL only; the Backblaze B2 finance
+                        archive (<code>finance-ledger.json.enc</code>) updates
+                        and merges automatically when settled retention cleanup
+                        runs.
                       </Alert>
                     ) : null}
                   </div>
