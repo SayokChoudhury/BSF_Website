@@ -392,7 +392,7 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     expect(updated.dischargeDate).toBe('2026-12-20');
   });
 
-  it('rejects single-patient batch queuing if admissionDate is after the selected statement month/period end', async () => {
+  it('rejects single-patient batch queuing if admissionDate is after the selected statement month/period end with no transactions in that period', async () => {
     const prismaMock = {
       patientAdmission: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({
@@ -405,6 +405,9 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
           lastSettledCutoffAt: null,
         }),
       },
+      patientFinancialTransaction: {
+        count: vi.fn().mockResolvedValue(0),
+      },
     };
 
     await expect(
@@ -414,6 +417,106 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
         now: new Date('2026-12-18T10:00:00.000Z'),
       }),
     ).rejects.toThrow(/admitted on 2026-12-05/i);
+  });
+
+  it('allows single-patient PDF queueing for re-admitted patients when at least 1 transaction exists in the selected prior month', async () => {
+    const readmittedPatient = {
+      patientName: 'Readmitted Patient',
+      patientId: 'BSF-PAT-2026-0100',
+      admissionDate: new Date('2026-12-05T00:00:00.000Z'),
+      admissionStatus: 'Admitted',
+      assignedRoomBedNo: 'A1',
+      dischargeDate: null,
+      lastSettledCutoffAt: null,
+      guardianEmail: 'g@example.com',
+      guardianEmailVerified: true,
+    };
+
+    const countTxMock = vi.fn().mockResolvedValue(1);
+    const prismaMock = {
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue(readmittedPatient),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(readmittedPatient),
+      },
+      patientFinancialTransaction: {
+        count: countTxMock,
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-nov-1',
+            patientName: 'Readmitted Patient',
+            transactionType: 'BILL',
+            category: 'TREATMENT_FEE',
+            currency: 'INR',
+            transactionAmountInr: '5000.00',
+            transactionDate: new Date('2026-11-15T00:00:00.000Z'),
+            transactionReason: 'Prior treatment balance',
+            paymentMethod: null,
+            referenceNo: null,
+            status: 'COMPLETED',
+            isSettled: true,
+            settledAt: new Date('2026-11-15T00:00:00.000Z'),
+            cancelledOrRefundedAt: null,
+            statusNote: null,
+            createdAt: new Date('2026-11-15T00:00:00.000Z'),
+          },
+        ]),
+      },
+      invoiceJob: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'job-readmit-1' }),
+      },
+      invoiceBatch: {
+        create: vi.fn().mockResolvedValue({ id: 'batch-readmit-1' }),
+      },
+      patientStatement: {
+        create: vi.fn().mockResolvedValue({
+          id: 'stmt-readmit-1',
+          statementNumber: 'STMT-202611-BSF-PAT-2026-0100',
+        }),
+      },
+      patientStatementVersion: {
+        create: vi.fn().mockResolvedValue({ id: 'ver-readmit-1' }),
+      },
+      $transaction: vi
+        .fn()
+        .mockImplementation(async (fn) => fn(prismaMock)),
+    } as unknown as PrismaService;
+
+    const service = new FinanceStatementsService(
+      prismaMock,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { dispatchStatementWorker: vi.fn() } as unknown as GithubActionsDispatchService,
+    );
+
+    // 1. Direct queue helper allows prior month when >= 1 tx exists
+    const directRes = await createSinglePatientStatementJobInDb(
+      prismaMock as never,
+      {
+        patientName: 'Readmitted Patient',
+        preset: 'previous_month',
+        now: new Date('2026-12-18T10:00:00.000Z'),
+      },
+    );
+    expect(directRes.created).toBe(true);
+    expect(directRes.batchId).toBe('batch-readmit-1');
+    expect(directRes.jobId).toBe('job-readmit-1');
+
+    // 2. Service layer generateSingleStatement also allows prior month when >= 1 tx exists
+    const serviceRes = await service.generateSingleStatement(
+      {
+        patientName: 'Readmitted Patient',
+        preset: 'custom',
+        fromDate: '2026-11-01',
+        toDate: '2026-11-30',
+        dispatchWorker: false,
+      },
+      actor,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+    expect(serviceRes.created).toBe(true);
+    expect(serviceRes.statementId).toBe('stmt-readmit-1');
+    expect(countTxMock).toHaveBeenCalledTimes(3);
   });
 
   it('aggregates active balances and discharged outstanding settlements and emails SUPER_ADMIN tabular report', async () => {

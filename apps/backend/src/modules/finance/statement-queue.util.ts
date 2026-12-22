@@ -463,16 +463,23 @@ export async function ensureMonthlyBatchInDb(
     }
     verifiedPatientsInDb += 1;
 
-    const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
-    if (admissionDateOnly > periodEndDateOnly) {
-      skippedPostPeriodAdmission += 1;
-      continue;
-    }
-
     const transactions = await prisma.patientFinancialTransaction.findMany({
       where: { patientName: patient.patientName },
       orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
     });
+
+    const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
+    if (admissionDateOnly > periodEndDateOnly) {
+      const hasTxInPeriod = transactions.some(
+        (tx) =>
+          tx.transactionDate >= period.periodStart &&
+          tx.transactionDate <= period.periodEnd,
+      );
+      if (!hasTxInPeriod) {
+        skippedPostPeriodAdmission += 1;
+        continue;
+      }
+    }
 
     const isActiveCohort = ACTIVE_ELIGIBLE_STATUSES.includes(
       patient.admissionStatus as (typeof ACTIVE_ELIGIBLE_STATUSES)[number],
@@ -720,9 +727,20 @@ export async function createSinglePatientStatementJobInDb(
   const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
   const periodEndDateOnly = formatIstYyyyMmDd(period.periodEnd);
   if (!isFinalSettlement && admissionDateOnly > periodEndDateOnly) {
-    throw new Error(
-      `Patient "${patient.patientName}" was admitted on ${admissionDateOnly}, which is after the statement period ending ${periodEndDateOnly}. Only patients admitted on or before the selected month/period can be included.`,
-    );
+    const txCountInPeriod = await prisma.patientFinancialTransaction.count({
+      where: {
+        patientName: patient.patientName,
+        transactionDate: {
+          gte: period.periodStart,
+          lte: period.periodEnd,
+        },
+      },
+    });
+    if (txCountInPeriod === 0) {
+      throw new Error(
+        `Patient "${patient.patientName}" was admitted on ${admissionDateOnly}, which is after the statement period ending ${periodEndDateOnly}, and has no financial transactions in that period. Only patients admitted on or before the selected month/period (or with prior transactions in that period) can be included.`,
+      );
+    }
   }
 
   const stmtIdempotencyKey = isFinalSettlement

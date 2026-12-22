@@ -451,9 +451,21 @@ export class FinanceStatementsService {
       const admissionDateOnly = exists.admissionDate.toISOString().slice(0, 10);
       const periodEndDateOnly = formatIstYyyyMmDd(resolvedPeriod.periodEnd);
       if (admissionDateOnly > periodEndDateOnly) {
-        throw new BadRequestException(
-          `Patient "${exists.patientName}" was admitted on ${admissionDateOnly}, which is after the selected statement period ending ${periodEndDateOnly}. Only patients admitted on or before the selected month/period can be queued.`,
-        );
+        const txCountInPeriod =
+          await this.prisma.patientFinancialTransaction.count({
+            where: {
+              patientName: exists.patientName,
+              transactionDate: {
+                gte: resolvedPeriod.periodStart,
+                lte: resolvedPeriod.periodEnd,
+              },
+            },
+          });
+        if (txCountInPeriod === 0) {
+          throw new BadRequestException(
+            `Patient "${exists.patientName}" was admitted on ${admissionDateOnly}, which is after the selected statement period ending ${periodEndDateOnly}, and has no financial transactions in that period. Only patients admitted on or before the selected month/period (or with prior transactions in that period) can be queued.`,
+          );
+        }
       }
     }
 
