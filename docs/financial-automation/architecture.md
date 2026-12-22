@@ -1,6 +1,6 @@
 # Architecture Proposal — Financial Statement Generation, Worker Queue & Automated Email Delivery
 
-**Status:** Phase 2–8 Design Proposal (Awaiting Phase 0 Decision Gate Sign-Off)  
+**Status:** Milestones 1–10 `CURRENTLY IMPLEMENTED` (Pre-Prod Active); Lifecycle Expansion (`Phases B–J`) `LOCKED` (`#1–#11` Approved `2026-12-22`, Pending Implementation Go-Ahead)  
 **Integrates With:** `FinanceModule`, `AdmissionsModule`, `StorageModule`, `MailerModule`, `AuditLogsModule`, `AuthModule`, `apps/backend/admin-ui`
 
 ---
@@ -57,7 +57,8 @@ flowchart TB
 | **`apps/backend/src/workers/`** | GitHub Actions (`ubuntu-latest`) | Standalone NestJS DI application context (`worker-main.ts`): claim `StatementJob` / `EmailDeliveryJob` via `SKIP LOCKED`, compute billing snapshot, render `SF-REP-04` PDF (`CONCURRENCY=1`), SHA-256 checksum, upload to private Supabase S3, `HeadObject` verify, cleanup `/tmp`, execute email sends & reconcile locks | Starting HTTP listener, logging patient names/amounts/emails to console, uploading PDFs as GitHub Artifacts |
 | **`apps/backend/admin-ui`** | `/admin` SPA | Financial Records + sub-navigation: Monthly Statements, Invoice Batches, Email Campaigns, Delivery Logs, Guardian Email Verification & Statement Settings | Storing S3 keys, generating authoritative official statements client-side, trusting UI-only permission checks |
 | **PostgreSQL** | Managed Asia DB | Ledger, immutable statement snapshots & versions, durable job queue, email campaign/recipient audit snapshots | Keeping transactions open during Playwright or HTTP calls |
-| **Supabase S3 Private Bucket** | Asia Storage | Private storage of issued `.pdf` invoices (`invoices/{env}/{year}/{month}/{statementId}/version-{n}.pdf`) | Public-read bucket policy or unexpiring URLs |
+| **Supabase S3 Private Bucket** | Asia Storage | Current: `invoices/{env}/{YYYY}/{MM}/{statementId}/{PATIENT_NAME}_{PATIENT_ID}_{YYYY}-{MM}_v{N}.pdf`<br>Target (`Phase E`): `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` (+ `discharge-settlement.pdf` per `#1`) | Public-read bucket policy or unexpiring URLs |
+| **Backblaze B2 Archive Bucket *(PROPOSED — Phases H–I)*** | Private B2 (`bsf-patient-admission-archive-*`) | Store patient-only encrypted discharge admission archives (`.sql.zst.enc` + encrypted JSON sidecar `#4`), completely separate from DB backup buckets (`bsf-db-backups-*`) | Deleting active PostgreSQL admission row before upload & SHA-256 verification |
 
 ---
 
@@ -81,11 +82,14 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> PENDING
     PENDING --> GENERATING: "Worker starts snapshot + Playwright"
-    GENERATING --> UPLOADING: "PDF written to /tmp + SHA-256 computed"
+    GENERATING --> UPLOADING: "Temp PDF -> (Target Phase D: qpdf/gs Optimise + Validate) -> SHA-256"
     UPLOADING --> READY: "S3 PutObject + HeadObject verified + DB updated + /tmp unlinked"
-    GENERATING --> FAILED: "Render error -> /tmp unlinked"
+    GENERATING --> FAILED: "Render/Optimise error -> /tmp unlinked"
     UPLOADING --> FAILED: "S3 error -> retry checks HeadObject first before re-rendering"
+    READY --> PURGED: "Target Phase E: Superseded by v+1 OR >= 3 cal. months (IST) post-generatedAt (DB history retained)"
 ```
+
+> **Planned Decoupling Note (`Phases B, H, J` — `PROPOSED ARCHITECTURE`):** Currently `patient_statements`, `patient_financial_transactions`, and `email_delivery_jobs` hold `ON DELETE RESTRICT` FKs directly to active `patient_admissions(patient_name)`. Before automatic B2 discharge archival (`Phase H`) or 3-month finance cleanup (`Phase J`) can delete rows safely, `Phase B` introduces `PatientIdentity`, `PatientFinanceProfile` (synchronising `admissionStatus`, `admissionDate`, `dischargeDate`), `AdmissionEpisode`, and `PatientArchiveIndex`. See [`database-design.md`](./database-design.md) and [`docs/architecturePlan.md` §4.5](../architecturePlan.md).
 
 ### 4.3 Email Delivery Lifecycle (`EmailDeliveryJob`)
 ```mermaid

@@ -40,7 +40,7 @@ Never assume a non-empty `patient_admissions.guardian_email` is verified or perm
 
 ## 3. Delivery Content & Direct PDF Attachment Policy (Locked)
 
-- **Locked Email Format — Direct `< 5 MB` PDF Attachment (`Resend attachments`):** The worker streams the verified PDF bytes directly from private Supabase S3 (or `/tmp` before unlink) and attaches the `.pdf` cleanly to the Resend HTTPS API email payload so guardians can open and retain statements permanently inside Gmail/Rediffmail/Yahoo without expiring links. Private S3 URLs/credentials are **never** exposed in email content; Admin Portal downloads separately mint `60–300s` presigned URLs.
+- **Locked Email Format — Direct `< 5 MB` PDF Attachment (`Resend attachments`):** The worker streams the verified PDF bytes directly from private Supabase S3 (or `/tmp` before unlink) and attaches the `.pdf` cleanly to the Resend HTTPS API email payload so guardians can open and retain statements permanently inside Gmail/Rediffmail/Yahoo without expiring links. Private S3 URLs/credentials are **never** exposed in email content; Admin Portal downloads separately mint `60–300s` presigned URLs. Monthly guardian emails greet **`recipientNameSnapshot` (Guardian Name)** rather than the patient name.
 - Email subject & body **MUST NEVER** mention clinical diagnosis, substance history, room/bed numbers, financial balances in plain text body, or private S3 credentials/permanent URLs.
 - Use neutral, dignified phrasing: `"Monthly Account Statement Available — Bolpur Shanti Foundation (Ref: BSF-STMT-...)"`.
 
@@ -49,5 +49,8 @@ Never assume a non-empty `patient_admissions.guardian_email` is verified or perm
 ## 4. Email Idempotency & Auditable Resends
 
 1. Database constraint (`uq_email_delivery_no_dup_initial`) blocks duplicate active `email_delivery_jobs` rows for the same `(statement_version_id, recipient_email_snapshot, resend_sequence)`.
-2. Re-running a campaign or clicking **Retry Failed Deliveries** retries ONLY `FAILED` / `RETRY` rows and skips `ACCEPTED` / `SENT` / `DELIVERED`.
+2. Re-running a campaign or clicking **Retry Failed Deliveries** retries ONLY `FAILED` / `RETRY` rows and skips `ACCEPTED` / `SENT` / `DELIVERED`. Fresh re-runs on reissued versions (`reissue_existing`) or **Send Again** actions generate distinct audited `resendSequence` / version deliveries cleanly.
 3. **Explicit Admin Resend (`finance:email:resend`):** Creates a **brand-new** `EmailDeliveryJob` row with `is_resend = TRUE`, `resend_sequence = max + 1`, `resend_reason`, `resend_authorized_by_id`, preserving all prior delivery records immutably alongside a `FINANCE_EMAIL_RESENT` audit log event.
+4. **Planned Administrative Resend Alerts (`Phases C & F` — `NOT IMPLEMENTED` / `PARTIALLY IMPLEMENTED`):**
+   - **`Outstanding Dues` Report Email (`Phase C`, `#10` Locked):** Currently `/api/v1/admin/finance/overview/email-super-admin` (`PARTIALLY IMPLEMENTED`) sends an HTML summary table to active `SUPER_ADMIN` addresses under `finance:read`. `Phase C` updates this to live-recomputed `due > 0` rows (`Patient Name`, `Guardian Name`, `Guardian Phone Number`, `Outstanding Amount`), active/discharged counts, duplicate-send cooldown, while preserving **`SUPER_ADMIN` & `ADMIN`** (`finance:read` or assignable permission) trigger access per `#10`.
+   - **Daily Storage Alert Email (`Phase F`):** Daily `37 2 * * *` (`08:07 AM IST`) monitor emails `SUPER_ADMIN` (`BSF SYSTEM STORAGE ALERT — <SEVERITY>`) via Resend with DB & S3 category breakdown and PostgreSQL-persisted alert suppression/recovery tracking (`system_storage_alert_states`), sharing Resend's `10/day` operational headroom alongside monthly `90/day` billing batches.

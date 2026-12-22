@@ -44,9 +44,23 @@ Scheduled financial workflows run in `UTC` aligned to **`Asia/Kolkata` (IST, UTC
 ## 3. Free-Tier Quota Budget & Exhaustion Behaviour
 
 ### 3.1 Estimated Monthly GitHub Actions Usage
-- Repository Visibility: **Public** (**unlimited free compute minutes** on standard GitHub-hosted `ubuntu-latest` runners).
-- Estimated footprint: Daily scheduler (~15 min/mo) + monthly batch (`~10 min/mo`) = ~25–40 min/mo.
+- Repository Visibility: **Public** (**unlimited free compute minutes** on standard GitHub-hosted `ubuntu-latest` runners; `2,000 free min/month` rule only applies to private repos).
+- Estimated footprint across existing + planned workflows: keepalive (~10 min/mo) + nightly backups & drills (~30 min/mo) + monthly statements/emails (~20 min/mo) + planned daily monitoring & monthly purge/cleanup (~35 min/mo) ≈ ~95 min/mo.
 
 ### 3.2 Public Repository Log Security & Approved Non-APAC Processing
-- **CRITICAL PUBLIC-REPO RULE:** Because the repository is **Public**, workflow logs are publicly visible! All 4 workflows and `apps/backend/src/workers/*` must log ONLY opaque UUIDs (`batchId`, `jobId`, `statementId`), counts, and sanitized status codes — **zero patient names, guardian emails, INR figures, or raw database errors**. Never upload `/tmp` PDFs as workflow artifacts.
-- **Residency Status:** Owner has approved transient non-APAC GitHub-hosted `ubuntu-latest` PDF rendering for both Pre-Production and Production under these zero-log / immediate-`/tmp`-cleanup controls.
+- **CRITICAL PUBLIC-REPO RULE:** Because the repository is **Public**, workflow logs are publicly visible! All existing and planned workflows and `apps/backend/src/workers/*` must log ONLY opaque UUIDs (`batchId`, `jobId`, `statementId`, aggregate counts, MB totals), never patient names, guardian emails, INR figures, or raw DB errors. Never upload `/tmp` PDFs or archives as workflow artifacts.
+- **Residency Status:** Owner has approved transient non-APAC GitHub-hosted `ubuntu-latest` processing for Pre-Production and Production under these zero-log / immediate-`/tmp`-cleanup controls.
+
+---
+
+## 4. Planned Scheduled Monitoring, Retention & Archive Workflows (`Phases E–J` — `NOT IMPLEMENTED`)
+
+> **Environment Guard Rule:** Every planned workflow below MUST inspect `target_environment` (`preprod` vs `production`), verify the target Supabase/B2 bucket suffix matches, and default destructive runs to **`DRY_RUN=true`** until Pre-Production QA passes.
+
+| Planned Workflow | Trigger / Schedule (IST) | Concurrency & Failure Mode | Proposed New Secrets / Variables (`preprod` & `production` Environments) |
+| :--- | :--- | :--- | :--- |
+| **`storage-usage-monitor.yml`** *(Phase F)* | Daily **`37 2 * * *`** (`08:07 AM IST`, note GitHub cron jitter possible) + `workflow_dispatch` | Read-only (`10m` timeout); fails non-zero on DB/S3 errors (never reports `0 MB`); Resend alert w/ DB cooldown | Existing `BSF_*` + `DATABASE_STORAGE_LIMIT_MB` (`500`), `DB_ARCHIVE_*_PERCENT` (`70/80/90`), `OBJECT_STORAGE_LIMIT_MB` (`1000`), `S3_ARCHIVE_*_PERCENT` (`60/70/80`) |
+| **`invoice-retention-purge.yml`** *(Phase E)* | Monthly IST (e.g. 2nd day) + `workflow_dispatch` (`dry_run`) | `DRY_RUN=true` default; deletes PDFs `>= 3 cal. months` post-`generatedAt` via Storage API only; sets `PURGED` | Existing `BSF_*` (`BSF_SUPABASE_INVOICE_BUCKET`) + `DRY_RUN` |
+| **`finance-retention-cleanup.yml`** *(Phase J)* | Monthly IST (post-purge) + `workflow_dispatch` (`dry_run`) | `DRY_RUN=true` default; requires `DISCHARGED` + `>=3 mo` + `balance=0` + zero pending/active jobs + `#6` approval | Existing `BSF_*` (+ `ARCHIVE_S3_*` if `#6` Option B archival before delete) + `DRY_RUN` |
+| **`admission-archive-reconcile.yml`** *(Phase H)* | Daily/weekly + `workflow_dispatch` | Serialised (`max-parallel: 1`); SHA-256 verification mandatory before deleting active `patient_admissions` row | Existing `BSF_*` + `ARCHIVE_S3_ENDPOINT`, `ARCHIVE_S3_REGION`, `ARCHIVE_S3_BUCKET` (`bsf-patient-admission-archive-*`), `ARCHIVE_S3_ACCESS_KEY`, `ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY` |
+| **`db-backup.yml`** *(Existing -> Update Phase G)* | Existing daily `30 20 * * *` (`02:00 AM IST`) | Update GFS vars from `14/4/3` to **5 daily + 1 monthly snapshot (6 objects max)** + paired `.meta.json` cleanup (`#8`) | Repository secrets `BACKUP_*` + `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` |

@@ -3,9 +3,9 @@
 
 | Document Info | Details |
 | :--- | :--- |
-| **Version** | 1.10 |
+| **Version** | 1.11 |
 | **Based On** | [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md), [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt) |
-| **Total Steps** | 64 Core Steps (`Stages 0–9` + `Steps 62–64`) + **Step 42B** (`Admin Admissions & Patient Finance — Implemented`) |
+| **Total Steps** | 64 Core Steps (`Stages 0–9` + `Steps 62–64`) + **Step 42B** (`Implemented`) + **Expansion Roadmap (`Phases A–L`, Proposed / Pending Approval)** |
 | **Audience** | Written in plain English so someone new to coding can understand, track, or execute one small step at a time |
 | **Important Rule** | Complete **Stage 0 (Steps 01–03)** before writing application code. Never fabricate foundation details, staff qualifications, or patient photos—use clearly labelled placeholders until verified. |
 
@@ -47,10 +47,12 @@
 - **Stage 6 — Backend Admin Panel Screens:** `[x] 36` `[x] 37` `[x] 38` `[x] 39` `[x] 40` `[x] 41` `[x] 42` *(Stage 6 Complete)*
 - **Stage 7 — Public Website Pages & SEO:** `[x] 43` `[x] 44` `[x] 45` `[x] 46` `[x] 47` `[x] 48` `[x] 49` `[x] 50` `[x] 51` `[x] 52` `[x] 53` *(Stage 7 Complete)*
 - **Stage 8 — Testing, Accessibility & Security Checks:** `[x] 54` `[x] 55` `[x] 56` *(Stage 8 Complete)*
-- **Stage 9 — Automation, Deployment & Go-Live:** `[x] 57` `[ ] 58` `[ ] 59` `[ ] 60` `[ ] 61` *(CI Complete; Phase 1 Pre-Prod & Phase 2 Prod Next)*
+- **Stage 9 — Automation, Deployment & Go-Live:** `[x] 57` `[~] 58–60 (Pre-Prod Active)` `[ ] 61 (Prod VPS Next)`
 - **Operational Resilience & Financial Automation (`Steps 62–64`):** `[x] 62` `[x] 63` `[x] 64 (Milestones 1–10 Implemented)` `[ ] 64 (Milestones 11–12 Pre-Prod & Prod)`
-- **Admin Portal Expansion (Step 42B — Implemented & Verified):** `[x] Step 42B`
-  - **`[x] Step 42B` (Admin Admissions & Patient Finance Portal — Implemented):** Admission Details Portal (`patient_admissions` 6-section intake + `PATIENT_NAME` PK DB storage + S3 EXIF-stripped WebP `patient_photo_url` outside Media Library + `guardian_email` + mandatory `admission_status` in Section 2 + Patient Name autocomplete search + query dashboard for `SUPER_ADMIN` & `ADMIN`), Simple Text (`.txt`) / Word (`.docx`) Export, and Patient Account / Finance Management Portal (`patient_financial_transactions` INR `₹` transactions linked to `PATIENT_NAME`, all 6 types `BILL`/`PAYMENT`/`EXPENSE`/`ADVANCE`/`ADJUSTMENT`/`REFUND`, `SF-REP-04` HTML/PDF preview, Patient Name autocomplete search, dashboard CRUD, Excel `.xlsx` ledger export). See [Step 42B](#step-42b--internal-admin-portal-admissions-and-patient-finance--implemented) and [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`).
+- **Admin Portal Expansion (`Step 42B` — Implemented + `f0f0861` Overview Partial):** `[x] Step 42B` `[~] Outstanding Overview (/admin/finance/overview)`
+- **Architecture & Lifecycle Expansion (`Phases A–L` — Decisions `#1–#11` Locked `2026-12-22`; Implementation Pending Build Go-Ahead):** `[x] A` `[ ] B` `[ ] C` `[ ] D` `[ ] E` `[ ] F` `[ ] G` `[ ] H` `[ ] I` `[ ] J` `[ ] K` `[ ] L`
+  *(Note: VPS public media migration is explicitly **DEFERRED** per `DEC-08`; `#11` confirmed keeping existing Pre-Prod `patientMobileNumber` + `guardianPhoneNumber`.)*
+  - **`[x] Step 42B` (Admin Admissions & Patient Finance Portal — Implemented):** Admission Details Portal (`patient_admissions` 6-section intake + `PATIENT_NAME` PK DB storage + S3 EXIF-stripped WebP `patient_photo_url` outside Media Library [moving to private `patient-photos/` in `Phase D` `#5`] + `patient_mobile_number`, `guardian_phone_number` [`#11`] & `guardian_email` + mandatory `admission_status` in Section 2 + Patient Name autocomplete search + query dashboard for `SUPER_ADMIN` & `ADMIN`), Simple Text (`.txt`) / Word (`.docx`) / CSV Export, and Patient Account / Finance Management Portal (`patient_financial_transactions` INR `₹` transactions linked to `PATIENT_NAME`, 5 active UI/create types `BILL`/`PAYMENT`/`ADVANCE`/`ADJUSTMENT`/`REFUND` + legacy `EXPENSE` support, `SF-REP-04` HTML/PDF preview, Patient Name autocomplete search, dashboard CRUD, Excel `.xlsx` ledger export). See [Step 42B](#step-42b--internal-admin-portal-admissions-and-patient-finance--implemented) and [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) (`PART 0`).
 
 ---
 
@@ -834,7 +836,7 @@
 - **Implemented Files:**
   - `apps/backend/src/config/backup-env.ts` & `apps/backend/.env.example` (Zod validation for `BACKUP_DATABASE_URL` / `DIRECT_URL` / `DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_*`, `BACKUP_RETENTION_*`, `PG_DUMP_BIN`, `PG_RESTORE_BIN`)
   - `apps/backend/src/infrastructure/backup/backup-crypto.util.ts` (streaming AES-256-GCM encryption/decryption with magic header `BSFBKP01`, random 12-byte IV, trailing 16-byte auth tag, and SHA-256 digest via `stream.pipeline`)
-  - `apps/backend/src/infrastructure/backup/backup-retention.util.ts` (GFS retention selector: 14 daily / 4 weekly / 3 monthly + preserve newest)
+  - `apps/backend/src/infrastructure/backup/backup-retention.util.ts` (current GFS selector: 14 daily / 4 weekly / 3 monthly + preserve newest; `Phase G` `#8` updates to `5` daily + `1` monthly = `6` max)
   - `apps/backend/src/infrastructure/backup/backup-storage.service.ts` (`@aws-sdk/client-s3` adapter strictly scoped to private `BACKUP_S3_BUCKET` — zero public-read policy)
   - `apps/backend/src/infrastructure/backup/backup.service.ts` (`pg_dump --format=custom --no-owner --no-acl`, credential-redacted spawn, `.dump.enc` + `.meta.json` upload, GFS pruning, SHA-256 + auth-tag verified `pg_restore` with `--confirm-target=<db_name>` guard)
   - `apps/backend/src/scripts/db-backup.ts`, `db-restore.ts`, `db-backups-list.ts` + `apps/backend/package.json` scripts (`db:backup`, `db:restore`, `db:backups:list`)
@@ -856,16 +858,118 @@
 - **12-Milestone Incremental Execution Roadmap (`Phase 13`):**
   1. **Milestone 1 (`COMPLETE`):** Repository discovery & gap analysis -> [`discovery-report.md`](file:///d:/BSF%20Website/docs/financial-automation/discovery-report.md).
   2. **Milestone 2 (`COMPLETE — DEC-07 Approved`):** Architecture, accounting formula (`Option A` + 6 types), Admin-only verification, Resend `90/day` + direct PDF attachment, hybrid archival, and `ap-northeast-1` Pre-Prod decisions locked -> [`architecture.md`](file:///d:/BSF%20Website/docs/financial-automation/architecture.md), [`financial-calculation-rules.md`](file:///d:/BSF%20Website/docs/financial-automation/financial-calculation-rules.md).
-  3. **Milestone 3 (`COMPLETE — Schema & Migrations Applied`):** Additive Prisma 7 schema (`schema.prisma`), versioned SQL migrations (`20261215192000_add_financial_automation_pipeline` & `20261217160000_allow_reissued_monthly_batches` narrowing active monthly batch uniqueness to `PENDING`/`PROCESSING`), 10 colon-style RBAC permissions in `seed.ts`, all 6 transaction types enabled in `createFinanceTransactionSchema`, atomic `guardianEmailVerified` reset in `AdmissionsService`, PII redaction updates, and `milestone3-schema-finance-dto.spec.ts`.
+  3. **Milestone 3 (`COMPLETE — Squashed in 20261222000000_init_schema`):** Additive Prisma 7 schema (`schema.prisma`), versioned SQL consolidated into `20261222000000_init_schema`, 10 colon-style RBAC permissions in `seed.ts`, transaction types (`[BILL, PAYMENT, ADVANCE, ADJUSTMENT, REFUND]` in current DTO create per `f0f0861`, with legacy `EXPENSE` retained in enum/calculators), atomic `guardianEmailVerified` reset in `AdmissionsService`, PII redaction updates, and `milestone3-schema-finance-dto.spec.ts`.
   4. **Milestone 4 (`COMPLETE`):** Decimal-safe `BigInt` paise calculator (`financial-statement-calculator.util.ts` + float-free `parseInrToPaise` in `finance-summary.util.ts`), IST period bounds (`statement-period.util.ts`), bundled offline `Inter` WOFF2 subsets (with `₹` `U+20B9`), `SF-REP-04` HTML compiler (`statement-template.util.ts` w/ Favicon logo, conditional admission photo, Chairman Name & Signature block above `Authorised by`, `Current Total Expenses` & `REFUNDED` totals without redundant `Breakdown` or `Opening Balance`), sequential off-VPS `PlaywrightPdfRendererService` (`CONCURRENCY=1`, SSRF/XSS lock, SHA-256), and `financial-statement-pdf.spec.ts`.
   5. **Milestone 5 (`COMPLETE`):** Standalone NestJS worker CLI (`apps/backend/src/workers/`: `WorkerModule` w/ `@nestjs/common` runtime imports, `worker-main.ts`, `worker-env.ts`, `WorkerPrismaService`, `InvoiceBatchProcessor` supporting `reissueExisting` versioning, `StatementJobProcessor`, `ReconciliationProcessor`) + PostgreSQL `FOR UPDATE SKIP LOCKED` job queue, lock expiry recovery, `UPLOADING` `HeadObject` checksum recovery, exponential backoff retries, zero-PII stdout logs (plus clean JSON line parsing in workflows), and `worker-queue-processor.spec.ts` / `financial-worker-queue.e2e-spec.ts`.
   6. **Milestone 6 (`COMPLETE`):** Private Supabase S3 `ObjectStorageService` & `SupabaseStatementArtifactStorage` (`invoice-s3.util.ts`, `@aws-sdk/s3-request-presigner`, strict `bsf-*-invoices` isolation from public media buckets, `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v<VERSION>.pdf` private archive keys, `HeadObject` SHA-256 verification, `UPLOADING -> READY` recovery, `[60, 300]s` presigned download URLs, patient photo S3 `GetObject` base64 hydration, and `invoice-storage-adapter.spec.ts` / `invoice-storage.e2e-spec.ts`.
   7. **Milestone 7 (`COMPLETE`):** Guardian email verification & opt-out endpoints (`AdmissionsController`), attachment-capable `MailerModule` (`ResendMailProvider` / `SmtpMailProvider` w/ Guardian-addressed greetings), fail-closed `evaluateBatchJobsEligibility`, `EmailCampaignProcessor` (supporting fresh re-sends on existing recipients + **Send Again** overrides), `EmailDeliveryProcessor` (`RESEND_DAILY_SEND_LIMIT=90` next-UTC-day deferral), `FinanceEmailController`, signature-verified `ResendWebhookController` (`rawBody: true`, Svix HMAC-SHA256), audited manual resends, and `guardian-email-delivery.spec.ts` / `email-delivery-pipeline.e2e-spec.ts`.
   8. **Milestone 8 (`COMPLETE`):** 4 GitHub Actions workflows (`.github/workflows/financial-statement-scheduler.yml` at `10:30 AM IST` on 1st of month / `0 5 1 * *` w/ `reissue_existing` + `billing_month` inputs, `financial-statement-worker.yml` w/ Playwright cache, `financial-email-scheduler.yml` at `12:00 PM IST` on 1st of month / `30 6 1 * *`, `financial-email-worker.yml`), `email-reconcile` worker CLI subcommand, shared `statement-queue.util.ts`, server-side `GithubActionsDispatchService`, `FinanceStatementsController` (paginated ledger + issued statement delete), `FinanceEmailController` (campaign & batch delete + unambiguous labels), `AdmissionsController` discharge settlement trigger, and `github-actions-dispatch.spec.ts` / `financial-statements-dispatch.e2e-spec.ts`.
-  9. **Milestone 9 (`COMPLETE`):** Admin UI & public UX integration: Finance navigation (`FinanceSubNav`, `StatementHtmlPreviewModal`, 6 transaction types + ad-hoc SF-REP-04 preview in `PatientFinancePage`, `FinanceStatementsPage` w/ presigned downloads & 5-per-page paginated/deletable ledger, `InvoiceBatchesPage` w/ non-`COMPLETED` delete, 5-latest `COMPLETED` window & Batch Details modal, `EmailCampaignsPage` w/ unambiguous batch labels + `[Latest]` badges + `Send Again`, `EmailDeliveryLogsPage`, `StatementSettingsPage`, Chairman Name & Signature fields in `SettingsPage`, cross-UI `Guardian Email Unverified` badges, `PasswordInput` eye toggles on Login/Users/Reset), plus public frontend responsive UI polish (`SiteHeader`, `/donate`, `EnquiryForm`, `AnnouncementBanner`) and cross-platform Git LF normalization (`.gitattributes` + `.editorconfig`).
+  9. **Milestone 9 (`COMPLETE`):** Admin UI & public UX integration: Finance navigation (`FinanceSubNav`, `StatementHtmlPreviewModal`, 5 active create types + legacy `EXPENSE` support + ad-hoc SF-REP-04 preview in `PatientFinancePage`, `FinanceStatementsPage` w/ presigned downloads & 5-per-page paginated/deletable ledger, `InvoiceBatchesPage` w/ non-`COMPLETED` delete, 5-latest `COMPLETED` window & Batch Details modal, `EmailCampaignsPage` w/ unambiguous batch labels + `[Latest]` badges + `Send Again`, `EmailDeliveryLogsPage`, `StatementSettingsPage`, Chairman Name & Signature fields in `SettingsPage`, cross-UI `Guardian Email Unverified` badges, `PasswordInput` eye toggles on Login/Users/Reset), plus public frontend responsive UI polish (`SiteHeader`, `/donate`, `EnquiryForm`, `AnnouncementBanner`) and cross-platform Git LF normalization (`.gitattributes` + `.editorconfig`).
   10. **Milestone 10 (`COMPLETE` — Unit-Verified; Synthetic E2E Matrix Authored):** Added [`milestone10-edge-cases.spec.ts`](file:///d:/BSF%20Website/apps/backend/test/unit/milestone10-edge-cases.spec.ts) and [`financial-automation-12-scenarios.e2e-spec.ts`](file:///d:/BSF%20Website/apps/backend/test/integration/financial-automation-12-scenarios.e2e-spec.ts), updated [`testing-report.md`](file:///d:/BSF%20Website/docs/financial-automation/testing-report.md), and verified `oxlint` (`0` warnings/errors across `244` files), `tsc --noEmit`, `nest build`, `admin-ui` Vite build, backend unit tests (`31/31` files, `177/177` passed), and frontend unit tests (`7/7` files, `24/24` passed).
-  11. **Milestone 11 (`NEXT`):** Pre-Production deployment (`bsf-preprod-invoices`, `bsf-db-backups-preprod`, `preprod` GitHub Environment, synthetic smoke verification).
+  11. **Milestone 11 (`IN PROGRESS — Pre-Prod Active`):** Pre-Production deployment (`bsf-preprod-invoices`, `bsf-db-backups-preprod`, `preprod` GitHub Environment, `20261222000000_init_schema`, synthetic smoke verification).
   12. **Milestone 12 (`APPROVAL GATED`):** Production deployment preparation & runbook verification (`docs/financial-automation/deployment-runbook.md` + `docs/deploymentPlan.md`).
+
+---
+
+# EXPANSION ROADMAP: PHASES A–L (ARCHITECTURE SYNC, DATA LIFECYCLE, OPTIMISATION & MONITORING)
+
+> **Execution Gate (`PHASE A LOCKED 2026-12-22 — AWAITING BUILD AUTHORISATION`):** All 11 decisions (`#1–#11`) in [`architecturePlan.md` §13.3](file:///d:/BSF%20Website/docs/architecturePlan.md#L734) are now **approved by Sayok**. Do not begin code/schema/workflow implementation for `Phases B–L` until explicit implementation authorisation is given. **VPS public media migration is DEFERRED (`DEC-08`) and excluded.**
+
+### Phase A — Architecture and Data-Model Decisions *(COMPLETE — Locked `2026-12-22`)*
+- **Status:** Complete (`DEC-08`, `DEC-09`, `#1–#11`).
+- **Confirmed Contracts:** Keep `patientMobileNumber` + `guardianPhoneNumber` (`#11`, Emergency Contact retired); keep sibling `monthly-statement.pdf` & `discharge-settlement.pdf` (`#1`); Approach A Zstd `.sql.zst` (`#2`) + dedicated `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (`#3`) + paired encrypted JSON sidecar (`#4`); move patient photos to private `STORAGE_INVOICE_BUCKET` `patient-photos/` (`#5`); export & encrypt settled ledgers to B2 before 3-month DB cleanup (`#6`); validate new dates & flag legacy anomalies `NEEDS_REVIEW` (`#7`); keep `5 daily + 1 monthly` backups (`#8`); use `500 MB` / `1000 MB` configurable limits (`#9`); permit `SUPER_ADMIN` & `ADMIN` (`finance:read` / assignable permission) for `Outstanding Dues` email (`#10`).
+
+### Phase B — Additive Database Changes (Expand-and-Contract)
+- **Depends On:** Owner implementation go-ahead.
+- **Files Touched (Future):** `apps/backend/prisma/schema.prisma`, additive SQL migrations, `apps/backend/prisma/seed.ts`.
+- **Tasks:**
+  1. Introduce `patient_finance_profiles` (`patientAccountId`, `patientId`, `patientName`, mirrored `admissionStatus`, `admissionDate`, `dischargeDate`, `guardianName`, verified guardian email/phone, `lastSettledCutoffAt`) and `admission_episodes` / `patient_archive_index` tables via additive expand migrations (preserving `patient_financial_transactions` & `patient_statements`).
+  2. Backfill `patient_finance_profiles` from existing `patient_admissions`, then re-point FKs (`patient_financial_transactions`, `patient_statements`, `email_delivery_jobs`) away from active `patient_admissions(patient_name)` so active admission archival/deletion never hits `ON DELETE RESTRICT`.
+  3. Add `StatementArtifactStatus.PURGED` and `system_storage_alert_states` table. *(Note: no phone column rename needed per `#11`.)*
+- **Rollback:** Expand migrations remain forward/backward compatible with previous backend release; drop newly added unused tables/columns only before backfill cutover; restore pre-migration encrypted B2 snapshot if needed.
+
+### Phase C — Outstanding Dues Report & Export/Label Consistency
+- **Depends On:** Phase B (`patient_finance_profiles` & existing `guardianPhoneNumber` retained per `#11`).
+- **Files Touched (Future Scope):**
+  - *Backend:* `apps/backend/src/modules/finance/finance.controller.ts`, `finance.service.ts`, `apps/backend/src/modules/admissions/admission-export.util.ts`.
+  - *Admin UI:* `apps/backend/admin-ui/src/pages/finance/PatientFinanceOverviewPage.tsx`, `PatientFinancePage.tsx`.
+  - *Tests:* `patient-discharge-overview.spec.ts`, `step42b-admissions-finance.spec.ts`, `admissions-finance.e2e-spec.ts`.
+- **Tasks:** Refine `/admin/finance/overview` into strict **`Outstanding Dues`** (`outstandingAmount > 0` using `finance-summary.util.ts` paise math, zero double-counting, independent of active admission row via `PatientFinanceProfile`, active + discharged counts, patient drilldown, empty/error states, displaying `guardianPhoneNumber` cleanly); retain `SUPER_ADMIN` & `ADMIN` (`finance:read` or assignable permission per `#10`) authorisation on `POST /admin/finance/overview/email-super-admin` while adding live DB-computed `due > 0` HTML table formatting, duplicate-send cooldown, and audit logging.
+
+### Phase D — Announcement Banner Redesign & Image/PDF Optimisation
+- **Depends On:** Phase A (`#5` optional for photo boundary; UI banner & PDF optimisation can start right after Phase A).
+- **Files Touched (Future):** `apps/frontend/src/components/layout/AnnouncementBanner.tsx`, `apps/backend/src/modules/media/`, `admissions.service.ts`, `apps/backend/src/modules/finance/playwright-pdf-renderer.service.ts`, `apps/backend/test/`.
+- **Tasks:**
+  1. Redesign `AnnouncementBanner.tsx` from obscure `opacity-25` full-bleed background into a compact responsive strip with left/centre badge + copy + CTA and a clear right-side `object-cover` thumbnail (scaling cleanly on mobile with fallback).
+  2. Standardize upload validation/optimisation across all backend upload paths (`file-type`, `.rotate()`, resize, EXIF strip, WebP) and close upload test gaps; evaluate & implement `#5` private patient photo boundary if approved.
+  3. Extend `PlaywrightPdfRendererService` pipeline (`Temp PDF -> qpdf/Ghostscript non-rasterised optimisation -> PDF structural validation -> final SHA-256 & byte size -> S3 upload -> HeadObject verify -> READY`) strictly off-VPS with `/tmp` cleanup.
+
+### Phase E — Invoice Storage Lifecycle (`3-Calendar-Month` Purge & 1 PDF/Patient/Month)
+- **Depends On:** Phase B (`PURGED` enum), Phase A (`#1`).
+- **Files Touched (Future):** `apps/backend/src/infrastructure/storage/invoice-s3.util.ts`, `apps/backend/src/workers/`, `apps/backend/src/modules/finance/`, new `.github/workflows/invoice-retention-purge.yml`.
+- **Tasks:** Adopt `invoices/<env>/<YYYY>/<MM>/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` (plus coexistence rule `#1`) with backwards-compatible reads for existing S3 keys during transition; implement post-verify single-version pruning (`Upload New -> Verify -> Mark Old PURGED -> Delete Old`); build monthly `DRY_RUN=true`-default retention workflow purging objects with `generatedAt` older than 3 calendar months (IST) via Supabase Storage API (never direct SQL) while skipping active uploads/retries and keeping DB audit snapshots (`PURGED` UI badge, disabled download URL).
+
+### Phase F — Daily Supabase DB & Storage Monitoring
+- **Depends On:** Phase B (`system_storage_alert_states`), Phase A (`#9`).
+- **Files Touched (Future):** `apps/backend/src/workers/` / `src/scripts/`, `.github/workflows/storage-usage-monitor.yml`.
+- **Tasks:** Scheduled at **`37 2 * * *`** (`08:07 AM IST`) + `workflow_dispatch`; measure `pg_database_size(current_database())` (DB limit default `500 MB`, `70/80/90%`) and read-only deduplicated Supabase Storage totals by category (`Public Media`, `Patient Photographs`, `Invoices`, `Other Documents`, `Total`; default `1000 MB`, `60/70/80%`); email `SUPER_ADMIN` via Resend; persist alert severity & cooldown/recovery state in PostgreSQL; fail loudly (never report `0 MB`) on DB/S3 errors.
+
+### Phase G — Backup Retention Update (5 Daily + 1 Monthly Snapshot)
+- **Depends On:** Ready (`#8` locked).
+- **Files Touched (Future):** `.github/workflows/db-backup.yml`, `apps/backend/src/infrastructure/backup/backup-retention.util.ts`, `backup.service.ts`, `test/unit/backup-crypto-retention.spec.ts`.
+- **Tasks:** Set `BACKUP_RETENTION_DAYS=5`, `WEEKS=0`, `MONTHS=1`; verify `selectBackupsToPrune` retains max `5` newest verified daily backups plus `1` monthly snapshot (`<= 6` objects max) and deletes paired `.meta.json` objects; harden `db:restore -- --latest` to verify manifest completeness before selecting newest candidate and retain `--key` emergency fallback.
+
+### Phase H — Automatic Patient Admission Archiving (Private Backblaze B2)
+- **Depends On:** Phases B (`patient_finance_profiles` FK decoupling + `patient_archive_index`), A (`#2`, `#3`, `#7`).
+- **Files Touched (Future):** `apps/backend/src/modules/admissions/`, `apps/backend/src/infrastructure/backup/`, `apps/backend/admin-ui/src/pages/admissions/`, `.github/workflows/admission-archive-reconcile.yml`.
+- **Tasks:** Dedicated **Discharged confirmation modal** in UI -> validate discharge rules (including historical/previous discharge routing & `Asia/Kolkata` date checks `#7`) -> settle finance/discharge statement & sync `PatientFinanceProfile` -> generate patient-scoped `.sql.zst.enc` (+ encrypted JSON sidecar if `#4` Option A) -> upload to `bsf-patient-admission-archive-preprod` / `-prod` -> verify checksum & `patient_archive_index` (`ARCHIVED`) -> delete active `patient_admissions` row **only after verification** -> reconciliation workflow for failed/stuck `ARCHIVING` states.
+
+### Phase I — Read-Only Admission Archive Viewer & Verified Restore
+- **Depends On:** Phase H.
+- **Files Touched (Future):** `apps/backend/src/modules/admissions/` (or new `ArchivesModule`), `apps/backend/admin-ui/src/pages/admissions/AdmissionArchivePage.tsx`, `navigation.ts`.
+- **Tasks:** Admin UI `Admission Archive` page searchable by Patient Name/ID (`patient_archive_index`); decrypt & display full dossier **read-only without inserting into `patient_admissions`** (`#4`, audit-logged, zero public APIs); implement idempotent `Restore` workflow (confirm -> download B2 -> verify SHA-256 & GCM auth tag -> decrypt/decompress -> validate patient identity & non-duplicate active row -> insert into DB -> verify -> mark `RESTORED` -> delete B2 archive only after DB verify; log cleanup failure safely).
+
+### Phase J — Post-Discharge Financial Retention & Cleanup
+- **Depends On:** Phases B, E, H (`#6` Locked: B2 Encrypted Export First).
+- **Files Touched (Future):** `apps/backend/src/workers/`, `.github/workflows/finance-retention-cleanup.yml`.
+- **Tasks:** Monthly GHA (`DRY_RUN=true` default, strict environment verification) targeting `admissionStatus = DISCHARGED`, `dischargeDate >= 3 calendar months ago (IST)`, `outstandingBalance = 0`, zero pending transactions, zero active statement/email jobs (respecting advance-credit policy); exports & encrypts each eligible patient's settled finance ledger to private Backblaze B2 **first**, then cleans PostgreSQL ledger rows transactionally while preserving immutable `audit_logs` and generating eligibility report before any live run.
+
+### Phase K — Full Regression & Pre-Production Validation
+- **Depends On:** Phases C–J deployed on isolated Pre-Production (`Vercel + Railway + ap-northeast-1 Supabase + bsf-*-preprod`).
+- **Scope:** Re-run full existing public website + Admin Portal + Finance + Worker regression suites (`§23.1`), execute all new automated unit/integration/E2E feature tests (`§23.2`), run `DRY_RUN=true` dry-run checks across all destructive workflows, test migration rollbacks, B2 restore drills, and archive round-trip recovery without touching Prod data.
+
+### Phase L — Production Release Readiness & Sign-Off
+- **Depends On:** Phase K green on Pre-Production + signed checklist.
+- **Scope:** Verify isolated Prod secrets, Supabase `bsf-prod` plan quotas (`#9`), encryption keys (`BACKUP_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`), `bsf-db-backups-prod` (max 5) & `bsf-patient-admission-archive-prod`, monitoring alerts, GoDaddy `1 vCPU / 2 GB` VPS off-VPS worker isolation, and final stakeholder go-live sign-off.
+
+---
+
+## PROVISIONAL DEVELOPMENT & QA EFFORT ESTIMATES (`Phases A–L`)
+
+> **Disclaimer:** Preliminary engineering, testing, and Pre-Prod validation ranges (not fixed delivery guarantees). **Public media VPS migration is explicitly excluded (`DEC-08` Deferred).**
+
+| Feature / Workstream | Target Phase | Estimated Hours |
+| :--- | :---: | ---: |
+| Guardian mobile phone continuity verification (`#11` kept `patientMobileNumber` + `guardianPhoneNumber` — zero rename migration needed) | Phases B–C | 0–2 *(verification only)* |
+| Outstanding dues report refinements, UI & email cooldown (`#10` `SUPER_ADMIN` & `ADMIN` enabled) | Phase C | 12–20 |
+| Announcement banner right-thumbnail redesign | Phase D | 4–8 |
+| Audit remaining image upload paths & private patient-photo separation (`#5`) | Phase D | 4–8 |
+| PDF optimisation (`qpdf`/`Ghostscript`) integration & quality/size checks | Phase D | 6–10 |
+| Invoice retention (`3` cal. months, `PURGED`) & sibling monthly/discharge pruning (`#1`) | Phase E | 12–20 |
+| Patient-scoped invoice path migration & legacy key compatibility | Phase E | 4–8 |
+| Daily Supabase DB & S3 category usage monitoring + Resend alerts (`#9`) | Phase F | 12–20 |
+| Backup retention update (`5` daily + `1` monthly) & verified `--latest` restore tests (`#8`) | Phase G | 4–8 |
+| Patient finance / admission identity & profile database refactor | Phase B | 12–20 |
+| Automatic B2 patient admission archive workflow & confirmation modal (`#2`, `#3`) | Phase H | 12–20 |
+| Admission Archive search & read-only encrypted JSON sidecar viewer (`#4`) | Phase I | 8–12 |
+| Verified B2 admission archive restore & cleanup reconciliation | Phase I | 8–12 |
+| Discharge & historical/previously discharged patient validation rules (`#7`) | Phase H | 8–12 |
+| B2-backed post-discharge 3-month finance cleanup workflow (`DRY_RUN` + live, `#6`) | Phase J | 8–14 |
+| **Subtotal (Feature Engineering + Unit/Integration Work)** | **Phases B–J** | **114–186 hrs** |
+| Full Pre-Prod Regression QA, `DRY_RUN` Verification & Rollback Drills | Phases K–L | **16–28 hrs** |
+| **Combined Provisional Range (Excludes Deferred VPS Media Migration)** | **Phases B–L** | **130–214 hrs** |
+
+*(Overlap note: Patient Identity/Finance Profile refactoring in Phase B directly unblocks Phase H & Phase J, and shared `DRY_RUN`/Supabase S3 audit helpers across Phases E, F, and J reduce duplicate scaffolding when implemented sequentially.)*
 
 ---
 
@@ -881,7 +985,7 @@
 - **Implemented Capabilities:**
   1. **Schema & Validations (`PART 0.1`–`0.4` in [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt)):** Implemented in Prisma (`patient_admissions`, `patient_financial_transactions`) per `architecturePlan.md` §4.3.
   2. **Admission Details (Entry, S3 Photo, Autocomplete Search & Dashboard Display):** Admin UI form & dashboard (`SUPER_ADMIN` & `ADMIN`) with **Patient Name (`PATIENT_NAME`) prefilled/auto-complete search suggestions** queried from existing DB records, persisting into PostgreSQL `patient_admissions` with **`PATIENT_NAME`** (`patient_name`) as the Primary Key across all 6 structured sections:
-     - *Patient Personal Information:* `Patient ID`, `Patient Full Name` (`PATIENT_NAME` PK), `Patient Photograph` (uploaded/resized/EXIF-stripped WebP in S3 `admissions/patients/` outside `media_assets` with `patient_photo_url` saved in DB), `Father's Name`, `Age`, `Gender` (`Male`/`Female`/`Others`), `Date of Birth`, `Mobile Number`, `Emergency Contact Number`, `Guardian Email Address`, `Occupation`, `Marital Status`, `Full Address`.
+     - *Patient Personal Information:* `Patient ID`, `Patient Full Name` (`PATIENT_NAME` PK), `Patient Photograph` (uploaded/resized/EXIF-stripped WebP currently in `STORAGE_BUCKET` — moving to private `STORAGE_INVOICE_BUCKET` `patient-photos/` in `Phase D` per Decision `#5`), `Father's Name`, `Age`, `Gender` (`Male`/`Female`/`Others`), `Date of Birth`, **`Patient Mobile Number`** (`patient_mobile_number`), `Full Address`, `Occupation`, `Marital Status`, **`Guardian Name`**, **`Guardian Phone Number`** (`guardian_phone_number`), **`Guardian Email Address`** *(Decision `#11` confirmed keeping `patientMobileNumber` + `guardianPhoneNumber` and keeping `emergencyContactNumber` retired)*.
      - *Admission Information:* `Admission Date`, `Admission Time`, `Referred By`, `Admission Type` (`Voluntary`/`Family-Assisted`/`Medical Detox`/`Outpatient`), `Admission Status` *(mandatory)* (`Admitted`/`Active`/`Follow-Up`/`Discharged`), `Main Addiction`, `Duration of Addiction`, `Previous Rehabilitation History`, `Reason for Admission`, `Assigned Counsellor`, `Assigned Room / Bed No.`.
      - *Addiction History:* Alcohol consumption history, Drug consumption history, Type of substance used, Daily consumption quantity (if known), Frequency of consumption, Age at first use, Last consumption date, Withdrawal symptoms, Previous relapse history, Family history of addiction.
      - *Medical and Psychological History:* Previous medical illness, Current medical problems, Previous surgery, Current medications, Allergies, Psychiatric history, Sleep pattern, Appetite, Mental health assessment, Doctor's observations, Emergency medical notes.
@@ -889,7 +993,7 @@
      - *Discharge Information:* Discharge Date, Total Treatment Days, Reason for Discharge, Counsellor's Final Remarks, Doctor's Final Remarks, Follow-up Appointment Date, Aftercare Plan, Family Handover Details. *(Discharge Status removed from Section 6 and moved as mandatory Admission Status in Section 2.)*
   3. **Document Export from Queried Dashboard:** Once queried and displayed on the Admission Details dashboard, exports all inputted patient fields cleanly into **Simple Text (`.txt`) or Word (`.docx`)** named `<PATIENT_NAME>_<PATIENT_ID>.<ext>`.
   4. **Patient Account / Finance Management Portal:** Dedicated Admin UI ledger & per-patient dashboard (`/admin/finance` & `/admin/admissions/:patientName/finance`) linked via Foreign Key to the patient account (`patient_admissions.patient_name` / `PATIENT_NAME` PK, with `Patient ID` visible):
-     - **INR Currency & Transaction Fields:** All amounts stored and rendered in **INR (`₹`)** (`NUMERIC(12, 2)`), supporting all 6 transaction types (`BILL`, `PAYMENT`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`, `REFUND`), plus category, transaction date, amount, reason, payment method, reference no., status (`COMPLETED` / `PENDING`), and status note.
+     - **INR Currency & Transaction Fields:** All amounts stored and rendered in **INR (`₹`)** (`NUMERIC(12, 2)`), supporting 5 active creation types (`BILL`, `PAYMENT`, `ADVANCE`, `ADJUSTMENT`, `REFUND`; legacy `EXPENSE` rows retained in DB enum & calculator math), plus category, transaction date, amount, reason, payment method, reference no., status (`COMPLETED` / `PENDING`), and status note.
      - **Dashboard Search, Summary & Excel `.xlsx` Export:** Includes **Patient Name (`PATIENT_NAME`) prefilled/auto-complete DB search**, delete/update support, Advance & Net Balance Due & Refunded tiles (adjusting advance/due automatically on refunds), and formatted `.xlsx` workbook export (`<PATIENT_NAME>_Finance_<YYYY-MM-DD>.xlsx`).
 - **Verification & Ship Path:**
   - Verified inside `apps/backend` via `tsc`, `oxlint`, `npm run build` (NestJS + Admin UI), unit tests, and PostgreSQL integration E2E tests (`deploymentPlan.md` §6.2).

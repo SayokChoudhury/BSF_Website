@@ -3,12 +3,12 @@
 
 | Metadata | Details |
 | :--- | :--- |
-| **Document Status** | Approved & Implemented (`Stages 0–8`, `Step 42B`, `Steps 62–64 Milestones 1–10`; Phase 1 Pre-Prod & Phase 2 Prod Deployment Next) |
-| **Version** | 2.1 (Synchronized with Implemented Codebase) |
-| **Date** | 2026-12-17 |
+| **Document Status** | Baseline Implemented (`Stages 0–8`, `Step 42B`, `Steps 62–64 Milestones 1–10`); Expansion Architecture & Decisions `#1–#11` Locked (`Phases B–L` Ready Upon Implementation Authorisation) |
+| **Version** | 2.3 (Locked Decisions Synchronised) |
+| **Date** | 2026-12-22 |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md) |
-| **Scope** | Full-Stack Decoupled Web Platform (Public Website + Backend Admin/API) |
-| **Execution Gate** | **No application code is written until this plan and Section 13 decisions/assumptions are approved.** |
+| **Scope** | Full-Stack Decoupled Web Platform (Public Website + Backend Admin/API + Off-VPS Workers) |
+| **Execution Gate** | **No application changes for `Phases B–L` start until explicit owner go-ahead to implement.** *(Phase A decisions `#1–#11` were approved 2026-12-22.)* |
 
 ---
 
@@ -125,6 +125,34 @@ Every incoming request to `/api/v1/*` passes through a deterministic middleware/
 - **ISR Caching:** Public Next.js routes cache API reads via `next: { revalidate: 120, tags: ['pages', 'services', ...] }`.
 - **On-Demand Cache Busting:** When an admin publishes, updates, or unpublishes content, the backend asynchronously calls `POST {FRONTEND_URL}/api/revalidate` with header `x-revalidate-secret: {REVALIDATE_SECRET}` and affected cache tags so public pages update within seconds.
 - **Draft Preview:** Clicking **Preview** in the CMS calls `POST /api/v1/admin/preview-token` (returns a 5-minute HMAC-SHA256 token scoped to `{ entityType, slug }`), opens `{FRONTEND_URL}/api/preview?token=...`, which enables Next.js `draftMode()` and fetches the draft item from `/api/v1/admin/.../preview` using the signed token—never exposing unpublished drafts to normal visitors.
+
+### 3.5 Confirmed Public Media Decision & Six-Class Storage Separation (`DEC-08` & §4.3)
+
+- **CONFIRMED (`DEC-08`):** **Supabase Storage is retained for all public website media** (`bsf-preprod-media` in Phase 1 `ap-northeast-1`; `bsf-prod-media` in Phase 2 Prod). Migrating public CMS media onto the GoDaddy `40 GB` SSD VPS (~12–24h basic / ~24–40h full) is explicitly **DEFERRED** for future consideration and excluded from the active implementation roadmap.
+- **Image Upload Pipeline Audit (`CURRENTLY IMPLEMENTED`):**
+  - `MediaService.uploadMedia` (`apps/backend/src/modules/media/media.service.ts`): Enforces `5 MB` cap, `file-type` magic-byte allowlist (`JPEG`/`PNG`/`WebP`), mandatory `altText`, `sharp` `.rotate()` EXIF orientation fix, `<= 1920px` resize (`withoutEnlargement: true`), EXIF strip, WebP `quality: 82` compression -> uploads to `STORAGE_BUCKET` (`media/{category}/{year}/{uuid}.webp`).
+  - `AdmissionsService.uploadPatientPhoto` (`apps/backend/src/modules/admissions/admissions.service.ts`): Enforces `5 MB` cap, `file-type` magic-byte check, `sharp` `.rotate()`, `<= 640px` portrait resize, EXIF strip, WebP `quality: 80` -> uploads to `STORAGE_BUCKET` under `admissions/patients/{year}/{uuid}.webp` without writing to `media_assets`.
+  - *Audit Gap (`Phase D`):* Both paths compress properly, **but** existing Settings/Hero/Chairman signature uploads via Media Library vs future direct upload routes must standardize on shared magic-byte + Sharp WebP rules, AND patient photographs currently share the public `STORAGE_BUCKET` (`PROPOSED` privacy fix below).
+
+| Storage Class | Purpose & Sensitivity | Current Implementation State | Target / Proposed Boundary |
+| :--- | :--- | :--- | :--- |
+| **1. Public CMS Media** | Announcements, Hero, Gallery, Services, Staff, Blog, Logo/Favicon/Chairman Signature | `CURRENTLY IMPLEMENTED`: `STORAGE_BUCKET` (`bsf-preprod-media` / `bsf-prod-media`, public CDN) | **RETAINED** on Supabase Storage (`DEC-08`) |
+| **2. Patient Photographs** | Admission intake face portraits (`patient_photo_key`/`url`) — **Sensitive PII** | `CURRENTLY IMPLEMENTED` inside `STORAGE_BUCKET` (`admissions/patients/{year}/{uuid}.webp` — shares public media bucket!) | **LOCKED (`#5`, `Phase D`):** Move to private `STORAGE_INVOICE_BUCKET` (`bsf-*-invoices` under `patient-photos/` prefix), migrate existing keys, and serve Admin UI via authenticated proxy / `[60–300s]` signed URL |
+| **3. Financial Statement PDFs** | Monthly & Discharge `SF-REP-04` PDFs — **Sensitive PII/Finance** | `CURRENTLY IMPLEMENTED` in private `STORAGE_INVOICE_BUCKET` (`bsf-preprod-invoices` / `bsf-prod-invoices`, enforced by `assertPrivateInvoiceBucket`) | Retain private S3; add patient-scoped path (`Phase E`), PDF optimisation (`Phase D`), 1 PDF/patient/month pruning, and `3-calendar-month` expiry (`PURGED`) |
+| **4. Other Private Documents** | Exports (`.xlsx`, `.txt`, `.docx`, `.csv`) & temporary assets | `CURRENTLY IMPLEMENTED` as ephemeral in-memory HTTP streams (`Cache-Control: no-store`); never stored in public S3 or VPS disk | Keep ephemeral streamed responses |
+| **5. Patient Admission Archives** | Discharged clinical/personal dossiers removed from active table | `NOT IMPLEMENTED` | `PROPOSED ARCHITECTURE` (`Phase H`): Private Backblaze B2 (`bsf-patient-admission-archive-preprod` / `-prod`), `.sql.zst.enc` |
+| **6. PostgreSQL Backups** | Full-DB nightly disaster-recovery dumps | `CURRENTLY IMPLEMENTED` in private Backblaze B2 (`bsf-db-backups-preprod` / `bsf-db-backups-prod`, AES-256-GCM `.dump.enc`) | Update retention to max **5** latest daily backups (`Phase G`) |
+
+```text
+Admin / Visitor Uploads
+  |-- CMS / Branding Media --------> Sharp WebP + EXIF Strip ---> Supabase Public (`bsf-*-media`) [RETAINED]
+  |-- Patient Photos (Current) ----> Sharp WebP + EXIF Strip ---> Supabase Public (`admissions/patients/`) [GAP]
+  '-- Patient Photos (Target #5) --> Sharp WebP + EXIF Strip ---> Private Bucket / Proxied Presigned URLs
+Off-VPS Workers (GitHub Actions)
+  |-- Statement PDF (Target) ------> Playwright -> qpdf/gs -> SHA-256 -> Supabase Private (`bsf-*-invoices`) -> 3-Mo Purge
+  |-- DB Backups ------------------> pg_dump -> AES-256-GCM ----------> Backblaze B2 (`bsf-db-backups-*`) [Max 5]
+  '-- Admission Archives (Target) -> Patient Export -> zstd -> Enc ----> Backblaze B2 (`bsf-patient-admission-archive-*`)
+```
 
 ---
 
@@ -247,37 +275,42 @@ erDiagram
 21. **`audit_logs`** *(Append-only table; no `UPDATE`/`DELETE` endpoints)*
     - `id` UUID PK, `actor_id` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`) NULL, `actor_email` VARCHAR(255) NULL, `action` VARCHAR(100) NOT NULL, `resource_type` VARCHAR(60) NOT NULL, `resource_id` UUID NULL, `metadata_json` JSONB NULL, `ip_address` INET NULL, `user_agent` TEXT NULL, `created_at` TIMESTAMPTZ NOT NULL DEFAULT NOW().
     - *Indexes:* `(created_at DESC)`, `(actor_id, created_at DESC)`, `(resource_type, resource_id)`.
-22. **`patient_admissions`** *(Step 42B Admin-Only Table — zero public API exposure)*
-    - **Primary Key:** `patient_name` (`PATIENT_NAME`, VARCHAR(160) PK) — matches exhaustive single-key lookup requirement; `patient_id` (`VARCHAR(60) UNIQUE NOT NULL`) also indexed for secondary lookup and collision disambiguation.
-    - **Patient Personal Information:** `patient_id`, `patient_name` (PK), `patient_photo_url` (S3 WebP compressed portrait outside `media_assets`), `patient_photo_key` (internal S3 object key), `father_name`, `age`, `gender`, `date_of_birth`, `mobile_number`, `emergency_contact_number`, `guardian_email`, `occupation`, `marital_status`, `full_address`.
-    - **Admission Information:** `admission_date`, `admission_time`, `referred_by`, `admission_type`, `admission_status` (`Admitted` / `Active` / `Follow-Up` / `Discharged`, NOT NULL DEFAULT `'Admitted'`), `main_addiction`, `duration_of_addiction`, `previous_rehab_history`, `reason_for_admission`, `assigned_counsellor`, `assigned_room_bed_no`.
-    - **Addiction History:** `alcohol_consumption_history`, `drug_consumption_history`, `substance_type`, `daily_consumption_quantity`, `consumption_frequency`, `age_at_first_use`, `last_consumption_date`, `withdrawal_symptoms`, `previous_relapse_history`, `family_addiction_history`.
-    - **Medical and Psychological History:** `previous_medical_illness`, `current_medical_problems`, `previous_surgery`, `current_medications`, `allergies`, `psychiatric_history`, `sleep_pattern`, `appetite`, `mental_health_assessment`, `doctor_observations`, `emergency_medical_notes`.
-    - **Treatment and Counselling Records:** `initial_assessment_date`, `individual_counselling_sessions`, `family_counselling_sessions`, `psychiatrist_consultation`, `general_physician_consultation`, `daily_progress_report`, `behavioural_observations`, `treatment_plan`, `medication_records`, `recovery_progress`.
-    - **Discharge Information:** `discharge_date`, `total_treatment_days`, `reason_for_discharge`, `counsellor_final_remarks`, `doctor_final_remarks`, `follow_up_appointment_date`, `aftercare_plan`, `family_handover_details`.
-    - **Audit Metadata:** `created_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at` TIMESTAMPTZ, `updated_at` TIMESTAMPTZ.
-    - *Indexes:* `UNIQUE (patient_id)`, `(admission_date DESC)`, `(admission_status)`.
-23. **`patient_financial_transactions`** *(Step 42B Admin-Only INR Patient Finance Ledger)*
-    - `id` UUID PK
-    - `patient_name` VARCHAR(160) NOT NULL FK -> `patient_admissions.patient_name` (`ON UPDATE CASCADE ON DELETE RESTRICT`) — links every transaction to the Patient Account (`PATIENT_NAME` PK).
-    - `transaction_type` VARCHAR(30) NOT NULL (`BILL`, `PAYMENT`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`, `REFUND`)
-    - `category` VARCHAR(40) NOT NULL (`TREATMENT_FEE`, `MEDICINE`, `DOCTOR_VISIT`, `ROOM_BOARD`, `DIAGNOSTICS`, `ADMISSION_ADVANCE`, `OTHER`)
-    - `currency` VARCHAR(3) NOT NULL DEFAULT `'INR'` (`CHECK (currency = 'INR')`)
-    - `transaction_amount_inr` NUMERIC(12, 2) NOT NULL (`CHECK (transaction_amount_inr > 0)`)
-    - `transaction_date` TIMESTAMPTZ NOT NULL
-    - `transaction_reason` VARCHAR(500) NOT NULL
-    - `payment_method` VARCHAR(30) NULL (`CASH`, `UPI`, `BANK_TRANSFER`, `CARD`, `CHEQUE`, `N_A`)
-    - `reference_no` VARCHAR(100) NULL
-    - `status` VARCHAR(20) NOT NULL DEFAULT `'PENDING'` (`PENDING`, `COMPLETED`, `CANCELLED`, `REFUNDED`)
-    - `is_settled` BOOLEAN NOT NULL DEFAULT FALSE *(checked = `COMPLETED`/made vs. unchecked = `PENDING`; `CANCELLED`/`REFUNDED` transitions recorded explicitly with timestamps)*
-    - `settled_at` TIMESTAMPTZ NULL
-    - `cancelled_or_refunded_at` TIMESTAMPTZ NULL
-    - `status_note` VARCHAR(300) NULL
-    - `created_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `created_at` TIMESTAMPTZ, `updated_at` TIMESTAMPTZ.
-    - *Indexes:* `(patient_name, transaction_date DESC)`, `(status, transaction_date DESC)`, `(transaction_type)`.
-24. **Financial Statements, Durable Queue & Guardian Email Automation** *(Step 64 / Phase 0–13 Spec — see [`docs/financial-automation/database-design.md`](file:///d:/BSF%20Website/docs/financial-automation/database-design.md))*
-    - Additive `patient_admissions` fields: `guardian_name`, `guardian_email_verified`, `guardian_email_verified_at`, `guardian_email_verification_method`, `guardian_email_verified_by`, `guardian_email_token_hash`, `guardian_email_token_expires_at`, `statement_email_excluded`, `statement_email_exclusion_reason`, `last_settled_cutoff_at`.
-    - `invoice_batches` (`idempotency_key UNIQUE`, partial unique index `uq_monthly_invoice_batch_active` on `billing_year_month` WHERE `status IN ('PENDING', 'PROCESSING')` per migration `20261217160000_allow_reissued_monthly_batches` so completed monthly runs allow `reissue_existing` versioning), `patient_statements` (`statement_number UNIQUE`, `is_final_settlement`), `patient_statement_versions` (immutable INR snapshot + `artifact_status`: `PENDING`/`GENERATING`/`UPLOADING`/`READY`/`FAILED` + private Supabase S3 `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v<VERSION>.pdf` + `sha256_checksum`), `invoice_jobs` (`FOR UPDATE SKIP LOCKED` queue with lock expiry & exponential backoff), `email_campaigns`, and `email_delivery_jobs` (guardian-addressed recipient snapshot, verified timestamp snapshot, `resend_sequence`, `provider_message_id`, `Send Again` manual/campaign support).
+22. **`patient_admissions`** *(Step 42B Admin-Only Table — `CURRENTLY IMPLEMENTED`; Reconciliation & Decoupling `PROPOSED`)*
+    - **Primary Key:** `patient_name` (`PATIENT_NAME`, VARCHAR(160) PK) — `patient_id` (`VARCHAR(60) UNIQUE NOT NULL`) also indexed for secondary lookup.
+    - **Patient Personal Information (Current `20261222000000_init_schema` State):** `patient_id`, `patient_name` (PK), `patient_photo_url` / `patient_photo_key` (currently stored in `STORAGE_BUCKET`), `father_name`, `age`, `gender`, `date_of_birth`, **`patient_mobile_number`**, `full_address`, `occupation`, `marital_status`, `guardian_name`, **`guardian_phone_number`**, `guardian_email` *(plus verification & opt-out metadata from Step 64)*.
+    - **Locked Phone Field Resolution (`#11`):** Owner confirmed keeping existing `patient_mobile_number` (`patientMobileNumber`) and `guardian_phone_number` (`guardianPhoneNumber`) as committed in `20261222000000_init_schema`, keeping `emergency_contact_number` retired. Zero column rename migration is needed.
+    - **Admission, Addiction, Medical/Psychological, Treatment/Counselling & Discharge Sections:** Full 6-section intake fields (`admission_date`, `admission_status` [`Admitted`/`Active`/`Follow-Up`/`Discharged`], `discharge_date`, `last_settled_cutoff_at`, clinical & aftercare notes, `created_by`, `updated_by`).
+23. **`patient_financial_transactions`** *(Step 42B Admin-Only INR Ledger — `CURRENTLY IMPLEMENTED`)*
+    - `id` UUID PK, `patient_name` VARCHAR(160) NOT NULL FK -> `patient_admissions.patient_name` (**`ON UPDATE CASCADE ON DELETE RESTRICT`** — *critical archive blocker addressed in §4.5*), `transaction_type` (`BILL`, `PAYMENT`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`, `REFUND` in Prisma enum; `EXPENSE` omitted from DTO create in commit `f0f0861`), `category`, `currency` (`CHECK (currency = 'INR')`), `transaction_amount_inr` (`NUMERIC(12,2) CHECK (> 0)`), `transaction_date`, `transaction_reason`, `payment_method`, `reference_no`, `status` (`PENDING`, `COMPLETED`, `CANCELLED`, `REFUNDED`), `is_settled`, `settled_at`, `cancelled_or_refunded_at`, `status_note`.
+24. **Financial Statements, Durable Queue & Guardian Email Automation** *(Step 64 Milestones 1–10 — `CURRENTLY IMPLEMENTED`; Retention Lifecycle `PROPOSED`)*
+    - `invoice_batches` (`idempotency_key UNIQUE`, partial unique index `uq_monthly_invoice_batch_active` on `billing_year_month WHERE status IN ('PENDING', 'PROCESSING')`), `patient_statements` (`patient_name` FK -> `patient_admissions.patient_name ON DELETE RESTRICT`), `patient_statement_versions` (immutable INR snapshot + `artifact_status`: currently `PENDING | GENERATING | UPLOADING | READY | FAILED` — `PURGED` `NOT IMPLEMENTED` + current S3 key `invoices/{env}/{YYYY}/{MM}/{statementId}/{PATIENT_NAME}_{PATIENT_ID}_{YYYY}-{MM}_v{N}.pdf`), `invoice_jobs` (`FOR UPDATE SKIP LOCKED`), `email_campaigns`, and `email_delivery_jobs` (`patient_name` FK -> `patient_admissions.patient_name ON DELETE RESTRICT`).
+
+### 4.5 Proposed Data-Model Decoupling, Archive Index, Invoice Lifecycle & Monitoring Entities (`PROPOSED ARCHITECTURE — Phases B, E, F, H, I, J`)
+
+> **Status:** `NOT IMPLEMENTED` / `PROPOSED ARCHITECTURE` (zero Prisma/SQL migrations authored yet). All foreign keys on `patient_financial_transactions`, `patient_statements`, and `email_delivery_jobs` currently enforce `ON DELETE RESTRICT` against `patient_admissions(patient_name)`, which **blocks safe deletion/archiving of discharged admissions**.
+
+1. **Identity & Admission-Finance Decoupling Model (`Phase B`):**
+   ```text
+   PATIENT IDENTITY (stable internal patientAccountUuid / patientId)
+          |
+          +----------------------------+
+          v                            v
+   PATIENT FINANCE PROFILE      ADMISSION EPISODES
+   (patient_finance_profiles)   (active patient_admissions OR patient_archive_index)
+          |                            |
+          +--> Transactions            +--> Active Discharge -> B2 Archive (.sql.zst.enc)
+          +--> Statements & Versions   '--> Readmission -> New AdmissionEpisode row (preserves history)
+          '--> Email Delivery Logs
+   ```
+   - **Expand-and-Contract Migration Strategy:** Introduce `patient_finance_profiles` (storing `patient_id`, `patient_name`, mirrored `admission_status`, `admission_date`, `discharge_date`, `guardian_name`, verified guardian email/phone, `last_settled_cutoff_at`) and re-point `patient_financial_transactions`, `patient_statements`, and `email_delivery_jobs` FKs to `patient_finance_profiles` instead of active `patient_admissions`. Re-admitted patients get a new `AdmissionEpisode` while linking safely to existing finance/archive lineage without overwriting prior history.
+2. **Patient Archive Index (`patient_archive_index` — `Phase H–I`):**
+   - Stores non-clinical search metadata (`id`, `patient_id`, `patient_name`, `guardian_name`, **`guardian_phone_number`** [per `#11`], `admission_date`, `discharge_date`, `archive_bucket`, `archive_key`, `archive_status` [`PENDING` | `ARCHIVING` | `ARCHIVED` | `FAILED` | `RESTORE_PENDING` | `RESTORED`], `archived_at`, `restored_at`, `archive_checksum_sha256`, `archive_format_version`, `encryption_key_id`, `sidecar_metadata_enc_key`) without storing the full medical dossier in PostgreSQL.
+3. **Invoice Directory, PDF Optimisation & 3-Calendar-Month Lifecycle (`Phases D–E`):**
+   - **PDF Optimisation (`§7.2`):** `Playwright PDF -> Temp PDF -> qpdf (--recompress-streams=y --object-streams=generate) / Ghostscript (/ebook non-rasterising evaluation) -> PDF Structural Validation (%PDF header, page count, non-zero text) -> Final SHA-256 & File Size -> Supabase Upload -> HeadObject Verify -> READY`.
+   - **Directory Structure (`§8.6`, Locked `#1`):** Move from `invoices/{env}/{YYYY}/{MM}/{statementId}/...` to patient-scoped `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf`, while preserving sibling `discharge-settlement.pdf` cleanly when both exist in the same calendar month.
+   - **Version Pruning & `PURGED` State (`§8.3–§8.5`):** When version `v+1` verifies in S3, mark prior version `PURGED` (preserving PostgreSQL snapshot, checksums, and audit rows), then delete old S3 object (`never` delete before replacement verifies). Monthly retention cron computes exact `Asia/Kolkata` `3-calendar-month` boundary from `generatedAt` (`generatedAt <= now_minus_3_calendar_months`), skips active jobs/retries (`PENDING`/`PROCESSING`/`RETRY`), runs `DRY_RUN=true` first, deletes via Supabase Storage API (never SQL on `storage.objects`), and sets `artifactStatus = PURGED`.
+4. **Daily Storage Monitoring State (`system_storage_alert_states` — `Phase F`):**
+   - Persists `(environment, last_severity, last_measured_db_bytes, last_measured_storage_bytes, last_alert_sent_at, recovery_sent_at)` in PostgreSQL so alert suppression, severity escalation, cooldown reminders, and recovery emails never rely on expiring GitHub Actions artifacts.
 
 ### 4.4 RBAC Role-to-Permission Matrix
 
@@ -389,10 +422,12 @@ erDiagram
 | | `GET/POST /api/v1/admin/admissions/:patientName/finance` | `finance:read` / `finance:write` | Per-patient INR financial dashboard (summary totals + transactions) & entry creation | Yes |
 | | `PATCH /api/v1/admin/finance/:id` | `finance:write` | Update transaction fields, toggle pending/completed check state (`is_settled`), or mark `CANCELLED` / `REFUNDED` | Yes |
 | | `GET /api/v1/admin/admissions/:patientName/finance/export` | `finance:export` | Export complete patient financial history as formatted Excel (`.xlsx`) workbook | Yes (Audit) |
+| | `GET /api/v1/admin/finance/overview` & `POST .../email-super-admin` *(`PARTIALLY IMPLEMENTED`)* | `finance:read` *(Target: `SUPER_ADMIN`-only on email send per `#10`)* | Consolidated active (`Admitted`/`Active`/`Follow-Up`) + discharged dues report + live-computed Resend HTML table email (`Phase C` tightens `due > 0` filtering & duplicate-send cooldown) | Yes (Audit) |
 | **Financial Statements & Email Automation (Step 64 / Milestones 1–12)** | `GET/POST /api/v1/admin/finance/statements`, `/statements/:id/preview`, `/statements/:id/download-url`, `/statements/:id/regenerate` | `finance:statements:*` | List, preview `SF-REP-04`, mint short-lived private S3 presigned URL (`60–300s`), or queue off-VPS GitHub Actions Playwright generation/regeneration (`docs/financial-automation/architecture.md`) | Yes (Audit) |
 | | `GET/POST /api/v1/admin/finance/batches`, `/batches/monthly`, `/batches/:batchId/retry-failed` | `finance:statements:generate` / `finance:jobs:retry` | Create idempotent monthly/manual batches, trigger GitHub Actions `workflow_dispatch` (server-side PAT only), retry failed jobs | Yes (Audit) |
 | | `POST /api/v1/admin/admissions/:patientName/discharge-settlement`, `POST .../guardian-email/verify`, `PATCH .../guardian-email/preferences` | `finance:statements:generate` / `admission:guardian:verify` | Idempotent discharge final settlement cut-off + Admin manual guardian email verification (no public verification tokens) & delivery exclusion | Yes (Audit) |
 | | `GET/POST /api/v1/admin/finance/campaigns`, `/campaigns/:id/send`, `/deliveries/:id/resend` | `finance:email:*` | Create & dispatch guardian email campaigns (`verified` & non-excluded only), view recipient logs, audited explicit resend | Yes (Audit) |
+| **Patient Admission Archives *(PROPOSED — Phases H–I)*** | `GET /api/v1/admin/archives`, `GET /api/v1/admin/archives/:id`, `POST /api/v1/admin/archives/:id/restore` | `admission:read` / `admission:archive:restore` (`SUPER_ADMIN`/`ADMIN`) | Search archived patients (`patient_archive_index`), view full details read-only without active-DB restore, or trigger verified B2-to-PostgreSQL restore + post-verify B2 cleanup | Yes (Audit) |
 
 ### 5.3 Sample Request & Response Payloads
 
@@ -460,12 +495,15 @@ The Admin Panel UI is completely isolated from the public site, responsive for d
 - `/admin/media` — Drag-and-drop image upload, `alt_text` enforcement, consent tagging, library browser
 - `/admin/settings` — Global site identity, Bolpur contacts, WhatsApp, SEO defaults, announcement banner
 - `/admin/users` & `/admin/audit-logs` — Super Admin user/role management and immutable audit trail viewer
-- `/admin/admissions` & `/admin/admissions/:patientName` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Admission Details 6-section intake form (including S3 WebP patient photo outside Media Library, `guardian_email`, and mandatory `admission_status`), **Patient Name prefilled/auto-complete DB search**, queryable patient dashboard, and Simple Text (`.txt`) / Word (`.docx`) export
-- `/admin/finance` & `/admin/admissions/:patientName/finance` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Patient Account / Finance dashboard (all amounts in **INR `₹`** linked via `PATIENT_NAME`), **Patient Name prefilled/auto-complete DB search**, `Bill / Charge`, `Payment Received`, & `Payment Refunded` entry/update/delete, and formatted Excel `.xlsx` workbook export
+- `/admin/admissions` & `/admin/admissions/:patientName` *(Step 42B)* — `SUPER_ADMIN` & `ADMIN`-only Admission Details 6-section intake form (including S3 WebP patient photo, `patient_mobile_number`, `guardian_phone_number`, `guardian_email`, and mandatory `admission_status`), **Patient Name prefilled/auto-complete DB search**, queryable patient dashboard, and Simple Text (`.txt`) / Word (`.docx`) / CSV export. **Planned (`Phases D, H–I`):** Private `patient-photos/` separation (`#5`), Discharge confirmation modal triggering B2 archival, and dedicated **`/admin/admissions/archives` (`Admission Archive`)** search, read-only detail viewer & Restore action.
+- `/admin/finance`, `/admin/finance/overview`, `/admin/finance/statements`, `/admin/finance/batches`, `/admin/finance/campaigns`, `/admin/finance/delivery-logs`, `/admin/finance/settings`, & `/admin/admissions/:patientName/finance` *(Step 42B + Step 64)* — `SUPER_ADMIN` & `ADMIN`-only INR Patient Finance ledger, statements, batches, campaigns & delivery logs. **`/admin/finance/overview` (`PARTIALLY IMPLEMENTED`):** Currently displays active (`DUE`/`ADVANCE`/`SETTLED`) + discharged dues and `Email Report to Super Admin`; **`Phase C` (`Outstanding Dues` refinement)** filters strictly to `outstandingAmount > 0` summary/report columns and enforces `SUPER_ADMIN`-only email send.
 
 ### 6.3 Design System, Performance & Accessibility (WCAG 2.2 AA)
 
 - **Visual Palette Direction:** Calming sage/deep teal primary (`#1E5F5B` / `#2A7B76`), warm off-white surface (`#F8FAF9`), dark slate text (`#1A2423`, contrast >= 7:1), muted amber accent for warnings/disclaimers.
+- **Public Announcement Banner Redesign Target (`§9` — `NOT IMPLEMENTED`, `Phase D`):**
+  - *Verified Current State (`apps/frontend/src/components/layout/AnnouncementBanner.tsx`):* Currently uses an `<Image fill className="opacity-25" />` background behind a `#144542/25` wash inside a `min-h-[84px]`–`96px` strip, obscuring the banner image on both desktop and mobile.
+  - *Target Layout:* Compact strip preserving readability and brand palette: **Desktop** displays badge/label + announcement text + **Read More / View Details** CTA on the left/centre alongside a **clear, visible right-aligned image thumbnail container** (`object-cover`, fixed aspect ratio e.g. `16:10` / `aspect-[16/10] w-28 sm:w-36`, subtle `rounded-lg`, zero obscuring opacity overlay, graceful fallback when URL absent); **Mobile** scales down to a compact smaller thumbnail beside/above readable text without pushing hero content off-screen.
 - **Typography:** `Plus Jakarta Sans` / `Inter` loaded via `next/font/google` (`display: 'swap'`).
 - **Accessibility Baseline:**
   - Single `<h1>` per page, semantic `<header>`, `<nav>`, `<main>`, `<footer>`, `<article>` landmarks
@@ -618,11 +656,18 @@ BSF Website/
 - **Free-of-Cost, No-Credit-Card Encrypted Database Backup & Restore Architecture:**
   - **Isolated Private Object Storage (`$0/month`, No Credit Card Required):** Dedicated **private Backblaze B2 buckets** — `bsf-db-backups-preprod` for Phase 1 Pre-Production and `bsf-db-backups-prod` for Phase 2 Production (**10 GB always-free**, no credit card required to sign up and use private buckets, S3-compatible endpoint `https://s3.<region>.backblazeb2.com`, free egress up to 3× average monthly storage; strictly separate from `bsf-preprod-media` / `bsf-prod-media` and `bsf-preprod-invoices` / `bsf-prod-invoices` buckets and credentials). *(Zero-card alternatives: a separate private **Supabase Storage** S3-compatible bucket [`1 GB` free, no card] or **GitHub Actions Artifacts** [`500 MB` free, no card] if avoiding any extra vendor account.)*
   - **Encryption & Privacy Safeguard (Mandatory for Step 42B & Enquiry PII):** `pg_dump --format=custom --no-owner --no-acl` streams directly through Node `crypto` **AES-256-GCM** encryption (`BACKUP_ENCRYPTION_KEY`, random 12-byte IV, 16-byte auth tag) and SHA-256 checksum calculation using `stream.pipeline` (constant low RAM footprint safe on `1 vCPU / 2 GB` VPS). Raw unencrypted `.sql`/`.dump` files are never uploaded.
-  - **Backup Key Layout & GFS Retention:** Stored under `backups/postgres/daily/YYYY/MM/bsf_db_<timestamp>.dump.enc` + companion non-PII `.meta.json` (SHA-256, size, Prisma migration head, timestamp). Automated retention prunes objects beyond **14 daily**, **4 weekly** (Sundays), and **3 monthly** (1st of month) snapshots so usage stays well inside the 10 GB free tier.
-  - **Automated Schedule & Manual Trigger (GitHub Actions for Both Phase 1 & Phase 2):** Daily GitHub Actions backup workflow (`.github/workflows/db-backup.yml` at `02:00 AM IST` + `workflow_dispatch` before schema migrations) backs up the separate managed Asia PostgreSQL database with **zero CPU/RAM load on the GoDaddy VPS**. Workflow installs `postgresql-client-17` and connects over IPv4 TLS using `BACKUP_DATABASE_URL` (Supabase **IPv4 Session Pooler `:5432`** with `?sslmode=require`, or Prisma Postgres **Direct URL** `db.prisma.io:5432`; `db:backup` automatically strips unsupported libpq query parameters such as `uselibpqcompat` before spawning `pg_dump`).
-  - **Safe Restore Service & Free Monthly Verification Drill:**
-    - `db:restore` CLI downloads target `.dump.enc` + `.meta.json`, verifies SHA-256 checksum and AES-256-GCM auth tag **before** touching any DB, requires explicit `--confirm-target=<db_name>` safety guard to prevent accidental production overwrite, streams decrypted output into `pg_restore --clean --if-exists --no-owner --no-acl`, gracefully ignores benign Supabase-managed extension/role DDL during standard PostgreSQL container drills (e.g., `supabase_vault`), and validates `_prisma_migrations` + core row counts. (Destructive restores remain CLI/SSH-only, never exposed as an HTTP web endpoint.)
-    - Monthly GitHub Actions restore-drill workflow (`.github/workflows/db-restore-drill.yml`, + `workflow_dispatch`) restores the latest encrypted B2 backup into an ephemeral `postgres:16-alpine` service container in CI (`$0`, no card) and verifies `prisma migrate status` and table integrity.
+  - **Backup Key Layout & Retention Policy (`CURRENTLY IMPLEMENTED` vs `LOCKED` Phase G Change):** Stored under `backups/postgres/daily/YYYY/MM/bsf_db_<timestamp>.dump.enc` + companion non-PII `.meta.json` (SHA-256, size, Prisma migration head, timestamp). Currently `.github/workflows/db-backup.yml` uses `BACKUP_RETENTION_DAYS=14`, `BACKUP_RETENTION_WEEKS=4`, `BACKUP_RETENTION_MONTHS=3`. **Locked Phase G Target (`#8`):** Configure `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` to retain **5 latest verified daily backups plus 1 monthly snapshot (`6` objects max)** and remove paired `.meta.json` objects whenever `.dump.enc` is deleted.
+  - **Automated Schedule & Manual Trigger (GitHub Actions for Both Phase 1 & Phase 2):** Daily GitHub Actions backup workflow (`.github/workflows/db-backup.yml` at `20:30 UTC` = `02:00 AM IST` + `workflow_dispatch` before schema migrations) backs up the separate managed Asia PostgreSQL database with **zero CPU/RAM load on the GoDaddy VPS**. Workflow installs `postgresql-client-17` and connects over IPv4 TLS using `BACKUP_DATABASE_URL` (Supabase **IPv4 Session Pooler `:5432`** with `?sslmode=require`, or Prisma Postgres **Direct URL** `db.prisma.io:5432`; `db:backup` automatically strips unsupported libpq query parameters such as `uselibpqcompat` before spawning `pg_dump`).
+  - **Safe Restore Service, RPO/RTO & Monthly Verification Drill:**
+    - `db:restore` CLI supports `--latest` and `--key <objectKey>` (`--confirm-target=<db_name>` required). Currently `--latest` selects `listBackups()[0]` ordered by S3 `lastModified`; **Phase G Hardening** requires selecting the newest backup that also has a **complete, readable `.meta.json` manifest** (avoiding incomplete uploads) while retaining explicit `--key` emergency fallback to an earlier verified snapshot if the newest backup fails SHA-256/GCM tag verification.
+    - **Recovery Objectives (`§17.5`):** With 1 nightly snapshot (`02:00 AM IST`) and max 5 retained backups, **RPO ≈ 24 hours** (one backup interval; zero data loss is NOT claimed), available history window **≈ 5 days**, and **RTO ≈ 15–30 minutes** (depending on DB dump download + `pg_restore` time). Monthly `.github/workflows/db-restore-drill.yml` (`0 22 1 * *`) validates clean restore into ephemeral `postgres:17-alpine`.
+- **Daily Supabase DB & Storage Usage Monitoring (`§16` — `NOT IMPLEMENTED`, `PROPOSED ARCHITECTURE` Phase F):**
+  - **Schedule:** Daily GitHub Actions workflow at **`37 2 * * *`** (`08:07 AM IST`, avoiding exact top-of-hour jitter) + `workflow_dispatch` (note: GitHub cron triggers can experience free-tier scheduling delays).
+  - **Metrics & Distinctions:** Measures **PostgreSQL database storage size** via `SELECT pg_database_size(current_database())` (explicitly NOT RAM, shared CPU memory, or container disk) and **Supabase S3 category usage** via read-only object metadata inspection across 5 buckets/prefixes (`Public Media`, `Patient Photographs`, `Invoices`, `Other Documents`, `Total` — deduplicated without double-counting; unknown prefixes bucketed under `Other Documents`; never mutating `storage.objects`).
+  - **Configurable Thresholds & Resend Alerting:** `DATABASE_STORAGE_LIMIT_MB=500` (`70%` Warning = `350 MB`, `80%` Critical = `400 MB`, `90%` Emergency = `450 MB`) and `OBJECT_STORAGE_LIMIT_MB=1000` (`60%` Warning = `600 MB`, `70%` Critical = `700 MB`, `80%` Emergency = `800 MB`), verified against active plan quotas (`#9`). Alerts email `SUPER_ADMIN` via Resend (`Subject: BSF SYSTEM STORAGE ALERT — <SEVERITY>`) with table breakdown, suppressed by PostgreSQL-persisted state (`system_storage_alert_states`) so repeated identical-severity mornings respect cooldown while escalations, de-escalations, reminder intervals, and recoveries notify cleanly. Failure of DB/S3 API exits non-zero and **never reports `0 MB`**.
+- **Admission Archiving (`§11–§14`) & 3-Month Finance Cleanup (`§15`) (`NOT IMPLEMENTED`, `PROPOSED ARCHITECTURE` Phases H–J):**
+  - **Discharge -> B2 Archival:** Transitioning to `DISCHARGED` opens a dedicated **confirmation modal** -> completes pending Discharge Settlement & synchronises `PatientFinanceProfile` -> exports patient-scoped `.sql.zst.enc` (with encrypted metadata/sidecar) -> uploads & verifies SHA-256 in private Backblaze B2 (`bsf-patient-admission-archive-preprod` / `-prod`) -> creates `PatientArchiveIndex` (`ARCHIVED`) -> removes active `patient_admissions` row **only after B2 + index verification**.
+  - **Monthly Cleanup Workflows (`DRY_RUN=true` default, strict environment check):** (a) **Invoice 3-Month Purge** deletes verified expired PDFs (`generatedAt <= now - 3 calendar months IST`) via Supabase Storage API and marks `artifactStatus = PURGED`; (b) **Post-Discharge Finance Cleanup (`#6` Locked)** exports & encrypts each eligible `DISCHARGED` account (`>= 3 calendar months` past `dischargeDate`, `outstandingBalance = 0`, zero pending transactions, zero active jobs) to private Backblaze B2 **first**, then deletes PostgreSQL finance rows while keeping immutable `audit_logs`.
 - **Rollback Strategy:** Zero-downtime deployment with immutable previous artifacts on Vercel/Railway (Pre-Prod) and GoDaddy VPS release-tag rollback via PM2 (Prod); expand-and-contract migrations only (no destructive column drops in the same release as code changes).
 
 ---
@@ -643,11 +688,12 @@ Designed cleanly without complicating Release 1:
 3. **Phase 3: UI/UX Development** *(Completed)* — Calm design tokens, responsive Stitch layouts, and WCAG 2.2 AA primitives.
 4. **Phase 4: Frontend Development** *(Completed)* — Implemented `apps/frontend` routes, SEO/JSON-LD, forms, and typed API client with graceful fallbacks.
 5. **Phase 5: Backend Development** *(Completed)* — Implemented `apps/backend` auth, RBAC, dashboard, enquiry workflow, CMS, media pipeline, settings, audit logs, Admin UI, Step 42B Admissions/Finance, and Step 64 automated `SF-REP-04` PDF/email workers.
-6. **Phase 6: Database Integration** *(Completed)* — Applied 7 Prisma migrations, partial indexes, `CHECK` constraints, and `prisma/seed.ts`.
+6. **Phase 6: Database Integration** *(Completed)* — Applied baseline & squashed (`20261222000000_init_schema`, consolidating all 7+ historical migrations), partial indexes, `CHECK` constraints, and `prisma/seed.ts`.
 7. **Phase 7: Integration** *(Completed)* — Wired frontend/backend CORS, cookies/CSRF, preview tokens, ISR revalidation, S3 media/invoices, and Resend HTTPS email + webhooks.
-8. **Phase 8: Quality Assurance** *(Implemented & Unit-Verified)* — Executed Vitest unit suites (`31/31` backend files / `177` tests; `7/7` frontend files / `24` tests), `oxlint` (`0` warnings/errors), integration suites, Playwright E2E, and Axe WCAG checks (`Step 54–56`).
-9. **Phase 9: Deployment** *(Next — Pre-Prod → Sign-Off → Production)* — Deploy Phase 1 (Vercel + Railway + `bsf-preprod` + `bsf-db-backups-preprod`), complete sign-off, then deploy Phase 2 Production (`apps/frontend` + `apps/backend` on GoDaddy VPS + `bsf-prod` + `bsf-db-backups-prod`).
-10. **Phase 10: Production Verification** *(Pending Phase 2 Go-Live)* — Smoke-test live pages, `/api/v1/health`, enquiry submission, RBAC enforcement, off-VPS monthly financial schedulers, encrypted B2 backups/restore drills, and Sentry alerts.
+8. **Phase 8: Quality Assurance** *(Baseline Implemented & Verified; Expansion Phases Pending)* — Executed Vitest unit suites (`31/31` backend files / `177` tests; `7/7` frontend files / `24` tests), `oxlint` (`0` warnings/errors), integration suites, Playwright E2E, and Axe WCAG checks (`Step 54–56`).
+9. **Phase 9: Pre-Production Rollout** *(Active)* — Vercel Frontend + Railway Backend + `ap-northeast-1` Supabase (`bsf-preprod` + `bsf-preprod-media` + `bsf-preprod-invoices`) + Backblaze B2 (`bsf-db-backups-preprod`) + GitHub `preprod` workers.
+10. **Phases A–L Expansion Track *(DECISIONS `#1–#11` LOCKED `2026-12-22`; AWAITING BUILD GO-AHEAD — See [`implementationPlan.md`](file:///d:/BSF%20Website/docs/implementationPlan.md))*** — Data-model decoupling, `patientMobileNumber` + `guardianPhoneNumber` continuity (`#11`), `Outstanding Dues` refinement (`#10`), Announcement banner & PDF optimisation + private `patient-photos/` move (`#5`), 3-month invoice lifecycle (`PURGED`) & sibling monthly/discharge PDFs (`#1`), daily DB/S3 monitoring (`37 2 * * *`, `#9`), `5 daily + 1 monthly` backup retention (`#8`), B2 patient archive + sidecar viewer + restore (`#2–#4`, `#7`), and B2-backed 3-month post-discharge finance cleanup (`#6`).
+11. **Phase 10 / Phase L: Production Verification & Go-Live** *(Gated Behind Pre-Prod Sign-Off)* — Cut over Production GoDaddy VPS (`apps/frontend` + `apps/backend` via PM2 & Nginx SSL), separate Free Asia Managed PostgreSQL (`bsf-prod`), `bsf-db-backups-prod`, `bsf-patient-admission-archive-prod`, and run final verification drills.
 
 ---
 
@@ -656,7 +702,7 @@ Designed cleanly without complicating Release 1:
 - [x] Responsive Public Website (`apps/frontend`)
 - [x] Independently Deployed Backend Management App (`apps/backend`)
 - [x] Administrative Dashboard, CMS, Enquiry, Staff, Media, Announcement, Blog, FAQ, Admissions & Patient Finance (`Step 42B` + `Step 64`) Modules
-- [x] PostgreSQL Schema, 7 Versioned Migrations & Idempotent Seed Scripts
+- [x] PostgreSQL Schema, Squashed Production-Ready Migration (`20261222000000_init_schema`) & Idempotent Seed Scripts
 - [x] OpenAPI/Swagger Documentation (`NODE_ENV !== 'production'`)
 - [x] Server-Enforced Auth (`HttpOnly` sessions + CSRF), RBAC & Immutable Audit Logs
 - [x] Vitest Unit, API Integration & Playwright E2E / Axe Test Suites
@@ -675,6 +721,7 @@ Designed cleanly without complicating Release 1:
 4. **`DEC-04` Hosting Providers — `Approved`:** **Vercel + Railway** (Phase 1 Pre-Production Frontend & Backend), **GoDaddy 1 vCPU / 2 GB RAM Ubuntu VPS** (Phase 2 Production Frontend + Backend + Admin UI behind Nginx/PM2; off-VPS financial PDF/Email workers on GitHub Actions), **Separate Free No-Card Managed PostgreSQL in Asia** (Supabase `ap-south-1`/`ap-southeast-1` or Prisma Postgres `ap-southeast-1`, isolated `bsf-preprod` & `bsf-prod` projects — never on Railway Postgres or GoDaddy VPS), and **Supabase Storage / Cloudflare R2** (Media & Private Invoice Storage).
 5. **`DEC-06` Free-Cost, No-Card DB Keepalive & Encrypted Backup/Restore — `Approved`:** Zero-cost keepalive polling via scheduled GitHub Actions / `cron-job.org` targeting `GET /api/v1/health` (`SELECT 1`, `Cache-Control: no-store`), plus streaming AES-256-GCM encrypted `pg_dump` backups to a private **Backblaze B2** bucket (`10 GB` free, **no credit card required**, S3-compatible; with private Supabase Storage `1 GB` or GitHub Actions artifacts `500 MB` as zero-card alternatives) with GFS pruning, guarded CLI `pg_restore`, and free CI ephemeral restore drills.
 6. **`DEC-07` Off-VPS Playwright `SF-REP-04` PDF Generation, Private Supabase S3 Storage, PostgreSQL `SKIP LOCKED` Queue & Verified Guardian Email — `Approved (Phase 0 Locked 2026-12-15)`:** Full specification documented in [`docs/financial-automation/`](file:///d:/BSF%20Website/docs/financial-automation/discovery-report.md). Uses Option A Wallet math (`BigInt` paise, 6 transaction types), offloads Playwright/Chromium `SF-REP-04` rendering (`CONCURRENCY=1`, public repo, zero-PII logs) to GitHub Actions, archives issued monthly & discharge PDFs in strictly private Supabase S3 (`bsf-preprod-invoices` in `ap-northeast-1` / `bsf-prod-invoices`) accessed via `60–300s` Admin presigned URLs while keeping ad-hoc Custom/Overall Admin Finance views unstored, requires Admin manual guardian verification + opt-out, attaches PDFs directly via Resend (`<= 90/day` throttle), and runs 1st-of-month IST schedulers (`10:30 AM` & `12:00 PM IST`).
+7. **`DEC-08` Public Media Storage Retention & VPS Migration Deferral — `CONFIRMED (2026-12-22)`:** **Retain Supabase Storage for all public website media** (`bsf-preprod-media` / `bsf-prod-media`). Moving public media onto the GoDaddy 40 GB SSD VPS (`12–24h` basic / `24–40h` full with caching & backup) is **explicitly DEFERRED** and excluded from active estimates and roadmaps.
 
 ### 13.2 Verified Institutional Inputs (`INF`)
 
@@ -683,3 +730,21 @@ Designed cleanly without complicating Release 1:
 7. **`INF-03` Verified Services — `Use Placeholder`:** Use `[PLACEHOLDER]` non-clinical draft services based on `problemStatement.txt` until exact offered/clinical services are verified.
 8. **`INF-04` Team & Consent-Approved Media — `Use Placeholder`:** Use `[PLACEHOLDER]` profiles/media and hide unverified qualifications and unconsented testimonials until consent and verified records are supplied.
 9. **`INF-05` Donations & Policy Text — `Use Placeholder`:** Show donation enquiry form only (`bankDetailsAuthorized: false`, payment gateway deferred) and use draft privacy/disclaimer text until reviewed.
+
+### 13.3 Locked Expansion Decisions (`#1–#11` — Owner Approved `2026-12-22`)
+
+> **Status:** All 11 architectural/policy decisions below were explicitly approved by **Sayok** on `2026-12-22`. `Phases B–L` implementation awaits explicit build authorisation.
+
+| ID | Topic | Approved Decision | Rationale & Scope Note |
+| :--- | :--- | :--- | :--- |
+| **`#1`** | **Monthly vs. Discharge Statement Coexistence (`§8.6`)** | Keep `monthly-statement.pdf` and `discharge-settlement.pdf` as separate sibling files in `invoices/<env>/<YYYY>/<MM>/<PATIENT_NAME>_<PATIENT_ID>/` | Prevents monthly re-runs from deleting a legal Final Discharge Settlement PDF in the same month |
+| **`#2`** | **Patient Admission Archive Format (`§11.3`)** | **Approach A:** Export deterministic patient-scoped plain SQL (with schema-version header) compressed with Zstandard (`.sql.zst`) inside `.sql.zst.enc` | Lightweight, fits GitHub Actions cleanly with zero temporary Postgres staging overhead |
+| **`#3`** | **Archive Encryption & Key Strategy (`§11.4`)** | Client-side AES-256-GCM (`.sql.zst.enc`) using dedicated `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (separate from `BACKUP_ENCRYPTION_KEY`) + key-ID header (`BSFARC01`) | Cryptographic isolation between disaster DB backups and patient dossiers + rotation readiness |
+| **`#4`** | **Read-Only Archive Detail Viewer (`§12.2`)** | Store paired AES-256-GCM encrypted JSON sidecar alongside `.sql.zst.enc` in B2; decrypt transiently in backend memory | Sub-second read-only viewing on `1 vCPU / 2 GB` VPS without active DB restore or temp DB containers |
+| **`#5`** | **Patient Photograph Privacy Separation (`§4.3`)** | Move patient photos (`admissions/patients/*`) into private `STORAGE_INVOICE_BUCKET` (`bsf-*-invoices` under `patient-photos/` prefix), migrate existing keys, serve UI via backend proxy / `[60–300s]` signed URLs | Eliminates public CDN reachability of sensitive patient portraits without creating a 3rd S3 bucket |
+| **`#6`** | **3-Month Post-Discharge Finance Cleanup (`§15.1`)** | Export & encrypt settled finance ledgers to private Backblaze B2 **first**, then delete PostgreSQL finance rows `>= 3 calendar months` post-discharge (preserving `audit_logs`) | Preserves statutory trust/tax financial history off-DB while freeing Supabase `500 MB` PostgreSQL quota |
+| **`#7`** | **Inconsistent Historical Dates (`§14`)** | Enforce valid dates on all new saves (requiring `dischargeDate` for `Discharged` and blocking `dischargeDate < admissionDate`); flag existing legacy anomalies `NEEDS_REVIEW` | Zero fabrication or guessed dates; prevents broken discharge cut-offs |
+| **`#8`** | **Backup Retention Horizon (`§17.3–§17.5`)** | Keep **5 latest verified daily backups + 1 monthly snapshot (`6` objects max)** (`BACKUP_RETENTION_DAYS=5`, `WEEKS=0`, `MONTHS=1`) | Protects against issues discovered >5 days later while keeping B2 usage minimal |
+| **`#9`** | **Supabase DB & Storage Alert Thresholds (`§16.3–§16.4`)** | Use configurable `500 MB` DB (`70/80/90%`) and `1000 MB` S3 (`60/70/80%`) defaults in `Phase F`; verify/adjust against live Supabase Usage panel before enabling Prod alerts | Avoids hard-coded quota drift |
+| **`#10`** | **`Outstanding Dues` Email Authorisation (`§6.4`)** | Allow both `SUPER_ADMIN` and `ADMIN` (via `finance:read` or assignable permission) to trigger the `SUPER_ADMIN` summary email (plus `> 0` filter & duplicate cooldown in `Phase C`) | Preserves existing operational workflow for `ADMIN` + `SUPER_ADMIN` |
+| **`#11`** | **Patient & Guardian Phone Schema (`§5`)** | **Keep existing Pre-Prod columns (`patientMobileNumber` + `guardianPhoneNumber`); keep Emergency Contact removed** | Matches Pre-Prod schema `20261222000000_init_schema` cleanly (`guardianPhoneNumber` feeds `Outstanding Dues`); `4–8h` migration work no longer needed |

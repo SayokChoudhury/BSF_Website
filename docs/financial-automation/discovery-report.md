@@ -1,9 +1,9 @@
 # Phase 0 Discovery Report — Financial Statement Generation, Background Processing & Automated Email Delivery
 
-**Status:** Phase 0 Discovery Complete (Pre-Implementation Gate)  
+**Status:** Historical Phase 0 Baseline (`2026-12-15`) — **Milestones 1–10 Subsequently Implemented (`commit f0f0861`); See Section 7 for `2026-12-22` Reconciliation Sync**  
 **Target Repository:** `d:\BSF Website` (`BSF Website`)  
-**Discovery Date:** 2026-12-15  
-**Scope:** Strictly read-only inspection of checked-out code, schema, migrations, workflows, Admin UI, and UI mocks. **Zero application code written.**
+**Discovery Date:** 2026-12-15 (Synchronised 2026-12-22)  
+**Scope:** Strictly read-only inspection records (Phase 0 baseline preserved; Section 7 synchronises current live implementation vs upcoming `Phases A–L`).
 
 ---
 
@@ -107,6 +107,16 @@ All critical business, accounting, security, storage, email, and residency decis
 ## 6. Potential Migration Risks
 
 1. **Destructive Transaction Edits/Deletes After Statement Issuance:** Currently `DELETE /api/v1/admin/finance/:id` hard-deletes rows. Once a `PatientStatementVersion` is issued, mutating or deleting historical transactions in a finalized period without audit/version tracking would break reconciliation. Solution: freeze/flag finalized period warnings and require explicit **Regenerate Version** (`version + 1`) + adjustment notes.
-2. **Existing Migration History (`prisma.config.ts`):** Keep all 5 existing migrations untouched; add strictly new additive migration(s) tested on `bsf_test_db` first.
+2. **Existing Migration History (`prisma.config.ts`):** All historical migrations were squashed into `20261222000000_init_schema` (`f0f0861`), already applied to Pre-Prod (`bsf-preprod`). Future `Phases B–J` changes MUST use additive expand-and-contract migrations tested on `bsf_test_db` first.
 3. **Float Rounding Drift:** Migrating `toPaise()` in `finance-summary.util.ts` from `Number(...) * 100` to exact decimal-string parsing eliminates IEEE-754 rounding errors cleanly without breaking existing integer-paise results.
-4. **Renaming/Updating `patient_admissions.patient_name` PK:** Foreign keys referencing `patient_admissions(patient_name)` must keep `ON UPDATE CASCADE ON DELETE RESTRICT` so patient name edits cascade cleanly without orphaning statement/campaign snapshots.
+4. **Renaming/Updating `patient_admissions.patient_name` PK (`ON DELETE RESTRICT` Blocker):** Foreign keys referencing `patient_admissions(patient_name)` enforce `ON UPDATE CASCADE ON DELETE RESTRICT`, blocking direct row deletion upon discharge archival (`Phase B/H` solves this via `PatientFinanceProfile` decoupling).
+
+---
+
+## 7. Post-Implementation Reconciliation Sync (`2026-12-22`)
+
+Subsequent to the `2026-12-15` discovery snapshot above, **Milestones 1–10** (`Steps 62–64`) were implemented (`commit f0f0861`), changing the verified repository baseline as follows:
+1. **Database & Migrations:** Squashed into `20261222000000_init_schema` (includes `patient_mobile_number`, `guardian_phone_number`, `guardian_email_verified`, `statement_email_excluded`, `last_settled_cutoff_at`, `invoice_batches`, `patient_statements`, `patient_statement_versions`, `invoice_jobs`, `email_campaigns`, `email_delivery_jobs`). *(Decision `#11` confirmed keeping `patient_mobile_number` + `guardian_phone_number` with `emergency_contact_number` retired.)*
+2. **Transactions:** `createFinanceTransactionSchema` removed direct `EXPENSE` creation per owner feedback while preserving `EXPENSE` in Prisma enum/calculators.
+3. **`/admin/finance/overview` (`PARTIALLY IMPLEMENTED`):** Live in `FinanceController` & `PatientFinanceOverviewPage.tsx`; `Phase C` tightens `Outstanding Dues > 0` filtering and duplicate-send cooldown while retaining `SUPER_ADMIN` & `ADMIN` trigger access (`#10`).
+4. **Storage Privacy Gap (`#5` Locked):** Verified `AdmissionsService.uploadPatientPhoto` currently uploads portraits into public `STORAGE_BUCKET` (`bsf-*-media`); `Phase D`/`#5` moves them to private `STORAGE_INVOICE_BUCKET` (`patient-photos/` prefix) alongside `bsf-*-invoices` (`DEC-08` retains public CMS media on Supabase Storage).

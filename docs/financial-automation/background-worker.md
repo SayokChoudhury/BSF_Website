@@ -72,6 +72,23 @@ Keep worker responsibilities modular inside `apps/backend/src/workers/`, reusing
 - `email-delivery.processor.ts`: Claims `EmailDeliveryJob` sequentially, enforces daily provider quota ceiling (e.g. `RESEND_DAILY_SEND_LIMIT <= 95` with deferred `RETRY` next UTC day if exceeded), mints attachment or signed URL, dispatches via `MailerService`, updates `ACCEPTED` / `message_id`.
 - `reconciliation.processor.ts`: Recomputes batch & campaign rollups (`COMPLETED` vs `PARTIAL_FAILURE` vs `FAILED`) and recovers expired locks.
 
-### 3.1 Worker Runtime & Connection Safety
+### 3.1 Worker Runtime & Connection Safety (`CURRENTLY IMPLEMENTED`)
+- Implemented CLI subcommands in `worker-main.ts`: `statement-worker`, `email-worker`, `monthly-reconcile`, `email-reconcile`, `reconcile`.
 - Uses `DIRECT_URL || DATABASE_URL` (IPv4 Session Pooler `:5432` for Supabase in GitHub Actions) with conservative `PG_POOL_MAX=3` so CI runners never exhaust free-tier Supabase session limits.
 - Strict logging rule: Worker logger **must never** print `patientName`, `guardianEmail`, `amount`, or raw SQL error parameters to `stdout`/`stderr` (only UUIDs `batchId`, `jobId`, `statementId`, status, durationMs).
+
+---
+
+## 4. Planned Expansion Workers (`PROPOSED ARCHITECTURE` — `Phases E, F, H, I, J`, `NOT IMPLEMENTED`)
+
+> **Safety Gate:** Every new destructive retention/cleanup worker defaults to **`DRY_RUN=true`**, validates `target_environment` against bucket/DB naming, and requires owner approval on Unresolved Decisions `#1–#11` before implementation.
+
+1. **Invoice Retention Purge & Version Pruning Worker (`Phase E`):**
+   - *Version Pruning:* Runs inside `statement-job.processor.ts` **only after** replacement PDF `HeadObject` verification succeeds: updates `currentVersion`, marks superseded prior versions `PURGED` (preserving DB audit/financial snapshots), and deletes superseded S3 objects.
+   - *Monthly 3-Month Purge CLI (`invoice-retention-purge`):* Identifies `READY` versions with `generatedAt <= now - 3 calendar months (Asia/Kolkata)`, excludes `GENERATING`/`UPLOADING` versions and `PENDING`/`PROCESSING`/`RETRY` `EmailDeliveryJob` rows, reports unmapped S3 orphans under Manual Review without auto-deleting, deletes verified expired objects via Supabase Storage API, marks `artifactStatus = 'PURGED'`, and prints zero-PII audit summary.
+2. **Daily DB & Supabase S3 Storage Usage Monitor (`Phase F` — `37 2 * * *` / `08:07 AM IST`):**
+   - Read-only script measuring `pg_database_size(current_database())` (`500 MB` configurable limit) and deduplicated Supabase Storage totals by category (`Public Media`, `Patient Photographs`, `Invoices`, `Other Documents`, `Total`; `1000 MB` configurable limit), dispatching Resend alerts to `SUPER_ADMIN` with PostgreSQL-persisted cooldown/recovery state (`system_storage_alert_states`) and exiting non-zero on outage (never reporting `0 MB`).
+3. **Patient Admission Archive & Reconciliation Workers (`Phases H–I`):**
+   - Executes **off-VPS** when a patient transitions to `DISCHARGED` (and `PatientFinanceProfile` decoupling + final settlement complete): exports patient-scoped `.sql.zst.enc` + encrypted JSON sidecar (`#2–#4`), uploads to private Backblaze B2 (`bsf-patient-admission-archive-preprod` / `-prod`), verifies checksum + `patient_archive_index` (`ARCHIVED`), and removes active `patient_admissions` row **only after verification**. Includes reconcile CLI for interrupted `ARCHIVING`/`RESTORE_PENDING` states and verified B2-to-DB restore cleanup.
+4. **Post-Discharge Finance Retention & Cleanup Worker (`Phase J` — Requires `#6` Legal Sign-Off):**
+   - Monthly CLI scanning `PatientFinanceProfile` where `admission_status = 'DISCHARGED'`, `discharge_date >= 3 calendar months ago (IST)`, live calculated balance `= 0` (`advanceInr === 0 && balanceDueInr === 0`), zero `PENDING` transactions, and zero active `InvoiceJob` / `EmailDeliveryJob` rows; cleans eligible rows transactionally (archiving off-DB first if `#6` Option B) while preserving immutable `audit_logs`.

@@ -1,23 +1,14 @@
 # Database Design & Migration Plan (Prisma 7 + PostgreSQL 16/17)
 
-**Principle:** Preserve all existing models (`patient_admissions`, `patient_financial_transactions`, `admin_users`, `audit_logs`, etc.) and all 5 existing migrations verbatim. Add the minimum normalized models and strict PostgreSQL constraints needed for versioned statements, discharge idempotency, verified guardian emails, durable `SKIP LOCKED` queues, and email campaign tracking.
+**Principle:** Preserve existing financial & admission integrity. Baseline Milestones 3 & 8 tables are `CURRENTLY IMPLEMENTED` (squashed in `20261222000000_init_schema`). The `PatientFinanceProfile` decoupling, `PatientArchiveIndex`, `PURGED` artifact state, and `system_storage_alert_states` below represent **`PROPOSED ARCHITECTURE` (`Phases B–J` — `NOT IMPLEMENTED`, Decisions `#1–#11` Locked `2026-12-22`)**.
 
 ---
 
-## 1. Additive Changes to Existing Models
+## 1. Existing vs Proposed Changes to `PatientAdmission` (`patient_admissions`)
 
-### 1.1 `PatientAdmission` (`patient_admissions`)
-Add strictly additive, backwards-compatible fields (avoiding any data loss on existing rows):
-- `guardianName String? @map("guardian_name") @db.VarChar(160)` *(Optional guardian/contact name snapshot)*
-- `guardianEmailVerified Boolean @default(false) @map("guardian_email_verified")` *(Never assume non-empty email is verified!)*
-- `guardianEmailVerifiedAt DateTime? @map("guardian_email_verified_at") @db.Timestamptz`
-- `guardianEmailVerificationNote String? @map("guardian_email_verification_note") @db.VarChar(300)` *(Admin-documented verification note; Option 3 — zero public token endpoints needed)*
-- `guardianEmailVerifiedById String? @map("guardian_email_verified_by") @db.Uuid`
-- `statementEmailExcluded Boolean @default(false) @map("statement_email_excluded")` *(Explicit opt-out / admin exclusion)*
-- `statementEmailExclusionReason String? @map("statement_email_exclusion_reason") @db.VarChar(300)`
-- `lastSettledCutoffAt DateTime? @map("last_settled_cutoff_at") @db.Timestamptz` *(Idempotent final settlement cut-off anchor)*
-
-**Invariant:** Any update to `patient_admissions.guardian_email` inside `AdmissionsService` or `GuardianVerificationService` **must atomically reset** `guardianEmailVerified = false`, `guardianEmailVerifiedAt = null`, `guardianEmailVerificationNote = null`, and `guardianEmailVerifiedById = null` until re-verified by an authorised Admin.
+### 1.1 `CURRENTLY IMPLEMENTED` Fields (`20261222000000_init_schema`)
+- `guardianName`, `guardianEmailVerified`, `guardianEmailVerifiedAt`, `guardianEmailVerificationNote`, `guardianEmailVerifiedById`, `statementEmailExcluded`, `statementEmailExclusionReason`, `lastSettledCutoffAt` are already implemented in `schema.prisma` (with atomic verification reset on `guardianEmail` edits).
+- **Locked Phone Columns (`#11`):** Owner confirmed retaining `patient_mobile_number` (`patientMobileNumber`) and `guardian_phone_number` (`guardianPhoneNumber`) as committed in `20261222000000_init_schema`, with `emergency_contact_number` retired (`0` rename migration needed).
 
 ---
 
@@ -61,6 +52,8 @@ enum StatementArtifactStatus {
   UPLOADING
   READY
   FAILED
+  // PROPOSED (Phase E — NOT YET IN SCHEMA):
+  // PURGED  // Physical S3 PDF deleted (3-mo expiry or superseded v+1); DB financial snapshot & checksum preserved
 }
 
 enum EmailCampaignStatus {
@@ -212,4 +205,22 @@ Separates the logical billing statement (per patient + period + type) from immut
 1. Generate SQL draft (`npx prisma migrate dev --create-only --name add_financial_automation_pipeline`) and inspect generated SQL + hand-written partial unique indexes & `CHECK` constraints (`currency = 'INR'`, `version_number >= 1`).
 2. Validate against disposable local PostgreSQL (`bsf_test_db`), verify existing `apps/backend` test suites pass with zero regressions.
 3. Take an encrypted Step 63 `pg_dump` snapshot of Pre-Production before running `npx prisma migrate deploy`.
-4. Production migration remains strictly **gated behind explicit stakeholder sign-off** (`Phase 11`). All new tables/columns are purely additive, so down-migration rollback (if needed prior to cutover) can drop the new tables cleanly without touching `patient_admissions` or `patient_financial_transactions` ledger rows.
+4. Production migration remains strictly **gated behind explicit stakeholder sign-off** (`Phase L`). All new tables/columns are purely additive, so down-migration rollback (if needed prior to cutover) can drop the new tables cleanly without touching `patient_admissions` or `patient_financial_transactions` ledger rows.
+
+---
+
+## 5. `PROPOSED ARCHITECTURE` — Admission/Finance Decoupling, Archive Index & Lifecycle Retention (`Phases B, E, F, H, I, J` — `NOT IMPLEMENTED`)
+
+### 5.1 Current Referential Coupling Blocker
+In current `schema.prisma`, `PatientFinancialTransaction.patient`, `PatientStatement.patient`, and `EmailDeliveryJob.patient` all define `references: [patientName]` against `patient_admissions(patient_name)` with **`ON DELETE RESTRICT`**. Consequently, PostgreSQL **forbids deleting or archiving an active `patient_admissions` row** while any financial or delivery history exists.
+
+### 5.2 Proposed Decoupled Logical Tables (`Phase B` Expand-and-Contract)
+1. **`patient_finance_profiles` (New):** Stable finance anchor decoupled from active admissions:
+   - `id` UUID PK (`patientAccountId`), `patient_id VARCHAR(60) UNIQUE NOT NULL`, `patient_name VARCHAR(160) NOT NULL`, `guardian_name`, **`guardian_phone_number`** *(kept per `#11`)*, `guardian_email`, verification/exclusion flags, `admission_status VARCHAR(80)` (`Admitted` | `Active` | `Follow-Up` | `DISCHARGED`), `admission_date DATE NOT NULL`, `discharge_date DATE?`, `last_settled_cutoff_at TIMESTAMPTZ?`, `created_at`, `updated_at`.
+   - **Synchronisation Rules:** Populated initially from `patient_admissions`; transitions to `DISCHARGED` sync `admissionStatus = 'DISCHARGED'` and verified `dischargeDate` cleanly before archival removes the active `patient_admissions` row; readmissions bind a new episode to the existing `patientAccountId` without erasing history or creating duplicate finance profiles.
+   - **FK Cutover:** Re-point `patient_financial_transactions`, `patient_statements`, and `email_delivery_jobs` FKs to `patient_finance_profiles.id` (`patient_account_id`) while retaining `patient_name` snapshot columns for fast reporting.
+2. **`admission_episodes` & `patient_archive_index` (New):**
+   - `patient_archive_index`: `id` UUID PK, `patient_account_id` UUID FK, `patient_id VARCHAR(60)`, `patient_name VARCHAR(160)`, `guardian_name`, **`guardian_phone_number`** *(kept per `#11`)*, `admission_date DATE`, `discharge_date DATE`, `archive_bucket VARCHAR(120)`, `archive_key TEXT`, `sidecar_key TEXT?`, `archive_status` (`PENDING` | `ARCHIVING` | `ARCHIVED` | `FAILED` | `RESTORE_PENDING` | `RESTORED`), `archive_checksum_sha256 CHAR(64)`, `archive_format_version VARCHAR(20)`, `encryption_key_id VARCHAR(40)`, `archived_at TIMESTAMPTZ?`, `restored_at TIMESTAMPTZ?`. (Zero full clinical fields duplicated in index.)
+3. **`system_storage_alert_states` (New — `Phase F`):** Tracks `(environment, last_severity, last_db_bytes, last_storage_bytes, last_alert_sent_at, recovery_sent_at)` for Resend alert deduplication & recovery notices.
+4. **Post-Discharge Finance Cleanup Safety (`Phase J` — Requires Legal Approval `#6`):**
+   - Monthly worker may clean settled finance records **only when** `admission_status = 'DISCHARGED'`, `discharge_date <= 3 calendar months ago (IST)`, live calculated balance = `0` (`advanceInr === 0 && balanceDueInr === 0`), zero `PENDING` transactions, zero active `InvoiceJob` / `EmailDeliveryJob` rows, and zero active `AdmissionEpisode`. `audit_logs` remain strictly immutable and preserved (`ON DELETE SET NULL`).

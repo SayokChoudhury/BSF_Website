@@ -1,7 +1,7 @@
 # Financial Calculation Rules & Accounting Semantics (Verified Against Existing Codebase)
 
 > [!IMPORTANT]
-> **Pre-Implementation Verification Gate:** Per Phase 1, existing `FinanceModule` calculations MUST be reconciled and confirmed with the user before writing statement generation code. Zero rules are invented below — all discrepancies discovered in Phase 0 are documented explicitly.
+> **Implementation Status (`2026-12-22`):** `Option A` BigInt paise calculations (`financial-statement-calculator.util.ts`), decimal-string `parseInrToPaise` (`finance-summary.util.ts`), `Asia/Kolkata` boundaries (`statement-period.util.ts`), and `DISCHARGE_FINAL` idempotent settlement are **`CURRENTLY IMPLEMENTED`**. Note: `createFinanceTransactionSchema` currently creates `[BILL, PAYMENT, ADVANCE, ADJUSTMENT, REFUND]` (commit `f0f0861` removed direct `EXPENSE` creation per owner request while keeping historical `EXPENSE` enum support in calculators/DB). Reusing `finance-summary.util.ts` cleanly for `Outstanding Dues`, **`PatientFinanceProfile` decoupling (`Phase B`)**, and **3-month post-discharge cleanup (`Phase J`)** is `PROPOSED`.
 
 ---
 
@@ -77,9 +77,10 @@ For a given patient and `Asia/Kolkata` (`IST`) period `[T_start, T_end]`:
   - If `Closing < 0` -> Outstanding Balance Due (`outstandingAmountInr = abs(Closing)`, `advanceInr = 0`).
 - **Pending Amounts (`pendingAmountInr`):** Sum of `PENDING` non-cancelled rows tracked separately for operational visibility.
 
-### 2.3 Locked Type Creation & Timezone Rules
-1. All **6** Prisma `FinanceTransactionType` values (`BILL`, `PAYMENT`, `EXPENSE`, `ADVANCE`, `ADJUSTMENT`, `REFUND`) are enabled in `createFinanceTransactionSchema` & Finance UI.
+### 2.3 Implemented Type Creation, Timezone & `Outstanding Dues` Continuity (`2026-12-22`)
+1. `createFinanceTransactionSchema` currently permits `[BILL, PAYMENT, ADVANCE, ADJUSTMENT, REFUND]` (while historical `EXPENSE` rows remain supported by `FinanceTransactionType` enum and calculators cleanly).
 2. All `transaction_date` period filters resolve strictly in **`Asia/Kolkata` (`UTC+05:30`)**.
+3. **Planned `Outstanding Dues` & Profile Decoupling (`Phases B–C, J`):** Both consolidated **`Outstanding Dues` (`due > 0`)** reporting and **Phase J post-discharge eligibility** MUST reuse `computeFinanceSummary` / `BigInt` paise arithmetic verbatim (zero parallel formulas, zero double-counting of pending/cancelled/refunded rows) and survive active admission archival via `PatientFinanceProfile`.
 
 ---
 
