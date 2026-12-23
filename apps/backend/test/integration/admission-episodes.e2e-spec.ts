@@ -627,6 +627,58 @@ describe('Admission Episodes & Prior History (e2e)', () => {
     expect(inMemoryB2.has(refreshedArchive.sidecarKey!)).toBe(true);
     expect(inMemoryB2.has(sqlKey)).toBe(false);
     expect(inMemoryB2.has(sidecarKey)).toBe(false);
+
+    // Adding a NEWER episode promotes it as primary for View Dossier & replaces B2 again
+    const oldReplacedKey = refreshedArchive.archiveKey;
+    const oldReplacedSidecar = refreshedArchive.sidecarKey!;
+    const newerEpRes = await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/patients/${archivedPatientId}/episodes`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({
+        admissionDate: '2025-10-01',
+        dischargeDate: '2025-11-15',
+        admissionStatus: 'Discharged',
+        assignedCounsellor: 'Dr. Latest',
+        assignedRoomBedNo: 'Room 309',
+        reasonForDischarge: 'Completed newer treatment stay',
+        doctorFinalRemarks: 'Latest episode doctor remarks',
+        clinicalSnapshotJson: {
+          allergies: 'Peanuts (updated)',
+          doctorFinalRemarks: 'Latest episode doctor remarks',
+        },
+      })
+      .expect(201);
+
+    const latestArchive = await prisma.patientArchiveIndex.findFirstOrThrow({
+      where: { patientAccountId: profile.id, archiveStatus: AdmissionArchiveStatus.ARCHIVED },
+    });
+    expect(latestArchive.episodeId).toBe(newerEpRes.body.data.id);
+    expect(latestArchive.admissionDate.toISOString().slice(0, 10)).toBe('2025-10-01');
+    expect(latestArchive.dischargeDate.toISOString().slice(0, 10)).toBe('2025-11-15');
+    expect(latestArchive.archiveKey).not.toBe(oldReplacedKey);
+    expect(inMemoryB2.has(oldReplacedKey)).toBe(false);
+    expect(inMemoryB2.has(oldReplacedSidecar)).toBe(false);
+
+    // View Dossier serves the NEWEST episode's primary details & clinical snapshot
+    const dossierRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/archives/${latestArchive.id}`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+
+    expect(dossierRes.body.data.source).toBe('B2_ENCRYPTED_SIDECAR');
+    expect(dossierRes.body.data.patient).toMatchObject({
+      admissionDate: '2025-10-01',
+      dischargeDate: '2025-11-15',
+      assignedCounsellor: 'Dr. Latest',
+      assignedRoomBedNo: 'Room 309',
+      reasonForDischarge: 'Completed newer treatment stay',
+      doctorFinalRemarks: 'Latest episode doctor remarks',
+      allergies: 'Peanuts (updated)',
+      currentEpisodeId: newerEpRes.body.data.id,
+    });
+    expect(dossierRes.body.data.patient.previousTreatmentPeriods).toHaveLength(2);
   });
 
   it('preserves full prior admission snapshot & earlier periods as separate episodes when readmitting from archive', async () => {

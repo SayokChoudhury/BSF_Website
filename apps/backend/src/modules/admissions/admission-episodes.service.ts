@@ -1151,10 +1151,28 @@ export class AdmissionEpisodesService {
       return;
     }
 
-    const primaryEpisode =
-      (activeArchive.episodeId
-        ? allEpisodes.find((ep) => ep.id === activeArchive.episodeId)
-        : undefined) ?? allEpisodes[allEpisodes.length - 1];
+    // Always promote the latest chronological episode as primary so View Dossier
+    // and subsequent readmissions reflect the newest treatment episode.
+    const latestEpisode = allEpisodes[allEpisodes.length - 1];
+    if (
+      latestEpisode.isHistorical &&
+      typeof this.prisma.admissionEpisode?.updateMany === 'function' &&
+      typeof this.prisma.admissionEpisode?.update === 'function'
+    ) {
+      await this.prisma.admissionEpisode.updateMany({
+        where: { patientAccountId, id: { not: latestEpisode.id } },
+        data: { isHistorical: true, isCurrentActive: false },
+      });
+      await this.prisma.admissionEpisode.update({
+        where: { id: latestEpisode.id },
+        data: { isHistorical: false, isCurrentActive: false },
+      });
+      for (const ep of allEpisodes) {
+        ep.isHistorical = ep.id !== latestEpisode.id;
+        ep.isCurrentActive = false;
+      }
+    }
+    const primaryEpisode = latestEpisode;
 
     let existingPatientSnapshot: Record<string, unknown> = {};
     if (oldSidecarKey) {
@@ -1190,17 +1208,42 @@ export class AdmissionEpisodesService {
     const dischargeDateForKey =
       primaryEpisode.dischargeDate ?? activeArchive.dischargeDate;
     const mergedPatientSnapshot: Record<string, unknown> = {
-      ...baseFromSnapshot,
       ...existingPatientSnapshot,
+      ...baseFromSnapshot,
       patientId: primaryEpisode.patientId,
       patientName: primaryEpisode.patientName,
       admissionDate: primaryEpisode.admissionDate.toISOString().slice(0, 10),
-      dischargeDate: dischargeDateForKey.toISOString().slice(0, 10),
+      dischargeDate: primaryEpisode.dischargeDate
+        ? primaryEpisode.dischargeDate.toISOString().slice(0, 10)
+        : null,
       admissionStatus: primaryEpisode.admissionStatus,
       totalTreatmentDays: primaryEpisode.totalTreatmentDays,
+      admissionType:
+        primaryEpisode.admissionType ??
+        (primaryEpisode.id === activeArchive.episodeId
+          ? (existingPatientSnapshot.admissionType ?? null)
+          : null),
+      mainAddiction:
+        primaryEpisode.mainAddiction ??
+        (primaryEpisode.id === activeArchive.episodeId
+          ? (existingPatientSnapshot.mainAddiction ?? null)
+          : null),
+      reasonForAdmission:
+        primaryEpisode.reasonForAdmission ??
+        (primaryEpisode.id === activeArchive.episodeId
+          ? (existingPatientSnapshot.reasonForAdmission ?? null)
+          : null),
       reasonForDischarge: primaryEpisode.reasonForDischarge,
       assignedCounsellor: primaryEpisode.assignedCounsellor,
       assignedRoomBedNo: primaryEpisode.assignedRoomBedNo,
+      counsellorFinalRemarks: primaryEpisode.counsellorFinalRemarks,
+      doctorFinalRemarks: primaryEpisode.doctorFinalRemarks,
+      followUpAppointmentDate: primaryEpisode.followUpAppointmentDate
+        ? primaryEpisode.followUpAppointmentDate.toISOString().slice(0, 10)
+        : null,
+      aftercarePlan: primaryEpisode.aftercarePlan,
+      familyHandoverDetails: primaryEpisode.familyHandoverDetails,
+      medicationRecords: primaryEpisode.medicationRecords,
       previousTreatmentPeriods: consolidatedPreviousPeriods,
       patientAccountId,
       currentEpisodeId: primaryEpisode.id,
