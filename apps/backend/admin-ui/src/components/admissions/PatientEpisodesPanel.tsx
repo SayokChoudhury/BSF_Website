@@ -26,14 +26,6 @@ interface PatientEpisodesPanelProps {
   refreshToken?: string | number;
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-  LIVE_ADMISSION: 'Live Admission',
-  PREVIOUS_PERIOD_BACKFILL: 'Prior History',
-  READMISSION_SNAPSHOT: 'Readmission Snapshot',
-  ARCHIVE_SYNC: 'Archive Sync',
-  MANUAL_ENTRY: 'Manual Entry',
-};
-
 export function PatientEpisodesPanel({
   patientId,
   patientName,
@@ -197,9 +189,6 @@ export function PatientEpisodesPanel({
                           ? 'Previous / Historical'
                           : ep.admissionStatus}
                     </Badge>
-                    <Badge variant="neutral">
-                      {SOURCE_LABELS[ep.source] ?? ep.source}
-                    </Badge>
                     {ep.hasArchiveRecord ? (
                       <Badge variant="brand">
                         Archive: {ep.archiveStatus}
@@ -269,6 +258,7 @@ export function PatientEpisodesPanel({
         patientId={patientId}
         patientName={patientName}
         episode={selectedEpisode}
+        existingEpisodes={episodes}
         canWrite={canWrite}
         onClose={() => setModalOpen(false)}
         onSaved={(_saved, message) => {

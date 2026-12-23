@@ -28,6 +28,7 @@ interface EpisodeEditorModalProps {
   patientId: string;
   patientName: string;
   episode: AdmissionEpisodeView | null;
+  existingEpisodes?: AdmissionEpisodeView[];
   canWrite: boolean;
   onClose: () => void;
   onSaved: (saved: AdmissionEpisodeView, message: string) => void;
@@ -110,14 +111,6 @@ function snapshotToStringMap(
   return out;
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-  LIVE_ADMISSION: 'Live Admission',
-  PREVIOUS_PERIOD_BACKFILL: 'Prior Treatment History',
-  READMISSION_SNAPSHOT: 'Readmission Snapshot',
-  ARCHIVE_SYNC: 'Archive Sync',
-  MANUAL_ENTRY: 'Manual Entry',
-};
-
 const SUMMARY_SYNC_KEYS = new Set<string>([
   'admissionDate',
   'dischargeDate',
@@ -145,6 +138,7 @@ export function EpisodeEditorModal({
   patientId,
   patientName,
   episode,
+  existingEpisodes,
   canWrite,
   onClose,
   onSaved,
@@ -224,6 +218,23 @@ export function EpisodeEditorModal({
     ) {
       setError('Discharge Date cannot be earlier than Admission Date.');
       return;
+    }
+
+    if (existingEpisodes && existingEpisodes.length > 0) {
+      const candStart = form.admissionDate.trim();
+      const candEnd = form.dischargeDate.trim() || '9999-12-31';
+      const conflict = existingEpisodes.find((ep) => {
+        if (mode !== 'create' && episode && ep.id === episode.id) return false;
+        const epStart = ep.admissionDate;
+        const epEnd = ep.dischargeDate ?? '9999-12-31';
+        return candStart <= epEnd && epStart <= candEnd;
+      });
+      if (conflict) {
+        setError(
+          `Episode dates (${candStart} → ${form.dischargeDate.trim() || 'Ongoing'}) overlap with Episode #${conflict.episodeSequence} (${conflict.admissionDate} → ${conflict.dischargeDate ?? 'Ongoing'}). Each episode must start after the previous episode ends and end before any future episode begins.`,
+        );
+        return;
+      }
     }
 
     const parsedDays = form.totalTreatmentDays.trim()
@@ -362,17 +373,12 @@ export function EpisodeEditorModal({
                       : 'Latest Discharged'}
                 </Badge>
               ) : null}
-              {episode ? (
-                <Badge variant="neutral">
-                  {SOURCE_LABELS[episode.source] ?? episode.source}
-                </Badge>
-              ) : null}
             </h2>
             <p className="mt-1 text-xs text-[#4A5D5B]">
               {mode === 'create'
-                ? 'Add a historical admission stay. Episodes are ordered chronologically and synced with the patient dossier.'
+                ? 'Add a historical admission stay. Episodes are ordered chronologically, cannot overlap, and archived patient B2 archives are automatically refreshed.'
                 : episode?.isPatientArchived
-                  ? 'Archived patient episode stored in PostgreSQL. Edits preserve full history independently of the read-only Backblaze B2 archive.'
+                  ? 'Archived patient episode. Saving refreshes the Backblaze B2 archive object with all episodes and replaces the older object.'
                   : episode?.isCurrentActive
                     ? 'Current active admission episode. Edits to summary fields also synchronize with the active patient dossier.'
                     : 'Historical admission episode. Edits synchronize automatically with #06 Previous Treatment Periods on the active dossier.'}

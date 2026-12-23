@@ -201,7 +201,7 @@ export function DashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {enquiryMetrics ? (
             <>
-              <Link to="/enquiries" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
+              <Link to="/enquiries?status=NEW" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
                 <Card className="h-full transition-colors group-hover:border-[#1E5F5B]">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardDescription className="text-xs font-semibold uppercase tracking-wider">
@@ -224,7 +224,7 @@ export function DashboardPage() {
                 </Card>
               </Link>
 
-              <Link to="/enquiries" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
+              <Link to="/enquiries?status=PENDING" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
                 <Card className="h-full transition-colors group-hover:border-[#1E5F5B]">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardDescription className="text-xs font-semibold uppercase tracking-wider">
@@ -243,7 +243,7 @@ export function DashboardPage() {
                 </Card>
               </Link>
 
-              <Link to="/enquiries" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
+              <Link to="/enquiries?category=ADMISSION" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
                 <Card className="h-full transition-colors group-hover:border-[#1E5F5B]">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardDescription className="text-xs font-semibold uppercase tracking-wider">
@@ -262,7 +262,7 @@ export function DashboardPage() {
                 </Card>
               </Link>
 
-              <Link to="/enquiries" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
+              <Link to="/enquiries?category=DONATION" className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded-lg">
                 <Card className="h-full transition-colors group-hover:border-[#1E5F5B]">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardDescription className="text-xs font-semibold uppercase tracking-wider">

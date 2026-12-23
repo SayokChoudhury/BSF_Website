@@ -24,6 +24,8 @@ import type { RequestClientInfo } from '../auth/auth.service.js';
 import { type UploadedImageFile } from '../media/media.schemas.js';
 import {
   extractEpisodeFieldsFromPatientRecord,
+  findOverlappingEpisode,
+  formatEpisodeOverlapMessage,
   syncPreviousPeriodsToEpisodes,
 } from './admission-episodes.util.js';
 import {
@@ -670,6 +672,57 @@ export class AdmissionsService {
       );
     }
 
+    const createPeriods = normalizePreviousTreatmentPeriods(
+      input.previousTreatmentPeriods,
+    );
+    if (createPeriods.length > 0) {
+      const checkedRanges: Array<{
+        episodeSequence?: number;
+        admissionDate: string;
+        dischargeDate: string | null;
+      }> = [];
+      for (let idx = 0; idx < createPeriods.length; idx += 1) {
+        const p = createPeriods[idx];
+        const periodOverlap = findOverlappingEpisode(
+          { admissionDate: p.admissionDate, dischargeDate: p.dischargeDate },
+          checkedRanges,
+        );
+        if (periodOverlap) {
+          throw new BadRequestException(
+            formatEpisodeOverlapMessage(
+              trimmedPatientName,
+              { admissionDate: p.admissionDate, dischargeDate: p.dischargeDate },
+              periodOverlap,
+            ),
+          );
+        }
+        checkedRanges.push({
+          episodeSequence: idx + 1,
+          admissionDate: p.admissionDate,
+          dischargeDate: p.dischargeDate,
+        });
+      }
+      const currentOverlap = findOverlappingEpisode(
+        {
+          admissionDate: input.admissionDate,
+          dischargeDate: input.dischargeDate ?? null,
+        },
+        checkedRanges,
+      );
+      if (currentOverlap) {
+        throw new BadRequestException(
+          formatEpisodeOverlapMessage(
+            trimmedPatientName,
+            {
+              admissionDate: input.admissionDate,
+              dischargeDate: input.dischargeDate ?? null,
+            },
+            currentOverlap,
+          ),
+        );
+      }
+    }
+
     await this.assertUniquePatientNameCaseInsensitive(trimmedPatientName);
 
     let created: PatientAdmission | null = null;
@@ -817,6 +870,104 @@ export class AdmissionsService {
       throw new BadRequestException(
         'Discharge Date cannot be earlier than Admission Date.',
       );
+    }
+
+    const datesOrPeriodsChanged =
+      input.admissionDate !== undefined ||
+      input.dischargeDate !== undefined ||
+      input.previousTreatmentPeriods !== undefined;
+
+    if (datesOrPeriodsChanged) {
+      const effectiveAdmIso = effectiveAdmissionDate.toISOString().slice(0, 10);
+      const effectiveDisIso = effectiveDischargeDate
+        ? effectiveDischargeDate.toISOString().slice(0, 10)
+        : null;
+      const effectivePeriods = normalizePreviousTreatmentPeriods(
+        input.previousTreatmentPeriods !== undefined
+          ? input.previousTreatmentPeriods
+          : existing.previousTreatmentPeriods,
+      );
+      if (effectivePeriods.length > 0) {
+        const checkedRanges: Array<{
+          episodeSequence?: number;
+          admissionDate: string;
+          dischargeDate: string | null;
+        }> = [];
+        for (let idx = 0; idx < effectivePeriods.length; idx += 1) {
+          const p = effectivePeriods[idx];
+          const periodOverlap = findOverlappingEpisode(
+            { admissionDate: p.admissionDate, dischargeDate: p.dischargeDate },
+            checkedRanges,
+          );
+          if (periodOverlap) {
+            throw new BadRequestException(
+              formatEpisodeOverlapMessage(
+                existing.patientName,
+                { admissionDate: p.admissionDate, dischargeDate: p.dischargeDate },
+                periodOverlap,
+              ),
+            );
+          }
+          checkedRanges.push({
+            episodeSequence: idx + 1,
+            admissionDate: p.admissionDate,
+            dischargeDate: p.dischargeDate,
+          });
+        }
+        const currentOverlap = findOverlappingEpisode(
+          { admissionDate: effectiveAdmIso, dischargeDate: effectiveDisIso },
+          checkedRanges,
+        );
+        if (currentOverlap) {
+          throw new BadRequestException(
+            formatEpisodeOverlapMessage(
+              existing.patientName,
+              { admissionDate: effectiveAdmIso, dischargeDate: effectiveDisIso },
+              currentOverlap,
+            ),
+          );
+        }
+      }
+      if (
+        existing.patientAccountId &&
+        typeof this.prisma.admissionEpisode?.findMany === 'function'
+      ) {
+        const siblingEpisodes = await this.prisma.admissionEpisode.findMany({
+          where: { patientAccountId: existing.patientAccountId },
+          select: {
+            id: true,
+            episodeSequence: true,
+            admissionDate: true,
+            dischargeDate: true,
+            isCurrentActive: true,
+          },
+        });
+        const nonCurrentSiblings = siblingEpisodes.filter((ep) =>
+          existing.currentEpisodeId
+            ? ep.id !== existing.currentEpisodeId
+            : !ep.isCurrentActive,
+        );
+        const dbOverlap = findOverlappingEpisode(
+          { admissionDate: effectiveAdmIso, dischargeDate: effectiveDisIso },
+          nonCurrentSiblings.map((ep) => ({
+            id: ep.id,
+            episodeSequence: ep.episodeSequence,
+            admissionDate: ep.admissionDate.toISOString().slice(0, 10),
+            dischargeDate: ep.dischargeDate
+              ? ep.dischargeDate.toISOString().slice(0, 10)
+              : null,
+          })),
+        );
+        if (dbOverlap) {
+          throw new BadRequestException(
+            formatEpisodeOverlapMessage(
+              existing.patientName,
+              { admissionDate: effectiveAdmIso, dischargeDate: effectiveDisIso },
+              dbOverlap,
+            ),
+          );
+        }
+      }
     }
 
     if (input.admissionStatus?.trim().toLowerCase() === 'discharged') {

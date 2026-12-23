@@ -53,10 +53,13 @@ For each claimed `InvoiceJob` (max 1 concurrent Chromium page at a time):
 7. Stream upload `.pdf` directly from worker to private Supabase S3 under patient-scoped paths (`Phase E` + `#1`):
    - `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` *(monthly statements)*
    - `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/discharge-settlement.pdf` *(sibling final settlement PDF, never overwritten by monthly runs)*
-   - *(Legacy `{statementId}` S3 keys remain readable via DB `storageKey` until purged.)*
+   - *(Only `production` or `preprod` is ever written under `invoices/`; any manual `invoices/prod/` directory is legacy/external and outside automated retention scans. Legacy `{statementId}` S3 keys remain readable via DB `storageKey` until superseded or purged.)*
 8. Execute `HeadObjectCommand` verifying existence, size, and SHA-256 metadata.
-9. Execute short PostgreSQL transaction updating `patient_statement_versions` (`artifact_status = 'READY'`), `patient_statements.latest_ready_version_id`, and `invoice_jobs.status = 'COMPLETED'`, **then (`Phase E`) prune prior physical PDF versions of the same statement type by marking them `PURGED` and deleting superseded S3 objects only after replacement verification** *(retaining all DB financial & audit records)*.
+9. Execute short PostgreSQL transaction updating `patient_statement_versions` (`artifact_status = 'READY'`), `patient_statements.latest_ready_version_id`, and `invoice_jobs.status = 'COMPLETED'`, **then (`Phase E`) prune prior physical PDF versions of the same statement type (matching `billingYearMonth`, or exact `periodStart`/`periodEnd` when `billingYearMonth` is null) by marking them `PURGED` and deleting superseded S3 objects with retry (3 attempts) only after replacement verification** *(retaining all DB financial & audit records)*.
 10. In a `finally` block, unconditionally delete `/tmp/bsf-stmt-{uuid}*` and close Playwright page/context.
+
+### 4.1 Final Discharge Settlement Guards (Re-Admitted Patients)
+- Final Discharge Settlement PDF generation requires at least 1 financial transaction in PostgreSQL. For re-admitted patients (`previousTreatmentPeriods` non-empty), both the existence check and statement transaction snapshot are scoped strictly to the current treatment period (`transactionDate >= admissionDate`), and `admissionStatus = 'Discharged'` is updated only after validation and queueing succeed.
 
 ### 4.1 3-Calendar-Month Invoice Retention Lifecycle (`CURRENTLY IMPLEMENTED` — `Phase E`)
 - Scheduled monthly purge workflow computes exact `Asia/Kolkata` `3-calendar-month` cutoff against `generatedAt` (`NOT` raw 90 days), runs `DRY_RUN=true` first, skips active `GENERATING`/`UPLOADING` and `PENDING`/`RETRY` `EmailDeliveryJob` references, deletes via Supabase Storage API (never direct `storage.objects` SQL), marks DB row `PURGED`, and keeps financial snapshots/checksums intact while disabling download links with an expired-document notice.

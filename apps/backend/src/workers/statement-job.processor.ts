@@ -185,6 +185,7 @@ export class StatementJobProcessor {
             isFinalSettlement: version.statement.isFinalSettlement,
             billingYearMonth: version.statement.billingYearMonth,
             patientName: version.statement.patient.patientName,
+            periodStart: version.statement.periodStart,
             periodEnd: version.statement.periodEnd,
             storageBucket: version.storageBucket,
             storageKey: version.storageKey,
@@ -288,6 +289,7 @@ export class StatementJobProcessor {
         isFinalSettlement: version.statement.isFinalSettlement,
         billingYearMonth: version.statement.billingYearMonth,
         patientName: version.statement.patient.patientName,
+        periodStart: version.statement.periodStart,
         periodEnd: version.statement.periodEnd,
         storageBucket: targetBucket,
         storageKey: targetKey,
@@ -403,6 +405,7 @@ export class StatementJobProcessor {
       isFinalSettlement: boolean;
       billingYearMonth?: string | null;
       patientName: string;
+      periodStart: Date;
       periodEnd: Date;
       storageBucket: string;
       storageKey: string;
@@ -453,7 +456,16 @@ export class StatementJobProcessor {
                       },
                     },
                   ]
-                : []),
+                : [
+                    {
+                      statement: {
+                        patientName: meta.patientName,
+                        isFinalSettlement: meta.isFinalSettlement,
+                        periodStart: meta.periodStart,
+                        periodEnd: meta.periodEnd,
+                      },
+                    },
+                  ]),
             ],
           },
           select: {
@@ -545,18 +557,31 @@ export class StatementJobProcessor {
       typeof this.storage.deleteStatementObject === 'function'
     ) {
       for (const obsolete of supersededToDelete) {
-        try {
-          await this.storage.deleteStatementObject(
-            obsolete.bucket,
-            obsolete.key,
-          );
-          this.logger.log(
-            `Pruned superseded invoice PDF key=${obsolete.key} after new version READY`,
-          );
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+        let deleted = false;
+        let lastErrMsg = '';
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            await this.storage.deleteStatementObject(
+              obsolete.bucket,
+              obsolete.key,
+            );
+            deleted = true;
+            this.logger.log(
+              `Pruned superseded invoice PDF key=${obsolete.key} after new version READY`,
+            );
+            break;
+          } catch (err) {
+            lastErrMsg = err instanceof Error ? err.message : String(err);
+            if (attempt < 3) {
+              await new Promise<void>((resolve) =>
+                setTimeout(resolve, 200 * attempt),
+              );
+            }
+          }
+        }
+        if (!deleted) {
           this.logger.warn(
-            `Failed to prune superseded invoice object key=${obsolete.key}: ${msg}`,
+            `Failed to prune superseded invoice object key=${obsolete.key} after 3 attempts: ${lastErrMsg}`,
           );
         }
       }

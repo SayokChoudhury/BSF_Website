@@ -589,7 +589,10 @@ export interface FinanceRestoreSummaryView {
 export interface AdmissionArchiveDetailResponse {
   archive: AdmissionArchiveListItemView;
   readOnly: true;
-  source: 'B2_ENCRYPTED_SIDECAR' | 'RESTORED_ACTIVE_TABLE';
+  source:
+    | 'B2_ENCRYPTED_SIDECAR'
+    | 'RESTORED_ACTIVE_TABLE'
+    | 'RESTORED_EPISODE_SNAPSHOT';
   archivedAtIso?: string;
   episode?: {
     id: string;

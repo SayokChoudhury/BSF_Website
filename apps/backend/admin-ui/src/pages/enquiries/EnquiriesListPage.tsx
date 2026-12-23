@@ -10,7 +10,7 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ENQUIRY_CATEGORY_OPTIONS,
   ENQUIRY_STATUS_OPTIONS,
@@ -26,7 +26,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
-  exportEnquiriesCsv,
+  exportEnquiriesXlsx,
   fetchAdminEnquiries,
   fetchEnquiryAssignees,
 } from '@/lib/api-client';
@@ -34,7 +34,7 @@ import type { EnquiryCategory } from '@/types/dashboard';
 import type {
   AdminEnquiryListItemView,
   EnquiryFilterParams,
-  EnquiryStatus,
+  EnquiryStatusFilter,
   StaffActorRef,
 } from '@/types/enquiries';
 
@@ -49,17 +49,57 @@ const INITIAL_FILTERS: EnquiryFilterParams = {
   toDate: '',
 };
 
+const VALID_STATUS_FILTERS = new Set<string>([
+  'PENDING',
+  'NEW',
+  'CONTACTED',
+  'FOLLOW_UP_REQUIRED',
+  'IN_PROGRESS',
+  'RESOLVED',
+  'CLOSED',
+]);
+
+const VALID_CATEGORY_FILTERS = new Set<string>([
+  'ADMISSION',
+  'COUNSELLING',
+  'GENERAL',
+  'DONATION',
+  'VOLUNTEER',
+]);
+
+function filtersFromSearchParams(params: URLSearchParams): EnquiryFilterParams {
+  const rawStatus = params.get('status')?.trim().toUpperCase() ?? '';
+  const rawCategory = params.get('category')?.trim().toUpperCase() ?? '';
+  return {
+    page: 1,
+    limit: 20,
+    search: params.get('search')?.trim() ?? '',
+    status: VALID_STATUS_FILTERS.has(rawStatus)
+      ? (rawStatus as EnquiryStatusFilter)
+      : '',
+    category: VALID_CATEGORY_FILTERS.has(rawCategory)
+      ? (rawCategory as EnquiryCategory)
+      : '',
+    assignedTo: params.get('assignedTo')?.trim() ?? '',
+    fromDate: params.get('fromDate')?.trim() ?? '',
+    toDate: params.get('toDate')?.trim() ?? '',
+  };
+}
+
 const SELECT_CLASSES =
   'h-10 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
 
 export function EnquiriesListPage() {
   const { hasPermission } = useAuth();
   const canExport = hasPermission('enquiry:export');
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [filters, setFilters] = React.useState<EnquiryFilterParams>(
-    INITIAL_FILTERS,
+  const [filters, setFilters] = React.useState<EnquiryFilterParams>(() =>
+    filtersFromSearchParams(searchParams),
   );
-  const [searchDraft, setSearchDraft] = React.useState('');
+  const [searchDraft, setSearchDraft] = React.useState(
+    () => searchParams.get('search')?.trim() ?? '',
+  );
   const [enquiries, setEnquiries] = React.useState<AdminEnquiryListItemView[]>(
     [],
   );
@@ -104,6 +144,29 @@ export function EnquiriesListPage() {
     void loadList(filters);
   }, [filters, loadList]);
 
+  React.useEffect(() => {
+    const next = new URLSearchParams();
+    if (filters.search?.trim()) next.set('search', filters.search.trim());
+    if (filters.status) next.set('status', filters.status);
+    if (filters.category) next.set('category', filters.category);
+    if (filters.assignedTo) next.set('assignedTo', filters.assignedTo);
+    if (filters.fromDate) next.set('fromDate', filters.fromDate);
+    if (filters.toDate) next.set('toDate', filters.toDate);
+    const nextStr = next.toString();
+    if (nextStr !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    filters.search,
+    filters.status,
+    filters.category,
+    filters.assignedTo,
+    filters.fromDate,
+    filters.toDate,
+    searchParams,
+    setSearchParams,
+  ]);
+
   function handleSearchSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setFilters((prev) => ({ ...prev, page: 1, search: searchDraft }));
@@ -118,7 +181,7 @@ export function EnquiriesListPage() {
     setExporting(true);
     setError(null);
     try {
-      await exportEnquiriesCsv({
+      await exportEnquiriesXlsx({
         search: filters.search,
         status: filters.status,
         category: filters.category,
@@ -130,7 +193,7 @@ export function EnquiriesListPage() {
       if (err instanceof ApiClientError) {
         setError(err.message);
       } else {
-        setError('Failed to export enquiries CSV.');
+        setError('Failed to export enquiries Excel workbook.');
       }
     } finally {
       setExporting(false);
@@ -161,7 +224,7 @@ export function EnquiriesListPage() {
             disabled={exporting}
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
+            <span>{exporting ? 'Exporting...' : 'Export Excel (.xlsx)'}</span>
           </Button>
         ) : null}
       </div>
@@ -210,11 +273,12 @@ export function EnquiriesListPage() {
                   setFilters((prev) => ({
                     ...prev,
                     page: 1,
-                    status: e.target.value as EnquiryStatus | '',
+                    status: e.target.value as EnquiryStatusFilter,
                   }))
                 }
               >
                 <option value="">All Statuses</option>
+                <option value="PENDING">Pending (Open Follow-Ups)</option>
                 {ENQUIRY_STATUS_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}

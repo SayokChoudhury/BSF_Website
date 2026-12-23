@@ -552,6 +552,42 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
       },
     });
 
+    // Reject final discharge settlement when zero transactions exist
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(dischargedZeroPatient)}/discharge-settlement`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', adminSession.cookies)
+      .set('x-csrf-token', adminSession.csrf)
+      .send({ dischargeDate: '2019-04-20', dispatchWorker: false })
+      .expect(400);
+
+    // Seed settled April transactions (zero balance) for discharge settlement idempotency
+    await prisma.patientFinancialTransaction.createMany({
+      data: [
+        {
+          patientName: dischargedZeroPatient,
+          transactionType: 'BILL',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: '5000.00',
+          transactionDate: new Date('2019-04-10T06:00:00.000Z'),
+          transactionReason: 'Treatment charges',
+          status: 'COMPLETED',
+          isSettled: true,
+        },
+        {
+          patientName: dischargedZeroPatient,
+          transactionType: 'PAYMENT',
+          category: 'TREATMENT_FEE',
+          paymentMethod: 'CASH',
+          transactionAmountInr: '5000.00',
+          transactionDate: new Date('2019-04-15T06:00:00.000Z'),
+          transactionReason: 'Full settlement received',
+          status: 'COMPLETED',
+          isSettled: true,
+        },
+      ],
+    });
+
     const dsOne = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(dischargedZeroPatient)}/discharge-settlement`)
       .set('Origin', trustedOrigin)

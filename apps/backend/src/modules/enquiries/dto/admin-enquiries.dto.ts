@@ -44,7 +44,7 @@ const optionalDateStringSchema = z
 
 const enquiryFilterFields = {
   search: z.string().trim().min(1).max(120).optional(),
-  status: enquiryStatusSchema.optional(),
+  status: z.union([enquiryStatusSchema, z.literal('PENDING')]).optional(),
   category: enquiryCategorySchema.optional(),
   assignedTo: z
     .union([

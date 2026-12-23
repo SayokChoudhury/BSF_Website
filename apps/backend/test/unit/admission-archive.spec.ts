@@ -6,6 +6,7 @@ import { ConflictException } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdmissionArchiveStatus } from '../../src/generated/prisma/client.js';
 import {
+  ARCHIVE_FORMAT_VERSION,
   buildDeterministicAdmissionSql,
   compressAndEncryptAdmissionSql,
   decryptAndDecompressAdmissionSql,
@@ -1394,5 +1395,147 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
         action: 'ADMISSION_ARCHIVE_B2_CLEANUP_COMPLETED',
       }),
     );
+  });
+
+  it('serves RESTORED archive dossiers from live active table, preserved episode snapshot, or throws clear NotFound without touching B2', async () => {
+    const baseArchiveRow = {
+      id: 'arc-restored-1',
+      episodeId: 'ep-old-1',
+      episode: { episodeSequence: 1 },
+      patientId: 'BSF-PAT-2026-0901',
+      patientName: 'Restored Patient',
+      guardianName: 'Guardian',
+      guardianPhoneNumber: '9876543210',
+      admissionDate: new Date('2026-01-10T00:00:00.000Z'),
+      dischargeDate: new Date('2026-02-10T00:00:00.000Z'),
+      archiveBucket: 'bsf-archive-preprod',
+      archiveKey: 'archives/preprod/2026/02/restored-1.sql.zst.enc',
+      sidecarKey: 'archives/preprod/2026/02/restored-1.meta.json.enc',
+      archiveStatus: AdmissionArchiveStatus.RESTORED,
+      archiveFormatVersion: ARCHIVE_FORMAT_VERSION,
+      archivedAt: new Date('2026-02-15T00:00:00.000Z'),
+      restoredAt: new Date('2026-03-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-03-01T00:00:00.000Z'),
+      errorMessage: null,
+    };
+
+    const downloadSpy = vi.fn().mockRejectedValue(new Error('Should not hit B2'));
+    const storage = {
+      loadConfig: vi.fn().mockReturnValue({
+        environment: 'preprod',
+        bucket: 'bsf-archive-preprod',
+        encryptionKey: Buffer.alloc(32, 7),
+      }),
+      downloadArchiveObject: downloadSpy,
+    } as unknown as AdmissionArchiveStorageService;
+    const auditRecord = vi.fn().mockResolvedValue(undefined);
+
+    // 1. Exact restore: active row matches episodeId -> RESTORED_ACTIVE_TABLE
+    const prismaExact = {
+      patientArchiveIndex: {
+        findUnique: vi.fn().mockResolvedValue(baseArchiveRow),
+      },
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          patientName: 'Restored Patient',
+          patientId: 'BSF-PAT-2026-0901',
+          currentEpisodeId: 'ep-old-1',
+          admissionStatus: 'Discharged',
+        }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+
+    const svcExact = new AdmissionArchiveService(
+      prismaExact,
+      storage,
+      { record: auditRecord } as unknown as AuditLogsService,
+    );
+    const exactRes = await svcExact.viewArchiveDossier('arc-restored-1', ACTOR, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(exactRes.source).toBe('RESTORED_ACTIVE_TABLE');
+    expect(exactRes.liveTransactionsCount).toBe(0);
+    expect(downloadSpy).not.toHaveBeenCalled();
+
+    // 2. Readmission restore: active row has a newer currentEpisodeId -> RESTORED_EPISODE_SNAPSHOT
+    const prismaReadmitted = {
+      patientArchiveIndex: {
+        findUnique: vi.fn().mockResolvedValue(baseArchiveRow),
+      },
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          patientName: 'Restored Patient',
+          patientId: 'BSF-PAT-2026-0901',
+          currentEpisodeId: 'ep-new-2',
+          admissionStatus: 'Admitted',
+        }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ep-old-1',
+          episodeSequence: 1,
+          admissionDate: new Date('2026-01-10T00:00:00.000Z'),
+          dischargeDate: new Date('2026-02-10T00:00:00.000Z'),
+          clinicalSnapshotJson: {
+            patientName: 'Restored Patient',
+            patientId: 'BSF-PAT-2026-0901',
+            reasonForDischarge: 'Completed programme',
+          },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const svcReadmitted = new AdmissionArchiveService(
+      prismaReadmitted,
+      storage,
+      { record: auditRecord } as unknown as AuditLogsService,
+    );
+    const snapRes = await svcReadmitted.viewArchiveDossier(
+      'arc-restored-1',
+      ACTOR,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+    expect(snapRes.source).toBe('RESTORED_EPISODE_SNAPSHOT');
+    expect(snapRes.patient).toMatchObject({
+      patientName: 'Restored Patient',
+      reasonForDischarge: 'Completed programme',
+    });
+    expect(downloadSpy).not.toHaveBeenCalled();
+
+    // 3. Restored with no active match and no episode snapshot -> clear NotFound, never hits B2
+    const prismaGone = {
+      patientArchiveIndex: {
+        findUnique: vi.fn().mockResolvedValue(baseArchiveRow),
+      },
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+
+    const svcGone = new AdmissionArchiveService(
+      prismaGone,
+      storage,
+      { record: auditRecord } as unknown as AuditLogsService,
+    );
+    await expect(
+      svcGone.viewArchiveDossier('arc-restored-1', ACTOR, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      }),
+    ).rejects.toThrow(/already been restored.*permanently deleted/i);
+    expect(downloadSpy).not.toHaveBeenCalled();
   });
 });

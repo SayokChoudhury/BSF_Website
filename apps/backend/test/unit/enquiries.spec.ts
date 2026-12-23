@@ -9,6 +9,7 @@ import type { PrismaService } from '../../src/infrastructure/prisma/prisma.servi
 import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import { listEnquiriesQuerySchema } from '../../src/modules/enquiries/dto/admin-enquiries.dto.js';
 import { createEnquirySchema } from '../../src/modules/enquiries/dto/create-enquiry.dto.js';
+import { buildEnquiriesXlsxWorkbook } from '../../src/modules/enquiries/enquiries-xlsx-export.util.js';
 import {
   computeRetentionExpiry,
   EnquiriesService,
@@ -56,6 +57,12 @@ describe('Enquiry DTO Validation & Helpers', () => {
         assignedTo: 'unassigned',
         fromDate: '2026-12-01',
         toDate: '2026-12-31',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      listEnquiriesQuerySchema.safeParse({
+        status: 'PENDING',
       }).success,
     ).toBe(true);
 
@@ -169,5 +176,137 @@ describe('EnquiriesService', () => {
       receipt.referenceCode,
       EnquiryCategory.ADMISSION,
     );
+  });
+
+  it('builds a valid styled .xlsx workbook buffer containing enquiry headers and inline strings', () => {
+    const buffer = buildEnquiriesXlsxWorkbook(
+      [
+        {
+          referenceCode: 'BSF-2026-000099',
+          status: 'FOLLOW_UP_REQUIRED',
+          category: 'ADMISSION',
+          enquirerName: 'Arup Roy',
+          relationship: 'Brother',
+          phone: '+919876543210',
+          email: 'arup@example.com',
+          preferredContactMethod: 'PHONE',
+          assignedToLabel: 'Staff One (staff@bsf.local)',
+          sourcePage: '/enquire',
+          consentGiven: true,
+          consentAt: new Date('2026-12-01T05:00:00.000Z'),
+          createdAt: new Date('2026-12-01T05:00:00.000Z'),
+          message: '=SUM(1,2) Seeking counselling details\nPlease call back.',
+        },
+      ],
+      { filterSummary: 'Status=PENDING' },
+    );
+
+    expect(buffer.subarray(0, 2).toString('ascii')).toBe('PK');
+    expect(buffer.includes(Buffer.from('xl/workbook.xml'))).toBe(true);
+    expect(buffer.includes(Buffer.from('xl/styles.xml'))).toBe(true);
+    expect(buffer.includes(Buffer.from('xl/worksheets/sheet1.xml'))).toBe(true);
+  });
+
+  it('sends assignment notification email with updated status and link when assignee changes', async () => {
+    const sendEnquiryAssignedEmail = vi.fn().mockResolvedValue(true);
+    const updatedRow = {
+      id: 'enq-123',
+      referenceCode: 'BSF-2026-000012',
+      enquirerName: 'Sumita Das',
+      relationship: 'Mother',
+      phone: '+919876543211',
+      email: null,
+      preferredContactMethod: ContactMethod.PHONE,
+      category: EnquiryCategory.ADMISSION,
+      status: EnquiryStatus.IN_PROGRESS,
+      message: 'Need admission info',
+      assignedToId: 'staff-2',
+      assignedTo: {
+        id: 'staff-2',
+        email: 'counsellor@bsf.local',
+        fullName: 'Counsellor Two',
+      },
+      _count: { followUps: 0 },
+      followUps: [],
+      sourcePage: '/enquire',
+      consentGiven: true,
+      consentAt: new Date('2026-12-01T05:00:00.000Z'),
+      retentionExpiresAt: null,
+      createdAt: new Date('2026-12-01T05:00:00.000Z'),
+      updatedAt: new Date('2026-12-01T06:00:00.000Z'),
+    };
+    const prisma = {
+      enquiry: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'enq-123',
+          referenceCode: 'BSF-2026-000012',
+          status: EnquiryStatus.NEW,
+          assignedToId: 'staff-1',
+        }),
+        update: vi.fn().mockResolvedValue(updatedRow),
+      },
+      adminUser: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'staff-2',
+          email: 'counsellor@bsf.local',
+          fullName: 'Counsellor Two',
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new EnquiriesService(
+      prisma,
+      { sendEnquiryAssignedEmail } as unknown as MailerService,
+      { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+    );
+
+    await service.updateAdminEnquiry(
+      'enq-123',
+      {
+        status: EnquiryStatus.IN_PROGRESS,
+        assignedToId: 'staff-2',
+      },
+      {
+        id: 'admin-1',
+        email: 'admin@bsf.local',
+        fullName: 'Admin',
+        lastLoginAt: null,
+        roles: ['ADMIN'],
+        permissions: ['enquiry:update'],
+      },
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+
+    expect(sendEnquiryAssignedEmail).toHaveBeenCalledTimes(1);
+    expect(sendEnquiryAssignedEmail).toHaveBeenCalledWith({
+      to: 'counsellor@bsf.local',
+      assigneeName: 'Counsellor Two',
+      referenceCode: 'BSF-2026-000012',
+      category: EnquiryCategory.ADMISSION,
+      status: EnquiryStatus.IN_PROGRESS,
+      enquiryId: 'enq-123',
+    });
+
+    // Updating status again without changing assignee must not re-send assignment email
+    (prisma.enquiry.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 'enq-123',
+      referenceCode: 'BSF-2026-000012',
+      status: EnquiryStatus.IN_PROGRESS,
+      assignedToId: 'staff-2',
+    });
+    await service.updateAdminEnquiry(
+      'enq-123',
+      { status: EnquiryStatus.RESOLVED, assignedToId: 'staff-2' },
+      {
+        id: 'admin-1',
+        email: 'admin@bsf.local',
+        fullName: 'Admin',
+        lastLoginAt: null,
+        roles: ['ADMIN'],
+        permissions: ['enquiry:update'],
+      },
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+    expect(sendEnquiryAssignedEmail).toHaveBeenCalledTimes(1);
   });
 });

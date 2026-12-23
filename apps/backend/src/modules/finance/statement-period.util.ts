@@ -201,9 +201,12 @@ export function resolveStatementPeriod(input: {
     const startAnchor = input.lastSettledCutoffAt
       ? new Date(input.lastSettledCutoffAt.getTime() + 1)
       : parseIstDateBoundary(input.admissionDate.toISOString().slice(0, 10), false);
-    const dischargeDay = input.dischargeDate
-      ? input.dischargeDate.toISOString().slice(0, 10)
-      : formatIstYyyyMmDd(now);
+    const dischargeDay =
+      input.toDate && /^\d{4}-\d{2}-\d{2}$/.test(input.toDate)
+        ? input.toDate
+        : input.dischargeDate
+          ? input.dischargeDate.toISOString().slice(0, 10)
+          : formatIstYyyyMmDd(now);
     const periodEnd = parseIstDateBoundary(dischargeDay, true);
     return {
       preset: 'discharge_final',

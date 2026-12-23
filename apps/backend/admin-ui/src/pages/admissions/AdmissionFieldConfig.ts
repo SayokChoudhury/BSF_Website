@@ -331,7 +331,14 @@ export function applyAdmissionAutoCalculations(
       values.admissionDate,
       values.dischargeDate,
     );
-    next = { ...next, totalTreatmentDays: days === null ? '' : String(days) };
+    next = {
+      ...next,
+      totalTreatmentDays: days === null ? '' : String(days),
+      ...(changedKey === 'dischargeDate' &&
+      values.dischargeDate.trim().length > 0
+        ? { admissionStatus: 'Discharged' }
+        : {}),
+    };
   }
 
   return next;

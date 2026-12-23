@@ -219,6 +219,88 @@ export class MailerService {
     }
   }
 
+  /**
+   * Notifies a staff user when an enquiry is assigned to them with the updated
+   * status and a direct link to review the enquiry in the Admin Portal.
+   * Never leaks caller phone/message details in email subject or body.
+   */
+  async sendEnquiryAssignedEmail(input: {
+    to: string;
+    assigneeName?: string | null;
+    referenceCode: string;
+    category: string;
+    status: string;
+    enquiryId: string;
+  }): Promise<boolean> {
+    const enquiryUrl = `${this.config.appUrl.replace(/\/+$/, '')}/admin/enquiries/${encodeURIComponent(input.enquiryId)}`;
+    const readableStatus = input.status
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    const greeting = input.assigneeName?.trim()
+      ? `Hello ${input.assigneeName.trim()},`
+      : 'Hello,';
+
+    const safeGreeting = escapeHtml(greeting);
+    const safeRef = escapeHtml(input.referenceCode);
+    const safeCategory = escapeHtml(input.category);
+    const safeStatus = escapeHtml(readableStatus);
+    const safeUrl = escapeHtml(enquiryUrl);
+
+    try {
+      const result = await this.transport.send({
+        from: this.config.mailFrom,
+        to: input.to,
+        ...(this.config.mailReplyTo ? { replyTo: this.config.mailReplyTo } : {}),
+        subject: `Enquiry Assigned to You (${input.referenceCode}) — ${readableStatus}`,
+        text: [
+          'Bolpur Shanti Foundation — Enquiry Assignment Notification',
+          '',
+          greeting,
+          '',
+          'An enquiry has been assigned to you for follow-up:',
+          `Reference Code: ${input.referenceCode}`,
+          `Category: ${input.category}`,
+          `Current Status: ${readableStatus}`,
+          '',
+          `View enquiry in the Admin Portal: ${enquiryUrl}`,
+        ].join('\n'),
+        html: `
+          <div style="font-family: sans-serif; line-height: 1.5; color: #1A2423;">
+            <h2>Enquiry Assigned to You</h2>
+            <p>${safeGreeting}</p>
+            <p>An enquiry has been assigned to you in the Bolpur Shanti Foundation Admin Portal:</p>
+            <p>
+              <strong>Reference Code:</strong> ${safeRef}<br/>
+              <strong>Category:</strong> ${safeCategory}<br/>
+              <strong>Current Status:</strong> ${safeStatus}
+            </p>
+            <p>
+              For privacy protection, enquirer details are stored securely inside the Admin Portal.
+            </p>
+            <p>
+              <a href="${safeUrl}" style="display:inline-block;padding:10px 18px;background:#1E5F5B;color:#ffffff;text-decoration:none;border-radius:6px;">
+                View Enquiry
+              </a>
+            </p>
+          </div>
+        `,
+      });
+      this.logger.log(
+        `Enquiry assignment email accepted for ${input.referenceCode} to ${input.to} via provider=${result.provider}${
+          result.messageId ? ` id=${result.messageId}` : ''
+        }`,
+      );
+      return true;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Failed to send enquiry assignment email for ${input.referenceCode} to ${input.to}: ${msg}`,
+      );
+      return false;
+    }
+  }
+
   async sendGuardianStatementEmail(input: {
     to: string;
     recipientName: string;

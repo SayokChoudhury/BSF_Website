@@ -6,6 +6,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
 import { loadAndValidateEnv } from '../../src/config/env.schema.js';
+import { MailerService } from '../../src/infrastructure/mailer/mailer.service.js';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 
 function extractCsrfValue(setCookies: string[]): string {
@@ -204,6 +205,11 @@ describe('Admin Enquiries & CSV Export Integration (e2e)', () => {
       .expect(201);
     expect(followUpRes.body.data.enquiryStatus).toBe('CONTACTED');
 
+    const mailer = app.get(MailerService);
+    const assignedEmailSpy = vi
+      .spyOn(mailer, 'sendEnquiryAssignedEmail')
+      .mockResolvedValue(true);
+
     const patchRes = await request(app.getHttpServer())
       .patch(`/api/v1/admin/enquiries/${savedEnquiry.id}`)
       .set('User-Agent', 'supertest-admin-enq-e2e')
@@ -215,6 +221,16 @@ describe('Admin Enquiries & CSV Export Integration (e2e)', () => {
     expect(patchRes.body.data.status).toBe('IN_PROGRESS');
     expect(patchRes.body.data.assignedToId).toBe(emId);
     expect(patchRes.body.data.followUps).toHaveLength(1);
+    expect(assignedEmailSpy).toHaveBeenCalledTimes(1);
+    expect(assignedEmailSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: enquiryMgrEmail,
+        referenceCode,
+        status: 'IN_PROGRESS',
+        enquiryId: savedEnquiry.id,
+      }),
+    );
+    assignedEmailSpy.mockRestore();
 
     // ENQUIRY_MANAGER lacks enquiry:export -> 403
     await request(app.getHttpServer())
@@ -234,13 +250,30 @@ describe('Admin Enquiries & CSV Export Integration (e2e)', () => {
       .get(`/api/v1/admin/enquiries/export?search=${referenceCode}`)
       .set('User-Agent', 'supertest-admin-enq-e2e')
       .set('Cookie', adminCookies)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
       .expect(200);
 
-    expect(exportRes.headers['content-type']).toContain('text/csv');
+    expect(exportRes.headers['content-type']).toContain(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
     expect(exportRes.headers['content-disposition']).toContain('bsf-enquiries-');
-    expect(exportRes.text).toContain(referenceCode);
-    expect(exportRes.text).toContain("'+919876543210");
-    expect(exportRes.text).toContain("'=SUM(1,2)");
+    expect(exportRes.headers['content-disposition']).toContain('.xlsx');
+    const xlsxBuf = exportRes.body as Buffer;
+    expect(xlsxBuf.subarray(0, 2).toString('ascii')).toBe('PK');
+    expect(xlsxBuf.length).toBeGreaterThan(500);
+
+    // Verify PENDING filter returns open enquiries (NEW/CONTACTED/FOLLOW_UP_REQUIRED/IN_PROGRESS)
+    const pendingRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/enquiries?status=PENDING&search=${referenceCode}`)
+      .set('Cookie', adminCookies)
+      .expect(200);
+    expect(pendingRes.body.data.length).toBeGreaterThanOrEqual(1);
+    expect(pendingRes.body.data[0].referenceCode).toBe(referenceCode);
 
     const auditActions = await prisma.auditLog.findMany({
       where: { userAgent: 'supertest-admin-enq-e2e' },

@@ -379,14 +379,20 @@ async function downloadAuthenticatedFile(
   URL.revokeObjectURL(objectUrl);
 }
 
-export async function exportEnquiriesCsv(
+export async function exportEnquiriesXlsx(
   filters: Omit<EnquiryFilterParams, 'page' | 'limit'>,
 ): Promise<void> {
   const qs = buildEnquiryQueryString(filters);
   await downloadAuthenticatedFile(
     `/api/v1/admin/enquiries/export${qs}`,
-    'enquiries-export.csv',
+    'enquiries-export.xlsx',
   );
+}
+
+export async function exportEnquiriesCsv(
+  filters: Omit<EnquiryFilterParams, 'page' | 'limit'>,
+): Promise<void> {
+  return exportEnquiriesXlsx(filters);
 }
 
 export async function fetchMediaAssets(filters: MediaFilterParams) {

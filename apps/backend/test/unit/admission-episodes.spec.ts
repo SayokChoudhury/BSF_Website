@@ -19,6 +19,8 @@ import {
   buildPreviousTreatmentPeriodsFromEpisodes,
   computeInclusiveDays,
   extractEpisodeFieldsFromPatientRecord,
+  findOverlappingEpisode,
+  formatEpisodeOverlapMessage,
   resequencePatientEpisodes,
   syncPreviousPeriodsToEpisodes,
 } from '../../src/modules/admissions/admission-episodes.util.js';
@@ -356,7 +358,10 @@ describe('Admission Episodes Utility & Service', () => {
       },
       $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
         cb({
-          admissionEpisode: store.tx.admissionEpisode,
+          admissionEpisode: {
+        ...store.tx.admissionEpisode,
+        count: vi.fn(async () => store.rows.length),
+      },
           patientAdmission: {
             findFirst: vi.fn().mockResolvedValue({
               patientName: 'Rohan Das',
@@ -505,7 +510,10 @@ describe('Admission Episodes Utility & Service', () => {
           },
         ]),
       },
-      admissionEpisode: store.tx.admissionEpisode,
+      admissionEpisode: {
+        ...store.tx.admissionEpisode,
+        count: vi.fn(async () => store.rows.length),
+      },
       $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
         cb(store.tx),
       ),
@@ -655,7 +663,10 @@ describe('Admission Episodes Utility & Service', () => {
       patientFinanceProfile: {
         upsert: vi.fn().mockResolvedValue({ id: 'acct-r' }),
       },
-      admissionEpisode: store.tx.admissionEpisode,
+      admissionEpisode: {
+        ...store.tx.admissionEpisode,
+        count: vi.fn(async () => store.rows.length),
+      },
       patientFinancialTransaction: {
         findMany: vi.fn().mockResolvedValue([]),
       },
@@ -723,5 +734,342 @@ describe('Admission Episodes Utility & Service', () => {
 
     await resequencePatientEpisodes(store.tx as never, 'acct-r');
     expect(store.rows.map((r) => r.episodeSequence).sort()).toEqual([1, 2]);
+  });
+
+  it('detects overlapping episode date ranges strictly and allows non-overlapping stays', () => {
+    const existing = [
+      { id: 'ep-1', episodeSequence: 1, admissionDate: '2025-01-01', dischargeDate: '2025-02-10' },
+      { id: 'ep-2', episodeSequence: 2, admissionDate: '2025-03-01', dischargeDate: null },
+    ];
+
+    // Overlaps interior of ep-1
+    expect(
+      findOverlappingEpisode({ admissionDate: '2025-01-15', dischargeDate: '2025-02-01' }, existing)?.id,
+    ).toBe('ep-1');
+    // Same-day boundary touch with ep-1 discharge date is rejected
+    expect(
+      findOverlappingEpisode({ admissionDate: '2025-02-10', dischargeDate: '2025-02-20' }, existing)?.id,
+    ).toBe('ep-1');
+    // Strictly between ep-1 and ep-2 is allowed
+    expect(
+      findOverlappingEpisode({ admissionDate: '2025-02-11', dischargeDate: '2025-02-28' }, existing),
+    ).toBeNull();
+    // Same-day touch with ep-2 start date is rejected
+    expect(
+      findOverlappingEpisode({ admissionDate: '2025-02-11', dischargeDate: '2025-03-01' }, existing)?.id,
+    ).toBe('ep-2');
+    // Open-ended candidate before ep-1 overlaps ep-1
+    expect(
+      findOverlappingEpisode({ admissionDate: '2024-12-01', dischargeDate: null }, existing)?.id,
+    ).toBe('ep-1');
+    // Excluding self when editing ep-1 allows updating its own dates without self-conflict
+    expect(
+      findOverlappingEpisode({ admissionDate: '2025-01-05', dischargeDate: '2025-02-15' }, existing, 'ep-1'),
+    ).toBeNull();
+
+    const msg = formatEpisodeOverlapMessage(
+      'Ramesh Sen',
+      { admissionDate: '2025-02-10', dischargeDate: '2025-02-20' },
+      existing[0],
+    );
+    expect(msg).toContain('Episode #1');
+    expect(msg).toContain('must start after the previous episode has ended');
+  });
+
+  it('excludes archived-only patients from default listEpisodes view, keeps them searchable, and preserves global KPI counts', async () => {
+    const findManyMock = vi.fn().mockResolvedValue([]);
+    const countMock = vi
+      .fn()
+      .mockResolvedValueOnce(1) // filtered total
+      .mockResolvedValueOnce(5) // totalEpisodes
+      .mockResolvedValueOnce(3) // historicalEpisodes
+      .mockResolvedValueOnce(2) // activeEpisodes
+      .mockResolvedValueOnce(1); // archivedPatientEpisodes
+
+    const prisma = {
+      patientAdmission: {
+        findMany: vi.fn().mockResolvedValue([
+          { patientAccountId: 'acct-active' },
+          { patientAccountId: 'acct-readmitted' },
+        ]),
+      },
+      patientArchiveIndex: {
+        findMany: vi.fn().mockResolvedValue([
+          { patientAccountId: 'acct-archived' },
+          { patientAccountId: 'acct-readmitted' },
+        ]),
+      },
+      admissionEpisode: {
+        groupBy: vi.fn().mockResolvedValue([
+          { patientAccountId: 'acct-active', _count: { id: 1 } },
+          { patientAccountId: 'acct-readmitted', _count: { id: 3 } },
+          { patientAccountId: 'acct-archived', _count: { id: 1 } },
+        ]),
+        findMany: findManyMock,
+        count: countMock,
+      },
+    } as unknown as PrismaService;
+
+    const service = new AdmissionEpisodesService(
+      prisma,
+      {} as AdmissionArchiveStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const defaultRes = await service.listEpisodes({
+      page: 1,
+      limit: 20,
+      cohort: 'all',
+    });
+
+    const defaultWhere = findManyMock.mock.calls[0][0].where;
+    expect(defaultWhere.patientAccountId.in).toEqual(
+      expect.arrayContaining(['acct-active', 'acct-readmitted']),
+    );
+    expect(defaultWhere.patientAccountId.in).not.toContain('acct-archived');
+    expect(defaultRes.summary).toEqual({
+      totalEpisodes: 5,
+      historicalEpisodes: 3,
+      activeEpisodes: 2,
+      archivedPatientEpisodes: 1,
+      multiEpisodePatients: 1,
+    });
+
+    // When a search query is provided, archived patients are searchable!
+    findManyMock.mockClear();
+    await service.listEpisodes({
+      page: 1,
+      limit: 20,
+      cohort: 'all',
+      search: 'ArchivedGuy',
+    });
+    const searchWhere = findManyMock.mock.calls[0][0].where;
+    expect(searchWhere.patientAccountId).toBeUndefined();
+    expect(searchWhere.OR).toEqual(
+      expect.arrayContaining([
+        { reasonForAdmission: { contains: 'ArchivedGuy', mode: 'insensitive' } },
+      ]),
+    );
+  });
+
+  it('replaces the B2 archive object with all episodes and deletes the older object when adding a previous episode to an archived patient', async () => {
+    const encKey = parseAdmissionArchiveEncryptionKey('0'.repeat(64));
+    const store = createInMemoryEpisodeStore([
+      {
+        id: 'ep-latest',
+        patientAccountId: 'acct-arch',
+        patientId: 'BSF-PAT-2025-009',
+        patientName: 'Suman Paul',
+        admissionDate: new Date('2025-05-01T00:00:00.000Z'),
+        dischargeDate: new Date('2025-06-15T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+        episodeSequence: 1,
+        isCurrentActive: false,
+        isHistorical: false,
+        source: 'LIVE_ADMISSION',
+        totalTreatmentDays: 46,
+        reasonForDischarge: 'Recovered',
+        assignedCounsellor: 'Dr. Sen',
+        assignedRoomBedNo: 'B-2',
+        admissionType: null,
+        mainAddiction: null,
+        reasonForAdmission: null,
+        counsellorFinalRemarks: null,
+        doctorFinalRemarks: null,
+        followUpAppointmentDate: null,
+        aftercarePlan: null,
+        familyHandoverDetails: null,
+        medicationRecords: null,
+        clinicalSnapshotJson: { allergies: 'None' },
+        createdAt: new Date('2025-05-01T00:00:00.000Z'),
+        updatedAt: new Date('2025-06-15T00:00:00.000Z'),
+      },
+    ]);
+
+    const archiveIndex = {
+      id: 'arc-arch-1',
+      patientAccountId: 'acct-arch',
+      episodeId: 'ep-latest',
+      archiveBucket: 'bsf-archive-preprod',
+      archiveKey: 'archives/preprod/2025/06/Suman_Paul_BSF-PAT-2025-009/admission_ep1.sql.zst.enc',
+      sidecarKey: 'archives/preprod/2025/06/Suman_Paul_BSF-PAT-2025-009/metadata_ep1.json.enc',
+      sidecarChecksumSha256: null,
+      archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+      dischargeDate: new Date('2025-06-15T00:00:00.000Z'),
+    };
+    const updateArchiveIndexMock = vi.fn().mockImplementation(async ({ data }) => ({
+      ...archiveIndex,
+      ...data,
+    }));
+    const uploadArchivePairMock = vi.fn().mockResolvedValue({});
+    const deleteArchivePairMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        deletedKeys: [],
+        deletedVersionsCount: 0,
+        failedKeys: [{ key: archiveIndex.archiveKey, error: 'transient 503' }],
+      })
+      .mockResolvedValueOnce({
+        deletedKeys: [archiveIndex.archiveKey],
+        deletedVersionsCount: 1,
+        failedKeys: [],
+      });
+
+    const auditRecordMock = vi.fn().mockResolvedValue(undefined);
+
+    const prisma = {
+      patientFinanceProfile: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'acct-arch',
+          patientId: 'BSF-PAT-2025-009',
+          patientName: 'Suman Paul',
+          admissions: [], // Archived patient has no active admission
+        }),
+      },
+      patientAdmission: { findFirst: vi.fn().mockResolvedValue(null) },
+      patientArchiveIndex: {
+        findFirst: vi.fn().mockResolvedValue(archiveIndex),
+        update: updateArchiveIndexMock,
+      },
+      admissionEpisode: {
+        ...store.tx.admissionEpisode,
+        count: vi.fn(async () => store.rows.length),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(store.tx),
+      ),
+    } as unknown as PrismaService;
+
+    const oldSidecar = encryptArchiveSidecar(
+      {
+        archiveFormatVersion: 'v1',
+        encryptionKeyId: 'BSFARC01',
+        archivedAtIso: '2025-06-15T10:00:00.000Z',
+        patient: {
+          patientName: 'Suman Paul',
+          patientId: 'BSF-PAT-2025-009',
+          admissionDate: '2025-05-01',
+          dischargeDate: '2025-06-15',
+          guardianPhoneNumber: '+919999988888',
+        },
+        episode: {
+          id: 'ep-latest',
+          episodeSequence: 1,
+          admissionDate: '2025-05-01',
+          dischargeDate: '2025-06-15',
+        },
+      },
+      encKey,
+    );
+
+    const storage = {
+      loadConfig: vi.fn().mockReturnValue({
+        environment: 'preprod',
+        bucket: 'bsf-archive-preprod',
+        encryptionKey: encKey,
+      }),
+      downloadArchiveObject: vi.fn().mockResolvedValue(oldSidecar.encryptedBuffer),
+      uploadArchivePair: uploadArchivePairMock,
+      deleteArchivePair: deleteArchivePairMock,
+    } as unknown as AdmissionArchiveStorageService;
+
+    const service = new AdmissionEpisodesService(
+      prisma,
+      storage,
+      { record: auditRecordMock } as unknown as AuditLogsService,
+    );
+
+    // Reject overlapping episode first
+    await expect(
+      service.createPatientEpisode(
+        'BSF-PAT-2025-009',
+        {
+          admissionDate: '2025-04-01',
+          dischargeDate: '2025-05-01',
+          admissionStatus: 'Discharged',
+        },
+        ACTOR,
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    // Add valid earlier episode -> triggers B2 replacement + retry deletion of old key
+    await service.createPatientEpisode(
+      'BSF-PAT-2025-009',
+      {
+        admissionDate: '2024-01-10',
+        dischargeDate: '2024-02-20',
+        admissionStatus: 'Discharged',
+        reasonForDischarge: 'First stay completed',
+      },
+      ACTOR,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+
+    expect(uploadArchivePairMock).toHaveBeenCalledTimes(1);
+    const uploadedArgs = uploadArchivePairMock.mock.calls[0][1];
+    expect(uploadedArgs.archiveKey).not.toBe(archiveIndex.archiveKey);
+    expect(uploadedArgs.archiveKey).toContain('_r');
+    expect(updateArchiveIndexMock).toHaveBeenCalledTimes(1);
+    expect(deleteArchivePairMock).toHaveBeenCalledTimes(2); // Retried after transient failure!
+    expect(auditRecordMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ADMISSION_ARCHIVE_REPLACED',
+        metadata: expect.objectContaining({
+          episodeCount: 2,
+          oldKeysDeleted: true,
+        }),
+      }),
+    );
+  });
+
+  it('syncProfileBatch skips RESTORED archives whose B2 sidecars have already been deleted', async () => {
+    const downloadMock = vi.fn();
+    const prisma = {
+      patientFinanceProfile: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'acct-restored',
+            patientId: 'BSF-PAT-2025-011',
+            patientName: 'Restored Patient',
+            admissions: [],
+            archives: [
+              {
+                id: 'arc-restored',
+                archiveStatus: AdmissionArchiveStatus.RESTORED,
+                archiveBucket: 'bsf-archive-preprod',
+                sidecarKey: 'archives/preprod/2025/05/deleted/metadata_ep1.json.enc',
+                sidecarChecksumSha256: 'abc',
+                episodeId: 'ep-restored',
+              },
+            ],
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const storage = {
+      loadConfig: vi.fn().mockReturnValue({
+        environment: 'preprod',
+        bucket: 'bsf-archive-preprod',
+        encryptionKey: parseAdmissionArchiveEncryptionKey('1'.repeat(64)),
+      }),
+      downloadArchiveObject: downloadMock,
+    } as unknown as AdmissionArchiveStorageService;
+
+    const service = new AdmissionEpisodesService(
+      prisma,
+      storage,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const summary = await service.syncAllEpisodes(ACTOR, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(summary.archivesScanned).toBe(0);
+    expect(summary.archivesFailed).toBe(0);
   });
 });

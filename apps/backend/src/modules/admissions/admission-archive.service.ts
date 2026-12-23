@@ -55,8 +55,12 @@ import {
   retryArchiveOperation,
 } from './admission-archive-retry.util.js';
 import {
+  buildPreviousTreatmentPeriodsFromEpisodes,
   extractEpisodeFieldsFromPatientRecord,
+  findOverlappingEpisode,
+  formatEpisodeOverlapMessage,
   resequencePatientEpisodes,
+  serializeEpisodeForArchive,
   syncPreviousPeriodsToEpisodes,
 } from './admission-episodes.util.js';
 import {
@@ -242,7 +246,7 @@ export class AdmissionArchiveService {
     private readonly prisma: PrismaService,
     private readonly archiveStorage: AdmissionArchiveStorageService,
     private readonly auditLogs: AuditLogsService,
-  ) {}
+  ) { }
 
   private async safeCreateOperation(
     data: Prisma.AdmissionArchiveOperationUncheckedCreateInput,
@@ -442,7 +446,11 @@ export class AdmissionArchiveService {
         },
         update: {
           admissionStatus: 'Discharged',
+          admissionDate: record.admissionDate,
           dischargeDate: effectiveDischargeDate,
+          fatherName: record.fatherName,
+          fullAddress: record.fullAddress,
+          assignedRoomBedNo: record.assignedRoomBedNo,
           guardianName: record.guardianName,
           guardianPhoneNumber: record.guardianPhoneNumber,
           guardianEmail: record.guardianEmail,
@@ -460,8 +468,8 @@ export class AdmissionArchiveService {
 
       const activeEpisode = record.currentEpisodeId
         ? await tx.admissionEpisode.findUnique({
-            where: { id: record.currentEpisodeId },
-          })
+          where: { id: record.currentEpisodeId },
+        })
         : null;
 
       let ensuredEpisode = activeEpisode;
@@ -485,7 +493,23 @@ export class AdmissionArchiveService {
         });
       }
 
-      return { profile: syncedProfile, episode: ensuredEpisode };
+      // Sync prior periods & resequence BEFORE building B2 keys and sidecar
+      // so the uploaded object key and sidecar sequence always match PostgreSQL.
+      await syncPreviousPeriodsToEpisodes(tx, {
+        patientAccountId: syncedProfile.id,
+        patientId: record.patientId,
+        patientName: record.patientName,
+        previousTreatmentPeriods: record.previousTreatmentPeriods,
+        excludeEpisodeId: ensuredEpisode.id,
+        source: 'ARCHIVE_SYNC',
+        resequence: true,
+      });
+
+      const refreshedEpisode = await tx.admissionEpisode.findUnique({
+        where: { id: ensuredEpisode.id },
+      });
+
+      return { profile: syncedProfile, episode: refreshedEpisode ?? ensuredEpisode };
     });
 
     // Concurrency guard (§4, §13): Block concurrent ARCHIVING or RESTORE_PENDING
@@ -521,6 +545,25 @@ export class AdmissionArchiveService {
       );
     }
 
+    const allPatientEpisodes =
+      typeof this.prisma.admissionEpisode?.findMany === 'function'
+        ? await this.prisma.admissionEpisode.findMany({
+            where: { patientAccountId: profile.id },
+            orderBy: [{ episodeSequence: 'asc' }, { admissionDate: 'asc' }],
+          })
+        : [];
+
+    const consolidatedPreviousPeriods =
+      allPatientEpisodes.length > 0
+        ? buildPreviousTreatmentPeriodsFromEpisodes(
+            allPatientEpisodes.map((ep) => ({
+              ...ep,
+              isHistorical: ep.id !== episode.id,
+            })),
+            episode.id,
+          )
+        : normalizePreviousTreatmentPeriods(record.previousTreatmentPeriods);
+
     const { archiveKey, sidecarKey } = buildAdmissionArchiveKeys({
       environment: storageCfg.environment,
       dischargeDate: effectiveDischargeDate,
@@ -532,6 +575,10 @@ export class AdmissionArchiveService {
     const patientSnapshot = {
       ...record,
       dischargeDate: effectiveDischargeDate,
+      previousTreatmentPeriods:
+        consolidatedPreviousPeriods.length > 0
+          ? consolidatedPreviousPeriods
+          : record.previousTreatmentPeriods,
       patientAccountId: profile.id,
       currentEpisodeId: episode.id,
       needsDateReview: false,
@@ -558,6 +605,13 @@ export class AdmissionArchiveService {
         admissionDate: record.admissionDate.toISOString().slice(0, 10),
         dischargeDate: effectiveDischargeDate.toISOString().slice(0, 10),
       },
+      ...(allPatientEpisodes.length > 0
+        ? {
+            episodes: allPatientEpisodes.map((ep) =>
+              serializeEpisodeForArchive(ep),
+            ),
+          }
+        : {}),
     };
     const encryptedSidecar = encryptArchiveSidecar(
       sidecarPayload,
@@ -591,12 +645,12 @@ export class AdmissionArchiveService {
 
     const indexRow = existingByEpisode
       ? await this.prisma.patientArchiveIndex.update({
-          where: { id: existingByEpisode.id },
-          data: indexData,
-        })
+        where: { id: existingByEpisode.id },
+        data: indexData,
+      })
       : await this.prisma.patientArchiveIndex.create({
-          data: indexData,
-        });
+        data: indexData,
+      });
 
     const operationId = await this.safeCreateOperation({
       archiveId: indexRow.id,
@@ -656,9 +710,9 @@ export class AdmissionArchiveService {
       const failNote =
         orphanKeys.length > 0
           ? `${msg} | Orphaned B2 cleanup pending: ${orphanKeys.join(', ')}`.slice(
-              0,
-              500,
-            )
+            0,
+            500,
+          )
           : msg.slice(0, 500);
 
       await this.prisma.patientArchiveIndex.update({
@@ -697,7 +751,11 @@ export class AdmissionArchiveService {
       await tx.admissionEpisode.update({
         where: { id: episode.id },
         data: {
+          patientId: record.patientId,
+          patientName: record.patientName,
+          admissionDate: record.admissionDate,
           isCurrentActive: false,
+          isHistorical: false,
           admissionStatus: 'Discharged',
           dischargeDate: effectiveDischargeDate,
           totalTreatmentDays: epFields.totalTreatmentDays,
@@ -715,9 +773,9 @@ export class AdmissionArchiveService {
           medicationRecords: epFields.medicationRecords,
           ...(epFields.clinicalSnapshotJson
             ? {
-                clinicalSnapshotJson:
-                  epFields.clinicalSnapshotJson as unknown as Prisma.InputJsonValue,
-              }
+              clinicalSnapshotJson:
+                epFields.clinicalSnapshotJson as unknown as Prisma.InputJsonValue,
+            }
             : {}),
         },
       });
@@ -780,27 +838,27 @@ export class AdmissionArchiveService {
       ...(query.archiveStatus ? { archiveStatus: query.archiveStatus } : {}),
       ...(query.search
         ? {
-            OR: [
-              {
-                patientName: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
+          OR: [
+            {
+              patientName: {
+                contains: query.search,
+                mode: 'insensitive',
               },
-              {
-                patientId: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
+            },
+            {
+              patientId: {
+                contains: query.search,
+                mode: 'insensitive',
               },
-              {
-                guardianName: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
+            },
+            {
+              guardianName: {
+                contains: query.search,
+                mode: 'insensitive',
               },
-            ],
-          }
+            },
+          ],
+        }
         : {}),
     };
 
@@ -843,21 +901,21 @@ export class AdmissionArchiveService {
       ...(dateRange ? { initiatedAt: dateRange } : {}),
       ...(query.search
         ? {
-            OR: [
-              {
-                patientName: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
+          OR: [
+            {
+              patientName: {
+                contains: query.search,
+                mode: 'insensitive',
               },
-              {
-                patientId: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
+            },
+            {
+              patientId: {
+                contains: query.search,
+                mode: 'insensitive',
               },
-            ],
-          }
+            },
+          ],
+        }
         : {}),
     };
 
@@ -900,8 +958,8 @@ export class AdmissionArchiveService {
       : [];
     const metadata =
       row.metadataJson &&
-      typeof row.metadataJson === 'object' &&
-      !Array.isArray(row.metadataJson)
+        typeof row.metadataJson === 'object' &&
+        !Array.isArray(row.metadataJson)
         ? (row.metadataJson as Record<string, unknown>)
         : null;
 
@@ -910,6 +968,51 @@ export class AdmissionArchiveService {
       orphanedB2Keys: orphaned,
       metadataJson: metadata,
     };
+  }
+
+  private async loadDossierFinanceContext(indexRow: {
+    archiveBucket: string;
+    dischargeDate: Date;
+    patientName: string;
+    patientId: string;
+  }) {
+    let financeSummary: ReturnType<typeof computeFinanceSummary> | undefined;
+    let liveTransactionsCount: number | undefined;
+    if (
+      typeof this.prisma.patientFinancialTransaction?.findMany === 'function'
+    ) {
+      const txRows = await this.prisma.patientFinancialTransaction.findMany({
+        where: { patientName: indexRow.patientName },
+        select: {
+          transactionType: true,
+          transactionAmountInr: true,
+          status: true,
+        },
+      });
+      financeSummary = computeFinanceSummary(txRows);
+      liveTransactionsCount = txRows.length;
+    }
+
+    let hasFinanceArchive = false;
+    if (typeof this.archiveStorage.archiveObjectExists === 'function') {
+      try {
+        const storageCfg = this.archiveStorage.loadConfig();
+        const cfgForRead = { ...storageCfg, bucket: indexRow.archiveBucket };
+        const financeArchiveKey = buildFinanceRetentionArchiveKey({
+          environment: storageCfg.environment,
+          dischargeDate: indexRow.dischargeDate,
+          patientName: indexRow.patientName,
+          patientId: indexRow.patientId,
+        });
+        hasFinanceArchive = await this.archiveStorage
+          .archiveObjectExists(cfgForRead, financeArchiveKey)
+          .catch(() => false);
+      } catch {
+        hasFinanceArchive = false;
+      }
+    }
+
+    return { financeSummary, liveTransactionsCount, hasFinanceArchive };
   }
 
   async viewArchiveDossier(
@@ -935,6 +1038,7 @@ export class AdmissionArchiveService {
           !restoredActive.currentEpisodeId ||
           restoredActive.currentEpisodeId === indexRow.episodeId)
       ) {
+        const financeCtx = await this.loadDossierFinanceContext(indexRow);
         await this.auditLogs.record({
           actorId: actor.id,
           actorEmail: actor.email,
@@ -943,6 +1047,7 @@ export class AdmissionArchiveService {
           resourceId: indexRow.id,
           metadata: {
             patientId: indexRow.patientId,
+            episodeId: indexRow.episodeId ?? null,
             source: 'RESTORED_ACTIVE_TABLE',
           },
           ipAddress: clientInfo.ipAddress,
@@ -952,14 +1057,64 @@ export class AdmissionArchiveService {
           archive: mapArchiveListItem(indexRow),
           readOnly: true,
           source: 'RESTORED_ACTIVE_TABLE',
+          ...financeCtx,
           patient: restoredActive,
         };
       }
-      if (!indexRow.sidecarKey) {
-        throw new NotFoundException(
-          `Archive "${archiveId}" was already restored and its encrypted B2 archive has been permanently deleted under the retention policy.`,
-        );
+
+      // Readmission-restored or subsequently re-archived: the B2 archive pair is
+      // permanently deleted after restore, so serve the preserved PostgreSQL episode
+      // snapshot instead of attempting to fetch a deleted B2 sidecar.
+      if (
+        indexRow.episodeId &&
+        typeof this.prisma.admissionEpisode?.findUnique === 'function'
+      ) {
+        const epRow = await this.prisma.admissionEpisode.findUnique({
+          where: { id: indexRow.episodeId },
+        });
+        const snapshot =
+          epRow?.clinicalSnapshotJson &&
+            typeof epRow.clinicalSnapshotJson === 'object' &&
+            !Array.isArray(epRow.clinicalSnapshotJson)
+            ? (epRow.clinicalSnapshotJson as Record<string, unknown>)
+            : null;
+        if (epRow && snapshot) {
+          const financeCtx = await this.loadDossierFinanceContext(indexRow);
+          await this.auditLogs.record({
+            actorId: actor.id,
+            actorEmail: actor.email,
+            action: 'ADMISSION_ARCHIVE_VIEWED',
+            resourceType: 'PATIENT_ADMISSION_ARCHIVE',
+            resourceId: indexRow.id,
+            metadata: {
+              patientId: indexRow.patientId,
+              episodeId: indexRow.episodeId,
+              source: 'RESTORED_EPISODE_SNAPSHOT',
+            },
+            ipAddress: clientInfo.ipAddress,
+            userAgent: clientInfo.userAgent,
+          });
+          return {
+            archive: mapArchiveListItem(indexRow),
+            readOnly: true,
+            source: 'RESTORED_EPISODE_SNAPSHOT',
+            episode: {
+              id: epRow.id,
+              episodeSequence: epRow.episodeSequence,
+              admissionDate: epRow.admissionDate.toISOString().slice(0, 10),
+              dischargeDate: epRow.dischargeDate
+                ? epRow.dischargeDate.toISOString().slice(0, 10)
+                : indexRow.dischargeDate.toISOString().slice(0, 10),
+            },
+            ...financeCtx,
+            patient: snapshot,
+          };
+        }
       }
+
+      throw new NotFoundException(
+        `Archive for "${indexRow.patientName}" (${indexRow.patientId}) has already been restored and its encrypted Backblaze B2 archive has been permanently deleted.`,
+      );
     }
 
     if (!indexRow.sidecarKey) {
@@ -1300,9 +1455,9 @@ export class AdmissionArchiveService {
           b2Deleted: failedKeys.length === 0,
           ...(failedKeys.length > 0
             ? {
-                b2CleanupPending: true,
-                b2CleanupWarning: `Restored to active PostgreSQL Admissions, but deleting the B2 archive failed for: ${failedKeys.map((f) => `${f.key} (${f.error})`).join('; ')}. Automatic retry has been scheduled.`,
-              }
+              b2CleanupPending: true,
+              b2CleanupWarning: `Restored to active PostgreSQL Admissions, but deleting the B2 archive failed for: ${failedKeys.map((f) => `${f.key} (${f.error})`).join('; ')}. Automatic retry has been scheduled.`,
+            }
             : {}),
         };
       }
@@ -1448,10 +1603,44 @@ export class AdmissionArchiveService {
           `Readmission Date (${requestedDateStr}) cannot be in the future (today IST is ${todayIstIso}).`,
         );
       }
-      if (parsedReqDate.getTime() < previousDischargeDate.getTime()) {
+      if (parsedReqDate.getTime() <= previousDischargeDate.getTime()) {
         throw new BadRequestException(
-          `Readmission Date (${requestedDateStr}) cannot be earlier than the previous Discharge Date (${previousDischargeDateIso}).`,
+          `Readmission Date (${requestedDateStr}) must be after the previous Discharge Date (${previousDischargeDateIso}) to avoid overlapping episodes.`,
         );
+      }
+      if (
+        indexRow.patientAccountId &&
+        typeof this.prisma.admissionEpisode?.findMany === 'function'
+      ) {
+        const siblingEpisodes = await this.prisma.admissionEpisode.findMany({
+          where: { patientAccountId: indexRow.patientAccountId },
+          select: {
+            id: true,
+            episodeSequence: true,
+            admissionDate: true,
+            dischargeDate: true,
+          },
+        });
+        const conflict = findOverlappingEpisode(
+          { admissionDate: requestedDateStr, dischargeDate: null },
+          siblingEpisodes.map((ep) => ({
+            id: ep.id,
+            episodeSequence: ep.episodeSequence,
+            admissionDate: ep.admissionDate.toISOString().slice(0, 10),
+            dischargeDate: ep.dischargeDate
+              ? ep.dischargeDate.toISOString().slice(0, 10)
+              : null,
+          })),
+        );
+        if (conflict) {
+          throw new BadRequestException(
+            formatEpisodeOverlapMessage(
+              indexRow.patientName,
+              { admissionDate: requestedDateStr, dischargeDate: null },
+              conflict,
+            ),
+          );
+        }
       }
       targetAdmissionDate = parsedReqDate;
 
@@ -1472,11 +1661,11 @@ export class AdmissionArchiveService {
 
     const updatedPreviousPeriods = isReadmission
       ? appendPreviousTreatmentPeriod(p.previousTreatmentPeriods, {
-          admissionDate: previousAdmissionDateIso,
-          dischargeDate: previousDischargeDateIso,
-          totalTreatmentDays: asNullableInt(p.totalTreatmentDays),
-          reasonForDischarge: asNullableString(p.reasonForDischarge),
-        })
+        admissionDate: previousAdmissionDateIso,
+        dischargeDate: previousDischargeDateIso,
+        totalTreatmentDays: asNullableInt(p.totalTreatmentDays),
+        reasonForDischarge: asNullableString(p.reasonForDischarge),
+      })
       : normalizePreviousTreatmentPeriods(p.previousTreatmentPeriods);
 
     const existingMarker = parseRestorePendingMarker(indexRow.errorMessage);
@@ -1570,11 +1759,11 @@ export class AdmissionArchiveService {
 
     const mergedMedicationRecords = isReadmission
       ? archiveCurrentMedicationsIntoHistory({
-          previousMedicationRecords: asNullableString(p.medicationRecords),
-          previousCurrentMedications: asNullableString(p.currentMedications),
-          previousAdmissionDateIso,
-          previousDischargeDateIso,
-        })
+        previousMedicationRecords: asNullableString(p.medicationRecords),
+        previousCurrentMedications: asNullableString(p.currentMedications),
+        previousAdmissionDateIso,
+        previousDischargeDateIso,
+      })
       : asNullableString(p.medicationRecords);
     const targetCurrentMedications = isReadmission
       ? null
@@ -1842,9 +2031,9 @@ export class AdmissionArchiveService {
               medicationRecords: priorEpisodeFields.medicationRecords,
               ...(priorEpisodeFields.clinicalSnapshotJson
                 ? {
-                    clinicalSnapshotJson:
-                      priorEpisodeFields.clinicalSnapshotJson as unknown as Prisma.InputJsonValue,
-                  }
+                  clinicalSnapshotJson:
+                    priorEpisodeFields.clinicalSnapshotJson as unknown as Prisma.InputJsonValue,
+                }
                 : {}),
             },
           });
@@ -1855,10 +2044,10 @@ export class AdmissionArchiveService {
           const lastSeq =
             typeof tx.admissionEpisode?.findFirst === 'function'
               ? await tx.admissionEpisode.findFirst({
-                  where: { patientAccountId: profile.id },
-                  orderBy: { episodeSequence: 'desc' },
-                  select: { episodeSequence: true },
-                })
+                where: { patientAccountId: profile.id },
+                orderBy: { episodeSequence: 'desc' },
+                select: { episodeSequence: true },
+              })
               : null;
           await tx.admissionEpisode.create({
             data: {
@@ -1888,9 +2077,9 @@ export class AdmissionArchiveService {
               medicationRecords: priorEpisodeFields.medicationRecords,
               ...(priorEpisodeFields.clinicalSnapshotJson
                 ? {
-                    clinicalSnapshotJson:
-                      priorEpisodeFields.clinicalSnapshotJson as unknown as Prisma.InputJsonValue,
-                  }
+                  clinicalSnapshotJson:
+                    priorEpisodeFields.clinicalSnapshotJson as unknown as Prisma.InputJsonValue,
+                }
                 : {}),
             },
           });
@@ -2258,11 +2447,11 @@ export class AdmissionArchiveService {
                   ? formatB2CleanupPendingMarker(1, cleanupFailedKeys)
                   : needsDeferredCleanup
                     ? formatB2CleanupPendingMarker(1, [
-                        {
-                          key: row.archiveKey,
-                          error: 'B2 credentials unavailable during reconcile',
-                        },
-                      ])
+                      {
+                        key: row.archiveKey,
+                        error: 'B2 credentials unavailable during reconcile',
+                      },
+                    ])
                     : null,
             },
           });

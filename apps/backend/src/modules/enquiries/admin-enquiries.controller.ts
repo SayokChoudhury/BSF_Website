@@ -93,27 +93,29 @@ export class AdminEnquiriesController {
   // Must remain declared before `@Get(':id')` so `/export` is not matched as `:id`.
   @Get('export')
   @RequirePermissions('enquiry:export')
-  @ApiProduces('text/csv')
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
   @ApiOperation({
     summary:
-      'Stream filtered enquiries as CSV with formula-injection neutralization',
+      'Stream filtered enquiries as a formatted Excel workbook (.xlsx)',
   })
-  @ApiResponse({ status: 200, description: 'CSV file stream' })
+  @ApiResponse({ status: 200, description: 'Excel (.xlsx) file stream' })
   async exportEnquiries(
     @Query(new ZodValidationPipe(exportEnquiriesQuerySchema))
     query: ExportEnquiriesQueryDto,
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
   ): Promise<StreamableFile> {
-    const { filename, csvContent } =
-      await this.enquiriesService.exportEnquiriesCsv(
+    const { filename, xlsxBuffer } =
+      await this.enquiriesService.exportEnquiriesXlsx(
         query,
         actor,
         extractRequestClientInfo(request),
       );
 
-    return new StreamableFile(Buffer.from(csvContent, 'utf8'), {
-      type: 'text/csv; charset=utf-8',
+    return new StreamableFile(xlsxBuffer, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       disposition: `attachment; filename="${filename}"`,
     });
   }

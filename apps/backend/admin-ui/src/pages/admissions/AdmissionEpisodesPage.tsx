@@ -23,14 +23,6 @@ import {
 } from '@/lib/api-client';
 import type { AdmissionEpisodeView } from '@/types/step42b';
 
-const SOURCE_LABELS: Record<string, string> = {
-  LIVE_ADMISSION: 'Live Admission',
-  PREVIOUS_PERIOD_BACKFILL: 'Prior History',
-  READMISSION_SNAPSHOT: 'Readmission Snapshot',
-  ARCHIVE_SYNC: 'Archive Sync',
-  MANUAL_ENTRY: 'Manual Entry',
-};
-
 export function AdmissionEpisodesPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('admission:write');
@@ -131,8 +123,8 @@ export function AdmissionEpisodesPage() {
             <span>Admission Episodes &amp; Prior History</span>
           </h1>
           <p className="mt-1 text-sm text-[#4A5D5B]">
-            View and edit every previous and current admission episode across
-            current patients, archived patients, and readmitted patients.
+            Current and readmitted patient episodes are shown by default. Use
+            search or the cohort filter to look up archived patients.
           </p>
         </div>
 
@@ -167,7 +159,7 @@ export function AdmissionEpisodesPage() {
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Card className="border-[#D8E3E1]">
           <CardContent className="p-4">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
@@ -175,6 +167,16 @@ export function AdmissionEpisodesPage() {
             </p>
             <p className="mt-1 text-2xl font-bold text-[#1E5F5B] tabular-nums">
               {summary.totalEpisodes}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="border-[#D8E3E1]">
+          <CardContent className="p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
+              Current Active
+            </p>
+            <p className="mt-1 text-2xl font-bold text-[#1E5F5B] tabular-nums">
+              {summary.activeEpisodes}
             </p>
           </CardContent>
         </Card>
@@ -256,7 +258,7 @@ export function AdmissionEpisodesPage() {
                 }}
                 className="h-10 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423]"
               >
-                <option value="all">All Patients</option>
+                <option value="all">Current &amp; Readmitted (Search includes Archived)</option>
                 <option value="multi_episode">
                   Readmitted / Multi-Episode
                 </option>
@@ -327,8 +329,8 @@ export function AdmissionEpisodesPage() {
                   <th className="px-4 py-3">Patient</th>
                   <th className="px-4 py-3">Episode</th>
                   <th className="px-4 py-3">Dates &amp; Duration</th>
-                  <th className="px-4 py-3">Status &amp; Source</th>
-                  <th className="px-4 py-3">Discharge / Counsellor</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Reason / Counsellor</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -395,30 +397,25 @@ export function AdmissionEpisodesPage() {
                         ) : null}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge
-                            variant={
-                              ep.isCurrentActive
-                                ? 'success'
-                                : ep.isHistorical
-                                  ? 'neutral'
-                                  : 'brand'
-                            }
-                          >
-                            {ep.isCurrentActive
-                              ? 'Current Active'
+                        <Badge
+                          variant={
+                            ep.isCurrentActive
+                              ? 'success'
                               : ep.isHistorical
-                                ? 'Historical'
-                                : ep.admissionStatus}
-                          </Badge>
-                          <Badge variant="neutral">
-                            {SOURCE_LABELS[ep.source] ?? ep.source}
-                          </Badge>
-                        </div>
+                                ? 'neutral'
+                                : 'brand'
+                          }
+                        >
+                          {ep.isCurrentActive
+                            ? 'Current Active'
+                            : ep.isHistorical
+                              ? 'Historical'
+                              : ep.admissionStatus}
+                        </Badge>
                       </td>
                       <td className="px-4 py-3 text-[#4A5D5B]">
                         <div className="max-w-[240px] truncate">
-                          {ep.reasonForDischarge || ep.reasonForAdmission || '—'}
+                          {ep.reasonForAdmission || ep.reasonForDischarge || '—'}
                         </div>
                         <div className="text-[11px] text-[#6B7E7C]">
                           {ep.assignedCounsellor || 'No counsellor'}

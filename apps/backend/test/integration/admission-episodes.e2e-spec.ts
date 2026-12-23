@@ -556,6 +556,28 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       clinicalSnapshotJson: expect.objectContaining({ allergies: 'Dust' }),
     });
 
+    // Default list (cohort=all, no search) hides archived-only patients while keeping KPI counts global
+    const defaultList = await request(app.getHttpServer())
+      .get('/api/v1/admin/admissions/episodes?cohort=all&limit=100')
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    const defaultIds = new Set(
+      (defaultList.body.data.items as Array<{ patientId: string }>).map(
+        (i) => i.patientId,
+      ),
+    );
+    expect(defaultIds.has(archivedPatientId)).toBe(false);
+    expect(defaultList.body.data.summary.archivedPatientEpisodes).toBeGreaterThanOrEqual(2);
+
+    // Searching by ID finds archived patients under cohort=all
+    const searchArch = await request(app.getHttpServer())
+      .get(
+        `/api/v1/admin/admissions/episodes?cohort=all&search=${encodeURIComponent(archivedPatientId)}`,
+      )
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(searchArch.body.data.items).toHaveLength(2);
+
     // Verify archived cohort filter works
     const archFilter = await request(app.getHttpServer())
       .get(
@@ -565,7 +587,20 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .expect(200);
     expect(archFilter.body.data.items).toHaveLength(2);
 
-    // Edit the archived patient's historical episode directly
+    // Reject overlapping previous episode creation with 400
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/patients/${archivedPatientId}/episodes`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({
+        admissionDate: '2023-10-15',
+        dischargeDate: '2023-11-15',
+        admissionStatus: 'Discharged',
+      })
+      .expect(400);
+
+    // Edit the archived patient's historical episode directly -> replaces B2 archive object & deletes old keys
     const priorEpId = String(epList.body.data.episodes[0].id);
     const editRes = await request(app.getHttpServer())
       .patch(`/api/v1/admin/admissions/episodes/${priorEpId}`)
@@ -582,6 +617,16 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       aftercarePlan: 'Monthly outpatient check-in',
       counsellorFinalRemarks: 'Cooperative family support',
     });
+
+    const refreshedArchive = await prisma.patientArchiveIndex.findFirstOrThrow({
+      where: { patientAccountId: profile.id, archiveStatus: AdmissionArchiveStatus.ARCHIVED },
+    });
+    expect(refreshedArchive.archiveKey).not.toBe(sqlKey);
+    expect(refreshedArchive.archiveKey).toContain('_r');
+    expect(inMemoryB2.has(refreshedArchive.archiveKey)).toBe(true);
+    expect(inMemoryB2.has(refreshedArchive.sidecarKey!)).toBe(true);
+    expect(inMemoryB2.has(sqlKey)).toBe(false);
+    expect(inMemoryB2.has(sidecarKey)).toBe(false);
   });
 
   it('preserves full prior admission snapshot & earlier periods as separate episodes when readmitting from archive', async () => {

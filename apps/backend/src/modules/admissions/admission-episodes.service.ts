@@ -5,19 +5,34 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AdmissionArchiveStatus, Prisma } from '../../generated/prisma/client.js';
-import { decryptArchiveSidecar } from '../../infrastructure/backup/admission-archive-crypto.util.js';
-import { AdmissionArchiveStorageService } from '../../infrastructure/backup/admission-archive-storage.service.js';
+import {
+  ARCHIVE_ENCRYPTION_KEY_ID,
+  ARCHIVE_FORMAT_VERSION,
+  buildDeterministicAdmissionSql,
+  compressAndEncryptAdmissionSql,
+  decryptArchiveSidecar,
+  encryptArchiveSidecar,
+  type ArchiveSidecarPayload,
+} from '../../infrastructure/backup/admission-archive-crypto.util.js';
+import {
+  AdmissionArchiveStorageService,
+  buildAdmissionArchiveKeys,
+} from '../../infrastructure/backup/admission-archive-storage.service.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
+import { retryArchiveOperation } from './admission-archive-retry.util.js';
 import {
   buildPreviousTreatmentPeriodsFromEpisodes,
   computeInclusiveDays,
   extractEpisodeFieldsFromPatientRecord,
+  findOverlappingEpisode,
+  formatEpisodeOverlapMessage,
   normalizeClinicalSnapshot,
   parseDateOnly,
   resequencePatientEpisodes,
+  serializeEpisodeForArchive,
   syncPreviousPeriodsToEpisodes,
 } from './admission-episodes.util.js';
 import type {
@@ -152,6 +167,14 @@ export class AdmissionEpisodesService {
       cohortFilter = { patientAccountId: { in: [...archivedOnlyAccountIds] } };
     } else if (query.cohort === 'multi_episode') {
       cohortFilter = { patientAccountId: { in: multiEpisodeAccountIds } };
+    } else if (!search && !patientId) {
+      // Default list excludes archived-only patients so thousands of historical
+      // archives do not flood the initial view; search/patientId queries all cohorts.
+      const defaultAccountIds = new Set<string>([
+        ...activeAccountIds,
+        ...multiEpisodeAccountIds.filter((id) => activeAccountIds.has(id)),
+      ]);
+      cohortFilter = { patientAccountId: { in: [...defaultAccountIds] } };
     }
 
     const where: Prisma.AdmissionEpisodeWhereInput = {
@@ -169,7 +192,9 @@ export class AdmissionEpisodesService {
               { patientName: { contains: search, mode: 'insensitive' } },
               { patientId: { contains: search, mode: 'insensitive' } },
               { assignedCounsellor: { contains: search, mode: 'insensitive' } },
+              { reasonForAdmission: { contains: search, mode: 'insensitive' } },
               { reasonForDischarge: { contains: search, mode: 'insensitive' } },
+              { assignedRoomBedNo: { contains: search, mode: 'insensitive' } },
             ],
           }
         : {}),
@@ -355,6 +380,42 @@ export class AdmissionEpisodesService {
 
     const activeAdmission = profile.admissions[0] ?? null;
 
+    const existingEpisodesForOverlap = await this.prisma.admissionEpisode.findMany({
+      where: { patientAccountId: profile.id },
+      select: {
+        id: true,
+        episodeSequence: true,
+        admissionDate: true,
+        dischargeDate: true,
+      },
+    });
+    const overlapConflict = findOverlappingEpisode(
+      {
+        admissionDate: input.admissionDate,
+        dischargeDate: input.dischargeDate ?? null,
+      },
+      existingEpisodesForOverlap.map((ep) => ({
+        id: ep.id,
+        episodeSequence: ep.episodeSequence,
+        admissionDate: ep.admissionDate.toISOString().slice(0, 10),
+        dischargeDate: ep.dischargeDate
+          ? ep.dischargeDate.toISOString().slice(0, 10)
+          : null,
+      })),
+    );
+    if (overlapConflict) {
+      throw new BadRequestException(
+        formatEpisodeOverlapMessage(
+          profile.patientName,
+          {
+            admissionDate: input.admissionDate,
+            dischargeDate: input.dischargeDate ?? null,
+          },
+          overlapConflict,
+        ),
+      );
+    }
+
     const createdId = await this.prisma.$transaction(async (tx) => {
       const latestEp = await tx.admissionEpisode.findFirst({
         where: { patientAccountId: profile.id },
@@ -426,6 +487,10 @@ export class AdmissionEpisodesService {
       return created.id;
     });
 
+    if (!activeAdmission) {
+      await this.replaceArchivedPatientB2Object(profile.id, actor, clientInfo);
+    }
+
     await this.auditLogs.record({
       actorId: actor.id,
       actorEmail: actor.email,
@@ -483,6 +548,41 @@ export class AdmissionEpisodesService {
     ) {
       throw new BadRequestException(
         'Discharge Date cannot be earlier than Admission Date.',
+      );
+    }
+
+    const candidateAdmIso = effectiveAdmissionDate.toISOString().slice(0, 10);
+    const candidateDisIso = effectiveDischargeDate
+      ? effectiveDischargeDate.toISOString().slice(0, 10)
+      : null;
+    const siblingEpisodes = await this.prisma.admissionEpisode.findMany({
+      where: { patientAccountId: existing.patientAccountId },
+      select: {
+        id: true,
+        episodeSequence: true,
+        admissionDate: true,
+        dischargeDate: true,
+      },
+    });
+    const updateOverlap = findOverlappingEpisode(
+      { admissionDate: candidateAdmIso, dischargeDate: candidateDisIso },
+      siblingEpisodes.map((ep) => ({
+        id: ep.id,
+        episodeSequence: ep.episodeSequence,
+        admissionDate: ep.admissionDate.toISOString().slice(0, 10),
+        dischargeDate: ep.dischargeDate
+          ? ep.dischargeDate.toISOString().slice(0, 10)
+          : null,
+      })),
+      existing.id,
+    );
+    if (updateOverlap) {
+      throw new BadRequestException(
+        formatEpisodeOverlapMessage(
+          existing.patientName,
+          { admissionDate: candidateAdmIso, dischargeDate: candidateDisIso },
+          updateOverlap,
+        ),
       );
     }
 
@@ -659,6 +759,22 @@ export class AdmissionEpisodesService {
         }
       }
     });
+
+    if (
+      typeof this.prisma.patientAdmission?.findFirst === 'function'
+    ) {
+      const hasActive = await this.prisma.patientAdmission.findFirst({
+        where: { patientAccountId: existing.patientAccountId },
+        select: { patientName: true },
+      });
+      if (!hasActive) {
+        await this.replaceArchivedPatientB2Object(
+          existing.patientAccountId,
+          actor,
+          clientInfo,
+        );
+      }
+    }
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -849,11 +965,10 @@ export class AdmissionEpisodesService {
       }
 
       // 2. Sync encrypted B2 archive sidecars (previousTreatmentPeriods + full snapshot)
+      // Only scan active ARCHIVED records — RESTORED archives have their B2 objects
+      // permanently deleted once restored into PostgreSQL.
       for (const archive of profile.archives) {
-        if (
-          archive.archiveStatus !== AdmissionArchiveStatus.ARCHIVED &&
-          archive.archiveStatus !== AdmissionArchiveStatus.RESTORED
-        ) {
+        if (archive.archiveStatus !== AdmissionArchiveStatus.ARCHIVED) {
           continue;
         }
         if (!archive.sidecarKey) continue;
@@ -982,5 +1097,246 @@ export class AdmissionEpisodesService {
     }
 
     return summary;
+  }
+
+  /**
+   * Rebuilds and replaces the encrypted Backblaze B2 archive object pair for an
+   * archived patient after a previous episode is added or edited, so the archive
+   * always contains all episode records. Uploads the new object FIRST, updates
+   * `patient_archive_index`, then deletes the older object(s) with retry.
+   */
+  private async replaceArchivedPatientB2Object(
+    patientAccountId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<void> {
+    if (
+      typeof this.prisma.patientArchiveIndex?.findFirst !== 'function' ||
+      typeof this.archiveStorage?.uploadArchivePair !== 'function'
+    ) {
+      return;
+    }
+
+    const activeArchive = await this.prisma.patientArchiveIndex.findFirst({
+      where: {
+        patientAccountId,
+        archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+      },
+      orderBy: [{ dischargeDate: 'desc' }, { archivedAt: 'desc' }],
+    });
+    if (!activeArchive) {
+      return;
+    }
+
+    let storageCfg: ReturnType<AdmissionArchiveStorageService['loadConfig']>;
+    try {
+      storageCfg = this.archiveStorage.loadConfig();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Skipped B2 archive replacement for archiveId=${activeArchive.id}: ${msg}`,
+      );
+      return;
+    }
+
+    const cfgForArchive = { ...storageCfg, bucket: activeArchive.archiveBucket };
+    const oldArchiveKey = activeArchive.archiveKey;
+    const oldSidecarKey = activeArchive.sidecarKey;
+
+    const allEpisodes = await this.prisma.admissionEpisode.findMany({
+      where: { patientAccountId },
+      orderBy: [{ episodeSequence: 'asc' }, { admissionDate: 'asc' }],
+    });
+    if (allEpisodes.length === 0) {
+      return;
+    }
+
+    const primaryEpisode =
+      (activeArchive.episodeId
+        ? allEpisodes.find((ep) => ep.id === activeArchive.episodeId)
+        : undefined) ?? allEpisodes[allEpisodes.length - 1];
+
+    let existingPatientSnapshot: Record<string, unknown> = {};
+    if (oldSidecarKey) {
+      try {
+        const encryptedSidecar = await this.archiveStorage.downloadArchiveObject(
+          cfgForArchive,
+          oldSidecarKey,
+        );
+        const decoded = decryptArchiveSidecar(
+          encryptedSidecar,
+          storageCfg.encryptionKey,
+          activeArchive.sidecarChecksumSha256,
+        );
+        existingPatientSnapshot = { ...(decoded.patient ?? {}) };
+      } catch (err) {
+        this.logger.warn(
+          `Could not read existing sidecar ${oldSidecarKey} before archive replacement; reconstructing from DB episodes: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    const baseFromSnapshot =
+      normalizeClinicalSnapshot(primaryEpisode.clinicalSnapshotJson) ?? {};
+    const consolidatedPreviousPeriods =
+      buildPreviousTreatmentPeriodsFromEpisodes(
+        allEpisodes.map((ep) => ({
+          ...ep,
+          isHistorical: ep.id !== primaryEpisode.id,
+        })),
+        primaryEpisode.id,
+      );
+
+    const dischargeDateForKey =
+      primaryEpisode.dischargeDate ?? activeArchive.dischargeDate;
+    const mergedPatientSnapshot: Record<string, unknown> = {
+      ...baseFromSnapshot,
+      ...existingPatientSnapshot,
+      patientId: primaryEpisode.patientId,
+      patientName: primaryEpisode.patientName,
+      admissionDate: primaryEpisode.admissionDate.toISOString().slice(0, 10),
+      dischargeDate: dischargeDateForKey.toISOString().slice(0, 10),
+      admissionStatus: primaryEpisode.admissionStatus,
+      totalTreatmentDays: primaryEpisode.totalTreatmentDays,
+      reasonForDischarge: primaryEpisode.reasonForDischarge,
+      assignedCounsellor: primaryEpisode.assignedCounsellor,
+      assignedRoomBedNo: primaryEpisode.assignedRoomBedNo,
+      previousTreatmentPeriods: consolidatedPreviousPeriods,
+      patientAccountId,
+      currentEpisodeId: primaryEpisode.id,
+      needsDateReview: false,
+      dateReviewNote: null,
+    };
+
+    const sqlText = buildDeterministicAdmissionSql(mergedPatientSnapshot);
+    const encryptedSql = compressAndEncryptAdmissionSql(
+      sqlText,
+      storageCfg.encryptionKey,
+    );
+
+    const replacedAt = new Date();
+    const sidecarPayload: ArchiveSidecarPayload = {
+      archiveFormatVersion: ARCHIVE_FORMAT_VERSION,
+      encryptionKeyId: ARCHIVE_ENCRYPTION_KEY_ID,
+      archivedAtIso: replacedAt.toISOString(),
+      patient: mergedPatientSnapshot,
+      episode: {
+        id: primaryEpisode.id,
+        episodeSequence: primaryEpisode.episodeSequence,
+        admissionDate: primaryEpisode.admissionDate.toISOString().slice(0, 10),
+        dischargeDate: dischargeDateForKey.toISOString().slice(0, 10),
+      },
+      episodes: allEpisodes.map((ep) => serializeEpisodeForArchive(ep)),
+    };
+    const encryptedSidecar = encryptArchiveSidecar(
+      sidecarPayload,
+      storageCfg.encryptionKey,
+    );
+
+    const { archiveKey: newArchiveKey, sidecarKey: newSidecarKey } =
+      buildAdmissionArchiveKeys({
+        environment: storageCfg.environment,
+        dischargeDate: dischargeDateForKey,
+        patientName: primaryEpisode.patientName,
+        patientId: primaryEpisode.patientId,
+        episodeSequence: primaryEpisode.episodeSequence,
+        revision: replacedAt.getTime(),
+      });
+
+    // 1. Upload & verify NEW archive pair BEFORE touching DB or deleting old object.
+    await retryArchiveOperation(
+      () =>
+        this.archiveStorage.uploadArchivePair(cfgForArchive, {
+          archiveKey: newArchiveKey,
+          archiveBuffer: encryptedSql.encryptedBuffer,
+          archiveSha256: encryptedSql.encryptedSha256,
+          sidecarKey: newSidecarKey,
+          sidecarBuffer: encryptedSidecar.encryptedBuffer,
+          sidecarSha256: encryptedSidecar.encryptedSha256,
+        }),
+      { maxAttempts: 3, baseDelayMs: 250 },
+    );
+
+    // 2. Atomically repoint patient_archive_index to the NEW object keys.
+    await this.prisma.patientArchiveIndex.update({
+      where: { id: activeArchive.id },
+      data: {
+        episodeId: primaryEpisode.id,
+        archiveKey: newArchiveKey,
+        sidecarKey: newSidecarKey,
+        archiveChecksumSha256: encryptedSql.encryptedSha256,
+        sidecarChecksumSha256: encryptedSidecar.encryptedSha256,
+        admissionDate: primaryEpisode.admissionDate,
+        dischargeDate: dischargeDateForKey,
+        archivedAt: replacedAt,
+        errorMessage: null,
+      },
+    });
+
+    // 3. Delete OLD archive object pair from B2 storage with retry.
+    let oldKeysDeleted = true;
+    let remainingFailed: Array<{ key: string; error: string }> = [];
+    const keysToDelete = {
+      archiveKey: oldArchiveKey !== newArchiveKey ? oldArchiveKey : null,
+      sidecarKey:
+        oldSidecarKey && oldSidecarKey !== newSidecarKey ? oldSidecarKey : null,
+    };
+
+    if (
+      (keysToDelete.archiveKey || keysToDelete.sidecarKey) &&
+      typeof this.archiveStorage.deleteArchivePair === 'function'
+    ) {
+      let pendingArchiveKey = keysToDelete.archiveKey;
+      let pendingSidecarKey = keysToDelete.sidecarKey;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        if (!pendingArchiveKey && !pendingSidecarKey) break;
+        const delRes = await this.archiveStorage.deleteArchivePair(
+          cfgForArchive,
+          { archiveKey: pendingArchiveKey, sidecarKey: pendingSidecarKey },
+        );
+        remainingFailed = delRes?.failedKeys ?? [];
+        if (remainingFailed.length === 0) break;
+        const failedSet = new Set(remainingFailed.map((f) => f.key));
+        pendingArchiveKey =
+          pendingArchiveKey && failedSet.has(pendingArchiveKey)
+            ? pendingArchiveKey
+            : null;
+        pendingSidecarKey =
+          pendingSidecarKey && failedSet.has(pendingSidecarKey)
+            ? pendingSidecarKey
+            : null;
+        if (attempt < 3) {
+          await new Promise<void>((resolve) =>
+            setTimeout(resolve, 250 * attempt),
+          );
+        }
+      }
+      oldKeysDeleted = remainingFailed.length === 0;
+      if (!oldKeysDeleted) {
+        this.logger.warn(
+          `Old B2 archive deletion failed after retries for archiveId=${activeArchive.id}: ${remainingFailed.map((f) => `${f.key} (${f.error})`).join('; ')}`,
+        );
+      }
+    }
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ADMISSION_ARCHIVE_REPLACED',
+      resourceType: 'PATIENT_ADMISSION_ARCHIVE',
+      resourceId: activeArchive.id,
+      metadata: {
+        patientId: primaryEpisode.patientId,
+        oldArchiveKey,
+        oldSidecarKey,
+        newArchiveKey,
+        newSidecarKey,
+        episodeCount: allEpisodes.length,
+        oldKeysDeleted,
+        failedOldKeys: remainingFailed.map((f) => f.key),
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
   }
 }

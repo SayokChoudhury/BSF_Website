@@ -18,6 +18,7 @@ import {
   paiseToInrDecimalString,
 } from './financial-statement-calculator.util.js';
 import {
+  formatIstDateMedium,
   formatIstYyyyMmDd,
   getCalendarMonthPeriod,
   getPreviousCalendarMonthPeriod,
@@ -851,8 +852,23 @@ export async function createSinglePatientStatementJobInDb(
   });
 
   const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
-  const periodStartDateOnly = formatIstYyyyMmDd(period.periodStart);
-  const periodEndDateOnly = formatIstYyyyMmDd(period.periodEnd);
+  const currentEpisodeStart = parseIstDateBoundary(admissionDateOnly, false);
+  const previousPeriods = normalizePreviousTreatmentPeriods(
+    patient.previousTreatmentPeriods,
+  );
+  const isReadmittedPatient = previousPeriods.length > 0;
+  const effectivePeriod: ResolvedStatementPeriod =
+    isFinalSettlement &&
+    isReadmittedPatient &&
+    period.periodStart.getTime() < currentEpisodeStart.getTime()
+      ? {
+          ...period,
+          periodStart: currentEpisodeStart,
+          periodLabel: `${formatIstDateMedium(currentEpisodeStart)} – ${formatIstDateMedium(period.periodEnd)}`,
+        }
+      : period;
+  const periodStartDateOnly = formatIstYyyyMmDd(effectivePeriod.periodStart);
+  const periodEndDateOnly = formatIstYyyyMmDd(effectivePeriod.periodEnd);
   if (!isFinalSettlement) {
     const readmissionCutoff = resolveSameMonthReadmissionCutoff(patient);
     const txCountInPeriod =
@@ -862,21 +878,21 @@ export async function createSinglePatientStatementJobInDb(
               where: {
                 patientName: patient.patientName,
                 transactionDate: {
-                  gte: period.periodStart,
-                  lte: period.periodEnd,
+                  gte: effectivePeriod.periodStart,
+                  lte: effectivePeriod.periodEnd,
                 },
               },
               select: { transactionDate: true, createdAt: true },
             }),
             patient,
-            period,
+            effectivePeriod,
           ).length
         : await prisma.patientFinancialTransaction.count({
             where: {
               patientName: patient.patientName,
               transactionDate: {
-                gte: period.periodStart,
-                lte: period.periodEnd,
+                gte: effectivePeriod.periodStart,
+                lte: effectivePeriod.periodEnd,
               },
             },
           });
@@ -893,16 +909,16 @@ export async function createSinglePatientStatementJobInDb(
   }
 
   const stmtIdempotencyKey = isFinalSettlement
-    ? `STMT:DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(period.periodEnd)}`
-    : `STMT:INDIVIDUAL:${patient.patientId}:${period.preset}:${formatIstYyyyMmDd(period.periodStart)}:${formatIstYyyyMmDd(period.periodEnd)}:${randomUUID().slice(0, 8)}`;
+    ? `STMT:DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}`
+    : `STMT:INDIVIDUAL:${patient.patientId}:${effectivePeriod.preset}:${formatIstYyyyMmDd(effectivePeriod.periodStart)}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}:${randomUUID().slice(0, 8)}`;
 
   if (!isFinalSettlement) {
     const existingPending = await prisma.invoiceJob.findFirst({
       where: {
         statement: {
           patientName: patient.patientName,
-          periodStart: period.periodStart,
-          periodEnd: period.periodEnd,
+          periodStart: effectivePeriod.periodStart,
+          periodEnd: effectivePeriod.periodEnd,
         },
         OR: [
           {
@@ -970,25 +986,37 @@ export async function createSinglePatientStatementJobInDb(
     orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
   });
   const transactions = isFinalSettlement
-    ? rawTransactions
-    : filterTransactionsForStatement(rawTransactions, patient, period);
+    ? isReadmittedPatient
+      ? rawTransactions.filter(
+          (tx) => tx.transactionDate.getTime() >= currentEpisodeStart.getTime(),
+        )
+      : rawTransactions
+    : filterTransactionsForStatement(rawTransactions, patient, effectivePeriod);
+
+  if (isFinalSettlement && transactions.length === 0) {
+    throw new Error(
+      isReadmittedPatient
+        ? `No financial transactions exist for "${patient.patientName}" in the current treatment period (from ${admissionDateOnly}). Final Discharge Settlement requires at least 1 transaction in the current treatment episode.`
+        : `No financial transactions exist for "${patient.patientName}". Final Discharge Settlement requires at least 1 transaction stored in the database.`,
+    );
+  }
 
   const snapshot = calculatePatientStatementSnapshot({
     statementNumber: buildStatementNumber(
       isFinalSettlement ? 'FNL' : 'STMT',
-      period.billingYearMonth,
+      effectivePeriod.billingYearMonth,
       patient.patientId,
     ),
     versionNumber: 1,
     generatedAt: now,
     isFinalSettlement,
     patient,
-    period,
+    period: effectivePeriod,
     transactions,
   });
 
   const batchIdempotencyKey = isFinalSettlement
-    ? `DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(period.periodEnd)}`
+    ? `DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}`
     : `INDIVIDUAL:${patient.patientId}:${randomUUID()}`;
 
   const batch = await prisma.invoiceBatch.create({
@@ -997,9 +1025,9 @@ export async function createSinglePatientStatementJobInDb(
       batchType: isFinalSettlement
         ? StatementBatchType.DISCHARGE_SETTLEMENT
         : StatementBatchType.INDIVIDUAL_MANUAL,
-      billingYearMonth: period.billingYearMonth,
-      periodStart: period.periodStart,
-      periodEnd: period.periodEnd,
+      billingYearMonth: effectivePeriod.billingYearMonth,
+      periodStart: effectivePeriod.periodStart,
+      periodEnd: effectivePeriod.periodEnd,
       triggerSource,
       triggeredById,
       status: StatementBatchStatus.PENDING,
@@ -1018,7 +1046,7 @@ export async function createSinglePatientStatementJobInDb(
   const created = await persistStatementAndJob(prisma, {
     batchId: batch.id,
     jobType: isFinalSettlement ? 'DISCHARGE_SETTLEMENT' : 'GENERATE_STATEMENT',
-    statementPeriodType: periodTypeMap[period.preset],
+    statementPeriodType: periodTypeMap[effectivePeriod.preset],
     stmtIdempotencyKey,
     snapshot,
     triggerSource,

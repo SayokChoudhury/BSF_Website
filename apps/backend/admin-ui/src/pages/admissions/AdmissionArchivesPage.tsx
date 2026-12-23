@@ -33,6 +33,15 @@ import type {
   ArchivedFinanceLedgerResponse,
 } from '@/types/step42b';
 
+const DOSSIER_SOURCE_LABELS: Record<
+  AdmissionArchiveDetailResponse['source'],
+  string
+> = {
+  B2_ENCRYPTED_SIDECAR: 'B2 Encrypted Archive',
+  RESTORED_ACTIVE_TABLE: 'Restored Live Record',
+  RESTORED_EPISODE_SNAPSHOT: 'Preserved Episode Snapshot',
+};
+
 function archiveStatusBadgeVariant(status: AdmissionArchiveListItemView['archiveStatus']) {
   if (status === 'ARCHIVED') return 'brand' as const;
   if (status === 'RESTORED') return 'success' as const;
@@ -127,7 +136,7 @@ export function AdmissionArchivesPage() {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : 'Failed to decrypt archived patient dossier.',
+          : 'Failed to load patient dossier.',
       );
     } finally {
       setLoadingDetail(false);
@@ -193,8 +202,8 @@ export function AdmissionArchivesPage() {
     if (readmissionDate > todayIst) {
       return `Readmission Date cannot be in the future (today IST is ${todayIst}).`;
     }
-    if (readmissionDate < restoreTarget.dischargeDate) {
-      return `Readmission Date cannot be earlier than the previous Discharge Date (${restoreTarget.dischargeDate}).`;
+    if (readmissionDate <= restoreTarget.dischargeDate) {
+      return `Readmission Date must be after the previous Discharge Date (${restoreTarget.dischargeDate}) to avoid overlapping episodes.`;
     }
     return null;
   }, [restoreTarget, restoreMode, readmissionDate, todayIst]);
@@ -386,7 +395,10 @@ export function AdmissionArchivesPage() {
                     Episode #{viewingDetail.archive.episodeSequence}
                   </Badge>
                 ) : null}
-                <Badge variant="neutral">{viewingDetail.source}</Badge>
+                <Badge variant="neutral">
+                  {DOSSIER_SOURCE_LABELS[viewingDetail.source] ??
+                    viewingDetail.source}
+                </Badge>
               </CardTitle>
               <p className="mt-1 text-xs text-[#4A5D5B]">
                 Admitted {viewingDetail.archive.admissionDate} · Discharged{' '}
@@ -410,6 +422,41 @@ export function AdmissionArchivesPage() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-4 pt-4">
+            {viewingDetail.source === 'RESTORED_ACTIVE_TABLE' ? (
+              <Alert variant="info" className="text-xs">
+                <span>
+                  This archive has been restored and its encrypted Backblaze B2
+                  copy has been permanently deleted. Showing the live record
+                  from{' '}
+                  <Link
+                    to={`/admissions/${encodeURIComponent(viewingDetail.archive.patientName)}`}
+                    className="font-semibold underline hover:text-[#1A2423]"
+                  >
+                    Active Admissions
+                  </Link>
+                  .
+                </span>
+              </Alert>
+            ) : viewingDetail.source === 'RESTORED_EPISODE_SNAPSHOT' ? (
+              <Alert variant="info" className="text-xs">
+                <span>
+                  This archive has been restored and its encrypted Backblaze B2
+                  copy has been permanently deleted. Showing the preserved
+                  read-only snapshot for{' '}
+                  {viewingDetail.episode?.episodeSequence
+                    ? `Episode #${viewingDetail.episode.episodeSequence}`
+                    : 'this episode'}{' '}
+                  from PostgreSQL. You can also view or manage stays in{' '}
+                  <Link
+                    to="/admissions/episodes"
+                    className="font-semibold underline hover:text-[#1A2423]"
+                  >
+                    Admission Episodes
+                  </Link>
+                  .
+                </span>
+              </Alert>
+            ) : null}
             {viewingDetail.financeSummary ? (
               <div className="space-y-2 rounded-lg border border-[#D8E3E1] bg-[#EEF4F3] p-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -544,6 +591,14 @@ export function AdmissionArchivesPage() {
               patientId={viewingDetail.archive.patientId}
               patientName={viewingDetail.archive.patientName}
               canWrite={canWrite}
+              onEpisodesChanged={() => {
+                void loadArchives();
+                void fetchAdmissionArchiveDetail(viewingDetail.archive.id)
+                  .then((detail) => setViewingDetail(detail))
+                  .catch(() => {
+                    // Keep current detail visible if refresh fails transiently.
+                  });
+              }}
             />
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -675,6 +730,13 @@ export function AdmissionArchivesPage() {
                             <Badge variant="danger">B2 Cleanup Failed</Badge>
                           ) : null}
                         </div>
+                        {row.archiveStatus === 'RESTORED' &&
+                        !row.b2CleanupPending &&
+                        !row.b2CleanupFailed ? (
+                          <div className="mt-1 text-[11px] text-[#4A5D5B]">
+                            B2 archive deleted after restore
+                          </div>
+                        ) : null}
                         {row.archiveStatus === 'RESTORE_PENDING' ? (
                           <div className="mt-1 text-[11px] text-[#4A5D5B]">
                             Automatic retry scheduled
@@ -693,10 +755,19 @@ export function AdmissionArchivesPage() {
                             size="sm"
                             variant="outline"
                             disabled={loadingDetail}
+                            title={
+                              row.archiveStatus === 'RESTORED'
+                                ? 'B2 archive deleted after restore — opens the live record or preserved episode snapshot'
+                                : 'Decrypt and inspect the read-only Backblaze B2 archive'
+                            }
                             onClick={() => void handleInspect(row.id)}
                           >
                             <Eye className="h-3.5 w-3.5" />
-                            <span>View Dossier</span>
+                            <span>
+                              {row.archiveStatus === 'RESTORED'
+                                ? 'View Restored'
+                                : 'View Dossier'}
+                            </span>
                           </Button>
                           {canViewFinance ? (
                             <Link

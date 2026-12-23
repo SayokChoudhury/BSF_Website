@@ -424,3 +424,107 @@ export async function syncPreviousPeriodsToEpisodes(
 
   return { created, updated, resequenced };
 }
+
+export interface EpisodeDateRange {
+  id?: string;
+  episodeSequence?: number;
+  admissionDate: string;
+  dischargeDate: string | null;
+}
+
+/**
+ * Checks whether `[candidate.admissionDate, candidate.dischargeDate ?? +infinity]`
+ * overlaps any existing episode range `[ep.admissionDate, ep.dischargeDate ?? +infinity]`.
+ *
+ * Uses inclusive overlap: a new episode must start strictly AFTER a previous
+ * episode's discharge date and end strictly BEFORE a future episode's admission date.
+ */
+export function findOverlappingEpisode(
+  candidate: { admissionDate: string; dischargeDate: string | null },
+  existing: readonly EpisodeDateRange[],
+  excludeId?: string | null,
+): EpisodeDateRange | null {
+  const candStart = candidate.admissionDate;
+  const candEnd = candidate.dischargeDate ?? '9999-12-31';
+
+  for (const ep of existing) {
+    if (excludeId && ep.id === excludeId) continue;
+    const epStart = ep.admissionDate;
+    const epEnd = ep.dischargeDate ?? '9999-12-31';
+
+    if (candStart <= epEnd && epStart <= candEnd) {
+      return ep;
+    }
+  }
+  return null;
+}
+
+export function formatEpisodeOverlapMessage(
+  patientName: string,
+  candidate: { admissionDate: string; dischargeDate: string | null },
+  conflict: EpisodeDateRange,
+): string {
+  const candRange = `${candidate.admissionDate} → ${candidate.dischargeDate ?? 'Ongoing'}`;
+  const conflictLabel =
+    conflict.episodeSequence !== undefined
+      ? `Episode #${conflict.episodeSequence} `
+      : '';
+  const conflictRange = `${conflict.admissionDate} → ${conflict.dischargeDate ?? 'Ongoing'}`;
+  return `Episode dates (${candRange}) for "${patientName}" overlap with existing ${conflictLabel}(${conflictRange}). Each episode must start after the previous episode has ended and end before any future episode begins.`;
+}
+
+export function serializeEpisodeForArchive(ep: {
+  id: string;
+  patientAccountId: string;
+  patientId: string;
+  patientName: string;
+  admissionDate: Date | string;
+  dischargeDate: Date | string | null;
+  admissionStatus: string;
+  episodeSequence: number;
+  isCurrentActive: boolean;
+  isHistorical: boolean;
+  source: string;
+  totalTreatmentDays: number | null;
+  reasonForDischarge: string | null;
+  assignedCounsellor: string | null;
+  assignedRoomBedNo: string | null;
+  admissionType: string | null;
+  mainAddiction: string | null;
+  reasonForAdmission: string | null;
+  counsellorFinalRemarks: string | null;
+  doctorFinalRemarks: string | null;
+  followUpAppointmentDate: Date | string | null;
+  aftercarePlan: string | null;
+  familyHandoverDetails: string | null;
+  medicationRecords: string | null;
+  clinicalSnapshotJson: unknown;
+}): Record<string, unknown> {
+  return {
+    id: ep.id,
+    patientAccountId: ep.patientAccountId,
+    patientId: ep.patientId,
+    patientName: ep.patientName,
+    admissionDate: toIsoDateSlice(ep.admissionDate),
+    dischargeDate: toIsoDateSlice(ep.dischargeDate),
+    admissionStatus: ep.admissionStatus,
+    episodeSequence: ep.episodeSequence,
+    isCurrentActive: ep.isCurrentActive,
+    isHistorical: ep.isHistorical,
+    source: ep.source,
+    totalTreatmentDays: ep.totalTreatmentDays,
+    reasonForDischarge: ep.reasonForDischarge,
+    assignedCounsellor: ep.assignedCounsellor,
+    assignedRoomBedNo: ep.assignedRoomBedNo,
+    admissionType: ep.admissionType,
+    mainAddiction: ep.mainAddiction,
+    reasonForAdmission: ep.reasonForAdmission,
+    counsellorFinalRemarks: ep.counsellorFinalRemarks,
+    doctorFinalRemarks: ep.doctorFinalRemarks,
+    followUpAppointmentDate: toIsoDateSlice(ep.followUpAppointmentDate),
+    aftercarePlan: ep.aftercarePlan,
+    familyHandoverDetails: ep.familyHandoverDetails,
+    medicationRecords: ep.medicationRecords,
+    clinicalSnapshotJson: normalizeClinicalSnapshot(ep.clinicalSnapshotJson),
+  };
+}

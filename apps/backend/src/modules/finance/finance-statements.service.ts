@@ -32,9 +32,12 @@ import { calculatePatientStatementSnapshot } from './financial-statement-calcula
 import { GithubActionsDispatchService } from './github-actions-dispatch.service.js';
 import {
   formatIstDateDdMmYyyy,
+  formatIstDateMedium,
   formatIstYyyyMmDd,
+  parseIstDateBoundary,
   resolveStatementPeriod,
 } from './statement-period.util.js';
+import { normalizePreviousTreatmentPeriods } from '../admissions/dto/admissions.dto.js';
 import {
   buildStatementVersionDecimalFields,
   createSinglePatientStatementJobInDb,
@@ -848,6 +851,23 @@ export class FinanceStatementsService {
       lastSettledCutoffAt: patient.lastSettledCutoffAt,
     });
 
+    const isReadmittedPreview =
+      normalizePreviousTreatmentPeriods(patient.previousTreatmentPeriods).length > 0;
+    const previewEpisodeStart = parseIstDateBoundary(
+      patient.admissionDate.toISOString().slice(0, 10),
+      false,
+    );
+    const effectivePreviewPeriod =
+      input.preset === 'discharge_final' &&
+      isReadmittedPreview &&
+      period.periodStart.getTime() < previewEpisodeStart.getTime()
+        ? {
+            ...period,
+            periodStart: previewEpisodeStart,
+            periodLabel: `${formatIstDateMedium(previewEpisodeStart)} – ${formatIstDateMedium(period.periodEnd)}`,
+          }
+        : period;
+
     const rawTransactions =
       await this.prisma.patientFinancialTransaction.findMany({
         where: { patientName: patient.patientName },
@@ -855,8 +875,12 @@ export class FinanceStatementsService {
       });
     const transactions =
       input.preset === 'discharge_final'
-        ? rawTransactions
-        : filterTransactionsForStatement(rawTransactions, patient, period);
+        ? isReadmittedPreview
+          ? rawTransactions.filter(
+              (tx) => tx.transactionDate.getTime() >= previewEpisodeStart.getTime(),
+            )
+          : rawTransactions
+        : filterTransactionsForStatement(rawTransactions, patient, effectivePreviewPeriod);
 
     const snapshot = calculatePatientStatementSnapshot({
       statementNumber: `PREVIEW-${patient.patientId}`,
@@ -864,7 +888,7 @@ export class FinanceStatementsService {
       generatedAt: new Date(),
       isFinalSettlement: input.preset === 'discharge_final',
       patient,
-      period,
+      period: effectivePreviewPeriod,
       transactions,
     });
 
@@ -1140,8 +1164,10 @@ export class FinanceStatementsService {
       select: {
         patientName: true,
         patientId: true,
+        admissionDate: true,
         admissionStatus: true,
         dischargeDate: true,
+        previousTreatmentPeriods: true,
       },
     });
     if (!patient) {
@@ -1150,17 +1176,38 @@ export class FinanceStatementsService {
       );
     }
 
+    const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
+    const isReadmittedPatient =
+      normalizePreviousTreatmentPeriods(patient.previousTreatmentPeriods).length > 0;
+    const currentEpisodeStart = isReadmittedPatient
+      ? parseIstDateBoundary(admissionDateOnly, false)
+      : null;
+
+    const scopedTransactions =
+      await this.prisma.patientFinancialTransaction.findMany({
+        where: {
+          patientName: patient.patientName,
+          ...(currentEpisodeStart
+            ? { transactionDate: { gte: currentEpisodeStart } }
+            : {}),
+        },
+        select: {
+          transactionType: true,
+          transactionAmountInr: true,
+          status: true,
+        },
+      });
+
+    if (scopedTransactions.length === 0) {
+      throw new BadRequestException(
+        isReadmittedPatient
+          ? `No financial transactions found for "${patient.patientName}" in the current treatment period (from ${admissionDateOnly}). Final Discharge Settlement requires at least 1 transaction in the current treatment episode.`
+          : `No financial transactions found for "${patient.patientName}". Final Discharge Settlement requires at least 1 transaction stored in the database.`,
+      );
+    }
+
     if (patient.admissionStatus !== 'Discharged') {
-      const transactions =
-        await this.prisma.patientFinancialTransaction.findMany({
-          where: { patientName: patient.patientName },
-          select: {
-            transactionType: true,
-            transactionAmountInr: true,
-            status: true,
-          },
-        });
-      const financeSummary = computeFinanceSummary(transactions);
+      const financeSummary = computeFinanceSummary(scopedTransactions);
       if (financeSummary.balanceDueInr > 0) {
         const formattedDue = financeSummary.balanceDueInr.toLocaleString(
           'en-IN',
@@ -1177,6 +1224,32 @@ export class FinanceStatementsService {
       patient.dischargeDate?.toISOString().slice(0, 10) ??
       formatIstYyyyMmDd(new Date());
 
+    // Queue the settlement statement BEFORE mutating admission status so a
+    // failed queue check never leaves the patient prematurely marked Discharged.
+    let queued: Awaited<ReturnType<typeof createSinglePatientStatementJobInDb>>;
+    try {
+      queued = await createSinglePatientStatementJobInDb(this.prisma, {
+        patientName: patient.patientName,
+        preset: 'discharge_final',
+        toDate: dischargeIso,
+        isFinalSettlement: true,
+        triggerSource: TriggerSource.DISCHARGE,
+        triggeredById: actor.id,
+      });
+    } catch (err) {
+      if (
+        err instanceof BadRequestException ||
+        err instanceof NotFoundException
+      ) {
+        throw err;
+      }
+      throw new BadRequestException(
+        err instanceof Error
+          ? err.message
+          : 'Unable to generate final discharge settlement PDF.',
+      );
+    }
+
     if (patient.admissionStatus !== 'Discharged' || !patient.dischargeDate) {
       await this.prisma.patientAdmission.update({
         where: { patientName: patient.patientName },
@@ -1187,15 +1260,6 @@ export class FinanceStatementsService {
         },
       });
     }
-
-    const queued = await createSinglePatientStatementJobInDb(this.prisma, {
-      patientName: patient.patientName,
-      preset: 'discharge_final',
-      toDate: dischargeIso,
-      isFinalSettlement: true,
-      triggerSource: TriggerSource.DISCHARGE,
-      triggeredById: actor.id,
-    });
 
     const dispatch =
       queued.created && input.dispatchWorker

@@ -6,6 +6,7 @@ import {
 import { escapeCsvCell } from '../../common/utils/csv-export.util.js';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import { buildEnquiriesXlsxWorkbook } from './enquiries-xlsx-export.util.js';
 import { MailerService } from '../../infrastructure/mailer/mailer.service.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
@@ -132,6 +133,13 @@ function mapDetail(row: EnquiryDetailPayload): AdminEnquiryDetailView {
   };
 }
 
+const PENDING_ENQUIRY_STATUSES = [
+  'NEW',
+  'CONTACTED',
+  'FOLLOW_UP_REQUIRED',
+  'IN_PROGRESS',
+] as const;
+
 function buildAdminEnquiryWhere(
   filter: ExportEnquiriesQueryDto,
 ): Prisma.EnquiryWhereInput {
@@ -139,7 +147,11 @@ function buildAdminEnquiryWhere(
 
   return {
     deletedAt: null,
-    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.status === 'PENDING'
+      ? { status: { in: [...PENDING_ENQUIRY_STATUSES] } }
+      : filter.status
+        ? { status: filter.status }
+        : {}),
     ...(filter.category ? { category: filter.category } : {}),
     ...(filter.assignedTo === 'unassigned'
       ? { assignedToId: null }
@@ -359,6 +371,8 @@ export class EnquiriesService {
       throw new NotFoundException('Enquiry not found.');
     }
 
+    let assigneeRecord: { id: string; email: string; fullName: string } | null =
+      null;
     if (input.assignedToId) {
       const assignee = await this.prisma.adminUser.findFirst({
         where: {
@@ -366,13 +380,14 @@ export class EnquiriesService {
           deletedAt: null,
           isActive: true,
         },
-        select: { id: true },
+        select: { id: true, email: true, fullName: true },
       });
       if (!assignee) {
         throw new BadRequestException(
           'Assigned staff account was not found or is inactive.',
         );
       }
+      assigneeRecord = assignee;
     }
 
     const updated = await this.prisma.enquiry.update({
@@ -385,6 +400,20 @@ export class EnquiriesService {
       },
       include: ADMIN_ENQUIRY_DETAIL_INCLUDE,
     });
+
+    const assigneeChanged =
+      assigneeRecord !== null &&
+      existing.assignedToId !== assigneeRecord.id;
+    if (assigneeChanged && assigneeRecord) {
+      await this.mailer.sendEnquiryAssignedEmail({
+        to: assigneeRecord.email,
+        assigneeName: assigneeRecord.fullName,
+        referenceCode: updated.referenceCode,
+        category: updated.category,
+        status: updated.status,
+        enquiryId: updated.id,
+      });
+    }
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -562,6 +591,80 @@ export class EnquiriesService {
     return {
       filename: `bsf-enquiries-${dateStamp}.csv`,
       csvContent,
+    };
+  }
+
+  async exportEnquiriesXlsx(
+    filter: ExportEnquiriesQueryDto,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<{ filename: string; xlsxBuffer: Buffer }> {
+    const where = buildAdminEnquiryWhere(filter);
+    const rows = await this.prisma.enquiry.findMany({
+      where,
+      include: {
+        assignedTo: { select: { email: true, fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const filterParts: string[] = [];
+    if (filter.status) filterParts.push(`Status=${filter.status}`);
+    if (filter.category) filterParts.push(`Category=${filter.category}`);
+    if (filter.search) filterParts.push(`Search="${filter.search}"`);
+    if (filter.fromDate || filter.toDate) {
+      filterParts.push(
+        `Date=${filter.fromDate ?? 'start'} to ${filter.toDate ?? 'now'}`,
+      );
+    }
+
+    const xlsxBuffer = buildEnquiriesXlsxWorkbook(
+      rows.map((row) => ({
+        referenceCode: row.referenceCode,
+        status: row.status,
+        category: row.category,
+        enquirerName: row.enquirerName,
+        relationship: row.relationship,
+        phone: row.phone,
+        email: row.email,
+        preferredContactMethod: row.preferredContactMethod,
+        assignedToLabel: row.assignedTo
+          ? `${row.assignedTo.fullName} (${row.assignedTo.email})`
+          : 'Unassigned',
+        sourcePage: row.sourcePage,
+        consentGiven: row.consentGiven,
+        consentAt: row.consentAt,
+        createdAt: row.createdAt,
+        message: row.message,
+      })),
+      {
+        exportedAt: new Date(),
+        filterSummary: filterParts.length > 0 ? filterParts.join(', ') : 'All enquiries',
+      },
+    );
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ENQUIRY_EXPORTED',
+      resourceType: 'ENQUIRY',
+      metadata: {
+        format: 'xlsx',
+        exportedCount: rows.length,
+        status: filter.status ?? null,
+        category: filter.category ?? null,
+        fromDate: filter.fromDate ?? null,
+        toDate: filter.toDate ?? null,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      filename: `bsf-enquiries-${dateStamp}.xlsx`,
+      xlsxBuffer,
     };
   }
 }

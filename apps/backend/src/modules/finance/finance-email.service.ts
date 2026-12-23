@@ -563,6 +563,7 @@ export class FinanceEmailService {
         where: {
           campaignId,
           deliveryStatus: EmailDeliveryStatus.FAILED,
+          patient: { statementEmailExcluded: false },
         },
         data: {
           queueStatus: JobQueueStatus.PENDING,

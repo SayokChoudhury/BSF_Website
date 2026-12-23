@@ -49,6 +49,7 @@ export function buildAdmissionArchiveKeys(input: {
   patientName: string;
   patientId: string;
   episodeSequence?: number;
+  revision?: string | number;
 }): {
   archiveKey: string;
   sidecarKey: string;
@@ -62,10 +63,14 @@ export function buildAdmissionArchiveKeys(input: {
     input.episodeSequence && Number.isFinite(input.episodeSequence) && input.episodeSequence >= 1
       ? Math.trunc(input.episodeSequence)
       : 1;
+  const revSuffix =
+    input.revision !== undefined && String(input.revision).trim().length > 0
+      ? `_r${sanitizeKeySegment(String(input.revision), '1', 24)}`
+      : '';
   const base = `archives/${input.environment}/${year}/${month}/${safePatientName}_${safePatientId}`;
   return {
-    archiveKey: `${base}/admission_ep${seq}.sql.zst.enc`,
-    sidecarKey: `${base}/metadata_ep${seq}.json.enc`,
+    archiveKey: `${base}/admission_ep${seq}${revSuffix}.sql.zst.enc`,
+    sidecarKey: `${base}/metadata_ep${seq}${revSuffix}.json.enc`,
   };
 }
 

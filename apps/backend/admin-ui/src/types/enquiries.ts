@@ -51,11 +51,13 @@ export interface AdminEnquiryDetailView extends AdminEnquiryListItemView {
   followUps: EnquiryFollowUpView[];
 }
 
+export type EnquiryStatusFilter = EnquiryStatus | 'PENDING' | '';
+
 export interface EnquiryFilterParams {
   page?: number;
   limit?: number;
   search?: string;
-  status?: EnquiryStatus | '';
+  status?: EnquiryStatusFilter;
   category?: EnquiryCategory | '';
   assignedTo?: string;
   fromDate?: string;

@@ -125,6 +125,7 @@ export interface ArchiveSidecarPayload {
     admissionDate: string;
     dischargeDate: string;
   } | null;
+  episodes?: Array<Record<string, unknown>>;
 }
 
 const ADMISSION_SQL_COLUMNS: ReadonlyArray<{
