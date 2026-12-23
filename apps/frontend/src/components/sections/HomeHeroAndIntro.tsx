@@ -106,10 +106,10 @@ export function HomeHeroAndIntro({
     <>
       {/* 1. Hero Section */}
       {showHero ? (
-      <section className="border-b border-[#D8E3E1] bg-gradient-to-b from-[#EEF4F3] to-[#F8FAF9]">
+      <section className="relative border-b border-[#D8E3E1]/80 bg-[radial-gradient(ellipse_at_top_right,rgba(30,95,91,0.06),transparent_55%),linear-gradient(180deg,rgba(238,244,243,0.38)_0%,rgba(248,250,249,0.18)_100%)]">
         <div className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 sm:py-20 lg:px-10">
           <div className="max-w-3xl space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#D8E3E1] bg-white px-3.5 py-1.5 text-xs font-semibold tracking-wide text-[#144542]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#D8E3E1] bg-white/90 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-[#144542] shadow-[0_1px_4px_rgba(20,69,66,0.05)] backdrop-blur-sm">
               <HeartHandshake
                 className="h-3.5 w-3.5 text-[#1E5F5B]"
                 aria-hidden="true"
@@ -128,14 +128,14 @@ export function HomeHeroAndIntro({
             <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center">
               <Link
                 href={primaryCtaHref}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-[#1E5F5B] px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-[#2A7B76]"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-[#1E5F5B] px-6 py-3 text-base font-semibold text-white shadow-[0_4px_14px_-2px_rgba(30,95,91,0.32)] transition-all hover:-translate-y-0.5 hover:bg-[#2A7B76] hover:shadow-[0_6px_18px_-2px_rgba(30,95,91,0.38)]"
               >
                 <span>{primaryCtaLabel}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
                 href={secondaryCtaHref}
-                className="inline-flex min-h-12 items-center justify-center rounded-lg border-[1.5px] border-[#1E5F5B] bg-white px-6 py-3 text-base font-semibold text-[#1E5F5B] transition-colors hover:bg-[#EEF4F3]"
+                className="inline-flex min-h-12 items-center justify-center rounded-lg border-[1.5px] border-[#1E5F5B] bg-white/90 px-6 py-3 text-base font-semibold text-[#1E5F5B] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-[#EEF4F3]"
               >
                 {secondaryCtaLabel}
               </Link>
@@ -148,7 +148,7 @@ export function HomeHeroAndIntro({
       {/* 2. Foundation Intro */}
       {showIntro ? (
       <section className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
-        <div className="grid gap-8 rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-10 lg:grid-cols-12 lg:items-center">
+        <div className="bsf-card-lift grid gap-8 rounded-xl border border-[#D8E3E1] bg-white/92 p-6 shadow-[0_2px_16px_-4px_rgba(20,69,66,0.06)] backdrop-blur-sm sm:p-10 lg:grid-cols-12 lg:items-center">
           <div className="space-y-3 lg:col-span-5">
             <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
               {introEyebrow}
@@ -188,7 +188,7 @@ export function HomeHeroAndIntro({
 
       {/* 3. Mission & Vision */}
       {showMissionVision ? (
-      <section className="border-y border-[#D8E3E1] bg-[#EEF4F3]/60">
+      <section className="border-y border-[#D8E3E1]/80 bg-[#EEF4F3]/30">
         <div className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
           <div className="mb-8 max-w-2xl">
             <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
@@ -200,7 +200,7 @@ export function HomeHeroAndIntro({
           </div>
 
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
+            <div className="bsf-card-lift rounded-xl border border-[#D8E3E1] bg-white/92 p-6 backdrop-blur-sm sm:p-8">
               <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
                 <Eye className="h-5 w-5" aria-hidden="true" />
               </div>
@@ -212,7 +212,7 @@ export function HomeHeroAndIntro({
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#D8E3E1] bg-white p-6 sm:p-8">
+            <div className="bsf-card-lift rounded-xl border border-[#D8E3E1] bg-white/92 p-6 backdrop-blur-sm sm:p-8">
               <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
                 <Target className="h-5 w-5" aria-hidden="true" />
               </div>

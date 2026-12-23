@@ -146,12 +146,12 @@ export function HomeFacilitiesAndCommunity({
     <>
       {/* 7. Facilities & Infrastructure + 8. Activities & Programmes */}
       {showFacilities || showActivities ? (
-      <section className="border-y border-[#D8E3E1] bg-white">
+      <section className="border-y border-[#D8E3E1]/80 bg-white/40">
         <div className="mx-auto max-w-[1200px] space-y-12 px-4 py-14 sm:px-6 lg:px-10">
           <div className="grid gap-8 lg:grid-cols-2">
             {/* Facilities */}
             {showFacilities ? (
-            <div className="flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-[#F8FAF9] p-6 sm:p-8">
+            <div className="bsf-card-lift flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-[#F8FAF9]/92 p-6 backdrop-blur-sm sm:p-8">
               <div className="space-y-3">
                 <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
                   <Building2 className="h-5 w-5" aria-hidden="true" />
@@ -199,7 +199,7 @@ export function HomeFacilitiesAndCommunity({
 
             {/* Activities & Programmes */}
             {showActivities ? (
-            <div className="flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-[#F8FAF9] p-6 sm:p-8">
+            <div className="bsf-card-lift flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-[#F8FAF9]/92 p-6 backdrop-blur-sm sm:p-8">
               <div className="space-y-3">
                 <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F3] text-[#1E5F5B]">
                   <Images className="h-5 w-5" aria-hidden="true" />
@@ -251,7 +251,7 @@ export function HomeFacilitiesAndCommunity({
 
       {/* 9. Consent-Verified Testimonials (hidden cleanly if 0 published) */}
       {showTestimonials && testimonials.length > 0 ? (
-        <section className="border-b border-[#D8E3E1] bg-[#EEF4F3]/50">
+        <section className="border-b border-[#D8E3E1]/80 bg-[#EEF4F3]/30">
           <div className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
@@ -269,7 +269,7 @@ export function HomeFacilitiesAndCommunity({
               {testimonials.slice(0, 3).map((item) => (
                 <blockquote
                   key={item.id}
-                  className="flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white p-6"
+                  className="bsf-card-lift flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white/92 p-6 backdrop-blur-sm"
                 >
                   <div>
                     <MessageSquareQuote
@@ -341,7 +341,7 @@ export function HomeFacilitiesAndCommunity({
                   <Link
                     key={item.id}
                     href={`/announcements/${item.slug}`}
-                    className="group flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white p-6 transition-shadow hover:shadow-[0_4px_20px_-2px_rgba(26,36,35,0.06)]"
+                    className="bsf-card-lift group flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white/92 p-6 backdrop-blur-sm"
                   >
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center gap-2">

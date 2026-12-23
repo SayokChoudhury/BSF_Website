@@ -15,6 +15,9 @@ import {
   AdmissionArchiveStorageService,
   assertPrivateArchiveBucket,
 } from '../infrastructure/backup/admission-archive-storage.service.js';
+import type { PrismaService } from '../infrastructure/prisma/prisma.service.js';
+import { AdmissionArchiveService } from '../modules/admissions/admission-archive.service.js';
+import type { AuditLogsService } from '../modules/audit-logs/audit-logs.service.js';
 import {
   isS3NotFoundError,
   listPrivateObjects,
@@ -442,35 +445,53 @@ async function main(): Promise<void> {
     }
 
     if (args.command === 'admission-archive-reconcile') {
-      const staleCutoff = new Date(Date.now() - 15 * 60 * 1000);
-      const staleArchiving = await prisma.patientArchiveIndex.findMany({
-        where: {
-          archiveStatus: { in: ['ARCHIVING', 'RESTORE_PENDING'] },
-          updatedAt: { lt: staleCutoff },
+      const workerAuditRecorder = {
+        record: async (entry: {
+          actorId?: string | null;
+          actorEmail?: string | null;
+          action: string;
+          resourceType: string;
+          resourceId?: string | null;
+          metadata?: Record<string, unknown>;
+          ipAddress?: string | null;
+          userAgent?: string | null;
+        }) => {
+          await prisma.auditLog
+            .create({
+              data: {
+                actorId: entry.actorId ?? null,
+                actorEmail: entry.actorEmail ?? 'system-archive-retry@bsf.local',
+                action: entry.action,
+                resourceType: entry.resourceType,
+                resourceId: entry.resourceId ?? null,
+                metadataJson: (entry.metadata ?? {}) as Record<string, never>,
+                ipAddress: entry.ipAddress ?? null,
+                userAgent: entry.userAgent ?? 'worker:admission-archive-reconcile',
+              },
+            })
+            .catch(() => undefined);
         },
-        select: { id: true, archiveStatus: true },
-      });
+      } as unknown as AuditLogsService;
 
-      let resetCount = 0;
-      if (!args.dryRun && staleArchiving.length > 0) {
-        const res = await prisma.patientArchiveIndex.updateMany({
-          where: { id: { in: staleArchiving.map((r) => r.id) } },
-          data: {
-            archiveStatus: 'FAILED',
-            errorMessage:
-              'Marked FAILED by admission-archive-reconcile after exceeding 15-minute lock timeout.',
-          },
-        });
-        resetCount = res.count;
-      }
+      const archiveService = new AdmissionArchiveService(
+        prisma as unknown as PrismaService,
+        new AdmissionArchiveStorageService(),
+        workerAuditRecorder,
+      );
+      const summary = await archiveService.reconcilePendingArchives({
+        dryRun: args.dryRun,
+        ignoreCooldown: true,
+      });
 
       console.log(
         JSON.stringify({
           command: args.command,
-          dryRun: args.dryRun,
           environment: args.confirmEnv ?? env.nodeEnv,
-          staleArchivingFound: staleArchiving.length,
-          resetToFailedCount: resetCount,
+          ...summary,
+          // Keep legacy summary field names for existing monitoring queries
+          staleArchivingFound: summary.staleArchivingFound,
+          resetToFailedCount:
+            summary.resetArchivingToFailedCount + summary.failedRestoreCount,
         }),
       );
       return;

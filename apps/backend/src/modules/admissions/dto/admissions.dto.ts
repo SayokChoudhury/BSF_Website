@@ -90,9 +90,29 @@ export interface PreviousTreatmentPeriodView {
 
 export const restoreAdmissionArchiveSchema = z
   .object({
-    mode: z.enum(['readmission', 'exact']).default('readmission'),
+    // Owner-approved §3.2: Neither option may be selected automatically.
+    mode: z.enum(['readmission', 'exact'], {
+      message:
+        'Explicitly select a restore method: "exact" or "readmission".',
+    }),
+    // Owner-approved §3.3: Admin manually selects the readmission date (IST YYYY-MM-DD).
+    readmissionDate: optionalDateOnly(),
+    // Owner-approved §7: Allergies carry forward and require explicit confirmation on readmission.
+    allergiesConfirmed: z.boolean().optional(),
+    // Owner-approved §7: Optional new room/bed & counsellor assignment on readmission.
+    assignedRoomBedNo: optionalTrimmedString(60),
+    assignedCounsellor: optionalTrimmedString(160),
   })
-  .default({ mode: 'readmission' });
+  .superRefine((val, ctx) => {
+    if (val.mode === 'readmission' && !val.readmissionDate) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['readmissionDate'],
+        message:
+          'A manual Readmission Date (YYYY-MM-DD) is required when restoring as readmission.',
+      });
+    }
+  });
 
 export type RestoreAdmissionArchiveInput = z.infer<
   typeof restoreAdmissionArchiveSchema
@@ -595,6 +615,8 @@ export type ListAdmissionArchivesQuery = z.infer<
 
 export interface AdmissionArchiveListItemView {
   id: string;
+  episodeId?: string | null;
+  episodeSequence?: number | null;
   patientId: string;
   patientName: string;
   guardianName: string | null;
@@ -606,4 +628,87 @@ export interface AdmissionArchiveListItemView {
   archivedAt: string | null;
   restoredAt: string | null;
   updatedAt: string;
+  errorMessage?: string | null;
+  b2CleanupPending?: boolean;
+  b2CleanupFailed?: boolean;
+}
+
+export const ARCHIVE_OPERATION_TYPE_VALUES = [
+  'ARCHIVE',
+  'EXACT_RESTORE',
+  'READMISSION_RESTORE',
+  'B2_CLEANUP',
+  'RECONCILE',
+] as const;
+
+export const ARCHIVE_OPERATION_STATUS_VALUES = [
+  'PENDING',
+  'PROCESSING',
+  'ARCHIVED',
+  'RESTORE_PENDING',
+  'RESTORED',
+  'CLEANUP_PENDING',
+  'COMPLETED',
+  'FAILED',
+] as const;
+
+export const listArchiveOperationsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(160).optional(),
+  operationType: z.enum(ARCHIVE_OPERATION_TYPE_VALUES).optional(),
+  status: z.enum(ARCHIVE_OPERATION_STATUS_VALUES).optional(),
+  fromDate: optionalDateOnly(),
+  toDate: optionalDateOnly(),
+});
+
+export type ListArchiveOperationsQuery = z.infer<
+  typeof listArchiveOperationsQuerySchema
+>;
+
+export interface ArchiveOperationListItemView {
+  id: string;
+  archiveId: string | null;
+  episodeId: string | null;
+  episodeSequence: number | null;
+  patientId: string;
+  patientName: string;
+  operationType: (typeof ARCHIVE_OPERATION_TYPE_VALUES)[number];
+  status: (typeof ARCHIVE_OPERATION_STATUS_VALUES)[number];
+  stage: string;
+  initiatedById: string | null;
+  initiatedByEmail: string | null;
+  initiatedAt: string;
+  lastAttemptAt: string | null;
+  nextRetryAt: string | null;
+  retryCount: number;
+  maxAttempts: number;
+  b2UploadStatus: string | null;
+  b2DeleteStatus: string | null;
+  dbStatus: string | null;
+  readmissionDate: string | null;
+  failureReason: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ArchiveOperationDetailView
+  extends ArchiveOperationListItemView {
+  orphanedB2Keys: string[];
+  metadataJson: Record<string, unknown> | null;
+}
+
+export interface FinanceRestoreSummaryView {
+  archivesFound: number;
+  archivedTransactionsCount: number;
+  liveTransactionsBeforeCount: number;
+  insertedCount: number;
+  skippedDuplicateCount: number;
+  totalTransactionsAfterCount: number;
+  balanceDueInr: number;
+  advanceInr: number;
+  completedPaidInr: number;
+  refundedTotalInr: number;
+  sourceKeys: string[];
 }

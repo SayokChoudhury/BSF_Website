@@ -5,11 +5,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  History,
   IndianRupee,
   RotateCcw,
   Search,
   X,
 } from 'lucide-react';
+import { PatientEpisodesPanel } from '@/components/admissions/PatientEpisodesPanel';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +26,7 @@ import {
   fetchArchivedFinanceLedger,
   restoreAdmissionArchive,
 } from '@/lib/api-client';
+import { formatIstDateTime, getTodayIstDateInput } from '@/lib/ist-date';
 import type {
   AdmissionArchiveDetailResponse,
   AdmissionArchiveListItemView,
@@ -42,8 +45,10 @@ function archiveStatusBadgeVariant(status: AdmissionArchiveListItemView['archive
 
 export function AdmissionArchivesPage() {
   const { hasPermission } = useAuth();
+  const canWrite = hasPermission('admission:write');
   const canRestore = hasPermission('admission:archive:restore');
   const canViewFinance = hasPermission('finance:read');
+  const todayIst = React.useMemo(() => getTodayIstDateInput(), []);
 
   const [search, setSearch] = React.useState('');
   const [appliedSearch, setAppliedSearch] = React.useState('');
@@ -68,9 +73,20 @@ export function AdmissionArchivesPage() {
   const [loadingArchivedFinance, setLoadingArchivedFinance] =
     React.useState(false);
   const [loadingDetail, setLoadingDetail] = React.useState(false);
+
+  // Owner-approved §3.2 & §3.3: Neither restore mode is auto-selected; readmission date is manual.
   const [restoreTarget, setRestoreTarget] =
     React.useState<AdmissionArchiveListItemView | null>(null);
-  const [restoreAsReadmission, setRestoreAsReadmission] = React.useState(true);
+  const [restoreMode, setRestoreMode] = React.useState<
+    'exact' | 'readmission' | null
+  >(null);
+  const [readmissionDate, setReadmissionDate] = React.useState('');
+  const [restoreAllergiesText, setRestoreAllergiesText] = React.useState<
+    string | null
+  >(null);
+  const [allergiesConfirmed, setAllergiesConfirmed] = React.useState(false);
+  const [newRoomBedNo, setNewRoomBedNo] = React.useState('');
+  const [newCounsellor, setNewCounsellor] = React.useState('');
   const [restoring, setRestoring] = React.useState(false);
 
   const loadArchives = React.useCallback(async () => {
@@ -135,28 +151,110 @@ export function AdmissionArchivesPage() {
     }
   }
 
+  function openRestoreDialog(row: AdmissionArchiveListItemView) {
+    setRestoreTarget(row);
+    setRestoreMode(null);
+    setReadmissionDate('');
+    setAllergiesConfirmed(false);
+    setNewRoomBedNo('');
+    setNewCounsellor('');
+    setError(null);
+    const matchesCurrentDetail =
+      viewingDetail?.archive.id === row.id ? viewingDetail.patient : null;
+    const knownAllergies =
+      matchesCurrentDetail &&
+      typeof matchesCurrentDetail.allergies === 'string' &&
+      matchesCurrentDetail.allergies.trim().length > 0
+        ? matchesCurrentDetail.allergies.trim()
+        : null;
+    setRestoreAllergiesText(knownAllergies);
+
+    if (!matchesCurrentDetail) {
+      void fetchAdmissionArchiveDetail(row.id)
+        .then((detail) => {
+          const text =
+            typeof detail.patient.allergies === 'string' &&
+            detail.patient.allergies.trim().length > 0
+              ? detail.patient.allergies.trim()
+              : null;
+          setRestoreAllergiesText(text);
+        })
+        .catch(() => {
+          // Restore API validates allergies server-side as authoritative check.
+        });
+    }
+  }
+
+  const readmissionDateValidationError = React.useMemo(() => {
+    if (!restoreTarget || restoreMode !== 'readmission') return null;
+    if (!readmissionDate) {
+      return 'Select a Readmission Date.';
+    }
+    if (readmissionDate > todayIst) {
+      return `Readmission Date cannot be in the future (today IST is ${todayIst}).`;
+    }
+    if (readmissionDate < restoreTarget.dischargeDate) {
+      return `Readmission Date cannot be earlier than the previous Discharge Date (${restoreTarget.dischargeDate}).`;
+    }
+    return null;
+  }, [restoreTarget, restoreMode, readmissionDate, todayIst]);
+
+  const allergiesConfirmationRequired =
+    restoreMode === 'readmission' && Boolean(restoreAllergiesText);
+
+  const isRestoreConfirmDisabled =
+    restoring ||
+    !restoreMode ||
+    Boolean(readmissionDateValidationError) ||
+    (allergiesConfirmationRequired && !allergiesConfirmed);
+
   async function handleConfirmRestore() {
-    if (!restoreTarget) return;
+    if (!restoreTarget || !restoreMode || isRestoreConfirmDisabled) return;
     setRestoring(true);
     setError(null);
     setWarning(null);
     setNotice(null);
-    const mode = restoreAsReadmission ? 'readmission' : 'exact';
+    const target = restoreTarget;
+    const mode = restoreMode;
     try {
-      const res = await restoreAdmissionArchive(restoreTarget.id, { mode });
+      const res = await restoreAdmissionArchive(target.id, {
+        mode,
+        ...(mode === 'readmission'
+          ? {
+              readmissionDate,
+              allergiesConfirmed: allergiesConfirmationRequired
+                ? allergiesConfirmed
+                : true,
+              ...(newRoomBedNo.trim()
+                ? { assignedRoomBedNo: newRoomBedNo.trim() }
+                : {}),
+              ...(newCounsellor.trim()
+                ? { assignedCounsellor: newCounsellor.trim() }
+                : {}),
+            }
+          : {}),
+      });
       setRestoreTarget(null);
-      if (viewingDetail?.archive.id === restoreTarget.id) {
+      setRestoreMode(null);
+      if (viewingDetail?.archive.id === target.id) {
         setViewingDetail(null);
       }
+
+      const fin = res.financeRestoreSummary;
+      const financeNote =
+        fin && (fin.archivesFound > 0 || fin.totalTransactionsAfterCount > 0)
+          ? ` Finance reconciled: ${fin.totalTransactionsAfterCount} total tx (${fin.insertedCount} restored from ${fin.archivesFound} archive(s), ${fin.skippedDuplicateCount} duplicate(s) skipped) · Balance Due ₹${fin.balanceDueInr.toLocaleString('en-IN', { minimumFractionDigits: 2 })} · Advance ₹${fin.advanceInr.toLocaleString('en-IN', { minimumFractionDigits: 2 })}.`
+          : '';
+
       if (res.b2CleanupWarning) {
-        setWarning(res.b2CleanupWarning);
+        setWarning(`${res.b2CleanupWarning}${financeNote}`);
       } else {
         setNotice(
           res.alreadyRestored
-            ? `"${res.patientName}" (${res.patientId}) was already restored in active Admissions.`
+            ? `"${res.patientName}" (${res.patientId}) was already restored in active Admissions.${financeNote}`
             : res.mode === 'exact'
-              ? `Restored "${res.patientName}" (${res.patientId}) exact archived snapshot into active Admissions and permanently deleted the B2 archive after verification.`
-              : `Restored "${res.patientName}" (${res.patientId}) as Admitted (${res.admissionDate ?? 'today'}) with previous treatment details appended to #06 Discharge Information, prior discharge fields cleared, and the B2 archive permanently deleted.`,
+              ? `Exact Restore completed for "${res.patientName}" (${res.patientId}). Original admission & discharge snapshot restored and episode B2 archive deleted after verification.${financeNote}`
+              : `Readmission Restore completed for "${res.patientName}" (${res.patientId}) as Admitted (${res.admissionDate ?? readmissionDate}). New admission episode created, previous treatment details preserved in #06, prior current medications moved to history, and episode B2 archive deleted after verification.${financeNote}`,
         );
       }
       await loadArchives();
@@ -167,6 +265,7 @@ export function AdmissionArchivesPage() {
           : 'Failed to restore archived admission.',
       );
       setRestoreTarget(null);
+      setRestoreMode(null);
     } finally {
       setRestoring(false);
     }
@@ -181,19 +280,36 @@ export function AdmissionArchivesPage() {
             <span>Admission Archive</span>
           </h1>
           <p className="mt-1 text-sm text-[#4A5D5B]">
-            Read-only viewer for discharged dossiers stored encrypted (
-            <code>.sql.zst.enc</code> + paired sidecar) in private Backblaze B2.
-            Viewing never modifies active database tables; Restore verifies
-            checksums before re-inserting into PostgreSQL.
+            Read-only viewer for episode-level discharged dossiers stored
+            encrypted (<code>.sql.zst.enc</code> + paired sidecar) in private
+            Backblaze B2. Viewing never modifies database records; Restore
+            cross-validates SQL &amp; sidecar snapshots and merges archived
+            finance transactions with live PostgreSQL.
           </p>
         </div>
-        <Link
-          to="/admissions"
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#D8E3E1] bg-white px-3 text-xs font-medium text-[#1A2423] hover:bg-[#F8FAF9]"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          <span>Active Admissions</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/admissions/episodes"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#D8E3E1] bg-white px-3 text-xs font-medium text-[#1E5F5B] hover:bg-[#F8FAF9]"
+          >
+            <History className="h-4 w-4" />
+            <span>Episodes</span>
+          </Link>
+          <Link
+            to="/admissions/archive-history"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#D8E3E1] bg-white px-3 text-xs font-medium text-[#1E5F5B] hover:bg-[#F8FAF9]"
+          >
+            <History className="h-4 w-4" />
+            <span>Operation History</span>
+          </Link>
+          <Link
+            to="/admissions"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#D8E3E1] bg-white px-3 text-xs font-medium text-[#1A2423] hover:bg-[#F8FAF9]"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            <span>Active Admissions</span>
+          </Link>
+        </div>
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
@@ -243,6 +359,7 @@ export function AdmissionArchivesPage() {
                 <option value="">All Statuses</option>
                 <option value="ARCHIVED">ARCHIVED</option>
                 <option value="RESTORED">RESTORED</option>
+                <option value="RESTORE_PENDING">RESTORE_PENDING</option>
                 <option value="FAILED">FAILED</option>
                 <option value="ARCHIVING">ARCHIVING</option>
               </select>
@@ -264,13 +381,18 @@ export function AdmissionArchivesPage() {
                   Read-Only Decrypted Dossier: {viewingDetail.archive.patientName}
                 </span>
                 <Badge variant="brand">{viewingDetail.archive.patientId}</Badge>
+                {viewingDetail.archive.episodeSequence ? (
+                  <Badge variant="neutral">
+                    Episode #{viewingDetail.archive.episodeSequence}
+                  </Badge>
+                ) : null}
                 <Badge variant="neutral">{viewingDetail.source}</Badge>
               </CardTitle>
               <p className="mt-1 text-xs text-[#4A5D5B]">
                 Admitted {viewingDetail.archive.admissionDate} · Discharged{' '}
                 {viewingDetail.archive.dischargeDate}
                 {viewingDetail.archivedAtIso
-                  ? ` · Archived ${new Date(viewingDetail.archivedAtIso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`
+                  ? ` · Archived ${formatIstDateTime(viewingDetail.archivedAtIso)}`
                   : ''}
               </p>
             </div>
@@ -335,10 +457,9 @@ export function AdmissionArchivesPage() {
                 {viewingDetail.hasFinanceArchive ? (
                   <p className="text-[11px] text-[#4A5D5B]">
                     Historical settled finance records are archived in encrypted
-                    Backblaze B2 (<code>finance-ledger.json.enc</code>).
-                    {viewingDetail.liveTransactionsCount === 0
-                      ? ' Live PostgreSQL totals above show ₹0 because prior ledger rows were cleaned after B2 verification.'
-                      : ''}
+                    Backblaze B2 (<code>finance-ledger.json.enc</code>). On
+                    restore, archived and live PostgreSQL transactions merge
+                    automatically without duplicates.
                   </p>
                 ) : null}
               </div>
@@ -356,12 +477,8 @@ export function AdmissionArchivesPage() {
                     ) : null}
                   </div>
                   <span className="text-[11px] text-[#4A5D5B]">
-                    Exported{' '}
-                    {new Date(archivedFinance.exportedAtIso).toLocaleString(
-                      'en-IN',
-                      { timeZone: 'Asia/Kolkata' },
-                    )}{' '}
-                    · {archivedFinance.transactions.length} tx ·{' '}
+                    Exported {formatIstDateTime(archivedFinance.exportedAtIso)} ·{' '}
+                    {archivedFinance.transactions.length} tx ·{' '}
                     {archivedFinance.statementsCount} stmt(s) ·{' '}
                     {archivedFinance.emailDeliveriesCount} email(s)
                   </span>
@@ -422,6 +539,12 @@ export function AdmissionArchivesPage() {
                 ) : null}
               </div>
             ) : null}
+
+            <PatientEpisodesPanel
+              patientId={viewingDetail.archive.patientId}
+              patientName={viewingDetail.archive.patientName}
+              canWrite={canWrite}
+            />
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(viewingDetail.patient)
@@ -492,6 +615,7 @@ export function AdmissionArchivesPage() {
               <thead>
                 <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] font-semibold uppercase tracking-wider text-[#4A5D5B]">
                   <th className="px-4 py-3">Patient</th>
+                  <th className="px-4 py-3">Episode</th>
                   <th className="px-4 py-3">Guardian</th>
                   <th className="px-4 py-3">Admission → Discharge</th>
                   <th className="px-4 py-3">Status</th>
@@ -502,7 +626,7 @@ export function AdmissionArchivesPage() {
                 {items.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="px-4 py-8 text-center text-[#4A5D5B]"
                     >
                       {loading
@@ -521,6 +645,9 @@ export function AdmissionArchivesPage() {
                           {row.patientId}
                         </div>
                       </td>
+                      <td className="px-4 py-3 font-mono text-[#4A5D5B]">
+                        {row.episodeSequence ? `#${row.episodeSequence}` : '—'}
+                      </td>
                       <td className="px-4 py-3 text-[#4A5D5B]">
                         <div>{row.guardianName ?? '—'}</div>
                         <div className="font-mono text-[11px]">
@@ -529,13 +656,35 @@ export function AdmissionArchivesPage() {
                       </td>
                       <td className="px-4 py-3 font-mono text-[#4A5D5B] tabular-nums">
                         {row.admissionDate} → {row.dischargeDate}
+                        {row.archivedAt ? (
+                          <div className="font-sans text-[11px] text-[#6B7E7C]">
+                            Archived {formatIstDateTime(row.archivedAt)}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge
-                          variant={archiveStatusBadgeVariant(row.archiveStatus)}
-                        >
-                          {row.archiveStatus}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant={archiveStatusBadgeVariant(row.archiveStatus)}
+                          >
+                            {row.archiveStatus}
+                          </Badge>
+                          {row.b2CleanupPending ? (
+                            <Badge variant="warning">B2 Cleanup Retrying</Badge>
+                          ) : row.b2CleanupFailed ? (
+                            <Badge variant="danger">B2 Cleanup Failed</Badge>
+                          ) : null}
+                        </div>
+                        {row.archiveStatus === 'RESTORE_PENDING' ? (
+                          <div className="mt-1 text-[11px] text-[#4A5D5B]">
+                            Automatic retry scheduled
+                          </div>
+                        ) : null}
+                        {row.archiveStatus === 'FAILED' && row.errorMessage ? (
+                          <div className="mt-1 max-w-[200px] truncate text-[11px] text-[#B91C1C]">
+                            {row.errorMessage}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
@@ -563,10 +712,7 @@ export function AdmissionArchivesPage() {
                               type="button"
                               size="sm"
                               disabled={restoring}
-                              onClick={() => {
-                                setRestoreAsReadmission(true);
-                                setRestoreTarget(row);
-                              }}
+                              onClick={() => openRestoreDialog(row)}
                             >
                               <RotateCcw className="h-3.5 w-3.5" />
                               <span>Restore</span>
@@ -615,36 +761,243 @@ export function AdmissionArchivesPage() {
 
       <ExpensiveActionConfirmModal
         open={Boolean(restoreTarget)}
-        actionLabel={
-          restoreTarget
-            ? restoreAsReadmission
-              ? `Re-admit & restore "${restoreTarget.patientName}" (${restoreTarget.patientId}) as Admitted with today's date, append previous treatment details to #06 Discharge Information, clear prior discharge fields, and delete the B2 archive after verification`
-              : `Restore exact archived snapshot for "${restoreTarget.patientName}" (${restoreTarget.patientId}) into active PostgreSQL Admissions and delete the B2 archive after verification`
-            : undefined
+        title="Confirm Patient Archive Restoration"
+        description="Verify the patient identity and episode details below, then explicitly choose a restore method. Neither option is pre-selected."
+        confirmLabel={
+          restoring
+            ? 'Restoring...'
+            : restoreMode === 'exact'
+              ? 'Confirm Exact Restore'
+              : restoreMode === 'readmission'
+                ? 'Confirm Readmission Restore'
+                : 'Select Restore Method'
         }
-        onCancel={() => setRestoreTarget(null)}
+        confirmDisabled={isRestoreConfirmDisabled}
+        onCancel={() => {
+          setRestoreTarget(null);
+          setRestoreMode(null);
+        }}
         onConfirm={() => void handleConfirmRestore()}
       >
-        <label
-          htmlFor="restore-as-readmission"
-          className="flex cursor-pointer items-start gap-2 rounded-md border border-[#D8E3E1] bg-[#F8FAF9] p-2.5 text-xs text-[#1A2423]"
-        >
-          <input
-            id="restore-as-readmission"
-            type="checkbox"
-            checked={restoreAsReadmission}
-            onChange={(e) => setRestoreAsReadmission(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[#1E5F5B]"
-          />
-          <span>
-            <strong className="block font-semibold">
-              Readmission (reset #06 &amp; set Admitted)
-            </strong>
-            <span className="text-[#4A5D5B]">
-              Uncheck only to restore the exact archived snapshot (e.g., after an accidental archive).
-            </span>
-          </span>
-        </label>
+        {restoreTarget ? (
+          <div className="space-y-3 text-xs">
+            <div className="rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase text-[#4A5D5B]">
+                    Patient Name
+                  </dt>
+                  <dd className="font-semibold text-[#1A2423]">
+                    {restoreTarget.patientName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase text-[#4A5D5B]">
+                    Patient ID
+                  </dt>
+                  <dd className="font-mono text-[#1A2423]">
+                    {restoreTarget.patientId}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase text-[#4A5D5B]">
+                    Admission Episode
+                  </dt>
+                  <dd className="font-mono text-[#1A2423]">
+                    {restoreTarget.episodeSequence
+                      ? `Episode #${restoreTarget.episodeSequence}`
+                      : 'Episode (legacy)'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase text-[#4A5D5B]">
+                    Original Admission Date
+                  </dt>
+                  <dd className="font-mono text-[#1A2423]">
+                    {restoreTarget.admissionDate}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase text-[#4A5D5B]">
+                    Previous Discharge Date
+                  </dt>
+                  <dd className="font-mono text-[#1A2423]">
+                    {restoreTarget.dischargeDate}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase text-[#4A5D5B]">
+                    Archive Date
+                  </dt>
+                  <dd className="text-[#1A2423]">
+                    {formatIstDateTime(restoreTarget.archivedAt)}
+                  </dd>
+                </div>
+                <div className="col-span-2 border-t border-[#D8E3E1] pt-1.5">
+                  <dt className="text-[10px] font-semibold uppercase text-[#4A5D5B]">
+                    Selected Restore Type
+                  </dt>
+                  <dd className="font-semibold text-[#1E5F5B]">
+                    {restoreMode === 'exact'
+                      ? 'EXACT RESTORE (Verbatim Snapshot)'
+                      : restoreMode === 'readmission'
+                        ? 'RESTORE AS READMISSION (New Admission Episode)'
+                        : 'Not yet selected — choose A or B below'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="restore-mode-exact"
+                className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 ${
+                  restoreMode === 'exact'
+                    ? 'border-[#1E5F5B] bg-[#EEF4F3]'
+                    : 'border-[#D8E3E1] bg-white'
+                }`}
+              >
+                <input
+                  id="restore-mode-exact"
+                  type="radio"
+                  name="restore-mode"
+                  value="exact"
+                  checked={restoreMode === 'exact'}
+                  onChange={() => setRestoreMode('exact')}
+                  className="mt-0.5 h-4 w-4 accent-[#1E5F5B]"
+                />
+                <span>
+                  <strong className="block font-semibold text-[#1A2423]">
+                    A. Exact Restore
+                  </strong>
+                  <span className="text-[#4A5D5B]">
+                    Restores original admission date, discharge date, clinical
+                    notes, and merges archived finance history. Use for
+                    accidental archive reversal.
+                  </span>
+                </span>
+              </label>
+
+              <label
+                htmlFor="restore-mode-readmission"
+                className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 ${
+                  restoreMode === 'readmission'
+                    ? 'border-[#1E5F5B] bg-[#EEF4F3]'
+                    : 'border-[#D8E3E1] bg-white'
+                }`}
+              >
+                <input
+                  id="restore-mode-readmission"
+                  type="radio"
+                  name="restore-mode"
+                  value="readmission"
+                  checked={restoreMode === 'readmission'}
+                  onChange={() => setRestoreMode('readmission')}
+                  className="mt-0.5 h-4 w-4 accent-[#1E5F5B]"
+                />
+                <span>
+                  <strong className="block font-semibold text-[#1A2423]">
+                    B. Restore as Readmission
+                  </strong>
+                  <span className="text-[#4A5D5B]">
+                    Creates a new independent admission episode, resets #06
+                    discharge fields, moves previous current medications into
+                    history, preserves full financial history, and requires a
+                    manually selected readmission date.
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            {restoreMode === 'readmission' ? (
+              <div className="space-y-2.5 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3">
+                <div>
+                  <label
+                    htmlFor="readmission-date-input"
+                    className="mb-1 block font-semibold text-[#1A2423]"
+                  >
+                    Readmission Date (IST, YYYY-MM-DD) *
+                  </label>
+                  <Input
+                    id="readmission-date-input"
+                    type="date"
+                    min={restoreTarget.dischargeDate}
+                    max={todayIst}
+                    value={readmissionDate}
+                    onChange={(e) => setReadmissionDate(e.target.value)}
+                  />
+                  {readmissionDateValidationError ? (
+                    <p className="mt-1 text-[11px] font-medium text-[#B91C1C]">
+                      {readmissionDateValidationError}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[#4A5D5B]">
+                      Historical dates on or after{' '}
+                      {restoreTarget.dischargeDate} are permitted. Future dates
+                      are rejected.
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="readmission-room-bed"
+                      className="mb-1 block font-medium text-[#4A5D5B]"
+                    >
+                      New Room / Bed Allocation
+                    </label>
+                    <Input
+                      id="readmission-room-bed"
+                      placeholder="Optional (leave blank to assign later)"
+                      value={newRoomBedNo}
+                      onChange={(e) => setNewRoomBedNo(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="readmission-counsellor"
+                      className="mb-1 block font-medium text-[#4A5D5B]"
+                    >
+                      Counsellor Assignment
+                    </label>
+                    <Input
+                      id="readmission-counsellor"
+                      placeholder="Optional override / confirmation"
+                      value={newCounsellor}
+                      onChange={(e) => setNewCounsellor(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {allergiesConfirmationRequired ? (
+                  <label
+                    htmlFor="readmission-allergies-confirm"
+                    className="flex cursor-pointer items-start gap-2 rounded-md border border-[#F59E0B] bg-[#FEF3C7] p-2.5 text-[#92400E]"
+                  >
+                    <input
+                      id="readmission-allergies-confirm"
+                      type="checkbox"
+                      checked={allergiesConfirmed}
+                      onChange={(e) => setAllergiesConfirmed(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-[#92400E]"
+                    />
+                    <span>
+                      <strong className="block font-semibold">
+                        Confirm Recorded Allergies *
+                      </strong>
+                      <span>
+                        Patient has recorded allergies:{' '}
+                        <em>{restoreAllergiesText}</em>. Tick to confirm review
+                        for readmission.
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </ExpensiveActionConfirmModal>
     </div>
   );

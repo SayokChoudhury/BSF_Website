@@ -46,7 +46,18 @@ import {
   type UploadedImageFile,
 } from '../media/media.schemas.js';
 import { AdmissionArchiveService } from './admission-archive.service.js';
+import { AdmissionEpisodesService } from './admission-episodes.service.js';
 import { AdmissionsService } from './admissions.service.js';
+import {
+  type CreateEpisodeInput,
+  createEpisodeSchema,
+  episodeUuidParamSchema,
+  type ListEpisodesQuery,
+  listEpisodesQuerySchema,
+  patientIdParamSchema,
+  type UpdateEpisodeInput,
+  updateEpisodeSchema,
+} from './dto/admission-episodes.dto.js';
 import {
   type ArchiveAdmissionInput,
   archiveAdmissionSchema,
@@ -61,6 +72,8 @@ import {
   listAdmissionArchivesQuerySchema,
   type ListAdmissionsQuery,
   listAdmissionsQuerySchema,
+  type ListArchiveOperationsQuery,
+  listArchiveOperationsQuerySchema,
   patientNameParamSchema,
   type RestoreAdmissionArchiveInput,
   restoreAdmissionArchiveSchema,
@@ -81,6 +94,7 @@ export class AdmissionsController {
     private readonly admissionsService: AdmissionsService,
     private readonly financeStatementsService: FinanceStatementsService,
     private readonly admissionArchiveService: AdmissionArchiveService,
+    private readonly admissionEpisodesService: AdmissionEpisodesService,
   ) {}
 
   // Declared before `:patientName` so `/suggestions` is matched explicitly.
@@ -105,6 +119,149 @@ export class AdmissionsController {
   })
   async getAdmissionStats() {
     return this.admissionsService.getAdmissionStats();
+  }
+
+  // Declared before `:patientName` so `/episodes` routes are never captured as a patient name.
+  @Get('episodes')
+  @RequirePermissions('admission:read')
+  @ApiOperation({
+    summary:
+      'List and search admission episodes across current, archived, and readmitted patients',
+  })
+  async listEpisodes(
+    @Query(new ZodValidationPipe(listEpisodesQuerySchema))
+    query: ListEpisodesQuery,
+  ) {
+    return this.admissionEpisodesService.listEpisodes(query);
+  }
+
+  @Post('episodes/sync-all')
+  @RequirePermissions('admission:write')
+  @ApiOperation({
+    summary:
+      'Backfill and sync previous admission history from active records and encrypted B2 archives into admission episodes',
+  })
+  async syncAllEpisodes(
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionEpisodesService.syncAllEpisodes(
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Get('episodes/:episodeId')
+  @RequirePermissions('admission:read')
+  @ApiOperation({
+    summary: 'Fetch full details and historical snapshot of a single admission episode',
+  })
+  async getEpisode(
+    @Param('episodeId', new ZodValidationPipe(episodeUuidParamSchema))
+    episodeId: string,
+  ) {
+    return this.admissionEpisodesService.getEpisodeById(episodeId);
+  }
+
+  @Patch('episodes/:episodeId')
+  @RequirePermissions('admission:write')
+  @ApiOperation({
+    summary: 'Update an admission episode and synchronize related patient history',
+  })
+  async updateEpisode(
+    @Param('episodeId', new ZodValidationPipe(episodeUuidParamSchema))
+    episodeId: string,
+    @Body(new ZodValidationPipe(updateEpisodeSchema))
+    body: UpdateEpisodeInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionEpisodesService.updateEpisodeById(
+      episodeId,
+      body,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Get('patients/:patientId/episodes')
+  @RequirePermissions('admission:read')
+  @ApiOperation({
+    summary:
+      'Fetch all chronological admission episodes for a patient (current, archived, or readmitted)',
+  })
+  async listPatientEpisodes(
+    @Param('patientId', new ZodValidationPipe(patientIdParamSchema))
+    patientId: string,
+  ) {
+    return this.admissionEpisodesService.listPatientEpisodes(patientId);
+  }
+
+  @Post('patients/:patientId/episodes')
+  @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions('admission:write')
+  @ApiOperation({
+    summary: 'Add a previous/historical admission episode for any patient',
+  })
+  async createPatientEpisode(
+    @Param('patientId', new ZodValidationPipe(patientIdParamSchema))
+    patientId: string,
+    @Body(new ZodValidationPipe(createEpisodeSchema))
+    body: CreateEpisodeInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionEpisodesService.createPatientEpisode(
+      patientId,
+      body,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Post('patients/:patientId/episodes/sync')
+  @RequirePermissions('admission:write')
+  @ApiOperation({
+    summary:
+      'Sync previous admission history and archive sidecars into admission episodes for a single patient',
+  })
+  async syncPatientEpisodes(
+    @Param('patientId', new ZodValidationPipe(patientIdParamSchema))
+    patientId: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionEpisodesService.syncPatientEpisodes(
+      patientId,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  // Declared before `:patientName` so `/archive-operations` and `/archives` routes are never captured as a patient name.
+  @Get('archive-operations')
+  @RequirePermissions('admission:archive:read')
+  @ApiOperation({
+    summary:
+      'List searchable, filterable Archive & Restore Operation History records',
+  })
+  async listArchiveOperations(
+    @Query(new ZodValidationPipe(listArchiveOperationsQuerySchema))
+    query: ListArchiveOperationsQuery,
+  ) {
+    return this.admissionArchiveService.listArchiveOperations(query);
+  }
+
+  @Get('archive-operations/:operationId')
+  @RequirePermissions('admission:archive:read')
+  @ApiOperation({
+    summary: 'Fetch details for a single Archive & Restore Operation entry',
+  })
+  async getArchiveOperationDetail(
+    @Param('operationId', new ZodValidationPipe(archiveUuidParamSchema))
+    operationId: string,
+  ) {
+    return this.admissionArchiveService.getArchiveOperationById(operationId);
   }
 
   // Declared before `:patientName` so `/archives` routes are never captured as a patient name.

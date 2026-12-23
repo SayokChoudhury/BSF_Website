@@ -150,7 +150,7 @@ export function SiteFooter({ settings }: SiteFooterProps) {
   });
 
   return (
-    <footer className="border-t border-[#D8E3E1] bg-[#EEF4F3] text-[#1A2423]">
+    <footer className="relative z-10 border-t border-[#D8E3E1] bg-[#EEF4F3]/90 text-[#1A2423] backdrop-blur-[2px]">
       <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-10">
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand & Mission */}

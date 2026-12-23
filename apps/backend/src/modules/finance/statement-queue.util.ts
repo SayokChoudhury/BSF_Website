@@ -21,10 +21,12 @@ import {
   formatIstYyyyMmDd,
   getCalendarMonthPeriod,
   getPreviousCalendarMonthPeriod,
+  parseIstDateBoundary,
   resolveStatementPeriod,
   type ResolvedStatementPeriod,
   type StatementPeriodPreset,
 } from './statement-period.util.js';
+import { normalizePreviousTreatmentPeriods } from '../admissions/dto/admissions.dto.js';
 
 export interface MonthlyBatchEnsureResult {
   batchId: string;
@@ -40,6 +42,7 @@ export interface MonthlyBatchEnsureResult {
     skippedPostPeriodAdmission: number;
     skippedAlreadyStatemented: number;
     skippedIneligibleCohort: number;
+    skippedNoTransactions?: number;
     reissuedExistingStatements: number;
   };
 }
@@ -173,6 +176,113 @@ export async function loadSiteFaviconDataUri(
 }
 
 const ACTIVE_ELIGIBLE_STATUSES = ['Admitted', 'Active', 'Follow-Up'] as const;
+const ACTIVE_ELIGIBLE_STATUS_SET = new Set(
+  ACTIVE_ELIGIBLE_STATUSES.map((s) => s.toLowerCase()),
+);
+
+export function isActiveEligibleStatus(
+  status: string | null | undefined,
+): boolean {
+  if (!status) return false;
+  return ACTIVE_ELIGIBLE_STATUS_SET.has(status.trim().toLowerCase());
+}
+
+/**
+ * Resolves the active readmission episode boundary when an archived patient was
+ * discharged and readmitted in the same calendar month (status: Admitted, Active, Follow-Up).
+ */
+export function resolveSameMonthReadmissionCutoff(patient: {
+  admissionDate: Date;
+  admissionStatus: string;
+  previousTreatmentPeriods?: unknown;
+  createdAt?: Date | null;
+}): {
+  currentAdmissionIso: string;
+  currentAdmissionStart: Date;
+  lastPrevDischargeIso: string;
+  lastPrevDischargeEnd: Date;
+  readmissionCreatedAt: Date | null;
+} | null {
+  if (!isActiveEligibleStatus(patient.admissionStatus)) {
+    return null;
+  }
+
+  const periods = normalizePreviousTreatmentPeriods(
+    patient.previousTreatmentPeriods,
+  );
+  if (periods.length === 0) {
+    return null;
+  }
+
+  let lastPrevDischargeIso: string | null = null;
+  for (const p of periods) {
+    if (!lastPrevDischargeIso || p.dischargeDate > lastPrevDischargeIso) {
+      lastPrevDischargeIso = p.dischargeDate;
+    }
+  }
+  if (!lastPrevDischargeIso) {
+    return null;
+  }
+
+  const currentAdmissionIso = patient.admissionDate.toISOString().slice(0, 10);
+  if (lastPrevDischargeIso.slice(0, 7) !== currentAdmissionIso.slice(0, 7)) {
+    return null;
+  }
+
+  return {
+    currentAdmissionIso,
+    currentAdmissionStart: parseIstDateBoundary(currentAdmissionIso, false),
+    lastPrevDischargeIso,
+    lastPrevDischargeEnd: parseIstDateBoundary(lastPrevDischargeIso, true),
+    readmissionCreatedAt: patient.createdAt ?? null,
+  };
+}
+
+/**
+ * Excludes past-treatment transactions from a readmitted patient's new invoice
+ * when the patient was discharged and readmitted in the same calendar month
+ * (Admitted / Active / Follow-Up). Historical queries ending strictly before the
+ * readmission date remain unchanged.
+ */
+export function filterTransactionsForStatement<
+  T extends { transactionDate: Date; createdAt?: Date | null },
+>(
+  transactions: readonly T[],
+  patient: {
+    admissionDate: Date;
+    admissionStatus: string;
+    previousTreatmentPeriods?: unknown;
+    createdAt?: Date | null;
+  },
+  period: Pick<ResolvedStatementPeriod, 'periodEnd'>,
+): T[] {
+  const cutoff = resolveSameMonthReadmissionCutoff(patient);
+  if (!cutoff) {
+    return [...transactions];
+  }
+
+  const periodEndIso = formatIstYyyyMmDd(period.periodEnd);
+  if (periodEndIso < cutoff.currentAdmissionIso) {
+    return [...transactions];
+  }
+
+  const sameDayReadmission =
+    cutoff.lastPrevDischargeIso === cutoff.currentAdmissionIso;
+
+  return transactions.filter((tx) => {
+    const txTime = tx.transactionDate.getTime();
+    if (txTime < cutoff.currentAdmissionStart.getTime()) {
+      return false;
+    }
+    if (sameDayReadmission && cutoff.readmissionCreatedAt && tx.createdAt) {
+      return tx.createdAt.getTime() >= cutoff.readmissionCreatedAt.getTime();
+    }
+    if (sameDayReadmission && txTime <= cutoff.lastPrevDischargeEnd.getTime()) {
+      return false;
+    }
+    return true;
+  });
+}
 
 export function isPrismaUniqueViolation(
   error: unknown,
@@ -442,6 +552,8 @@ export async function ensureMonthlyBatchInDb(
       assignedRoomBedNo: true,
       dischargeDate: true,
       lastSettledCutoffAt: true,
+      previousTreatmentPeriods: true,
+      createdAt: true,
       guardianEmail: true,
     },
     orderBy: [{ patientId: 'asc' }],
@@ -450,6 +562,7 @@ export async function ensureMonthlyBatchInDb(
   let verifiedPatientsInDb = 0;
   let skippedPostPeriodAdmission = 0;
   let skippedIneligibleCohort = 0;
+  let skippedNoTransactions = 0;
   let skippedAlreadyStatemented = 0;
   let eligibleInPeriod = 0;
   let newlyQueuedCount = 0;
@@ -463,10 +576,15 @@ export async function ensureMonthlyBatchInDb(
     }
     verifiedPatientsInDb += 1;
 
-    const transactions = await prisma.patientFinancialTransaction.findMany({
+    const rawTransactions = await prisma.patientFinancialTransaction.findMany({
       where: { patientName: patient.patientName },
       orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
     });
+    const transactions = filterTransactionsForStatement(
+      rawTransactions,
+      patient,
+      period,
+    );
 
     const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
     if (admissionDateOnly > periodEndDateOnly) {
@@ -481,8 +599,9 @@ export async function ensureMonthlyBatchInDb(
       }
     }
 
-    const isActiveCohort = ACTIVE_ELIGIBLE_STATUSES.includes(
-      patient.admissionStatus as (typeof ACTIVE_ELIGIBLE_STATUSES)[number],
+    const isActiveCohort = isActiveEligibleStatus(patient.admissionStatus);
+    const hasAnyTransactionUpToPeriodEnd = transactions.some(
+      (tx) => tx.transactionDate <= period.periodEnd,
     );
 
     const hasPostDischargeActivity =
@@ -513,11 +632,15 @@ export async function ensureMonthlyBatchInDb(
     });
 
     const shouldInclude = isActiveCohort
-      ? true
+      ? hasAnyTransactionUpToPeriodEnd
       : snapshot.totals.outstandingAmountPaise > 0n || hasPostDischargeActivity;
 
     if (!shouldInclude) {
-      skippedIneligibleCohort += 1;
+      if (isActiveCohort) {
+        skippedNoTransactions += 1;
+      } else {
+        skippedIneligibleCohort += 1;
+      }
       continue;
     }
 
@@ -673,6 +796,7 @@ export async function ensureMonthlyBatchInDb(
       skippedPostPeriodAdmission,
       skippedAlreadyStatemented,
       skippedIneligibleCohort,
+      skippedNoTransactions,
       reissuedExistingStatements: reissuedCount,
     },
   };
@@ -711,6 +835,8 @@ export async function createSinglePatientStatementJobInDb(
       assignedRoomBedNo: true,
       dischargeDate: true,
       lastSettledCutoffAt: true,
+      previousTreatmentPeriods: true,
+      createdAt: true,
     },
   });
 
@@ -728,15 +854,32 @@ export async function createSinglePatientStatementJobInDb(
   const periodStartDateOnly = formatIstYyyyMmDd(period.periodStart);
   const periodEndDateOnly = formatIstYyyyMmDd(period.periodEnd);
   if (!isFinalSettlement) {
-    const txCountInPeriod = await prisma.patientFinancialTransaction.count({
-      where: {
-        patientName: patient.patientName,
-        transactionDate: {
-          gte: period.periodStart,
-          lte: period.periodEnd,
-        },
-      },
-    });
+    const readmissionCutoff = resolveSameMonthReadmissionCutoff(patient);
+    const txCountInPeriod =
+      readmissionCutoff && periodEndDateOnly >= readmissionCutoff.currentAdmissionIso
+        ? filterTransactionsForStatement(
+            await prisma.patientFinancialTransaction.findMany({
+              where: {
+                patientName: patient.patientName,
+                transactionDate: {
+                  gte: period.periodStart,
+                  lte: period.periodEnd,
+                },
+              },
+              select: { transactionDate: true, createdAt: true },
+            }),
+            patient,
+            period,
+          ).length
+        : await prisma.patientFinancialTransaction.count({
+            where: {
+              patientName: patient.patientName,
+              transactionDate: {
+                gte: period.periodStart,
+                lte: period.periodEnd,
+              },
+            },
+          });
     if (txCountInPeriod === 0) {
       if (admissionDateOnly > periodEndDateOnly) {
         throw new Error(
@@ -822,10 +965,13 @@ export async function createSinglePatientStatementJobInDb(
     }
   }
 
-  const transactions = await prisma.patientFinancialTransaction.findMany({
+  const rawTransactions = await prisma.patientFinancialTransaction.findMany({
     where: { patientName: patient.patientName },
     orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
   });
+  const transactions = isFinalSettlement
+    ? rawTransactions
+    : filterTransactionsForStatement(rawTransactions, patient, period);
 
   const snapshot = calculatePatientStatementSnapshot({
     statementNumber: buildStatementNumber(

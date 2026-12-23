@@ -329,6 +329,7 @@ export type PatientFinanceProfileWhereInput = {
   admissions?: Prisma.PatientAdmissionListRelationFilter
   episodes?: Prisma.AdmissionEpisodeListRelationFilter
   archives?: Prisma.PatientArchiveIndexListRelationFilter
+  archiveOps?: Prisma.AdmissionArchiveOperationListRelationFilter
   transactions?: Prisma.PatientFinancialTransactionListRelationFilter
   statements?: Prisma.PatientStatementListRelationFilter
   emailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
@@ -361,6 +362,7 @@ export type PatientFinanceProfileOrderByWithRelationInput = {
   admissions?: Prisma.PatientAdmissionOrderByRelationAggregateInput
   episodes?: Prisma.AdmissionEpisodeOrderByRelationAggregateInput
   archives?: Prisma.PatientArchiveIndexOrderByRelationAggregateInput
+  archiveOps?: Prisma.AdmissionArchiveOperationOrderByRelationAggregateInput
   transactions?: Prisma.PatientFinancialTransactionOrderByRelationAggregateInput
   statements?: Prisma.PatientStatementOrderByRelationAggregateInput
   emailDeliveries?: Prisma.EmailDeliveryJobOrderByRelationAggregateInput
@@ -396,6 +398,7 @@ export type PatientFinanceProfileWhereUniqueInput = Prisma.AtLeast<{
   admissions?: Prisma.PatientAdmissionListRelationFilter
   episodes?: Prisma.AdmissionEpisodeListRelationFilter
   archives?: Prisma.PatientArchiveIndexListRelationFilter
+  archiveOps?: Prisma.AdmissionArchiveOperationListRelationFilter
   transactions?: Prisma.PatientFinancialTransactionListRelationFilter
   statements?: Prisma.PatientStatementListRelationFilter
   emailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
@@ -486,6 +489,7 @@ export type PatientFinanceProfileCreateInput = {
   admissions?: Prisma.PatientAdmissionCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
@@ -518,6 +522,7 @@ export type PatientFinanceProfileUncheckedCreateInput = {
   admissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeUncheckedCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
@@ -550,6 +555,7 @@ export type PatientFinanceProfileUpdateInput = {
   admissions?: Prisma.PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
@@ -582,6 +588,7 @@ export type PatientFinanceProfileUncheckedUpdateInput = {
   admissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUncheckedUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
@@ -799,6 +806,22 @@ export type PatientFinanceProfileUpdateOneWithoutArchivesNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.PatientFinanceProfileUpdateToOneWithWhereWithoutArchivesInput, Prisma.PatientFinanceProfileUpdateWithoutArchivesInput>, Prisma.PatientFinanceProfileUncheckedUpdateWithoutArchivesInput>
 }
 
+export type PatientFinanceProfileCreateNestedOneWithoutArchiveOpsInput = {
+  create?: Prisma.XOR<Prisma.PatientFinanceProfileCreateWithoutArchiveOpsInput, Prisma.PatientFinanceProfileUncheckedCreateWithoutArchiveOpsInput>
+  connectOrCreate?: Prisma.PatientFinanceProfileCreateOrConnectWithoutArchiveOpsInput
+  connect?: Prisma.PatientFinanceProfileWhereUniqueInput
+}
+
+export type PatientFinanceProfileUpdateOneWithoutArchiveOpsNestedInput = {
+  create?: Prisma.XOR<Prisma.PatientFinanceProfileCreateWithoutArchiveOpsInput, Prisma.PatientFinanceProfileUncheckedCreateWithoutArchiveOpsInput>
+  connectOrCreate?: Prisma.PatientFinanceProfileCreateOrConnectWithoutArchiveOpsInput
+  upsert?: Prisma.PatientFinanceProfileUpsertWithoutArchiveOpsInput
+  disconnect?: Prisma.PatientFinanceProfileWhereInput | boolean
+  delete?: Prisma.PatientFinanceProfileWhereInput | boolean
+  connect?: Prisma.PatientFinanceProfileWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PatientFinanceProfileUpdateToOneWithWhereWithoutArchiveOpsInput, Prisma.PatientFinanceProfileUpdateWithoutArchiveOpsInput>, Prisma.PatientFinanceProfileUncheckedUpdateWithoutArchiveOpsInput>
+}
+
 export type PatientFinanceProfileCreateNestedOneWithoutTransactionsInput = {
   create?: Prisma.XOR<Prisma.PatientFinanceProfileCreateWithoutTransactionsInput, Prisma.PatientFinanceProfileUncheckedCreateWithoutTransactionsInput>
   connectOrCreate?: Prisma.PatientFinanceProfileCreateOrConnectWithoutTransactionsInput
@@ -867,6 +890,7 @@ export type PatientFinanceProfileCreateWithoutAdmissionsInput = {
   updatedAt?: Date | string
   episodes?: Prisma.AdmissionEpisodeCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
@@ -898,6 +922,7 @@ export type PatientFinanceProfileUncheckedCreateWithoutAdmissionsInput = {
   updatedAt?: Date | string
   episodes?: Prisma.AdmissionEpisodeUncheckedCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
@@ -945,6 +970,7 @@ export type PatientFinanceProfileUpdateWithoutAdmissionsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   episodes?: Prisma.AdmissionEpisodeUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
@@ -976,6 +1002,7 @@ export type PatientFinanceProfileUncheckedUpdateWithoutAdmissionsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   episodes?: Prisma.AdmissionEpisodeUncheckedUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
@@ -1007,6 +1034,7 @@ export type PatientFinanceProfileCreateWithoutEpisodesInput = {
   updatedAt?: Date | string
   admissions?: Prisma.PatientAdmissionCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
@@ -1038,6 +1066,7 @@ export type PatientFinanceProfileUncheckedCreateWithoutEpisodesInput = {
   updatedAt?: Date | string
   admissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
@@ -1085,6 +1114,7 @@ export type PatientFinanceProfileUpdateWithoutEpisodesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   admissions?: Prisma.PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
@@ -1116,6 +1146,7 @@ export type PatientFinanceProfileUncheckedUpdateWithoutEpisodesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   admissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
@@ -1147,6 +1178,7 @@ export type PatientFinanceProfileCreateWithoutArchivesInput = {
   updatedAt?: Date | string
   admissions?: Prisma.PatientAdmissionCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
@@ -1178,6 +1210,7 @@ export type PatientFinanceProfileUncheckedCreateWithoutArchivesInput = {
   updatedAt?: Date | string
   admissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
@@ -1225,6 +1258,7 @@ export type PatientFinanceProfileUpdateWithoutArchivesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   admissions?: Prisma.PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
@@ -1256,6 +1290,151 @@ export type PatientFinanceProfileUncheckedUpdateWithoutArchivesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   admissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
+  statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
+  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
+}
+
+export type PatientFinanceProfileCreateWithoutArchiveOpsInput = {
+  id?: string
+  patientId: string
+  patientName: string
+  fatherName?: string | null
+  guardianName?: string | null
+  guardianPhoneNumber?: string | null
+  guardianEmail?: string | null
+  guardianEmailVerified?: boolean
+  guardianEmailVerifiedAt?: Date | string | null
+  guardianEmailVerificationNote?: string | null
+  guardianEmailVerifiedById?: string | null
+  statementEmailExcluded?: boolean
+  statementEmailExclusionReason?: string | null
+  patientPhotoUrl?: string | null
+  patientPhotoKey?: string | null
+  admissionStatus?: string
+  admissionDate: Date | string
+  dischargeDate?: Date | string | null
+  lastSettledCutoffAt?: Date | string | null
+  fullAddress?: string | null
+  assignedRoomBedNo?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  admissions?: Prisma.PatientAdmissionCreateNestedManyWithoutFinanceProfileInput
+  episodes?: Prisma.AdmissionEpisodeCreateNestedManyWithoutFinanceProfileInput
+  archives?: Prisma.PatientArchiveIndexCreateNestedManyWithoutFinanceProfileInput
+  transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
+  statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
+  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
+}
+
+export type PatientFinanceProfileUncheckedCreateWithoutArchiveOpsInput = {
+  id?: string
+  patientId: string
+  patientName: string
+  fatherName?: string | null
+  guardianName?: string | null
+  guardianPhoneNumber?: string | null
+  guardianEmail?: string | null
+  guardianEmailVerified?: boolean
+  guardianEmailVerifiedAt?: Date | string | null
+  guardianEmailVerificationNote?: string | null
+  guardianEmailVerifiedById?: string | null
+  statementEmailExcluded?: boolean
+  statementEmailExclusionReason?: string | null
+  patientPhotoUrl?: string | null
+  patientPhotoKey?: string | null
+  admissionStatus?: string
+  admissionDate: Date | string
+  dischargeDate?: Date | string | null
+  lastSettledCutoffAt?: Date | string | null
+  fullAddress?: string | null
+  assignedRoomBedNo?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  admissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput
+  episodes?: Prisma.AdmissionEpisodeUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archives?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutFinanceProfileInput
+  transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
+  statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
+  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
+}
+
+export type PatientFinanceProfileCreateOrConnectWithoutArchiveOpsInput = {
+  where: Prisma.PatientFinanceProfileWhereUniqueInput
+  create: Prisma.XOR<Prisma.PatientFinanceProfileCreateWithoutArchiveOpsInput, Prisma.PatientFinanceProfileUncheckedCreateWithoutArchiveOpsInput>
+}
+
+export type PatientFinanceProfileUpsertWithoutArchiveOpsInput = {
+  update: Prisma.XOR<Prisma.PatientFinanceProfileUpdateWithoutArchiveOpsInput, Prisma.PatientFinanceProfileUncheckedUpdateWithoutArchiveOpsInput>
+  create: Prisma.XOR<Prisma.PatientFinanceProfileCreateWithoutArchiveOpsInput, Prisma.PatientFinanceProfileUncheckedCreateWithoutArchiveOpsInput>
+  where?: Prisma.PatientFinanceProfileWhereInput
+}
+
+export type PatientFinanceProfileUpdateToOneWithWhereWithoutArchiveOpsInput = {
+  where?: Prisma.PatientFinanceProfileWhereInput
+  data: Prisma.XOR<Prisma.PatientFinanceProfileUpdateWithoutArchiveOpsInput, Prisma.PatientFinanceProfileUncheckedUpdateWithoutArchiveOpsInput>
+}
+
+export type PatientFinanceProfileUpdateWithoutArchiveOpsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientId?: Prisma.StringFieldUpdateOperationsInput | string
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerifiedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  admissions?: Prisma.PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput
+  episodes?: Prisma.AdmissionEpisodeUpdateManyWithoutFinanceProfileNestedInput
+  archives?: Prisma.PatientArchiveIndexUpdateManyWithoutFinanceProfileNestedInput
+  transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
+  statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
+  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
+}
+
+export type PatientFinanceProfileUncheckedUpdateWithoutArchiveOpsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientId?: Prisma.StringFieldUpdateOperationsInput | string
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  fatherName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  guardianEmailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  guardianEmailVerificationNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianEmailVerifiedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  statementEmailExcluded?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  statementEmailExclusionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientPhotoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientPhotoKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  dischargeDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastSettledCutoffAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  fullAddress?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assignedRoomBedNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  admissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  episodes?: Prisma.AdmissionEpisodeUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archives?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
@@ -1288,6 +1467,7 @@ export type PatientFinanceProfileCreateWithoutTransactionsInput = {
   admissions?: Prisma.PatientAdmissionCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutFinanceProfileInput
   statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
 }
@@ -1319,6 +1499,7 @@ export type PatientFinanceProfileUncheckedCreateWithoutTransactionsInput = {
   admissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeUncheckedCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutFinanceProfileInput
   statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
 }
@@ -1366,6 +1547,7 @@ export type PatientFinanceProfileUpdateWithoutTransactionsInput = {
   admissions?: Prisma.PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUpdateManyWithoutFinanceProfileNestedInput
   statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
 }
@@ -1397,6 +1579,7 @@ export type PatientFinanceProfileUncheckedUpdateWithoutTransactionsInput = {
   admissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUncheckedUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutFinanceProfileNestedInput
   statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
 }
@@ -1428,6 +1611,7 @@ export type PatientFinanceProfileCreateWithoutStatementsInput = {
   admissions?: Prisma.PatientAdmissionCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutPatientInput
 }
@@ -1459,6 +1643,7 @@ export type PatientFinanceProfileUncheckedCreateWithoutStatementsInput = {
   admissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeUncheckedCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutPatientInput
 }
@@ -1506,6 +1691,7 @@ export type PatientFinanceProfileUpdateWithoutStatementsInput = {
   admissions?: Prisma.PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutPatientNestedInput
 }
@@ -1537,6 +1723,7 @@ export type PatientFinanceProfileUncheckedUpdateWithoutStatementsInput = {
   admissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUncheckedUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutPatientNestedInput
 }
@@ -1568,6 +1755,7 @@ export type PatientFinanceProfileCreateWithoutEmailDeliveriesInput = {
   admissions?: Prisma.PatientAdmissionCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementCreateNestedManyWithoutPatientInput
 }
@@ -1599,6 +1787,7 @@ export type PatientFinanceProfileUncheckedCreateWithoutEmailDeliveriesInput = {
   admissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutFinanceProfileInput
   episodes?: Prisma.AdmissionEpisodeUncheckedCreateNestedManyWithoutFinanceProfileInput
   archives?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutFinanceProfileInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutFinanceProfileInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutPatientInput
   statements?: Prisma.PatientStatementUncheckedCreateNestedManyWithoutPatientInput
 }
@@ -1646,6 +1835,7 @@ export type PatientFinanceProfileUpdateWithoutEmailDeliveriesInput = {
   admissions?: Prisma.PatientAdmissionUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUpdateManyWithoutPatientNestedInput
 }
@@ -1677,6 +1867,7 @@ export type PatientFinanceProfileUncheckedUpdateWithoutEmailDeliveriesInput = {
   admissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutFinanceProfileNestedInput
   episodes?: Prisma.AdmissionEpisodeUncheckedUpdateManyWithoutFinanceProfileNestedInput
   archives?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileNestedInput
+  archiveOps?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutFinanceProfileNestedInput
   transactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutPatientNestedInput
   statements?: Prisma.PatientStatementUncheckedUpdateManyWithoutPatientNestedInput
 }
@@ -1690,6 +1881,7 @@ export type PatientFinanceProfileCountOutputType = {
   admissions: number
   episodes: number
   archives: number
+  archiveOps: number
   transactions: number
   statements: number
   emailDeliveries: number
@@ -1699,6 +1891,7 @@ export type PatientFinanceProfileCountOutputTypeSelect<ExtArgs extends runtime.T
   admissions?: boolean | PatientFinanceProfileCountOutputTypeCountAdmissionsArgs
   episodes?: boolean | PatientFinanceProfileCountOutputTypeCountEpisodesArgs
   archives?: boolean | PatientFinanceProfileCountOutputTypeCountArchivesArgs
+  archiveOps?: boolean | PatientFinanceProfileCountOutputTypeCountArchiveOpsArgs
   transactions?: boolean | PatientFinanceProfileCountOutputTypeCountTransactionsArgs
   statements?: boolean | PatientFinanceProfileCountOutputTypeCountStatementsArgs
   emailDeliveries?: boolean | PatientFinanceProfileCountOutputTypeCountEmailDeliveriesArgs
@@ -1733,6 +1926,13 @@ export type PatientFinanceProfileCountOutputTypeCountEpisodesArgs<ExtArgs extend
  */
 export type PatientFinanceProfileCountOutputTypeCountArchivesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.PatientArchiveIndexWhereInput
+}
+
+/**
+ * PatientFinanceProfileCountOutputType without action
+ */
+export type PatientFinanceProfileCountOutputTypeCountArchiveOpsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AdmissionArchiveOperationWhereInput
 }
 
 /**
@@ -1784,6 +1984,7 @@ export type PatientFinanceProfileSelect<ExtArgs extends runtime.Types.Extensions
   admissions?: boolean | Prisma.PatientFinanceProfile$admissionsArgs<ExtArgs>
   episodes?: boolean | Prisma.PatientFinanceProfile$episodesArgs<ExtArgs>
   archives?: boolean | Prisma.PatientFinanceProfile$archivesArgs<ExtArgs>
+  archiveOps?: boolean | Prisma.PatientFinanceProfile$archiveOpsArgs<ExtArgs>
   transactions?: boolean | Prisma.PatientFinanceProfile$transactionsArgs<ExtArgs>
   statements?: boolean | Prisma.PatientFinanceProfile$statementsArgs<ExtArgs>
   emailDeliveries?: boolean | Prisma.PatientFinanceProfile$emailDeliveriesArgs<ExtArgs>
@@ -1873,6 +2074,7 @@ export type PatientFinanceProfileInclude<ExtArgs extends runtime.Types.Extension
   admissions?: boolean | Prisma.PatientFinanceProfile$admissionsArgs<ExtArgs>
   episodes?: boolean | Prisma.PatientFinanceProfile$episodesArgs<ExtArgs>
   archives?: boolean | Prisma.PatientFinanceProfile$archivesArgs<ExtArgs>
+  archiveOps?: boolean | Prisma.PatientFinanceProfile$archiveOpsArgs<ExtArgs>
   transactions?: boolean | Prisma.PatientFinanceProfile$transactionsArgs<ExtArgs>
   statements?: boolean | Prisma.PatientFinanceProfile$statementsArgs<ExtArgs>
   emailDeliveries?: boolean | Prisma.PatientFinanceProfile$emailDeliveriesArgs<ExtArgs>
@@ -1887,6 +2089,7 @@ export type $PatientFinanceProfilePayload<ExtArgs extends runtime.Types.Extensio
     admissions: Prisma.$PatientAdmissionPayload<ExtArgs>[]
     episodes: Prisma.$AdmissionEpisodePayload<ExtArgs>[]
     archives: Prisma.$PatientArchiveIndexPayload<ExtArgs>[]
+    archiveOps: Prisma.$AdmissionArchiveOperationPayload<ExtArgs>[]
     transactions: Prisma.$PatientFinancialTransactionPayload<ExtArgs>[]
     statements: Prisma.$PatientStatementPayload<ExtArgs>[]
     emailDeliveries: Prisma.$EmailDeliveryJobPayload<ExtArgs>[]
@@ -2312,6 +2515,7 @@ export interface Prisma__PatientFinanceProfileClient<T, Null = never, ExtArgs ex
   admissions<T extends Prisma.PatientFinanceProfile$admissionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfile$admissionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientAdmissionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   episodes<T extends Prisma.PatientFinanceProfile$episodesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfile$episodesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AdmissionEpisodePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   archives<T extends Prisma.PatientFinanceProfile$archivesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfile$archivesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientArchiveIndexPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  archiveOps<T extends Prisma.PatientFinanceProfile$archiveOpsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfile$archiveOpsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AdmissionArchiveOperationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   transactions<T extends Prisma.PatientFinanceProfile$transactionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfile$transactionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientFinancialTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   statements<T extends Prisma.PatientFinanceProfile$statementsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfile$statementsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientStatementPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   emailDeliveries<T extends Prisma.PatientFinanceProfile$emailDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfile$emailDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EmailDeliveryJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -2829,6 +3033,30 @@ export type PatientFinanceProfile$archivesArgs<ExtArgs extends runtime.Types.Ext
   take?: number
   skip?: number
   distinct?: Prisma.PatientArchiveIndexScalarFieldEnum | Prisma.PatientArchiveIndexScalarFieldEnum[]
+}
+
+/**
+ * PatientFinanceProfile.archiveOps
+ */
+export type PatientFinanceProfile$archiveOpsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AdmissionArchiveOperation
+   */
+  select?: Prisma.AdmissionArchiveOperationSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AdmissionArchiveOperation
+   */
+  omit?: Prisma.AdmissionArchiveOperationOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AdmissionArchiveOperationInclude<ExtArgs> | null
+  where?: Prisma.AdmissionArchiveOperationWhereInput
+  orderBy?: Prisma.AdmissionArchiveOperationOrderByWithRelationInput | Prisma.AdmissionArchiveOperationOrderByWithRelationInput[]
+  cursor?: Prisma.AdmissionArchiveOperationWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AdmissionArchiveOperationScalarFieldEnum | Prisma.AdmissionArchiveOperationScalarFieldEnum[]
 }
 
 /**

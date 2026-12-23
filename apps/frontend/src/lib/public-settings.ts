@@ -11,6 +11,9 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     faviconMediaId: null,
     logoUrl: null,
     faviconUrl: null,
+    backgroundImageMediaId: null,
+    backgroundImageUrl: null,
+    backgroundOpacity: 12,
   },
   contact_info: {
     address:

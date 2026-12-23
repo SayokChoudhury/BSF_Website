@@ -338,6 +338,7 @@ export type PatientArchiveIndexWhereInput = {
   episode?: Prisma.XOR<Prisma.AdmissionEpisodeNullableScalarRelationFilter, Prisma.AdmissionEpisodeWhereInput> | null
   archivedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   restoredBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
+  operations?: Prisma.AdmissionArchiveOperationListRelationFilter
 }
 
 export type PatientArchiveIndexOrderByWithRelationInput = {
@@ -369,6 +370,7 @@ export type PatientArchiveIndexOrderByWithRelationInput = {
   episode?: Prisma.AdmissionEpisodeOrderByWithRelationInput
   archivedBy?: Prisma.AdminUserOrderByWithRelationInput
   restoredBy?: Prisma.AdminUserOrderByWithRelationInput
+  operations?: Prisma.AdmissionArchiveOperationOrderByRelationAggregateInput
 }
 
 export type PatientArchiveIndexWhereUniqueInput = Prisma.AtLeast<{
@@ -403,6 +405,7 @@ export type PatientArchiveIndexWhereUniqueInput = Prisma.AtLeast<{
   episode?: Prisma.XOR<Prisma.AdmissionEpisodeNullableScalarRelationFilter, Prisma.AdmissionEpisodeWhereInput> | null
   archivedBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
   restoredBy?: Prisma.XOR<Prisma.AdminUserNullableScalarRelationFilter, Prisma.AdminUserWhereInput> | null
+  operations?: Prisma.AdmissionArchiveOperationListRelationFilter
 }, "id" | "episodeId">
 
 export type PatientArchiveIndexOrderByWithAggregationInput = {
@@ -490,6 +493,7 @@ export type PatientArchiveIndexCreateInput = {
   episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutArchiveRecordInput
   archivedBy?: Prisma.AdminUserCreateNestedOneWithoutArchivedAdmissionsInput
   restoredBy?: Prisma.AdminUserCreateNestedOneWithoutRestoredAdmissionsInput
+  operations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexUncheckedCreateInput = {
@@ -517,6 +521,7 @@ export type PatientArchiveIndexUncheckedCreateInput = {
   restoredById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexUpdateInput = {
@@ -544,6 +549,7 @@ export type PatientArchiveIndexUpdateInput = {
   episode?: Prisma.AdmissionEpisodeUpdateOneWithoutArchiveRecordNestedInput
   archivedBy?: Prisma.AdminUserUpdateOneWithoutArchivedAdmissionsNestedInput
   restoredBy?: Prisma.AdminUserUpdateOneWithoutRestoredAdmissionsNestedInput
+  operations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateInput = {
@@ -571,6 +577,7 @@ export type PatientArchiveIndexUncheckedUpdateInput = {
   restoredById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexCreateManyInput = {
@@ -908,6 +915,22 @@ export type EnumAdmissionArchiveStatusFieldUpdateOperationsInput = {
   set?: $Enums.AdmissionArchiveStatus
 }
 
+export type PatientArchiveIndexCreateNestedOneWithoutOperationsInput = {
+  create?: Prisma.XOR<Prisma.PatientArchiveIndexCreateWithoutOperationsInput, Prisma.PatientArchiveIndexUncheckedCreateWithoutOperationsInput>
+  connectOrCreate?: Prisma.PatientArchiveIndexCreateOrConnectWithoutOperationsInput
+  connect?: Prisma.PatientArchiveIndexWhereUniqueInput
+}
+
+export type PatientArchiveIndexUpdateOneWithoutOperationsNestedInput = {
+  create?: Prisma.XOR<Prisma.PatientArchiveIndexCreateWithoutOperationsInput, Prisma.PatientArchiveIndexUncheckedCreateWithoutOperationsInput>
+  connectOrCreate?: Prisma.PatientArchiveIndexCreateOrConnectWithoutOperationsInput
+  upsert?: Prisma.PatientArchiveIndexUpsertWithoutOperationsInput
+  disconnect?: Prisma.PatientArchiveIndexWhereInput | boolean
+  delete?: Prisma.PatientArchiveIndexWhereInput | boolean
+  connect?: Prisma.PatientArchiveIndexWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PatientArchiveIndexUpdateToOneWithWhereWithoutOperationsInput, Prisma.PatientArchiveIndexUpdateWithoutOperationsInput>, Prisma.PatientArchiveIndexUncheckedUpdateWithoutOperationsInput>
+}
+
 export type PatientArchiveIndexCreateWithoutArchivedByInput = {
   id?: string
   patientId: string
@@ -932,6 +955,7 @@ export type PatientArchiveIndexCreateWithoutArchivedByInput = {
   financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutArchivesInput
   episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutArchiveRecordInput
   restoredBy?: Prisma.AdminUserCreateNestedOneWithoutRestoredAdmissionsInput
+  operations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexUncheckedCreateWithoutArchivedByInput = {
@@ -958,6 +982,7 @@ export type PatientArchiveIndexUncheckedCreateWithoutArchivedByInput = {
   restoredById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexCreateOrConnectWithoutArchivedByInput = {
@@ -994,6 +1019,7 @@ export type PatientArchiveIndexCreateWithoutRestoredByInput = {
   financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutArchivesInput
   episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutArchiveRecordInput
   archivedBy?: Prisma.AdminUserCreateNestedOneWithoutArchivedAdmissionsInput
+  operations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexUncheckedCreateWithoutRestoredByInput = {
@@ -1020,6 +1046,7 @@ export type PatientArchiveIndexUncheckedCreateWithoutRestoredByInput = {
   archivedById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexCreateOrConnectWithoutRestoredByInput = {
@@ -1118,6 +1145,7 @@ export type PatientArchiveIndexCreateWithoutFinanceProfileInput = {
   episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutArchiveRecordInput
   archivedBy?: Prisma.AdminUserCreateNestedOneWithoutArchivedAdmissionsInput
   restoredBy?: Prisma.AdminUserCreateNestedOneWithoutRestoredAdmissionsInput
+  operations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexUncheckedCreateWithoutFinanceProfileInput = {
@@ -1144,6 +1172,7 @@ export type PatientArchiveIndexUncheckedCreateWithoutFinanceProfileInput = {
   restoredById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexCreateOrConnectWithoutFinanceProfileInput = {
@@ -1196,6 +1225,7 @@ export type PatientArchiveIndexCreateWithoutEpisodeInput = {
   financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutArchivesInput
   archivedBy?: Prisma.AdminUserCreateNestedOneWithoutArchivedAdmissionsInput
   restoredBy?: Prisma.AdminUserCreateNestedOneWithoutRestoredAdmissionsInput
+  operations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexUncheckedCreateWithoutEpisodeInput = {
@@ -1222,6 +1252,7 @@ export type PatientArchiveIndexUncheckedCreateWithoutEpisodeInput = {
   restoredById?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutArchiveInput
 }
 
 export type PatientArchiveIndexCreateOrConnectWithoutEpisodeInput = {
@@ -1264,11 +1295,137 @@ export type PatientArchiveIndexUpdateWithoutEpisodeInput = {
   financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutArchivesNestedInput
   archivedBy?: Prisma.AdminUserUpdateOneWithoutArchivedAdmissionsNestedInput
   restoredBy?: Prisma.AdminUserUpdateOneWithoutRestoredAdmissionsNestedInput
+  operations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateWithoutEpisodeInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  patientId?: Prisma.StringFieldUpdateOperationsInput | string
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  dischargeDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  archiveBucket?: Prisma.StringFieldUpdateOperationsInput | string
+  archiveKey?: Prisma.StringFieldUpdateOperationsInput | string
+  sidecarKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archiveStatus?: Prisma.EnumAdmissionArchiveStatusFieldUpdateOperationsInput | $Enums.AdmissionArchiveStatus
+  archiveChecksumSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sidecarChecksumSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archiveFormatVersion?: Prisma.StringFieldUpdateOperationsInput | string
+  encryptionKeyId?: Prisma.StringFieldUpdateOperationsInput | string
+  errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  restoredAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restoredById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutArchiveNestedInput
+}
+
+export type PatientArchiveIndexCreateWithoutOperationsInput = {
+  id?: string
+  patientId: string
+  patientName: string
+  guardianName?: string | null
+  guardianPhoneNumber?: string | null
+  admissionDate: Date | string
+  dischargeDate: Date | string
+  archiveBucket: string
+  archiveKey: string
+  sidecarKey?: string | null
+  archiveStatus?: $Enums.AdmissionArchiveStatus
+  archiveChecksumSha256?: string | null
+  sidecarChecksumSha256?: string | null
+  archiveFormatVersion?: string
+  encryptionKeyId?: string
+  errorMessage?: string | null
+  archivedAt?: Date | string | null
+  restoredAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  financeProfile?: Prisma.PatientFinanceProfileCreateNestedOneWithoutArchivesInput
+  episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutArchiveRecordInput
+  archivedBy?: Prisma.AdminUserCreateNestedOneWithoutArchivedAdmissionsInput
+  restoredBy?: Prisma.AdminUserCreateNestedOneWithoutRestoredAdmissionsInput
+}
+
+export type PatientArchiveIndexUncheckedCreateWithoutOperationsInput = {
+  id?: string
+  patientAccountId?: string | null
+  episodeId?: string | null
+  patientId: string
+  patientName: string
+  guardianName?: string | null
+  guardianPhoneNumber?: string | null
+  admissionDate: Date | string
+  dischargeDate: Date | string
+  archiveBucket: string
+  archiveKey: string
+  sidecarKey?: string | null
+  archiveStatus?: $Enums.AdmissionArchiveStatus
+  archiveChecksumSha256?: string | null
+  sidecarChecksumSha256?: string | null
+  archiveFormatVersion?: string
+  encryptionKeyId?: string
+  errorMessage?: string | null
+  archivedAt?: Date | string | null
+  restoredAt?: Date | string | null
+  archivedById?: string | null
+  restoredById?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type PatientArchiveIndexCreateOrConnectWithoutOperationsInput = {
+  where: Prisma.PatientArchiveIndexWhereUniqueInput
+  create: Prisma.XOR<Prisma.PatientArchiveIndexCreateWithoutOperationsInput, Prisma.PatientArchiveIndexUncheckedCreateWithoutOperationsInput>
+}
+
+export type PatientArchiveIndexUpsertWithoutOperationsInput = {
+  update: Prisma.XOR<Prisma.PatientArchiveIndexUpdateWithoutOperationsInput, Prisma.PatientArchiveIndexUncheckedUpdateWithoutOperationsInput>
+  create: Prisma.XOR<Prisma.PatientArchiveIndexCreateWithoutOperationsInput, Prisma.PatientArchiveIndexUncheckedCreateWithoutOperationsInput>
+  where?: Prisma.PatientArchiveIndexWhereInput
+}
+
+export type PatientArchiveIndexUpdateToOneWithWhereWithoutOperationsInput = {
+  where?: Prisma.PatientArchiveIndexWhereInput
+  data: Prisma.XOR<Prisma.PatientArchiveIndexUpdateWithoutOperationsInput, Prisma.PatientArchiveIndexUncheckedUpdateWithoutOperationsInput>
+}
+
+export type PatientArchiveIndexUpdateWithoutOperationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientId?: Prisma.StringFieldUpdateOperationsInput | string
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  guardianPhoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  admissionDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  dischargeDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  archiveBucket?: Prisma.StringFieldUpdateOperationsInput | string
+  archiveKey?: Prisma.StringFieldUpdateOperationsInput | string
+  sidecarKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archiveStatus?: Prisma.EnumAdmissionArchiveStatusFieldUpdateOperationsInput | $Enums.AdmissionArchiveStatus
+  archiveChecksumSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sidecarChecksumSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archiveFormatVersion?: Prisma.StringFieldUpdateOperationsInput | string
+  encryptionKeyId?: Prisma.StringFieldUpdateOperationsInput | string
+  errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  restoredAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutArchivesNestedInput
+  episode?: Prisma.AdmissionEpisodeUpdateOneWithoutArchiveRecordNestedInput
+  archivedBy?: Prisma.AdminUserUpdateOneWithoutArchivedAdmissionsNestedInput
+  restoredBy?: Prisma.AdminUserUpdateOneWithoutRestoredAdmissionsNestedInput
+}
+
+export type PatientArchiveIndexUncheckedUpdateWithoutOperationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   patientId?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
   guardianName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1368,6 +1525,7 @@ export type PatientArchiveIndexUpdateWithoutArchivedByInput = {
   financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutArchivesNestedInput
   episode?: Prisma.AdmissionEpisodeUpdateOneWithoutArchiveRecordNestedInput
   restoredBy?: Prisma.AdminUserUpdateOneWithoutRestoredAdmissionsNestedInput
+  operations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateWithoutArchivedByInput = {
@@ -1394,6 +1552,7 @@ export type PatientArchiveIndexUncheckedUpdateWithoutArchivedByInput = {
   restoredById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByInput = {
@@ -1446,6 +1605,7 @@ export type PatientArchiveIndexUpdateWithoutRestoredByInput = {
   financeProfile?: Prisma.PatientFinanceProfileUpdateOneWithoutArchivesNestedInput
   episode?: Prisma.AdmissionEpisodeUpdateOneWithoutArchiveRecordNestedInput
   archivedBy?: Prisma.AdminUserUpdateOneWithoutArchivedAdmissionsNestedInput
+  operations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateWithoutRestoredByInput = {
@@ -1472,6 +1632,7 @@ export type PatientArchiveIndexUncheckedUpdateWithoutRestoredByInput = {
   archivedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByInput = {
@@ -1550,6 +1711,7 @@ export type PatientArchiveIndexUpdateWithoutFinanceProfileInput = {
   episode?: Prisma.AdmissionEpisodeUpdateOneWithoutArchiveRecordNestedInput
   archivedBy?: Prisma.AdminUserUpdateOneWithoutArchivedAdmissionsNestedInput
   restoredBy?: Prisma.AdminUserUpdateOneWithoutRestoredAdmissionsNestedInput
+  operations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateWithoutFinanceProfileInput = {
@@ -1576,6 +1738,7 @@ export type PatientArchiveIndexUncheckedUpdateWithoutFinanceProfileInput = {
   restoredById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  operations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutArchiveNestedInput
 }
 
 export type PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileInput = {
@@ -1604,6 +1767,35 @@ export type PatientArchiveIndexUncheckedUpdateManyWithoutFinanceProfileInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
+
+/**
+ * Count Type PatientArchiveIndexCountOutputType
+ */
+
+export type PatientArchiveIndexCountOutputType = {
+  operations: number
+}
+
+export type PatientArchiveIndexCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  operations?: boolean | PatientArchiveIndexCountOutputTypeCountOperationsArgs
+}
+
+/**
+ * PatientArchiveIndexCountOutputType without action
+ */
+export type PatientArchiveIndexCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PatientArchiveIndexCountOutputType
+   */
+  select?: Prisma.PatientArchiveIndexCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * PatientArchiveIndexCountOutputType without action
+ */
+export type PatientArchiveIndexCountOutputTypeCountOperationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AdmissionArchiveOperationWhereInput
+}
 
 
 export type PatientArchiveIndexSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1635,6 +1827,8 @@ export type PatientArchiveIndexSelect<ExtArgs extends runtime.Types.Extensions.I
   episode?: boolean | Prisma.PatientArchiveIndex$episodeArgs<ExtArgs>
   archivedBy?: boolean | Prisma.PatientArchiveIndex$archivedByArgs<ExtArgs>
   restoredBy?: boolean | Prisma.PatientArchiveIndex$restoredByArgs<ExtArgs>
+  operations?: boolean | Prisma.PatientArchiveIndex$operationsArgs<ExtArgs>
+  _count?: boolean | Prisma.PatientArchiveIndexCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["patientArchiveIndex"]>
 
 export type PatientArchiveIndexSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1732,6 +1926,8 @@ export type PatientArchiveIndexInclude<ExtArgs extends runtime.Types.Extensions.
   episode?: boolean | Prisma.PatientArchiveIndex$episodeArgs<ExtArgs>
   archivedBy?: boolean | Prisma.PatientArchiveIndex$archivedByArgs<ExtArgs>
   restoredBy?: boolean | Prisma.PatientArchiveIndex$restoredByArgs<ExtArgs>
+  operations?: boolean | Prisma.PatientArchiveIndex$operationsArgs<ExtArgs>
+  _count?: boolean | Prisma.PatientArchiveIndexCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type PatientArchiveIndexIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   financeProfile?: boolean | Prisma.PatientArchiveIndex$financeProfileArgs<ExtArgs>
@@ -1753,6 +1949,7 @@ export type $PatientArchiveIndexPayload<ExtArgs extends runtime.Types.Extensions
     episode: Prisma.$AdmissionEpisodePayload<ExtArgs> | null
     archivedBy: Prisma.$AdminUserPayload<ExtArgs> | null
     restoredBy: Prisma.$AdminUserPayload<ExtArgs> | null
+    operations: Prisma.$AdmissionArchiveOperationPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -2177,6 +2374,7 @@ export interface Prisma__PatientArchiveIndexClient<T, Null = never, ExtArgs exte
   episode<T extends Prisma.PatientArchiveIndex$episodeArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientArchiveIndex$episodeArgs<ExtArgs>>): Prisma.Prisma__AdmissionEpisodeClient<runtime.Types.Result.GetResult<Prisma.$AdmissionEpisodePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   archivedBy<T extends Prisma.PatientArchiveIndex$archivedByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientArchiveIndex$archivedByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   restoredBy<T extends Prisma.PatientArchiveIndex$restoredByArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientArchiveIndex$restoredByArgs<ExtArgs>>): Prisma.Prisma__AdminUserClient<runtime.Types.Result.GetResult<Prisma.$AdminUserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  operations<T extends Prisma.PatientArchiveIndex$operationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientArchiveIndex$operationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AdmissionArchiveOperationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2704,6 +2902,30 @@ export type PatientArchiveIndex$restoredByArgs<ExtArgs extends runtime.Types.Ext
    */
   include?: Prisma.AdminUserInclude<ExtArgs> | null
   where?: Prisma.AdminUserWhereInput
+}
+
+/**
+ * PatientArchiveIndex.operations
+ */
+export type PatientArchiveIndex$operationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AdmissionArchiveOperation
+   */
+  select?: Prisma.AdmissionArchiveOperationSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AdmissionArchiveOperation
+   */
+  omit?: Prisma.AdmissionArchiveOperationOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AdmissionArchiveOperationInclude<ExtArgs> | null
+  where?: Prisma.AdmissionArchiveOperationWhereInput
+  orderBy?: Prisma.AdmissionArchiveOperationOrderByWithRelationInput | Prisma.AdmissionArchiveOperationOrderByWithRelationInput[]
+  cursor?: Prisma.AdmissionArchiveOperationWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AdmissionArchiveOperationScalarFieldEnum | Prisma.AdmissionArchiveOperationScalarFieldEnum[]
 }
 
 /**

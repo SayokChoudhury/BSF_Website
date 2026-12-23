@@ -202,9 +202,28 @@ export class UsersRbacService {
     }
 
     const existing = await this.findActiveUserOrThrow(userId);
+    const isTargetSuperAdmin = existing.roleAssignments.some(
+      (a) => a.role.name === 'SUPER_ADMIN',
+    );
     const now = new Date();
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (input.isActive === false && isTargetSuperAdmin && existing.isActive) {
+        const otherActiveSuperAdmins = await tx.adminUser.count({
+          where: {
+            id: { not: existing.id },
+            isActive: true,
+            deletedAt: null,
+            roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
+          },
+        });
+        if (otherActiveSuperAdmins === 0) {
+          throw new ConflictException(
+            'Cannot deactivate the last active SUPER_ADMIN account.',
+          );
+        }
+      }
+
       const user = await tx.adminUser.update({
         where: { id: existing.id },
         data: {
@@ -280,6 +299,26 @@ export class UsersRbacService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (
+        previousRoles.includes('SUPER_ADMIN') &&
+        !nextRoles.includes('SUPER_ADMIN') &&
+        existing.isActive
+      ) {
+        const otherActiveSuperAdmins = await tx.adminUser.count({
+          where: {
+            id: { not: existing.id },
+            isActive: true,
+            deletedAt: null,
+            roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
+          },
+        });
+        if (otherActiveSuperAdmins === 0) {
+          throw new ConflictException(
+            'Cannot remove SUPER_ADMIN role from the last active SUPER_ADMIN account.',
+          );
+        }
+      }
+
       await tx.userRoleAssignment.deleteMany({
         where: { userId: existing.id },
       });
@@ -328,21 +367,40 @@ export class UsersRbacService {
     }
 
     const existing = await this.findActiveUserOrThrow(userId);
+    const isTargetSuperAdmin = existing.roleAssignments.some(
+      (a) => a.role.name === 'SUPER_ADMIN',
+    );
     const now = new Date();
 
-    await this.prisma.$transaction([
-      this.prisma.adminUser.update({
+    await this.prisma.$transaction(async (tx) => {
+      if (isTargetSuperAdmin && existing.isActive) {
+        const otherActiveSuperAdmins = await tx.adminUser.count({
+          where: {
+            id: { not: existing.id },
+            isActive: true,
+            deletedAt: null,
+            roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
+          },
+        });
+        if (otherActiveSuperAdmins === 0) {
+          throw new ConflictException(
+            'Cannot deactivate the last active SUPER_ADMIN account.',
+          );
+        }
+      }
+
+      await tx.adminUser.update({
         where: { id: existing.id },
         data: {
           isActive: false,
           deletedAt: now,
         },
-      }),
-      this.prisma.authSession.updateMany({
+      });
+      await tx.authSession.updateMany({
         where: { userId: existing.id, revokedAt: null },
         data: { revokedAt: now },
-      }),
-    ]);
+      });
+    });
 
     await this.auditLogs.record({
       actorId: actor.id,

@@ -17,7 +17,11 @@ import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.
 import { FinanceEmailService } from '../../src/modules/finance/finance-email.service.js';
 import { FinanceStatementsService } from '../../src/modules/finance/finance-statements.service.js';
 import type { GithubActionsDispatchService } from '../../src/modules/finance/github-actions-dispatch.service.js';
-import { ensureMonthlyBatchInDb } from '../../src/modules/finance/statement-queue.util.js';
+import {
+  createSinglePatientStatementJobInDb,
+  ensureMonthlyBatchInDb,
+  filterTransactionsForStatement,
+} from '../../src/modules/finance/statement-queue.util.js';
 import { EmailCampaignProcessor } from '../../src/workers/email-campaign.processor.js';
 import type { WorkerPrismaService } from '../../src/workers/worker-prisma.service.js';
 
@@ -352,7 +356,19 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
         ]),
       },
       patientFinancialTransaction: {
-        findMany: vi.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-catchup-1',
+            transactionType: 'ADVANCE',
+            category: 'ADMISSION_ADVANCE',
+            transactionAmountInr: '5000.00',
+            transactionDate: new Date('2026-12-12T00:00:00.000Z'),
+            transactionReason: 'Admission Advance',
+            paymentMethod: 'CASH',
+            referenceNo: null,
+            status: 'COMPLETED',
+          },
+        ]),
       },
       patientStatement: {
         findUnique: vi
@@ -552,7 +568,19 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
         ]),
       },
       patientFinancialTransaction: {
-        findMany: vi.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-reissue-1',
+            transactionType: 'BILL',
+            category: 'TREATMENT_FEE',
+            transactionAmountInr: '1500.00',
+            transactionDate: new Date('2026-12-10T00:00:00.000Z'),
+            transactionReason: 'Monthly Treatment',
+            paymentMethod: 'N_A',
+            referenceNo: null,
+            status: 'COMPLETED',
+          },
+        ]),
       },
       patientStatement: {
         findUnique: vi.fn().mockResolvedValue({
@@ -904,5 +932,420 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
       patientName: null,
       statementNumber: null,
     });
+  });
+
+  it('skips active patients (Admitted, Active, Follow-Up) admitted at month-end with no finance transactions in the monthly batch', async () => {
+    const createStatement = vi.fn().mockResolvedValue({
+      id: 'stmt-with-tx',
+      statementNumber: 'BSF-STMT-202612-0004-AAA111',
+    });
+    const createVersion = vi.fn().mockResolvedValue({ id: 'ver-with-tx' });
+    const createJob = vi.fn().mockResolvedValue({ id: 'job-with-tx' });
+    const updateBatch = vi.fn().mockImplementation(async ({ data }) => ({
+      id: 'batch-2026-12',
+      ...data,
+    }));
+
+    const txByPatient = new Map<string, Array<Record<string, unknown>>>([
+      ['No Tx Admitted', []],
+      ['No Tx Active', []],
+      ['No Tx Follow-Up', []],
+      [
+        'Only Next Month Tx',
+        [
+          {
+            id: 'tx-jan-1',
+            transactionType: 'ADVANCE',
+            category: 'ADMISSION_ADVANCE',
+            transactionAmountInr: '5000.00',
+            transactionDate: new Date('2027-01-02T00:00:00.000Z'),
+            transactionReason: 'Next month advance',
+            paymentMethod: 'CASH',
+            referenceNo: null,
+            status: 'COMPLETED',
+          },
+        ],
+      ],
+      [
+        'With Dec Tx',
+        [
+          {
+            id: 'tx-dec-1',
+            transactionType: 'ADVANCE',
+            category: 'ADMISSION_ADVANCE',
+            transactionAmountInr: '10000.00',
+            transactionDate: new Date('2026-12-29T00:00:00.000Z'),
+            transactionReason: 'Dec end advance',
+            paymentMethod: 'UPI',
+            referenceNo: 'UPI-99',
+            status: 'COMPLETED',
+          },
+        ],
+      ],
+    ]);
+
+    const prismaMock = {
+      invoiceBatch: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({
+          id: 'batch-2026-12',
+          billingYearMonth: '2026-12',
+          status: StatementBatchStatus.PENDING,
+          totalPatients: 0,
+        }),
+        update: updateBatch,
+      },
+      patientAdmission: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            patientName: 'No Tx Admitted',
+            patientId: 'BSF-PAT-0001',
+            admissionDate: new Date('2026-12-30T00:00:00.000Z'),
+            admissionStatus: 'Admitted',
+            assignedRoomBedNo: 'A-1',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            previousTreatmentPeriods: null,
+            createdAt: new Date('2026-12-30T06:00:00.000Z'),
+            guardianEmail: 'g1@example.com',
+          },
+          {
+            patientName: 'No Tx Active',
+            patientId: 'BSF-PAT-0002',
+            admissionDate: new Date('2026-12-29T00:00:00.000Z'),
+            admissionStatus: 'ACTIVE',
+            assignedRoomBedNo: 'A-2',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            previousTreatmentPeriods: null,
+            createdAt: new Date('2026-12-29T06:00:00.000Z'),
+            guardianEmail: 'g2@example.com',
+          },
+          {
+            patientName: 'No Tx Follow-Up',
+            patientId: 'BSF-PAT-0003',
+            admissionDate: new Date('2026-12-31T00:00:00.000Z'),
+            admissionStatus: 'FOLLOW-UP',
+            assignedRoomBedNo: 'A-3',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            previousTreatmentPeriods: null,
+            createdAt: new Date('2026-12-31T06:00:00.000Z'),
+            guardianEmail: 'g3@example.com',
+          },
+          {
+            patientName: 'Only Next Month Tx',
+            patientId: 'BSF-PAT-0004',
+            admissionDate: new Date('2026-12-31T00:00:00.000Z'),
+            admissionStatus: 'Admitted',
+            assignedRoomBedNo: 'A-4',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            previousTreatmentPeriods: null,
+            createdAt: new Date('2026-12-31T06:00:00.000Z'),
+            guardianEmail: 'g4@example.com',
+          },
+          {
+            patientName: 'With Dec Tx',
+            patientId: 'BSF-PAT-0005',
+            admissionDate: new Date('2026-12-29T00:00:00.000Z'),
+            admissionStatus: 'Admitted',
+            assignedRoomBedNo: 'A-5',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            previousTreatmentPeriods: null,
+            createdAt: new Date('2026-12-29T06:00:00.000Z'),
+            guardianEmail: 'g5@example.com',
+          },
+        ]),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn(
+          async ({ where }: { where: { patientName: string } }) =>
+            txByPatient.get(where.patientName) ?? [],
+        ),
+      },
+      patientStatement: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      invoiceJob: {
+        count: vi.fn().mockResolvedValue(1),
+      },
+      $transaction: vi.fn(
+        async (
+          cb: (tx: {
+            patientStatement: { create: typeof createStatement };
+            patientStatementVersion: { create: typeof createVersion };
+            invoiceJob: { create: typeof createJob };
+          }) => Promise<unknown>,
+        ) =>
+          cb({
+            patientStatement: { create: createStatement },
+            patientStatementVersion: { create: createVersion },
+            invoiceJob: { create: createJob },
+          }),
+      ),
+    } as unknown as Parameters<typeof ensureMonthlyBatchInDb>[0];
+
+    const res = await ensureMonthlyBatchInDb(prismaMock, {
+      referenceDate: new Date('2027-01-01T02:30:00.000Z'),
+      triggerSource: TriggerSource.CRON,
+    });
+
+    expect(res.billingYearMonth).toBe('2026-12');
+    expect(res.newlyQueuedJobs).toBe(1);
+    expect(res.diagnostics?.skippedNoTransactions).toBe(4);
+    expect(createStatement).toHaveBeenCalledTimes(1);
+    expect(createStatement).toHaveBeenCalledWith({
+      data: expect.objectContaining({ patientName: 'With Dec Tx' }),
+    });
+  });
+
+  it('excludes past-treatment transactions for archived patients readmitted in the same month of discharge (cron & manual)', async () => {
+    const readmittedWithNewTx = {
+      patientName: 'Readmitted With New Tx',
+      patientId: 'BSF-PAT-R1',
+      admissionDate: new Date('2026-12-18T00:00:00.000Z'),
+      admissionStatus: 'Active',
+      assignedRoomBedNo: 'B-1',
+      dischargeDate: null,
+      lastSettledCutoffAt: null,
+      previousTreatmentPeriods: [
+        {
+          admissionDate: '2026-10-05',
+          dischargeDate: '2026-12-05',
+          totalTreatmentDays: 62,
+          reasonForDischarge: 'Completed Episode 1',
+        },
+      ],
+      createdAt: new Date('2026-12-18T10:00:00.000Z'),
+      guardianEmail: 'r1@example.com',
+    };
+
+    const readmittedNoNewTx = {
+      patientName: 'Readmitted No New Tx',
+      patientId: 'BSF-PAT-R2',
+      admissionDate: new Date('2026-12-20T00:00:00.000Z'),
+      admissionStatus: 'Follow-Up',
+      assignedRoomBedNo: 'B-2',
+      dischargeDate: null,
+      lastSettledCutoffAt: null,
+      previousTreatmentPeriods: [
+        {
+          admissionDate: '2026-11-01',
+          dischargeDate: '2026-12-04',
+          totalTreatmentDays: 34,
+          reasonForDischarge: 'Completed Episode 1',
+        },
+      ],
+      createdAt: new Date('2026-12-20T09:00:00.000Z'),
+      guardianEmail: 'r2@example.com',
+    };
+
+    const pastAndNewTxs = [
+      {
+        id: 'tx-ep1-nov',
+        transactionType: 'BILL',
+        category: 'ROOM_BOARD',
+        transactionAmountInr: '12000.00',
+        transactionDate: new Date('2026-11-15T00:00:00.000Z'),
+        transactionReason: 'Episode 1 November Room',
+        paymentMethod: 'N_A',
+        referenceNo: null,
+        status: 'COMPLETED',
+        createdAt: new Date('2026-11-15T08:00:00.000Z'),
+      },
+      {
+        id: 'tx-ep1-dec-early',
+        transactionType: 'PAYMENT',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: '8000.00',
+        transactionDate: new Date('2026-12-03T00:00:00.000Z'),
+        transactionReason: 'Episode 1 Settlement',
+        paymentMethod: 'CASH',
+        referenceNo: null,
+        status: 'COMPLETED',
+        createdAt: new Date('2026-12-03T08:00:00.000Z'),
+      },
+      {
+        id: 'tx-ep2-dec',
+        transactionType: 'ADVANCE',
+        category: 'ADMISSION_ADVANCE',
+        transactionAmountInr: '15000.00',
+        transactionDate: new Date('2026-12-18T00:00:00.000Z'),
+        transactionReason: 'Episode 2 Readmission Advance',
+        paymentMethod: 'UPI',
+        referenceNo: 'UPI-EP2',
+        status: 'COMPLETED',
+        createdAt: new Date('2026-12-18T11:00:00.000Z'),
+      },
+    ];
+
+    const pastOnlyTxs = [
+      {
+        id: 'tx-r2-ep1',
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: '9000.00',
+        transactionDate: new Date('2026-12-02T00:00:00.000Z'),
+        transactionReason: 'Episode 1 Treatment',
+        paymentMethod: 'N_A',
+        referenceNo: null,
+        status: 'COMPLETED',
+        createdAt: new Date('2026-12-02T08:00:00.000Z'),
+      },
+    ];
+
+    for (const source of [TriggerSource.CRON, TriggerSource.MANUAL]) {
+      const createVersion = vi.fn().mockResolvedValue({ id: 'ver-r1' });
+      const createStatement = vi.fn().mockResolvedValue({
+        id: 'stmt-r1',
+        statementNumber: 'BSF-STMT-202612-R1-AAA111',
+      });
+      const createJob = vi.fn().mockResolvedValue({ id: 'job-r1' });
+
+      const prismaMock = {
+        invoiceBatch: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue({
+            id: `batch-${source}`,
+            billingYearMonth: '2026-12',
+            status: StatementBatchStatus.PENDING,
+            totalPatients: 0,
+          }),
+          update: vi.fn().mockImplementation(async ({ data }) => ({
+            id: `batch-${source}`,
+            ...data,
+          })),
+        },
+        patientAdmission: {
+          findMany: vi
+            .fn()
+            .mockResolvedValue([readmittedWithNewTx, readmittedNoNewTx]),
+        },
+        patientFinancialTransaction: {
+          findMany: vi.fn(
+            async ({ where }: { where: { patientName: string } }) =>
+              where.patientName === readmittedWithNewTx.patientName
+                ? pastAndNewTxs
+                : pastOnlyTxs,
+          ),
+        },
+        patientStatement: { findUnique: vi.fn().mockResolvedValue(null) },
+        invoiceJob: { count: vi.fn().mockResolvedValue(1) },
+        $transaction: vi.fn(
+          async (
+            cb: (tx: {
+              patientStatement: { create: typeof createStatement };
+              patientStatementVersion: { create: typeof createVersion };
+              invoiceJob: { create: typeof createJob };
+            }) => Promise<unknown>,
+          ) =>
+            cb({
+              patientStatement: { create: createStatement },
+              patientStatementVersion: { create: createVersion },
+              invoiceJob: { create: createJob },
+            }),
+        ),
+      } as unknown as Parameters<typeof ensureMonthlyBatchInDb>[0];
+
+      const res = await ensureMonthlyBatchInDb(prismaMock, {
+        referenceDate: new Date('2027-01-01T02:30:00.000Z'),
+        triggerSource: source,
+        reissueExisting: source === TriggerSource.MANUAL,
+      });
+
+      expect(res.newlyQueuedJobs).toBe(1);
+      expect(res.diagnostics?.skippedNoTransactions).toBe(1);
+      expect(createStatement).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          patientName: readmittedWithNewTx.patientName,
+        }),
+      });
+      const versionArg = createVersion.mock.calls[0][0].data;
+      expect(versionArg.openingBalanceInr.toString()).toBe('0');
+      expect(versionArg.totalPaymentsInr.toString()).toBe('15000');
+      expect(versionArg.totalChargesInr.toString()).toBe('0');
+      expect(versionArg.closingBalanceInr.toString()).toBe('15000');
+      expect(versionArg.snapshotPayloadJson.receivedEntries).toHaveLength(1);
+      expect(versionArg.snapshotPayloadJson.receivedEntries[0].id).toBe(
+        'tx-ep2-dec',
+      );
+      expect(versionArg.snapshotPayloadJson.expenseEntries).toHaveLength(0);
+    }
+
+    // Manual single-patient generation for Readmitted No New Tx MUST reject
+    const singleNoTxPrisma = {
+      patientAdmission: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue(readmittedNoNewTx),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue(pastOnlyTxs),
+      },
+    };
+    await expect(
+      createSinglePatientStatementJobInDb(singleNoTxPrisma as never, {
+        patientName: readmittedNoNewTx.patientName,
+        preset: 'previous_month',
+        now: new Date('2027-01-02T05:00:00.000Z'),
+      }),
+    ).rejects.toThrow(/No financial transactions exist/i);
+  });
+
+  it('distinguishes same-day discharge + readmission transactions using createdAt and preserves prior-month historical queries', () => {
+    const sameDayPatient = {
+      admissionDate: new Date('2026-12-18T00:00:00.000Z'),
+      admissionStatus: 'Admitted',
+      previousTreatmentPeriods: [
+        {
+          admissionDate: '2026-11-01',
+          dischargeDate: '2026-12-18',
+          totalTreatmentDays: 48,
+          reasonForDischarge: 'Discharged morning',
+        },
+      ],
+      createdAt: new Date('2026-12-18T14:00:00.000Z'),
+    };
+
+    const txs = [
+      {
+        id: 'old-nov',
+        transactionDate: new Date('2026-11-10T00:00:00.000Z'),
+        createdAt: new Date('2026-11-10T08:00:00.000Z'),
+      },
+      {
+        id: 'old-same-day',
+        transactionDate: new Date('2026-12-18T00:00:00.000Z'),
+        createdAt: new Date('2026-12-18T06:00:00.000Z'),
+      },
+      {
+        id: 'new-same-day',
+        transactionDate: new Date('2026-12-18T00:00:00.000Z'),
+        createdAt: new Date('2026-12-18T14:30:00.000Z'),
+      },
+      {
+        id: 'new-next-day',
+        transactionDate: new Date('2026-12-19T00:00:00.000Z'),
+        createdAt: new Date('2026-12-19T05:00:00.000Z'),
+      },
+    ];
+
+    const decFiltered = filterTransactionsForStatement(txs, sameDayPatient, {
+      periodEnd: new Date('2026-12-31T18:29:59.999Z'),
+    });
+    expect(decFiltered.map((t) => t.id)).toEqual([
+      'new-same-day',
+      'new-next-day',
+    ]);
+
+    const novHistorical = filterTransactionsForStatement(txs, sameDayPatient, {
+      periodEnd: new Date('2026-11-30T18:29:59.999Z'),
+    });
+    expect(novHistorical.map((t) => t.id)).toEqual([
+      'old-nov',
+      'old-same-day',
+      'new-same-day',
+      'new-next-day',
+    ]);
   });
 });

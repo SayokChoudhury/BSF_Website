@@ -467,11 +467,15 @@ export function FinanceStatementsPage() {
               genPreset === 'custom' ? 'lg:col-span-4' : 'lg:col-span-6'
             }`}
           >
-            <Label htmlFor="stmt-gen-patient">Patient Full Name</Label>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <Label htmlFor="stmt-gen-patient">Patient Full Name</Label>
+              <span className="text-[11px] font-normal text-[#4A5D5B]">
+                (Active patients only — excludes archived)
+              </span>
+            </div>
             <PatientNameAutocomplete
               id="stmt-gen-patient"
               value={genPatientName}
-              includeArchived
               onChange={(val) => {
                 setGenPatientName(val);
                 if (selectedGenPatient && selectedGenPatient.patientName !== val) {
@@ -482,7 +486,7 @@ export function FinanceStatementsPage() {
                 setGenPatientName(item.patientName);
                 setSelectedGenPatient(item);
               }}
-              placeholder="Search patient..."
+              placeholder="Search active patient..."
             />
             {selectedGenPatient ? (
               <div className="pt-1">

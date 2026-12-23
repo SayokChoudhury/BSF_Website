@@ -23,9 +23,17 @@ import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import { type UploadedImageFile } from '../media/media.schemas.js';
 import {
+  extractEpisodeFieldsFromPatientRecord,
+  syncPreviousPeriodsToEpisodes,
+} from './admission-episodes.util.js';
+import {
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
 } from './admission-export.util.js';
+import {
+  normalizePatientNameForDisplay,
+  normalizePatientNameKey,
+} from './patient-name.util.js';
 import {
   normalizePreviousTreatmentPeriods,
   type AdmissionExportQuery,
@@ -639,7 +647,9 @@ export class AdmissionsService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
-    const trimmedPatientName = input.patientName.trim();
+    const trimmedPatientName = normalizePatientNameForDisplay(
+      input.patientName,
+    );
     const manualPatientId = input.patientId?.trim() || null;
     const year = new Date(`${input.admissionDate}T00:00:00.000Z`).getUTCFullYear();
     const commonData = buildAdmissionDataPayload(input);
@@ -715,6 +725,8 @@ export class AdmissionsService {
       );
     }
 
+    await this.syncAdmissionEpisodeRecords(created);
+
     await this.auditLogs.record({
       actorId: actor.id,
       actorEmail: actor.email,
@@ -764,9 +776,14 @@ export class AdmissionsService {
     const existing = await this.findByPatientNameOrThrow(patientName);
 
     if (input.patientName !== undefined) {
-      const trimmedNextName = input.patientName.trim();
-      if (trimmedNextName.toLowerCase() !== existing.patientName.toLowerCase()) {
-        await this.assertUniquePatientNameCaseInsensitive(trimmedNextName, {
+      const normalizedNextName = normalizePatientNameForDisplay(
+        input.patientName,
+      );
+      if (
+        normalizePatientNameKey(normalizedNextName) !==
+        normalizePatientNameKey(existing.patientName)
+      ) {
+        await this.assertUniquePatientNameCaseInsensitive(normalizedNextName, {
           excludePatientName: existing.patientName,
           excludePatientId: existing.patientId,
         });
@@ -835,7 +852,7 @@ export class AdmissionsService {
           where: { patientName: existing.patientName },
           data: {
             ...(input.patientName !== undefined
-              ? { patientName: input.patientName.trim() }
+              ? { patientName: normalizePatientNameForDisplay(input.patientName) }
               : {}),
             ...(input.patientId !== undefined
               ? { patientId: input.patientId.trim() }
@@ -888,6 +905,8 @@ export class AdmissionsService {
 
         return saved;
       });
+
+      await this.syncAdmissionEpisodeRecords(updated);
 
       await this.auditLogs.record({
         actorId: actor.id,
@@ -1250,56 +1269,146 @@ export class AdmissionsService {
     patientName: string,
     exclude?: { excludePatientName?: string; excludePatientId?: string },
   ): Promise<void> {
-    const trimmed = patientName.trim();
-    const [existingActive, existingArchived, existingProfile] =
+    const normalized = normalizePatientNameForDisplay(patientName);
+    const normalizedKey = normalizePatientNameKey(patientName);
+
+    const [activeRows, archivedRows, profileRows, episodeRows] =
       await Promise.all([
-        this.prisma.patientAdmission.findFirst({
-          where: {
-            patientName: { equals: trimmed, mode: 'insensitive' },
-            ...(exclude?.excludePatientName
-              ? { NOT: { patientName: exclude.excludePatientName } }
-              : {}),
-          },
+        this.prisma.patientAdmission.findMany({
+          where: exclude?.excludePatientName
+            ? { NOT: { patientName: exclude.excludePatientName } }
+            : undefined,
           select: { patientName: true, patientId: true },
         }),
-        this.prisma.patientArchiveIndex.findFirst({
-          where: {
-            archiveStatus: AdmissionArchiveStatus.ARCHIVED,
-            patientName: { equals: trimmed, mode: 'insensitive' },
-            ...(exclude?.excludePatientId
-              ? { NOT: { patientId: exclude.excludePatientId } }
-              : {}),
-          },
+        this.prisma.patientArchiveIndex.findMany({
+          where: exclude?.excludePatientId
+            ? { NOT: { patientId: exclude.excludePatientId } }
+            : undefined,
+          select: { patientName: true, patientId: true, archiveStatus: true },
+        }),
+        this.prisma.patientFinanceProfile.findMany({
+          where: exclude?.excludePatientId
+            ? { NOT: { patientId: exclude.excludePatientId } }
+            : undefined,
           select: { patientName: true, patientId: true },
         }),
-        this.prisma.patientFinanceProfile.findFirst({
-          where: {
-            patientName: { equals: trimmed, mode: 'insensitive' },
-            ...(exclude?.excludePatientId
-              ? { NOT: { patientId: exclude.excludePatientId } }
-              : {}),
-          },
+        this.prisma.admissionEpisode.findMany({
+          where: exclude?.excludePatientId
+            ? { NOT: { patientId: exclude.excludePatientId } }
+            : undefined,
           select: { patientName: true, patientId: true },
         }),
       ]);
 
+    const existingActive = activeRows.find(
+      (r) => normalizePatientNameKey(r.patientName) === normalizedKey,
+    );
     if (existingActive) {
       throw new ConflictException(
-        `A patient admission record for "${existingActive.patientName}" (${existingActive.patientId}) already exists (PATIENT_NAME is unique, case-insensitive). If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
+        `A patient admission record for "${existingActive.patientName}" (${existingActive.patientId}) already exists (PATIENT_NAME is unique, ignoring case and extra spaces). If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
       );
     }
 
+    const existingArchived = archivedRows.find(
+      (r) => normalizePatientNameKey(r.patientName) === normalizedKey,
+    );
     if (existingArchived) {
       throw new ConflictException(
         `A discharged/archived patient named "${existingArchived.patientName}" (${existingArchived.patientId}) already exists in the Admission Archive. If this is the same person returning, restore them from /admin/admissions/archives. If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
       );
     }
 
+    const existingProfile = profileRows.find(
+      (r) => normalizePatientNameKey(r.patientName) === normalizedKey,
+    );
     if (existingProfile) {
       throw new ConflictException(
         `A patient profile named "${existingProfile.patientName}" (${existingProfile.patientId}) already exists in Patient Finance. If this is a different person, add a qualifier (e.g. father's name or "(2)").`,
       );
     }
+
+    const existingEpisode = episodeRows.find(
+      (r) => normalizePatientNameKey(r.patientName) === normalizedKey,
+    );
+    if (existingEpisode) {
+      throw new ConflictException(
+        `A historical admission episode for "${existingEpisode.patientName}" (${existingEpisode.patientId}) already exists for "${normalized}". If this is a returning patient, restore/readmit the existing patient instead of creating a duplicate identity.`,
+      );
+    }
+  }
+
+  private async syncAdmissionEpisodeRecords(
+    record: PatientAdmission,
+  ): Promise<void> {
+    if (
+      typeof this.prisma.admissionEpisode?.findMany !== 'function' ||
+      typeof this.prisma.admissionEpisode?.create !== 'function' ||
+      typeof this.prisma.admissionEpisode?.update !== 'function' ||
+      typeof this.prisma.$transaction !== 'function'
+    ) {
+      return;
+    }
+
+    // Re-read link columns in case the DB AFTER INSERT trigger just populated them.
+    const fresh =
+      typeof this.prisma.patientAdmission?.findUnique === 'function'
+        ? await this.prisma.patientAdmission.findUnique({
+            where: { patientName: record.patientName },
+            select: {
+              patientAccountId: true,
+              currentEpisodeId: true,
+              previousTreatmentPeriods: true,
+            },
+          })
+        : null;
+
+    const patientAccountId =
+      fresh?.patientAccountId ?? record.patientAccountId ?? null;
+    const currentEpisodeId =
+      fresh?.currentEpisodeId ?? record.currentEpisodeId ?? null;
+    const previousTreatmentPeriods =
+      fresh?.previousTreatmentPeriods ?? record.previousTreatmentPeriods;
+
+    if (!patientAccountId) {
+      return;
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (currentEpisodeId) {
+        const fields = extractEpisodeFieldsFromPatientRecord(
+          record as unknown as Record<string, unknown>,
+          { includeSnapshot: false },
+        );
+        await tx.admissionEpisode.update({
+          where: { id: currentEpisodeId },
+          data: {
+            totalTreatmentDays: fields.totalTreatmentDays,
+            reasonForDischarge: fields.reasonForDischarge,
+            assignedCounsellor: fields.assignedCounsellor,
+            assignedRoomBedNo: fields.assignedRoomBedNo,
+            admissionType: fields.admissionType,
+            mainAddiction: fields.mainAddiction,
+            reasonForAdmission: fields.reasonForAdmission,
+            counsellorFinalRemarks: fields.counsellorFinalRemarks,
+            doctorFinalRemarks: fields.doctorFinalRemarks,
+            followUpAppointmentDate: fields.followUpAppointmentDate,
+            aftercarePlan: fields.aftercarePlan,
+            familyHandoverDetails: fields.familyHandoverDetails,
+            medicationRecords: fields.medicationRecords,
+          },
+        });
+      }
+
+      await syncPreviousPeriodsToEpisodes(tx, {
+        patientAccountId,
+        patientId: record.patientId,
+        patientName: record.patientName,
+        previousTreatmentPeriods,
+        excludeEpisodeId: currentEpisodeId,
+        source: 'PREVIOUS_PERIOD_BACKFILL',
+        resequence: true,
+      });
+    });
   }
 
   private async findByPatientNameOrThrow(

@@ -14,6 +14,7 @@ import {
   Download,
   Edit3,
   FileText,
+  History,
   ImagePlus,
   IndianRupee,
   Plus,
@@ -25,6 +26,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { PatientEpisodesPanel } from '@/components/admissions/PatientEpisodesPanel';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
@@ -744,6 +746,13 @@ export function AdmissionsPage() {
             </React.Fragment>
           ) : (
             <React.Fragment key="adm-list-actions">
+              <Link
+                to="/admissions/episodes"
+                className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#D8E3E1] bg-white px-3.5 text-sm font-medium text-[#1A2423] hover:bg-[#F8FAF9]"
+              >
+                <History className="h-4 w-4 text-[#1E5F5B]" />
+                <span>Episodes</span>
+              </Link>
               {canArchiveRead ? (
                 <Link
                   to="/admissions/archives"
@@ -1637,6 +1646,15 @@ export function AdmissionsPage() {
           </Card>
 
           <div className="space-y-5">
+            <PatientEpisodesPanel
+              patientId={selectedRecord.patientId}
+              patientName={selectedRecord.patientName}
+              canWrite={canWrite}
+              refreshToken={selectedRecord.updatedAt}
+              onEpisodesChanged={() => {
+                void loadDetail(selectedRecord.patientName);
+              }}
+            />
             {ADMISSION_SECTIONS.map((section) => (
               <Card key={section.id}>
                 <CardHeader className="flex flex-row items-center justify-between border-b border-[#F1F5F4] pb-3">

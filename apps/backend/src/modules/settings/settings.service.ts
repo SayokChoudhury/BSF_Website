@@ -34,9 +34,12 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     faviconMediaId: null,
     chairmanName: null,
     chairmanSignatureMediaId: null,
+    backgroundImageMediaId: null,
+    backgroundOpacity: 12,
     logoUrl: null,
     faviconUrl: null,
     chairmanSignatureUrl: null,
+    backgroundImageUrl: null,
   },
   contact_info: {
     address:
@@ -97,6 +100,7 @@ function collectMediaIds(
     siteIdentity.logoMediaId,
     siteIdentity.faviconMediaId,
     siteIdentity.chairmanSignatureMediaId ?? null,
+    siteIdentity.backgroundImageMediaId ?? null,
     seoDefaults.ogImageMediaId,
     donationInfo.bankDetailsAuthorized
       ? (donationInfo.bankDetails?.upiQrMediaId ?? null)
@@ -208,6 +212,11 @@ export class SettingsService {
         chairmanSignatureUrl: siteIdentity.chairmanSignatureMediaId
           ? (mediaUrlById.get(siteIdentity.chairmanSignatureMediaId) ?? null)
           : null,
+        backgroundImageMediaId: siteIdentity.backgroundImageMediaId ?? null,
+        backgroundImageUrl: siteIdentity.backgroundImageMediaId
+          ? (mediaUrlById.get(siteIdentity.backgroundImageMediaId) ?? null)
+          : null,
+        backgroundOpacity: siteIdentity.backgroundOpacity ?? 12,
       },
       contact_info: contactInfo,
       social_links: socialLinks,
@@ -398,7 +407,7 @@ export class SettingsService {
 
     const existingAssets = await this.prisma.mediaAsset.findMany({
       where: { id: { in: candidateIds }, deletedAt: null },
-      select: { id: true },
+      select: { id: true, width: true, height: true },
     });
     const found = new Set(existingAssets.map((a) => a.id));
     const missing = candidateIds.filter((id) => !found.has(id));
@@ -406,6 +415,26 @@ export class SettingsService {
       throw new BadRequestException(
         `Referenced media asset ID(s) not found: ${missing.join(', ')}`,
       );
+    }
+
+    if (
+      key === 'site_identity' &&
+      typeof valueJson.backgroundImageMediaId === 'string' &&
+      valueJson.backgroundImageMediaId.length > 0
+    ) {
+      const bgAsset = existingAssets.find(
+        (a) => a.id === valueJson.backgroundImageMediaId,
+      );
+      if (
+        bgAsset &&
+        typeof bgAsset.width === 'number' &&
+        typeof bgAsset.height === 'number' &&
+        (bgAsset.width < 800 || bgAsset.height < 450)
+      ) {
+        throw new BadRequestException(
+          `Selected background image resolution (${String(bgAsset.width)}×${String(bgAsset.height)}px) is too low for a full-viewport website background. Upload an image of at least 960×540px (recommended 1600×900px landscape).`,
+        );
+      }
     }
   }
 }

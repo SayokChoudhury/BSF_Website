@@ -89,7 +89,7 @@ export function SiteHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#D8E3E1] bg-white/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-[#D8E3E1]/85 bg-white/88 shadow-[0_1px_12px_-2px_rgba(20,69,66,0.06)] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-6 xl:px-8">
           {/* Brand Identity */}
           <Link

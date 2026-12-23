@@ -77,6 +77,7 @@ export const ModelName = {
   PatientFinanceProfile: 'PatientFinanceProfile',
   AdmissionEpisode: 'AdmissionEpisode',
   PatientArchiveIndex: 'PatientArchiveIndex',
+  AdmissionArchiveOperation: 'AdmissionArchiveOperation',
   SystemStorageAlertState: 'SystemStorageAlertState',
   PatientFinancialTransaction: 'PatientFinancialTransaction',
   InvoiceBatch: 'InvoiceBatch',
@@ -584,6 +585,22 @@ export const AdmissionEpisodeScalarFieldEnum = {
   admissionStatus: 'admissionStatus',
   episodeSequence: 'episodeSequence',
   isCurrentActive: 'isCurrentActive',
+  isHistorical: 'isHistorical',
+  source: 'source',
+  totalTreatmentDays: 'totalTreatmentDays',
+  reasonForDischarge: 'reasonForDischarge',
+  assignedCounsellor: 'assignedCounsellor',
+  assignedRoomBedNo: 'assignedRoomBedNo',
+  admissionType: 'admissionType',
+  mainAddiction: 'mainAddiction',
+  reasonForAdmission: 'reasonForAdmission',
+  counsellorFinalRemarks: 'counsellorFinalRemarks',
+  doctorFinalRemarks: 'doctorFinalRemarks',
+  followUpAppointmentDate: 'followUpAppointmentDate',
+  aftercarePlan: 'aftercarePlan',
+  familyHandoverDetails: 'familyHandoverDetails',
+  medicationRecords: 'medicationRecords',
+  clinicalSnapshotJson: 'clinicalSnapshotJson',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -619,6 +636,39 @@ export const PatientArchiveIndexScalarFieldEnum = {
 } as const
 
 export type PatientArchiveIndexScalarFieldEnum = (typeof PatientArchiveIndexScalarFieldEnum)[keyof typeof PatientArchiveIndexScalarFieldEnum]
+
+
+export const AdmissionArchiveOperationScalarFieldEnum = {
+  id: 'id',
+  archiveId: 'archiveId',
+  patientAccountId: 'patientAccountId',
+  episodeId: 'episodeId',
+  episodeSequence: 'episodeSequence',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  operationType: 'operationType',
+  status: 'status',
+  stage: 'stage',
+  initiatedById: 'initiatedById',
+  initiatedByEmail: 'initiatedByEmail',
+  initiatedAt: 'initiatedAt',
+  lastAttemptAt: 'lastAttemptAt',
+  nextRetryAt: 'nextRetryAt',
+  retryCount: 'retryCount',
+  maxAttempts: 'maxAttempts',
+  b2UploadStatus: 'b2UploadStatus',
+  b2DeleteStatus: 'b2DeleteStatus',
+  dbStatus: 'dbStatus',
+  readmissionDate: 'readmissionDate',
+  orphanedB2Keys: 'orphanedB2Keys',
+  failureReason: 'failureReason',
+  metadataJson: 'metadataJson',
+  completedAt: 'completedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AdmissionArchiveOperationScalarFieldEnum = (typeof AdmissionArchiveOperationScalarFieldEnum)[keyof typeof AdmissionArchiveOperationScalarFieldEnum]
 
 
 export const SystemStorageAlertStateScalarFieldEnum = {

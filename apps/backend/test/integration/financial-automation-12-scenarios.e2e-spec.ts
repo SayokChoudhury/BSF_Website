@@ -302,6 +302,21 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
         },
       ],
     });
+
+    // Seed Apr 2019 transactions for cohort patients 2..10 (patient 1 is created via HTTP in Scenario 1)
+    // so they are eligible for the monthly batch under the active-with-transactions rule.
+    await prisma.patientFinancialTransaction.createMany({
+      data: cohortNames.slice(1).map((name, idx) => ({
+        patientName: name,
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: `${String(10000 + idx * 500)}.00`,
+        transactionDate: new Date('2019-04-10T06:00:00.000Z'),
+        transactionReason: `Synthetic Apr 2019 care charge #${String(idx + 2)}`,
+        status: 'COMPLETED',
+        isSettled: true,
+      })),
+    });
   });
 
   afterAll(async () => {

@@ -498,6 +498,8 @@ export interface SuperAdminFinanceEmailResponse {
 
 export interface AdmissionArchiveListItemView {
   id: string;
+  episodeId?: string | null;
+  episodeSequence?: number | null;
   patientId: string;
   patientName: string;
   guardianName: string | null;
@@ -515,6 +517,73 @@ export interface AdmissionArchiveListItemView {
   archivedAt: string | null;
   restoredAt: string | null;
   updatedAt: string;
+  errorMessage?: string | null;
+  b2CleanupPending?: boolean;
+  b2CleanupFailed?: boolean;
+}
+
+export type ArchiveOperationType =
+  | 'ARCHIVE'
+  | 'EXACT_RESTORE'
+  | 'READMISSION_RESTORE'
+  | 'B2_CLEANUP'
+  | 'RECONCILE';
+
+export type ArchiveOperationStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'ARCHIVED'
+  | 'RESTORE_PENDING'
+  | 'RESTORED'
+  | 'CLEANUP_PENDING'
+  | 'COMPLETED'
+  | 'FAILED';
+
+export interface ArchiveOperationListItemView {
+  id: string;
+  archiveId: string | null;
+  episodeId: string | null;
+  episodeSequence: number | null;
+  patientId: string;
+  patientName: string;
+  operationType: ArchiveOperationType;
+  status: ArchiveOperationStatus;
+  stage: string;
+  initiatedById: string | null;
+  initiatedByEmail: string | null;
+  initiatedAt: string;
+  lastAttemptAt: string | null;
+  nextRetryAt: string | null;
+  retryCount: number;
+  maxAttempts: number;
+  b2UploadStatus: string | null;
+  b2DeleteStatus: string | null;
+  dbStatus: string | null;
+  readmissionDate: string | null;
+  failureReason: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ArchiveOperationDetailView
+  extends ArchiveOperationListItemView {
+  orphanedB2Keys: string[];
+  metadataJson: Record<string, unknown> | null;
+}
+
+export interface FinanceRestoreSummaryView {
+  archivesFound: number;
+  archivedTransactionsCount: number;
+  liveTransactionsBeforeCount: number;
+  insertedCount: number;
+  skippedDuplicateCount: number;
+  totalTransactionsAfterCount: number;
+  balanceDueInr: number;
+  advanceInr: number;
+  completedPaidInr: number;
+  refundedTotalInr: number;
+  sourceKeys: string[];
 }
 
 export interface AdmissionArchiveDetailResponse {
@@ -556,5 +625,68 @@ export interface AdmissionArchiveRestoreResponse {
   admissionStatus?: string;
   previousTreatmentPeriodsCount?: number;
   b2Deleted?: boolean;
+  b2CleanupPending?: boolean;
   b2CleanupWarning?: string;
+  financeRestoreSummary?: FinanceRestoreSummaryView;
+}
+
+export interface AdmissionEpisodeView {
+  id: string;
+  patientAccountId: string;
+  patientId: string;
+  patientName: string;
+  admissionDate: string;
+  dischargeDate: string | null;
+  admissionStatus: string;
+  episodeSequence: number;
+  isCurrentActive: boolean;
+  isHistorical: boolean;
+  source: string;
+  totalTreatmentDays: number | null;
+  reasonForDischarge: string | null;
+  assignedCounsellor: string | null;
+  assignedRoomBedNo: string | null;
+  admissionType: string | null;
+  mainAddiction: string | null;
+  reasonForAdmission: string | null;
+  counsellorFinalRemarks: string | null;
+  doctorFinalRemarks: string | null;
+  followUpAppointmentDate: string | null;
+  aftercarePlan: string | null;
+  familyHandoverDetails: string | null;
+  medicationRecords: string | null;
+  clinicalSnapshotJson: Record<string, unknown> | null;
+  hasArchiveRecord: boolean;
+  archiveId: string | null;
+  archiveStatus: string | null;
+  isPatientArchived: boolean;
+  totalPatientEpisodes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PatientEpisodesResponse {
+  patient: {
+    patientAccountId: string;
+    patientId: string;
+    patientName: string;
+    admissionStatus: string;
+    admissionDate: string;
+    dischargeDate: string | null;
+    isArchived: boolean;
+    totalEpisodes: number;
+    historicalEpisodesCount: number;
+  };
+  episodes: AdmissionEpisodeView[];
+}
+
+export interface EpisodeSyncSummaryResponse {
+  patientsScanned: number;
+  activePatientsScanned: number;
+  archivesScanned: number;
+  archivesFailed: number;
+  episodesCreated: number;
+  episodesUpdated: number;
+  patientsResequenced: number;
+  warnings: string[];
 }

@@ -6,6 +6,9 @@ on:
     - cron: "11 2,14 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: db-keepalive-poll
   cancel-in-progress: true

@@ -356,7 +356,7 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
       .set('Cookie', sessions.ADMIN.cookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .send({ mode: 'readmission' })
+      .send({ mode: 'readmission', readmissionDate: expectedTodayIst })
       .expect(201);
     expect(restoreRes.body.data.restored).toBe(true);
     expect(restoreRes.body.data.alreadyRestored).toBe(false);
@@ -418,7 +418,7 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
       .set('Cookie', sessions.ADMIN.cookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .send({ mode: 'readmission' })
+      .send({ mode: 'readmission', readmissionDate: expectedTodayIst })
       .expect(201);
     expect(idempRes.body.data.alreadyRestored).toBe(true);
 
@@ -447,12 +447,23 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
       .send({})
       .expect(201);
     const archive2Id = arch2Res.body.data.id as string;
+    // Owner-approved §3.1: Episode 2 MUST create an independent archive index row (never overwriting Episode 1)
+    expect(archive2Id).not.toBe(archiveId);
     const idx2 = await prisma.patientArchiveIndex.findUniqueOrThrow({
       where: { id: archive2Id },
     });
     expect(idx2.archiveKey).toBe(
       'archives/preprod/2026/11/E2E_PK2_Archive_Patient_BSF-PK2-001/admission_ep2.sql.zst.enc',
     );
+
+    // Owner-approved §12: Archive & Restore Operation History API tracks all operations
+    const opsRes = await request(app.getHttpServer())
+      .get(
+        `/api/v1/admin/admissions/archive-operations?search=${encodeURIComponent('BSF-PK2-001')}`,
+      )
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(opsRes.body.data.items.length).toBeGreaterThanOrEqual(3);
 
     // 8. Exact snapshot restore restores episode 2 verbatim without clearing #06 or appending
     const exactRestoreRes = await request(app.getHttpServer())

@@ -82,9 +82,9 @@ export function HomeContactAndCta({
     <>
       {/* 11. Contact Summary */}
       {showContact ? (
-      <section className="border-t border-[#D8E3E1] bg-white">
+      <section className="border-t border-[#D8E3E1]/80 bg-white/40">
         <div className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
-          <div className="grid gap-8 rounded-xl border border-[#D8E3E1] bg-[#F8FAF9] p-6 sm:p-10 lg:grid-cols-12">
+          <div className="grid gap-8 rounded-xl border border-[#D8E3E1] bg-[#F8FAF9]/90 p-6 shadow-[0_2px_16px_-4px_rgba(20,69,66,0.06)] backdrop-blur-sm sm:p-10 lg:grid-cols-12">
             <div className="space-y-3 lg:col-span-5">
               <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
                 {contactEyebrow}
@@ -262,7 +262,7 @@ export function HomeContactAndCta({
 
       {/* 12. Call-to-Action */}
       {showCta ? (
-      <section className="bg-[#144542] text-white">
+      <section className="bg-[#144542]/95 text-white backdrop-blur-[2px]">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-4 py-14 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-10">
           <div className="max-w-2xl space-y-2">
             <h2 className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold text-white sm:text-3xl">

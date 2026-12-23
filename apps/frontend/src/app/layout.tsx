@@ -4,6 +4,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import {
   AnnouncementBanner,
   DraftPreviewBanner,
+  SiteBackgroundLayer,
   SiteFooter,
   SiteHeader,
   SkipLink,
@@ -60,6 +61,10 @@ async function LayoutShell({ children }: { children: React.ReactNode }) {
           __html: JSON.stringify(organizationJsonLd).replace(/</g, "\\u003c"),
         }}
       />
+      <SiteBackgroundLayer
+        imageUrl={settings.site_identity.backgroundImageUrl}
+        opacityPercent={settings.site_identity.backgroundOpacity}
+      />
       <DraftPreviewBanner />
       <AnnouncementBanner banner={settings.announcement_banner} />
       <SiteHeader
@@ -67,7 +72,7 @@ async function LayoutShell({ children }: { children: React.ReactNode }) {
         primaryPhone={contactDetails.primaryPhone}
         locationLabel={contactDetails.regionShort}
       />
-      <main id="main-content" className="flex-1">
+      <main id="main-content" className="relative z-10 flex-1">
         {children}
       </main>
       <SiteFooter settings={settings} />
@@ -78,7 +83,11 @@ async function LayoutShell({ children }: { children: React.ReactNode }) {
 function LayoutShellFallback({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#D8E3E1] bg-white/95 backdrop-blur-sm">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-[#F8FAF9]"
+      />
+      <header className="sticky top-0 z-40 border-b border-[#D8E3E1]/85 bg-white/88 shadow-[0_1px_12px_-2px_rgba(20,69,66,0.06)] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
           <div className="py-1">
             <span className="block font-[family-name:var(--font-plus-jakarta)] text-base font-bold tracking-tight text-[#1A2423] sm:text-lg">
@@ -91,7 +100,7 @@ function LayoutShellFallback({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main id="main-content" className="flex-1">
+      <main id="main-content" className="relative z-10 flex-1">
         {children}
       </main>
       <SiteFooter settings={FALLBACK_PUBLIC_SETTINGS} />

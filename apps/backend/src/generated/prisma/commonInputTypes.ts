@@ -511,6 +511,40 @@ export type EnumAdmissionArchiveStatusWithAggregatesFilter<$PrismaModel = never>
   _max?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel>
 }
 
+export type EnumArchiveOperationTypeFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationType | Prisma.EnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationTypeFilter<$PrismaModel> | $Enums.ArchiveOperationType
+}
+
+export type EnumArchiveOperationStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationStatus | Prisma.EnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationStatusFilter<$PrismaModel> | $Enums.ArchiveOperationStatus
+}
+
+export type EnumArchiveOperationTypeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationType | Prisma.EnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationTypeWithAggregatesFilter<$PrismaModel> | $Enums.ArchiveOperationType
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumArchiveOperationTypeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumArchiveOperationTypeFilter<$PrismaModel>
+}
+
+export type EnumArchiveOperationStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationStatus | Prisma.EnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationStatusWithAggregatesFilter<$PrismaModel> | $Enums.ArchiveOperationStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumArchiveOperationStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumArchiveOperationStatusFilter<$PrismaModel>
+}
+
 export type BigIntFilter<$PrismaModel = never> = {
   equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
   in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel>
@@ -1219,6 +1253,40 @@ export type NestedEnumAdmissionArchiveStatusWithAggregatesFilter<$PrismaModel = 
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumAdmissionArchiveStatusFilter<$PrismaModel>
+}
+
+export type NestedEnumArchiveOperationTypeFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationType | Prisma.EnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationTypeFilter<$PrismaModel> | $Enums.ArchiveOperationType
+}
+
+export type NestedEnumArchiveOperationStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationStatus | Prisma.EnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationStatusFilter<$PrismaModel> | $Enums.ArchiveOperationStatus
+}
+
+export type NestedEnumArchiveOperationTypeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationType | Prisma.EnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationType[] | Prisma.ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationTypeWithAggregatesFilter<$PrismaModel> | $Enums.ArchiveOperationType
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumArchiveOperationTypeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumArchiveOperationTypeFilter<$PrismaModel>
+}
+
+export type NestedEnumArchiveOperationStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ArchiveOperationStatus | Prisma.EnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.ArchiveOperationStatus[] | Prisma.ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumArchiveOperationStatusWithAggregatesFilter<$PrismaModel> | $Enums.ArchiveOperationStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumArchiveOperationStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumArchiveOperationStatusFilter<$PrismaModel>
 }
 
 export type NestedBigIntFilter<$PrismaModel = never> = {

@@ -308,3 +308,232 @@ export function decryptArchiveSidecar(
   );
   return JSON.parse(raw.toString('utf8')) as ArchiveSidecarPayload;
 }
+
+function parseSqlValuesList(valuesClause: string): string[] {
+  const result: string[] = [];
+  let i = 0;
+  const len = valuesClause.length;
+
+  while (i < len) {
+    while (i < len && /\s/.test(valuesClause[i])) i += 1;
+    if (i >= len) break;
+
+    if (valuesClause[i] === "'") {
+      i += 1;
+      let buf = '';
+      while (i < len) {
+        if (valuesClause[i] === "'") {
+          if (i + 1 < len && valuesClause[i + 1] === "'") {
+            buf += "'";
+            i += 2;
+          } else {
+            i += 1;
+            break;
+          }
+        } else {
+          buf += valuesClause[i];
+          i += 1;
+        }
+      }
+      // Consume optional type cast (e.g. ::jsonb)
+      while (i < len && valuesClause[i] !== ',') i += 1;
+      result.push(buf);
+      if (i < len && valuesClause[i] === ',') i += 1;
+    } else {
+      let buf = '';
+      while (i < len && valuesClause[i] !== ',') {
+        buf += valuesClause[i];
+        i += 1;
+      }
+      result.push(buf.trim());
+      if (i < len && valuesClause[i] === ',') i += 1;
+    }
+  }
+  return result;
+}
+
+function toIsoDatePart(raw: unknown): string | null {
+  if (!raw) return null;
+  if (raw instanceof Date) {
+    return Number.isNaN(raw.getTime()) ? null : raw.toISOString().slice(0, 10);
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.toUpperCase() === 'NULL') return null;
+    const prefix = trimmed.slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(prefix) ? prefix : null;
+  }
+  return null;
+}
+
+/**
+ * Extracts key column values from a deterministic `BSF` patient admission SQL snapshot
+ * for cross-validation against the encrypted JSON sidecar and `patient_archive_index`.
+ */
+export function extractAdmissionSqlIdentity(sqlText: string): {
+  patientName: string | null;
+  patientId: string | null;
+  admissionDate: string | null;
+  dischargeDate: string | null;
+  currentEpisodeId: string | null;
+} | null {
+  const insertMatch =
+    /INSERT\s+INTO\s+"patient_admissions"\s*\(([^)]+)\)\s*VALUES\s*\(([\s\S]*?)\)\s*(?:ON\s+CONFLICT|;)/i.exec(
+      sqlText,
+    );
+  if (!insertMatch) {
+    return null;
+  }
+  const cols = insertMatch[1]
+    .split(',')
+    .map((c) => c.trim().replace(/^"|"$/g, ''));
+  const vals = parseSqlValuesList(insertMatch[2]);
+  if (cols.length !== vals.length) {
+    return null;
+  }
+  const lookup = (col: string): string | null => {
+    const idx = cols.indexOf(col);
+    if (idx < 0) return null;
+    const v = vals[idx];
+    return v === 'NULL' || v === '' ? null : v;
+  };
+  return {
+    patientName: lookup('patient_name'),
+    patientId: lookup('patient_id'),
+    admissionDate: toIsoDatePart(lookup('admission_date')),
+    dischargeDate: toIsoDatePart(lookup('discharge_date')),
+    currentEpisodeId: lookup('current_episode_id'),
+  };
+}
+
+/**
+ * Cross-validates that the decrypted SQL dump, decrypted JSON sidecar, and DB
+ * archive index row all represent the exact same patient, admission date,
+ * discharge date, and episode snapshot (§14).
+ */
+export function validateArchivePairConsistency(
+  sqlText: string,
+  sidecar: ArchiveSidecarPayload,
+  expected: {
+    patientId: string;
+    patientName: string;
+    admissionDate: Date;
+    dischargeDate: Date;
+    episodeId?: string | null;
+  },
+): { valid: true } | { valid: false; reason: string } {
+  const sqlIdentity = extractAdmissionSqlIdentity(sqlText);
+  if (!sqlIdentity) {
+    return {
+      valid: false,
+      reason:
+        'Snapshot consistency check failed: decrypted SQL archive could not be parsed as a valid patient_admissions snapshot.',
+    };
+  }
+
+  const expectedAdm = expected.admissionDate.toISOString().slice(0, 10);
+  const expectedDis = expected.dischargeDate.toISOString().slice(0, 10);
+  const p = sidecar.patient;
+  const sidecarName =
+    typeof p.patientName === 'string' ? p.patientName.trim() : null;
+  const sidecarId = typeof p.patientId === 'string' ? p.patientId.trim() : null;
+  const sidecarAdm = toIsoDatePart(p.admissionDate);
+  const sidecarDis = toIsoDatePart(p.dischargeDate);
+  const sidecarEpId =
+    sidecar.episode?.id ??
+    (typeof p.currentEpisodeId === 'string' ? p.currentEpisodeId.trim() : null);
+
+  const normalizeName = (s: string | null) =>
+    s ? s.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+
+  if (!sqlIdentity.patientId || sqlIdentity.patientId !== expected.patientId) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: SQL patient_id ("${sqlIdentity.patientId ?? 'missing'}") does not match archive index ("${expected.patientId}").`,
+    };
+  }
+  if (!sidecarId || sidecarId !== expected.patientId) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: Sidecar patientId ("${sidecarId ?? 'missing'}") does not match archive index ("${expected.patientId}").`,
+    };
+  }
+  if (
+    normalizeName(sqlIdentity.patientName) !==
+    normalizeName(expected.patientName)
+  ) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: SQL patient_name does not match archive index for ${expected.patientId}.`,
+    };
+  }
+  if (normalizeName(sidecarName) !== normalizeName(expected.patientName)) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: Sidecar patientName does not match archive index for ${expected.patientId}.`,
+    };
+  }
+  if (sqlIdentity.admissionDate && sqlIdentity.admissionDate !== expectedAdm) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: SQL admission_date (${sqlIdentity.admissionDate}) does not match archive index (${expectedAdm}).`,
+    };
+  }
+  if (sidecarAdm && sidecarAdm !== expectedAdm) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: Sidecar admissionDate (${sidecarAdm}) does not match archive index (${expectedAdm}).`,
+    };
+  }
+  if (sqlIdentity.dischargeDate && sqlIdentity.dischargeDate !== expectedDis) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: SQL discharge_date (${sqlIdentity.dischargeDate}) does not match archive index (${expectedDis}).`,
+    };
+  }
+  if (sidecarDis && sidecarDis !== expectedDis) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: Sidecar dischargeDate (${sidecarDis}) does not match archive index (${expectedDis}).`,
+    };
+  }
+  if (
+    sqlIdentity.admissionDate &&
+    sidecarAdm &&
+    sqlIdentity.admissionDate !== sidecarAdm
+  ) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: SQL admission_date (${sqlIdentity.admissionDate}) differs from sidecar (${sidecarAdm}).`,
+    };
+  }
+  if (
+    sqlIdentity.dischargeDate &&
+    sidecarDis &&
+    sqlIdentity.dischargeDate !== sidecarDis
+  ) {
+    return {
+      valid: false,
+      reason: `Snapshot mismatch: SQL discharge_date (${sqlIdentity.dischargeDate}) differs from sidecar (${sidecarDis}).`,
+    };
+  }
+  if (expected.episodeId) {
+    if (
+      sqlIdentity.currentEpisodeId &&
+      sqlIdentity.currentEpisodeId !== expected.episodeId
+    ) {
+      return {
+        valid: false,
+        reason: `Snapshot mismatch: SQL current_episode_id does not match archive index episode.`,
+      };
+    }
+    if (sidecarEpId && sidecarEpId !== expected.episodeId) {
+      return {
+        valid: false,
+        reason: `Snapshot mismatch: Sidecar episode ID does not match archive index episode.`,
+      };
+    }
+  }
+
+  return { valid: true };
+}

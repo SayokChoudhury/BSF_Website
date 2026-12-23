@@ -16,7 +16,7 @@ export async function DraftPreviewBanner() {
     <aside
       role="status"
       aria-live="polite"
-      className="border-b border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]"
+      className="relative z-10 border-b border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]"
     >
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-10">
         <div className="flex items-center gap-2 text-sm font-medium">

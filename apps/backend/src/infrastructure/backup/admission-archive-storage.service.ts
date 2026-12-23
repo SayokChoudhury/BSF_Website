@@ -11,6 +11,7 @@ import {
 import { Injectable, Logger } from '@nestjs/common';
 import {
   isS3NotFoundError,
+  listPrivateObjects,
   MAX_STATEMENT_PDF_BYTES,
   normalizeObjectKey,
   readS3StreamToBuffer,
@@ -278,6 +279,15 @@ export class AdmissionArchiveStorageService {
       }
       throw err;
     }
+  }
+
+  async listArchiveKeysByPrefix(
+    cfg: AdmissionArchiveRuntimeConfig,
+    prefix: string,
+  ): Promise<string[]> {
+    const client = this.getClient(cfg);
+    const items = await listPrivateObjects(client, cfg.bucket, prefix);
+    return items.map((item) => item.key);
   }
 
   async downloadArchiveObjectIfExists(

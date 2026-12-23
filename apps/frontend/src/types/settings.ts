@@ -6,6 +6,9 @@ export interface PublicSiteIdentity {
   faviconMediaId: string | null;
   logoUrl: string | null;
   faviconUrl: string | null;
+  backgroundImageMediaId?: string | null;
+  backgroundImageUrl?: string | null;
+  backgroundOpacity?: number;
 }
 
 export interface PublicContactInfo {

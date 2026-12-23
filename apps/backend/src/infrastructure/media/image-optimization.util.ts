@@ -15,11 +15,16 @@ export interface OptimizeImageOptions {
   allowedMimes?: Set<string>;
   maxWidth: number;
   maxHeight?: number;
+  minWidth?: number;
+  minHeight?: number;
+  limitInputPixels?: number;
   fit?: keyof FitEnum;
   quality: number;
   effort?: number;
   label: string;
 }
+
+export const DEFAULT_MAX_INPUT_PIXELS = 40_000_000; // 40 MP decompression-bomb guard
 
 export interface OptimizedWebpImageResult {
   buffer: Buffer;
@@ -58,10 +63,43 @@ export async function validateAndOptimizeImageToWebp(
     });
   }
 
+  const limitInputPixels = options.limitInputPixels ?? DEFAULT_MAX_INPUT_PIXELS;
+
   let processed: { data: Buffer; info: OutputInfo };
   try {
+    const metadata = await sharp(file.buffer, {
+      failOn: 'error',
+      limitInputPixels,
+    }).metadata();
+
+    const orientedWidth =
+      metadata.orientation && metadata.orientation >= 5
+        ? metadata.height
+        : metadata.width;
+    const orientedHeight =
+      metadata.orientation && metadata.orientation >= 5
+        ? metadata.width
+        : metadata.height;
+
+    if (
+      (options.minWidth &&
+        typeof orientedWidth === 'number' &&
+        orientedWidth < options.minWidth) ||
+      (options.minHeight &&
+        typeof orientedHeight === 'number' &&
+        orientedHeight < options.minHeight)
+    ) {
+      throw new UnprocessableEntityException({
+        code: 'IMAGE_RESOLUTION_TOO_LOW',
+        message: `Uploaded ${options.label} resolution (${String(orientedWidth ?? 0)}×${String(orientedHeight ?? 0)}px) is too low. Minimum required is ${String(options.minWidth ?? 1)}×${String(options.minHeight ?? 1)}px (recommended 1600×900px landscape).`,
+      });
+    }
+
     // Auto-orient first; omitting withMetadata() strips all EXIF/GPS camera metadata.
-    processed = await sharp(file.buffer, { failOn: 'error' })
+    processed = await sharp(file.buffer, {
+      failOn: 'error',
+      limitInputPixels,
+    })
       .rotate()
       .resize({
         width: options.maxWidth,
@@ -74,10 +112,13 @@ export async function validateAndOptimizeImageToWebp(
         ...(options.effort !== undefined ? { effort: options.effort } : {}),
       })
       .toBuffer({ resolveWithObject: true });
-  } catch {
+  } catch (err) {
+    if (err instanceof UnprocessableEntityException) {
+      throw err;
+    }
     throw new UnprocessableEntityException({
       code: 'INVALID_IMAGE_DATA',
-      message: `Uploaded ${options.label} is corrupted or cannot be processed.`,
+      message: `Uploaded ${options.label} is corrupted, exceeds pixel safety limits, or cannot be processed.`,
     });
   }
 

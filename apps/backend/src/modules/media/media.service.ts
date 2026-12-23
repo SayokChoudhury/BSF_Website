@@ -167,16 +167,22 @@ export class MediaService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<MediaAssetView> {
+    const safeCategory = sanitizeSegment(input.category);
+    const isBackgroundCategory =
+      safeCategory === 'backgrounds' || safeCategory === 'background';
     const processed = await validateAndOptimizeImageToWebp(file, {
       maxWidth: MAX_IMAGE_WIDTH_PX,
-      quality: 82,
-      label: 'image file',
+      maxHeight: isBackgroundCategory ? 1280 : MAX_IMAGE_WIDTH_PX,
+      fit: 'inside',
+      ...(isBackgroundCategory
+        ? { minWidth: 960, minHeight: 540, quality: 80 }
+        : { quality: 82 }),
+      label: isBackgroundCategory ? 'background image' : 'image file',
     });
 
     const now = new Date();
     const year = String(now.getUTCFullYear());
     const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const safeCategory = sanitizeSegment(input.category);
     const storageKey = `media/${safeCategory}/${year}/${month}/${randomUUID()}.webp`;
 
     const uploaded = await this.storage.uploadObject({

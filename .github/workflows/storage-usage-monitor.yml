@@ -70,6 +70,7 @@ jobs:
         env:
           NODE_ENV: production
           TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          BSF_ACTIVE_TARGET_ENVIRONMENT: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
           PG_POOL_MAX: "3"
           BSF_SUPABASE_S3_ENDPOINT: ${{ secrets.BSF_SUPABASE_S3_ENDPOINT }}

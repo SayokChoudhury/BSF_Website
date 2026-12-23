@@ -140,6 +140,25 @@ enum AdmissionArchiveStatus {
   RESTORED
 }
 
+enum ArchiveOperationType {
+  ARCHIVE
+  EXACT_RESTORE
+  READMISSION_RESTORE
+  B2_CLEANUP
+  RECONCILE
+}
+
+enum ArchiveOperationStatus {
+  PENDING
+  PROCESSING
+  ARCHIVED
+  RESTORE_PENDING
+  RESTORED
+  CLEANUP_PENDING
+  COMPLETED
+  FAILED
+}
+
 enum EmailCampaignStatus {
   DRAFT
   PENDING
@@ -209,6 +228,7 @@ model AdminUser {
   resentEmailDeliveries      EmailDeliveryJob[]          @relation("ResentEmailDeliveries")
   archivedAdmissions         PatientArchiveIndex[]       @relation("ArchivedAdmissionsByAdmin")
   restoredAdmissions         PatientArchiveIndex[]       @relation("RestoredAdmissionsByAdmin")
+  initiatedArchiveOperations AdmissionArchiveOperation[] @relation("InitiatedArchiveOperations")
 
   @@index([email])
   @@map("admin_users")
@@ -777,6 +797,7 @@ model PatientFinanceProfile {
   admissions      PatientAdmission[]            @relation("FinanceProfileAdmissions")
   episodes        AdmissionEpisode[]
   archives        PatientArchiveIndex[]
+  archiveOps      AdmissionArchiveOperation[]
   transactions    PatientFinancialTransaction[]
   statements      PatientStatement[]
   emailDeliveries EmailDeliveryJob[]
@@ -787,24 +808,42 @@ model PatientFinanceProfile {
 }
 
 model AdmissionEpisode {
-  id               String    @id @default(uuid()) @db.Uuid
-  patientAccountId String    @map("patient_account_id") @db.Uuid
-  patientId        String    @map("patient_id") @db.VarChar(60)
-  patientName      String    @map("patient_name") @db.VarChar(160)
-  admissionDate    DateTime  @map("admission_date") @db.Date
-  dischargeDate    DateTime? @map("discharge_date") @db.Date
-  admissionStatus  String    @default("Admitted") @map("admission_status") @db.VarChar(80)
-  episodeSequence  Int       @default(1) @map("episode_sequence")
-  isCurrentActive  Boolean   @default(true) @map("is_current_active")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  id                      String    @id @default(uuid()) @db.Uuid
+  patientAccountId        String    @map("patient_account_id") @db.Uuid
+  patientId               String    @map("patient_id") @db.VarChar(60)
+  patientName             String    @map("patient_name") @db.VarChar(160)
+  admissionDate           DateTime  @map("admission_date") @db.Date
+  dischargeDate           DateTime? @map("discharge_date") @db.Date
+  admissionStatus         String    @default("Admitted") @map("admission_status") @db.VarChar(80)
+  episodeSequence         Int       @default(1) @map("episode_sequence")
+  isCurrentActive         Boolean   @default(true) @map("is_current_active")
+  isHistorical            Boolean   @default(false) @map("is_historical")
+  source                  String    @default("LIVE_ADMISSION") @db.VarChar(40)
+  totalTreatmentDays      Int?      @map("total_treatment_days")
+  reasonForDischarge      String?   @map("reason_for_discharge") @db.Text
+  assignedCounsellor      String?   @map("assigned_counsellor") @db.VarChar(160)
+  assignedRoomBedNo       String?   @map("assigned_room_bed_no") @db.VarChar(60)
+  admissionType           String?   @map("admission_type") @db.VarChar(80)
+  mainAddiction           String?   @map("main_addiction") @db.VarChar(160)
+  reasonForAdmission      String?   @map("reason_for_admission") @db.Text
+  counsellorFinalRemarks  String?   @map("counsellor_final_remarks") @db.Text
+  doctorFinalRemarks      String?   @map("doctor_final_remarks") @db.Text
+  followUpAppointmentDate DateTime? @map("follow_up_appointment_date") @db.Date
+  aftercarePlan           String?   @map("aftercare_plan") @db.Text
+  familyHandoverDetails   String?   @map("family_handover_details") @db.Text
+  medicationRecords       String?   @map("medication_records") @db.Text
+  clinicalSnapshotJson    Json?     @map("clinical_snapshot_json")
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  financeProfile PatientFinanceProfile @relation(fields: [patientAccountId], references: [id], onDelete: Cascade)
+  financeProfile PatientFinanceProfile       @relation(fields: [patientAccountId], references: [id], onDelete: Cascade)
   archiveRecord  PatientArchiveIndex?
+  archiveOps     AdmissionArchiveOperation[]
 
   @@unique([patientAccountId, episodeSequence])
   @@index([patientId, admissionDate(sort: Desc)])
   @@index([isCurrentActive])
+  @@index([isHistorical])
   @@map("admission_episodes")
 }
 
@@ -836,14 +875,57 @@ model PatientArchiveIndex {
 
   financeProfile PatientFinanceProfile? @relation(fields: [patientAccountId], references: [id], onDelete: SetNull)
   episode        AdmissionEpisode?      @relation(fields: [episodeId], references: [id], onDelete: SetNull)
-  archivedBy     AdminUser?             @relation("ArchivedAdmissionsByAdmin", fields: [archivedById], references: [id], onDelete: SetNull)
-  restoredBy     AdminUser?             @relation("RestoredAdmissionsByAdmin", fields: [restoredById], references: [id], onDelete: SetNull)
+  archivedBy     AdminUser?                  @relation("ArchivedAdmissionsByAdmin", fields: [archivedById], references: [id], onDelete: SetNull)
+  restoredBy     AdminUser?                  @relation("RestoredAdmissionsByAdmin", fields: [restoredById], references: [id], onDelete: SetNull)
+  operations     AdmissionArchiveOperation[]
 
   @@index([patientId, dischargeDate(sort: Desc)])
   @@index([patientName])
   @@index([archiveKey])
   @@index([archiveStatus, updatedAt(sort: Desc)])
   @@map("patient_archive_index")
+}
+
+model AdmissionArchiveOperation {
+  id               String                 @id @default(uuid()) @db.Uuid
+  archiveId        String?                @map("archive_id") @db.Uuid
+  patientAccountId String?                @map("patient_account_id") @db.Uuid
+  episodeId        String?                @map("episode_id") @db.Uuid
+  episodeSequence  Int?                   @map("episode_sequence")
+  patientId        String                 @map("patient_id") @db.VarChar(60)
+  patientName      String                 @map("patient_name") @db.VarChar(160)
+  operationType    ArchiveOperationType   @map("operation_type")
+  status           ArchiveOperationStatus @default(PENDING)
+  stage            String                 @default("INITIATED") @db.VarChar(60)
+  initiatedById    String?                @map("initiated_by_id") @db.Uuid
+  initiatedByEmail String?                @map("initiated_by_email") @db.VarChar(255)
+  initiatedAt      DateTime               @default(now()) @map("initiated_at") @db.Timestamptz
+  lastAttemptAt    DateTime?              @map("last_attempt_at") @db.Timestamptz
+  nextRetryAt      DateTime?              @map("next_retry_at") @db.Timestamptz
+  retryCount       Int                    @default(0) @map("retry_count")
+  maxAttempts      Int                    @default(5) @map("max_attempts")
+  b2UploadStatus   String?                @map("b2_upload_status") @db.VarChar(32)
+  b2DeleteStatus   String?                @map("b2_delete_status") @db.VarChar(32)
+  dbStatus         String?                @map("db_status") @db.VarChar(32)
+  readmissionDate  DateTime?              @map("readmission_date") @db.Date
+  orphanedB2Keys   Json?                  @map("orphaned_b2_keys")
+  failureReason    String?                @map("failure_reason") @db.Text
+  metadataJson     Json?                  @map("metadata_json")
+  completedAt      DateTime?              @map("completed_at") @db.Timestamptz
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+
+  archive        PatientArchiveIndex?   @relation(fields: [archiveId], references: [id], onDelete: SetNull)
+  financeProfile PatientFinanceProfile? @relation(fields: [patientAccountId], references: [id], onDelete: SetNull)
+  episode        AdmissionEpisode?      @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  initiatedBy    AdminUser?             @relation("InitiatedArchiveOperations", fields: [initiatedById], references: [id], onDelete: SetNull)
+
+  @@index([patientName])
+  @@index([patientId, createdAt(sort: Desc)])
+  @@index([operationType, status, createdAt(sort: Desc)])
+  @@index([status, nextRetryAt])
+  @@index([archiveId])
+  @@map("admission_archive_operations")
 }
 
 model SystemStorageAlertState {

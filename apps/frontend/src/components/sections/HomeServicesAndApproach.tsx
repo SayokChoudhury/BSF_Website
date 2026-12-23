@@ -181,7 +181,7 @@ export function HomeServicesAndApproach({
                 <Link
                   key={service.id}
                   href={`/services/${service.slug}`}
-                  className="group flex flex-col overflow-hidden rounded-xl border border-[#D8E3E1] bg-white transition-shadow hover:shadow-[0_4px_20px_-2px_rgba(26,36,35,0.06)]"
+                  className="bsf-card-lift group flex flex-col overflow-hidden rounded-xl border border-[#D8E3E1] bg-white/92 backdrop-blur-sm"
                 >
                   {service.coverMedia ? (
                     <div className="relative h-44 w-full overflow-hidden border-b border-[#D8E3E1] bg-[#EEF4F3]">
@@ -190,7 +190,7 @@ export function HomeServicesAndApproach({
                         alt={service.coverMedia.altText || service.title}
                         fill
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                        className="object-cover"
+                        className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
                       />
                     </div>
                   ) : null}
@@ -229,7 +229,7 @@ export function HomeServicesAndApproach({
 
       {/* 5. Why Choose Us */}
       {showWhyChooseUs ? (
-      <section className="border-y border-[#D8E3E1] bg-white">
+      <section className="border-y border-[#D8E3E1]/80 bg-white/40">
         <div className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold tracking-wider text-[#1E5F5B] uppercase">
@@ -256,7 +256,7 @@ export function HomeServicesAndApproach({
                   return (
                     <div
                       key={point}
-                      className="rounded-xl border border-[#D8E3E1] bg-[#F8FAF9] p-5"
+                      className="bsf-card-lift rounded-xl border border-[#D8E3E1] bg-[#F8FAF9]/92 p-5 backdrop-blur-sm"
                     >
                       {hasTitle ? (
                         <>
@@ -288,7 +288,7 @@ export function HomeServicesAndApproach({
               : DEFAULT_PRINCIPLES.map((item) => (
                   <div
                     key={item.title}
-                    className="rounded-xl border border-[#D8E3E1] bg-[#F8FAF9] p-5"
+                    className="bsf-card-lift rounded-xl border border-[#D8E3E1] bg-[#F8FAF9]/92 p-5 backdrop-blur-sm"
                   >
                     <ShieldCheck
                       className="h-5 w-5 text-[#1E5F5B]"
@@ -310,7 +310,7 @@ export function HomeServicesAndApproach({
       {/* 6. Recovery & Awareness Info */}
       {showAwareness ? (
       <section className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-10">
-        <div className="rounded-xl border border-[#D8E3E1] bg-[#EEF4F3] p-6 sm:p-10">
+        <div className="rounded-xl border border-[#D8E3E1] bg-[#EEF4F3]/85 p-6 shadow-[0_2px_16px_-4px_rgba(20,69,66,0.06)] backdrop-blur-sm sm:p-10">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
             <div className="space-y-4 lg:col-span-8">
               <div className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#144542]">

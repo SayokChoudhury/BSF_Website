@@ -56,6 +56,8 @@ export const siteIdentitySchema = z.object({
   faviconMediaId: z.uuid().nullable(),
   chairmanName: nullableChairmanNameSchema,
   chairmanSignatureMediaId: z.uuid().nullable().optional(),
+  backgroundImageMediaId: z.uuid().nullable().optional(),
+  backgroundOpacity: z.coerce.number().int().min(5).max(60).optional(),
 });
 
 export const contactInfoSchema = z.object({
@@ -164,6 +166,9 @@ export interface PublicSettingsPayload {
     chairmanName?: string | null;
     chairmanSignatureMediaId?: string | null;
     chairmanSignatureUrl?: string | null;
+    backgroundImageMediaId?: string | null;
+    backgroundImageUrl?: string | null;
+    backgroundOpacity?: number;
   };
   contact_info: ContactInfoSetting;
   social_links: SocialLinksSetting;

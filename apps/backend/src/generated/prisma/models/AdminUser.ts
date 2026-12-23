@@ -288,6 +288,7 @@ export type AdminUserWhereInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
   archivedAdmissions?: Prisma.PatientArchiveIndexListRelationFilter
   restoredAdmissions?: Prisma.PatientArchiveIndexListRelationFilter
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationListRelationFilter
 }
 
 export type AdminUserOrderByWithRelationInput = {
@@ -326,6 +327,7 @@ export type AdminUserOrderByWithRelationInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobOrderByRelationAggregateInput
   archivedAdmissions?: Prisma.PatientArchiveIndexOrderByRelationAggregateInput
   restoredAdmissions?: Prisma.PatientArchiveIndexOrderByRelationAggregateInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationOrderByRelationAggregateInput
 }
 
 export type AdminUserWhereUniqueInput = Prisma.AtLeast<{
@@ -367,6 +369,7 @@ export type AdminUserWhereUniqueInput = Prisma.AtLeast<{
   resentEmailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
   archivedAdmissions?: Prisma.PatientArchiveIndexListRelationFilter
   restoredAdmissions?: Prisma.PatientArchiveIndexListRelationFilter
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationListRelationFilter
 }, "id">
 
 export type AdminUserOrderByWithAggregationInput = {
@@ -441,6 +444,7 @@ export type AdminUserCreateInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateInput = {
@@ -479,6 +483,7 @@ export type AdminUserUncheckedCreateInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUpdateInput = {
@@ -517,6 +522,7 @@ export type AdminUserUpdateInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateInput = {
@@ -555,6 +561,7 @@ export type AdminUserUncheckedUpdateInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateManyInput = {
@@ -947,6 +954,22 @@ export type AdminUserUpdateOneWithoutRestoredAdmissionsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutRestoredAdmissionsInput, Prisma.AdminUserUpdateWithoutRestoredAdmissionsInput>, Prisma.AdminUserUncheckedUpdateWithoutRestoredAdmissionsInput>
 }
 
+export type AdminUserCreateNestedOneWithoutInitiatedArchiveOperationsInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedArchiveOperationsInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedArchiveOperationsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutInitiatedArchiveOperationsInput
+  connect?: Prisma.AdminUserWhereUniqueInput
+}
+
+export type AdminUserUpdateOneWithoutInitiatedArchiveOperationsNestedInput = {
+  create?: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedArchiveOperationsInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedArchiveOperationsInput>
+  connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutInitiatedArchiveOperationsInput
+  upsert?: Prisma.AdminUserUpsertWithoutInitiatedArchiveOperationsInput
+  disconnect?: Prisma.AdminUserWhereInput | boolean
+  delete?: Prisma.AdminUserWhereInput | boolean
+  connect?: Prisma.AdminUserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.AdminUserUpdateToOneWithWhereWithoutInitiatedArchiveOperationsInput, Prisma.AdminUserUpdateWithoutInitiatedArchiveOperationsInput>, Prisma.AdminUserUncheckedUpdateWithoutInitiatedArchiveOperationsInput>
+}
+
 export type AdminUserCreateNestedOneWithoutCreatedTransactionsInput = {
   create?: Prisma.XOR<Prisma.AdminUserCreateWithoutCreatedTransactionsInput, Prisma.AdminUserUncheckedCreateWithoutCreatedTransactionsInput>
   connectOrCreate?: Prisma.AdminUserCreateOrConnectWithoutCreatedTransactionsInput
@@ -1094,6 +1117,7 @@ export type AdminUserCreateWithoutRoleAssignmentsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutRoleAssignmentsInput = {
@@ -1131,6 +1155,7 @@ export type AdminUserUncheckedCreateWithoutRoleAssignmentsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutRoleAssignmentsInput = {
@@ -1173,6 +1198,7 @@ export type AdminUserCreateWithoutAssignedRolesByMeInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutAssignedRolesByMeInput = {
@@ -1210,6 +1236,7 @@ export type AdminUserUncheckedCreateWithoutAssignedRolesByMeInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutAssignedRolesByMeInput = {
@@ -1263,6 +1290,7 @@ export type AdminUserUpdateWithoutRoleAssignmentsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutRoleAssignmentsInput = {
@@ -1300,6 +1328,7 @@ export type AdminUserUncheckedUpdateWithoutRoleAssignmentsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUpsertWithoutAssignedRolesByMeInput = {
@@ -1348,6 +1377,7 @@ export type AdminUserUpdateWithoutAssignedRolesByMeInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutAssignedRolesByMeInput = {
@@ -1385,6 +1415,7 @@ export type AdminUserUncheckedUpdateWithoutAssignedRolesByMeInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutSessionsInput = {
@@ -1422,6 +1453,7 @@ export type AdminUserCreateWithoutSessionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutSessionsInput = {
@@ -1459,6 +1491,7 @@ export type AdminUserUncheckedCreateWithoutSessionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutSessionsInput = {
@@ -1512,6 +1545,7 @@ export type AdminUserUpdateWithoutSessionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutSessionsInput = {
@@ -1549,6 +1583,7 @@ export type AdminUserUncheckedUpdateWithoutSessionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutPasswordResetTokensInput = {
@@ -1586,6 +1621,7 @@ export type AdminUserCreateWithoutPasswordResetTokensInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutPasswordResetTokensInput = {
@@ -1623,6 +1659,7 @@ export type AdminUserUncheckedCreateWithoutPasswordResetTokensInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutPasswordResetTokensInput = {
@@ -1676,6 +1713,7 @@ export type AdminUserUpdateWithoutPasswordResetTokensInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutPasswordResetTokensInput = {
@@ -1713,6 +1751,7 @@ export type AdminUserUncheckedUpdateWithoutPasswordResetTokensInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutAssignedEnquiriesInput = {
@@ -1750,6 +1789,7 @@ export type AdminUserCreateWithoutAssignedEnquiriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutAssignedEnquiriesInput = {
@@ -1787,6 +1827,7 @@ export type AdminUserUncheckedCreateWithoutAssignedEnquiriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutAssignedEnquiriesInput = {
@@ -1840,6 +1881,7 @@ export type AdminUserUpdateWithoutAssignedEnquiriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutAssignedEnquiriesInput = {
@@ -1877,6 +1919,7 @@ export type AdminUserUncheckedUpdateWithoutAssignedEnquiriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutEnquiryFollowUpsInput = {
@@ -1914,6 +1957,7 @@ export type AdminUserCreateWithoutEnquiryFollowUpsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutEnquiryFollowUpsInput = {
@@ -1951,6 +1995,7 @@ export type AdminUserUncheckedCreateWithoutEnquiryFollowUpsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutEnquiryFollowUpsInput = {
@@ -2004,6 +2049,7 @@ export type AdminUserUpdateWithoutEnquiryFollowUpsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutEnquiryFollowUpsInput = {
@@ -2041,6 +2087,7 @@ export type AdminUserUncheckedUpdateWithoutEnquiryFollowUpsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutUploadedMediaInput = {
@@ -2078,6 +2125,7 @@ export type AdminUserCreateWithoutUploadedMediaInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUploadedMediaInput = {
@@ -2115,6 +2163,7 @@ export type AdminUserUncheckedCreateWithoutUploadedMediaInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUploadedMediaInput = {
@@ -2168,6 +2217,7 @@ export type AdminUserUpdateWithoutUploadedMediaInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUploadedMediaInput = {
@@ -2205,6 +2255,7 @@ export type AdminUserUncheckedUpdateWithoutUploadedMediaInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutUpdatedSettingsInput = {
@@ -2242,6 +2293,7 @@ export type AdminUserCreateWithoutUpdatedSettingsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedSettingsInput = {
@@ -2279,6 +2331,7 @@ export type AdminUserUncheckedCreateWithoutUpdatedSettingsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedSettingsInput = {
@@ -2332,6 +2385,7 @@ export type AdminUserUpdateWithoutUpdatedSettingsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedSettingsInput = {
@@ -2369,6 +2423,7 @@ export type AdminUserUncheckedUpdateWithoutUpdatedSettingsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutAuditLogsInput = {
@@ -2406,6 +2461,7 @@ export type AdminUserCreateWithoutAuditLogsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutAuditLogsInput = {
@@ -2443,6 +2499,7 @@ export type AdminUserUncheckedCreateWithoutAuditLogsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutAuditLogsInput = {
@@ -2496,6 +2553,7 @@ export type AdminUserUpdateWithoutAuditLogsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutAuditLogsInput = {
@@ -2533,6 +2591,7 @@ export type AdminUserUncheckedUpdateWithoutAuditLogsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutUpdatedPagesInput = {
@@ -2570,6 +2629,7 @@ export type AdminUserCreateWithoutUpdatedPagesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedPagesInput = {
@@ -2607,6 +2667,7 @@ export type AdminUserUncheckedCreateWithoutUpdatedPagesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedPagesInput = {
@@ -2660,6 +2721,7 @@ export type AdminUserUpdateWithoutUpdatedPagesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedPagesInput = {
@@ -2697,6 +2759,7 @@ export type AdminUserUncheckedUpdateWithoutUpdatedPagesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutCreatedServicesInput = {
@@ -2734,6 +2797,7 @@ export type AdminUserCreateWithoutCreatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutCreatedServicesInput = {
@@ -2771,6 +2835,7 @@ export type AdminUserUncheckedCreateWithoutCreatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutCreatedServicesInput = {
@@ -2813,6 +2878,7 @@ export type AdminUserCreateWithoutUpdatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedServicesInput = {
@@ -2850,6 +2916,7 @@ export type AdminUserUncheckedCreateWithoutUpdatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedServicesInput = {
@@ -2903,6 +2970,7 @@ export type AdminUserUpdateWithoutCreatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutCreatedServicesInput = {
@@ -2940,6 +3008,7 @@ export type AdminUserUncheckedUpdateWithoutCreatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUpsertWithoutUpdatedServicesInput = {
@@ -2988,6 +3057,7 @@ export type AdminUserUpdateWithoutUpdatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedServicesInput = {
@@ -3025,6 +3095,7 @@ export type AdminUserUncheckedUpdateWithoutUpdatedServicesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutCreatedAdmissionsInput = {
@@ -3062,6 +3133,7 @@ export type AdminUserCreateWithoutCreatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutCreatedAdmissionsInput = {
@@ -3099,6 +3171,7 @@ export type AdminUserUncheckedCreateWithoutCreatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutCreatedAdmissionsInput = {
@@ -3141,6 +3214,7 @@ export type AdminUserCreateWithoutUpdatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedAdmissionsInput = {
@@ -3178,6 +3252,7 @@ export type AdminUserUncheckedCreateWithoutUpdatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedAdmissionsInput = {
@@ -3220,6 +3295,7 @@ export type AdminUserCreateWithoutVerifiedGuardianAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutVerifiedGuardianAdmissionsInput = {
@@ -3257,6 +3333,7 @@ export type AdminUserUncheckedCreateWithoutVerifiedGuardianAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutVerifiedGuardianAdmissionsInput = {
@@ -3310,6 +3387,7 @@ export type AdminUserUpdateWithoutCreatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutCreatedAdmissionsInput = {
@@ -3347,6 +3425,7 @@ export type AdminUserUncheckedUpdateWithoutCreatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUpsertWithoutUpdatedAdmissionsInput = {
@@ -3395,6 +3474,7 @@ export type AdminUserUpdateWithoutUpdatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedAdmissionsInput = {
@@ -3432,6 +3512,7 @@ export type AdminUserUncheckedUpdateWithoutUpdatedAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUpsertWithoutVerifiedGuardianAdmissionsInput = {
@@ -3480,6 +3561,7 @@ export type AdminUserUpdateWithoutVerifiedGuardianAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutVerifiedGuardianAdmissionsInput = {
@@ -3517,6 +3599,7 @@ export type AdminUserUncheckedUpdateWithoutVerifiedGuardianAdmissionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutArchivedAdmissionsInput = {
@@ -3554,6 +3637,7 @@ export type AdminUserCreateWithoutArchivedAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutArchivedAdmissionsInput = {
@@ -3591,6 +3675,7 @@ export type AdminUserUncheckedCreateWithoutArchivedAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutArchivedAdmissionsInput = {
@@ -3633,6 +3718,7 @@ export type AdminUserCreateWithoutRestoredAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutRestoredAdmissionsInput = {
@@ -3670,6 +3756,7 @@ export type AdminUserUncheckedCreateWithoutRestoredAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutRestoredAdmissionsInput = {
@@ -3723,6 +3810,7 @@ export type AdminUserUpdateWithoutArchivedAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutArchivedAdmissionsInput = {
@@ -3760,6 +3848,7 @@ export type AdminUserUncheckedUpdateWithoutArchivedAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUpsertWithoutRestoredAdmissionsInput = {
@@ -3808,6 +3897,7 @@ export type AdminUserUpdateWithoutRestoredAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutRestoredAdmissionsInput = {
@@ -3845,6 +3935,175 @@ export type AdminUserUncheckedUpdateWithoutRestoredAdmissionsInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
+}
+
+export type AdminUserCreateWithoutInitiatedArchiveOperationsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
+  archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
+  restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+}
+
+export type AdminUserUncheckedCreateWithoutInitiatedArchiveOperationsInput = {
+  id?: string
+  email: string
+  fullName: string
+  passwordHash: string
+  isActive?: boolean
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutUserInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedCreateNestedManyWithoutAssignedByInput
+  sessions?: Prisma.AuthSessionUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedCreateNestedManyWithoutAssignedToInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedCreateNestedManyWithoutAuthorInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutUploadedByInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedCreateNestedManyWithoutUpdatedByInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutActorInput
+  updatedPages?: Prisma.WebsitePageUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedServices?: Prisma.ServiceUncheckedCreateNestedManyWithoutUpdatedByInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutUpdatedByInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedCreateNestedManyWithoutGuardianEmailVerifiedByInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutCreatedByInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedCreateNestedManyWithoutUpdatedByInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedCreateNestedManyWithoutTriggeredByInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutGeneratedByInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedCreateNestedManyWithoutCreatedByInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
+  archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
+  restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+}
+
+export type AdminUserCreateOrConnectWithoutInitiatedArchiveOperationsInput = {
+  where: Prisma.AdminUserWhereUniqueInput
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedArchiveOperationsInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedArchiveOperationsInput>
+}
+
+export type AdminUserUpsertWithoutInitiatedArchiveOperationsInput = {
+  update: Prisma.XOR<Prisma.AdminUserUpdateWithoutInitiatedArchiveOperationsInput, Prisma.AdminUserUncheckedUpdateWithoutInitiatedArchiveOperationsInput>
+  create: Prisma.XOR<Prisma.AdminUserCreateWithoutInitiatedArchiveOperationsInput, Prisma.AdminUserUncheckedCreateWithoutInitiatedArchiveOperationsInput>
+  where?: Prisma.AdminUserWhereInput
+}
+
+export type AdminUserUpdateToOneWithWhereWithoutInitiatedArchiveOperationsInput = {
+  where?: Prisma.AdminUserWhereInput
+  data: Prisma.XOR<Prisma.AdminUserUpdateWithoutInitiatedArchiveOperationsInput, Prisma.AdminUserUncheckedUpdateWithoutInitiatedArchiveOperationsInput>
+}
+
+export type AdminUserUpdateWithoutInitiatedArchiveOperationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
+  archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
+  restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+}
+
+export type AdminUserUncheckedUpdateWithoutInitiatedArchiveOperationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  roleAssignments?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutUserNestedInput
+  assignedRolesByMe?: Prisma.UserRoleAssignmentUncheckedUpdateManyWithoutAssignedByNestedInput
+  sessions?: Prisma.AuthSessionUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  assignedEnquiries?: Prisma.EnquiryUncheckedUpdateManyWithoutAssignedToNestedInput
+  enquiryFollowUps?: Prisma.EnquiryFollowUpUncheckedUpdateManyWithoutAuthorNestedInput
+  uploadedMedia?: Prisma.MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput
+  updatedSettings?: Prisma.WebsiteSettingUncheckedUpdateManyWithoutUpdatedByNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutActorNestedInput
+  updatedPages?: Prisma.WebsitePageUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdServices?: Prisma.ServiceUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedServices?: Prisma.ServiceUncheckedUpdateManyWithoutUpdatedByNestedInput
+  createdAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  verifiedGuardianAdmissions?: Prisma.PatientAdmissionUncheckedUpdateManyWithoutGuardianEmailVerifiedByNestedInput
+  createdTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutCreatedByNestedInput
+  updatedTransactions?: Prisma.PatientFinancialTransactionUncheckedUpdateManyWithoutUpdatedByNestedInput
+  triggeredInvoiceBatches?: Prisma.InvoiceBatchUncheckedUpdateManyWithoutTriggeredByNestedInput
+  generatedStatementVersions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutGeneratedByNestedInput
+  createdEmailCampaigns?: Prisma.EmailCampaignUncheckedUpdateManyWithoutCreatedByNestedInput
+  initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
+  resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
+  archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
+  restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
 }
 
 export type AdminUserCreateWithoutCreatedTransactionsInput = {
@@ -3882,6 +4141,7 @@ export type AdminUserCreateWithoutCreatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutCreatedTransactionsInput = {
@@ -3919,6 +4179,7 @@ export type AdminUserUncheckedCreateWithoutCreatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutCreatedTransactionsInput = {
@@ -3961,6 +4222,7 @@ export type AdminUserCreateWithoutUpdatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutUpdatedTransactionsInput = {
@@ -3998,6 +4260,7 @@ export type AdminUserUncheckedCreateWithoutUpdatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutUpdatedTransactionsInput = {
@@ -4051,6 +4314,7 @@ export type AdminUserUpdateWithoutCreatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutCreatedTransactionsInput = {
@@ -4088,6 +4352,7 @@ export type AdminUserUncheckedUpdateWithoutCreatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUpsertWithoutUpdatedTransactionsInput = {
@@ -4136,6 +4401,7 @@ export type AdminUserUpdateWithoutUpdatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutUpdatedTransactionsInput = {
@@ -4173,6 +4439,7 @@ export type AdminUserUncheckedUpdateWithoutUpdatedTransactionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutTriggeredInvoiceBatchesInput = {
@@ -4210,6 +4477,7 @@ export type AdminUserCreateWithoutTriggeredInvoiceBatchesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutTriggeredInvoiceBatchesInput = {
@@ -4247,6 +4515,7 @@ export type AdminUserUncheckedCreateWithoutTriggeredInvoiceBatchesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutTriggeredInvoiceBatchesInput = {
@@ -4300,6 +4569,7 @@ export type AdminUserUpdateWithoutTriggeredInvoiceBatchesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutTriggeredInvoiceBatchesInput = {
@@ -4337,6 +4607,7 @@ export type AdminUserUncheckedUpdateWithoutTriggeredInvoiceBatchesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutGeneratedStatementVersionsInput = {
@@ -4374,6 +4645,7 @@ export type AdminUserCreateWithoutGeneratedStatementVersionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutGeneratedStatementVersionsInput = {
@@ -4411,6 +4683,7 @@ export type AdminUserUncheckedCreateWithoutGeneratedStatementVersionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutGeneratedStatementVersionsInput = {
@@ -4464,6 +4737,7 @@ export type AdminUserUpdateWithoutGeneratedStatementVersionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutGeneratedStatementVersionsInput = {
@@ -4501,6 +4775,7 @@ export type AdminUserUncheckedUpdateWithoutGeneratedStatementVersionsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutCreatedEmailCampaignsInput = {
@@ -4538,6 +4813,7 @@ export type AdminUserCreateWithoutCreatedEmailCampaignsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutCreatedEmailCampaignsInput = {
@@ -4575,6 +4851,7 @@ export type AdminUserUncheckedCreateWithoutCreatedEmailCampaignsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutCreatedEmailCampaignsInput = {
@@ -4628,6 +4905,7 @@ export type AdminUserUpdateWithoutCreatedEmailCampaignsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutCreatedEmailCampaignsInput = {
@@ -4665,6 +4943,7 @@ export type AdminUserUncheckedUpdateWithoutCreatedEmailCampaignsInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserCreateWithoutInitiatedEmailDeliveriesInput = {
@@ -4702,6 +4981,7 @@ export type AdminUserCreateWithoutInitiatedEmailDeliveriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutInitiatedEmailDeliveriesInput = {
@@ -4739,6 +5019,7 @@ export type AdminUserUncheckedCreateWithoutInitiatedEmailDeliveriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutResendAuthorizedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutInitiatedEmailDeliveriesInput = {
@@ -4781,6 +5062,7 @@ export type AdminUserCreateWithoutResentEmailDeliveriesInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutInitiatedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserUncheckedCreateWithoutResentEmailDeliveriesInput = {
@@ -4818,6 +5100,7 @@ export type AdminUserUncheckedCreateWithoutResentEmailDeliveriesInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutInitiatedByInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutArchivedByInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedCreateNestedManyWithoutRestoredByInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedCreateNestedManyWithoutInitiatedByInput
 }
 
 export type AdminUserCreateOrConnectWithoutResentEmailDeliveriesInput = {
@@ -4871,6 +5154,7 @@ export type AdminUserUpdateWithoutInitiatedEmailDeliveriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutInitiatedEmailDeliveriesInput = {
@@ -4908,6 +5192,7 @@ export type AdminUserUncheckedUpdateWithoutInitiatedEmailDeliveriesInput = {
   resentEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutResendAuthorizedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUpsertWithoutResentEmailDeliveriesInput = {
@@ -4956,6 +5241,7 @@ export type AdminUserUpdateWithoutResentEmailDeliveriesInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutInitiatedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUpdateManyWithoutInitiatedByNestedInput
 }
 
 export type AdminUserUncheckedUpdateWithoutResentEmailDeliveriesInput = {
@@ -4993,6 +5279,7 @@ export type AdminUserUncheckedUpdateWithoutResentEmailDeliveriesInput = {
   initiatedEmailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutInitiatedByNestedInput
   archivedAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutArchivedByNestedInput
   restoredAdmissions?: Prisma.PatientArchiveIndexUncheckedUpdateManyWithoutRestoredByNestedInput
+  initiatedArchiveOperations?: Prisma.AdmissionArchiveOperationUncheckedUpdateManyWithoutInitiatedByNestedInput
 }
 
 
@@ -5025,6 +5312,7 @@ export type AdminUserCountOutputType = {
   resentEmailDeliveries: number
   archivedAdmissions: number
   restoredAdmissions: number
+  initiatedArchiveOperations: number
 }
 
 export type AdminUserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -5052,6 +5340,7 @@ export type AdminUserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensi
   resentEmailDeliveries?: boolean | AdminUserCountOutputTypeCountResentEmailDeliveriesArgs
   archivedAdmissions?: boolean | AdminUserCountOutputTypeCountArchivedAdmissionsArgs
   restoredAdmissions?: boolean | AdminUserCountOutputTypeCountRestoredAdmissionsArgs
+  initiatedArchiveOperations?: boolean | AdminUserCountOutputTypeCountInitiatedArchiveOperationsArgs
 }
 
 /**
@@ -5232,6 +5521,13 @@ export type AdminUserCountOutputTypeCountRestoredAdmissionsArgs<ExtArgs extends 
   where?: Prisma.PatientArchiveIndexWhereInput
 }
 
+/**
+ * AdminUserCountOutputType without action
+ */
+export type AdminUserCountOutputTypeCountInitiatedArchiveOperationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AdmissionArchiveOperationWhereInput
+}
+
 
 export type AdminUserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -5269,6 +5565,7 @@ export type AdminUserSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   resentEmailDeliveries?: boolean | Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs>
   archivedAdmissions?: boolean | Prisma.AdminUser$archivedAdmissionsArgs<ExtArgs>
   restoredAdmissions?: boolean | Prisma.AdminUser$restoredAdmissionsArgs<ExtArgs>
+  initiatedArchiveOperations?: boolean | Prisma.AdminUser$initiatedArchiveOperationsArgs<ExtArgs>
   _count?: boolean | Prisma.AdminUserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["adminUser"]>
 
@@ -5340,6 +5637,7 @@ export type AdminUserInclude<ExtArgs extends runtime.Types.Extensions.InternalAr
   resentEmailDeliveries?: boolean | Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs>
   archivedAdmissions?: boolean | Prisma.AdminUser$archivedAdmissionsArgs<ExtArgs>
   restoredAdmissions?: boolean | Prisma.AdminUser$restoredAdmissionsArgs<ExtArgs>
+  initiatedArchiveOperations?: boolean | Prisma.AdminUser$initiatedArchiveOperationsArgs<ExtArgs>
   _count?: boolean | Prisma.AdminUserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type AdminUserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -5372,6 +5670,7 @@ export type $AdminUserPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     resentEmailDeliveries: Prisma.$EmailDeliveryJobPayload<ExtArgs>[]
     archivedAdmissions: Prisma.$PatientArchiveIndexPayload<ExtArgs>[]
     restoredAdmissions: Prisma.$PatientArchiveIndexPayload<ExtArgs>[]
+    initiatedArchiveOperations: Prisma.$AdmissionArchiveOperationPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -5803,6 +6102,7 @@ export interface Prisma__AdminUserClient<T, Null = never, ExtArgs extends runtim
   resentEmailDeliveries<T extends Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$resentEmailDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EmailDeliveryJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   archivedAdmissions<T extends Prisma.AdminUser$archivedAdmissionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$archivedAdmissionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientArchiveIndexPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   restoredAdmissions<T extends Prisma.AdminUser$restoredAdmissionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$restoredAdmissionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientArchiveIndexPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  initiatedArchiveOperations<T extends Prisma.AdminUser$initiatedArchiveOperationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AdminUser$initiatedArchiveOperationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AdmissionArchiveOperationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -6809,6 +7109,30 @@ export type AdminUser$restoredAdmissionsArgs<ExtArgs extends runtime.Types.Exten
   take?: number
   skip?: number
   distinct?: Prisma.PatientArchiveIndexScalarFieldEnum | Prisma.PatientArchiveIndexScalarFieldEnum[]
+}
+
+/**
+ * AdminUser.initiatedArchiveOperations
+ */
+export type AdminUser$initiatedArchiveOperationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AdmissionArchiveOperation
+   */
+  select?: Prisma.AdmissionArchiveOperationSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AdmissionArchiveOperation
+   */
+  omit?: Prisma.AdmissionArchiveOperationOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AdmissionArchiveOperationInclude<ExtArgs> | null
+  where?: Prisma.AdmissionArchiveOperationWhereInput
+  orderBy?: Prisma.AdmissionArchiveOperationOrderByWithRelationInput | Prisma.AdmissionArchiveOperationOrderByWithRelationInput[]
+  cursor?: Prisma.AdmissionArchiveOperationWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AdmissionArchiveOperationScalarFieldEnum | Prisma.AdmissionArchiveOperationScalarFieldEnum[]
 }
 
 /**

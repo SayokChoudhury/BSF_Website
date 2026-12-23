@@ -4,6 +4,8 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AuthProvider } from '@/context/auth-context';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { AdmissionArchivesPage } from '@/pages/admissions/AdmissionArchivesPage';
+import { AdmissionEpisodesPage } from '@/pages/admissions/AdmissionEpisodesPage';
+import { ArchiveOperationsHistoryPage } from '@/pages/admissions/ArchiveOperationsHistoryPage';
 import { AdmissionsPage } from '@/pages/admissions/AdmissionsPage';
 import { AnnouncementsAdminPage } from '@/pages/announcements/AnnouncementsAdminPage';
 import { AuditLogsPage } from '@/pages/audit-logs/AuditLogsPage';
@@ -90,10 +92,26 @@ export function App() {
               }
             />
             <Route
+              path="/admissions/episodes"
+              element={
+                <RequirePermission anyOf={['admission:read']}>
+                  <AdmissionEpisodesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
               path="/admissions/archives"
               element={
                 <RequirePermission anyOf={['admission:archive:read']}>
                   <AdmissionArchivesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/admissions/archive-history"
+              element={
+                <RequirePermission anyOf={['admission:archive:read']}>
+                  <ArchiveOperationsHistoryPage />
                 </RequirePermission>
               }
             />

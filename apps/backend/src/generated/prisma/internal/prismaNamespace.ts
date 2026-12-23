@@ -423,6 +423,7 @@ export const ModelName = {
   PatientFinanceProfile: 'PatientFinanceProfile',
   AdmissionEpisode: 'AdmissionEpisode',
   PatientArchiveIndex: 'PatientArchiveIndex',
+  AdmissionArchiveOperation: 'AdmissionArchiveOperation',
   SystemStorageAlertState: 'SystemStorageAlertState',
   PatientFinancialTransaction: 'PatientFinancialTransaction',
   InvoiceBatch: 'InvoiceBatch',
@@ -446,7 +447,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinanceProfile" | "admissionEpisode" | "patientArchiveIndex" | "systemStorageAlertState" | "patientFinancialTransaction" | "invoiceBatch" | "patientStatement" | "patientStatementVersion" | "invoiceJob" | "emailCampaign" | "emailDeliveryJob"
+    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinanceProfile" | "admissionEpisode" | "patientArchiveIndex" | "admissionArchiveOperation" | "systemStorageAlertState" | "patientFinancialTransaction" | "invoiceBatch" | "patientStatement" | "patientStatementVersion" | "invoiceJob" | "emailCampaign" | "emailDeliveryJob"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2374,6 +2375,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    AdmissionArchiveOperation: {
+      payload: Prisma.$AdmissionArchiveOperationPayload<ExtArgs>
+      fields: Prisma.AdmissionArchiveOperationFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AdmissionArchiveOperationFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AdmissionArchiveOperationFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>
+        }
+        findFirst: {
+          args: Prisma.AdmissionArchiveOperationFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AdmissionArchiveOperationFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>
+        }
+        findMany: {
+          args: Prisma.AdmissionArchiveOperationFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>[]
+        }
+        create: {
+          args: Prisma.AdmissionArchiveOperationCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>
+        }
+        createMany: {
+          args: Prisma.AdmissionArchiveOperationCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AdmissionArchiveOperationCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>[]
+        }
+        delete: {
+          args: Prisma.AdmissionArchiveOperationDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>
+        }
+        update: {
+          args: Prisma.AdmissionArchiveOperationUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>
+        }
+        deleteMany: {
+          args: Prisma.AdmissionArchiveOperationDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AdmissionArchiveOperationUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AdmissionArchiveOperationUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>[]
+        }
+        upsert: {
+          args: Prisma.AdmissionArchiveOperationUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdmissionArchiveOperationPayload>
+        }
+        aggregate: {
+          args: Prisma.AdmissionArchiveOperationAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAdmissionArchiveOperation>
+        }
+        groupBy: {
+          args: Prisma.AdmissionArchiveOperationGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AdmissionArchiveOperationGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AdmissionArchiveOperationCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AdmissionArchiveOperationCountAggregateOutputType> | number
+        }
+      }
+    }
     SystemStorageAlertState: {
       payload: Prisma.$SystemStorageAlertStatePayload<ExtArgs>
       fields: Prisma.SystemStorageAlertStateFieldRefs
@@ -3486,6 +3561,22 @@ export const AdmissionEpisodeScalarFieldEnum = {
   admissionStatus: 'admissionStatus',
   episodeSequence: 'episodeSequence',
   isCurrentActive: 'isCurrentActive',
+  isHistorical: 'isHistorical',
+  source: 'source',
+  totalTreatmentDays: 'totalTreatmentDays',
+  reasonForDischarge: 'reasonForDischarge',
+  assignedCounsellor: 'assignedCounsellor',
+  assignedRoomBedNo: 'assignedRoomBedNo',
+  admissionType: 'admissionType',
+  mainAddiction: 'mainAddiction',
+  reasonForAdmission: 'reasonForAdmission',
+  counsellorFinalRemarks: 'counsellorFinalRemarks',
+  doctorFinalRemarks: 'doctorFinalRemarks',
+  followUpAppointmentDate: 'followUpAppointmentDate',
+  aftercarePlan: 'aftercarePlan',
+  familyHandoverDetails: 'familyHandoverDetails',
+  medicationRecords: 'medicationRecords',
+  clinicalSnapshotJson: 'clinicalSnapshotJson',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -3521,6 +3612,39 @@ export const PatientArchiveIndexScalarFieldEnum = {
 } as const
 
 export type PatientArchiveIndexScalarFieldEnum = (typeof PatientArchiveIndexScalarFieldEnum)[keyof typeof PatientArchiveIndexScalarFieldEnum]
+
+
+export const AdmissionArchiveOperationScalarFieldEnum = {
+  id: 'id',
+  archiveId: 'archiveId',
+  patientAccountId: 'patientAccountId',
+  episodeId: 'episodeId',
+  episodeSequence: 'episodeSequence',
+  patientId: 'patientId',
+  patientName: 'patientName',
+  operationType: 'operationType',
+  status: 'status',
+  stage: 'stage',
+  initiatedById: 'initiatedById',
+  initiatedByEmail: 'initiatedByEmail',
+  initiatedAt: 'initiatedAt',
+  lastAttemptAt: 'lastAttemptAt',
+  nextRetryAt: 'nextRetryAt',
+  retryCount: 'retryCount',
+  maxAttempts: 'maxAttempts',
+  b2UploadStatus: 'b2UploadStatus',
+  b2DeleteStatus: 'b2DeleteStatus',
+  dbStatus: 'dbStatus',
+  readmissionDate: 'readmissionDate',
+  orphanedB2Keys: 'orphanedB2Keys',
+  failureReason: 'failureReason',
+  metadataJson: 'metadataJson',
+  completedAt: 'completedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AdmissionArchiveOperationScalarFieldEnum = (typeof AdmissionArchiveOperationScalarFieldEnum)[keyof typeof AdmissionArchiveOperationScalarFieldEnum]
 
 
 export const SystemStorageAlertStateScalarFieldEnum = {
@@ -3958,6 +4082,34 @@ export type ListEnumAdmissionArchiveStatusFieldRefInput<$PrismaModel> = FieldRef
 
 
 /**
+ * Reference to a field of type 'ArchiveOperationType'
+ */
+export type EnumArchiveOperationTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ArchiveOperationType'>
+    
+
+
+/**
+ * Reference to a field of type 'ArchiveOperationType[]'
+ */
+export type ListEnumArchiveOperationTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ArchiveOperationType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'ArchiveOperationStatus'
+ */
+export type EnumArchiveOperationStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ArchiveOperationStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'ArchiveOperationStatus[]'
+ */
+export type ListEnumArchiveOperationStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ArchiveOperationStatus[]'>
+    
+
+
+/**
  * Reference to a field of type 'BigInt'
  */
 export type BigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt'>
@@ -4343,6 +4495,7 @@ export type GlobalOmitConfig = {
   patientFinanceProfile?: Prisma.PatientFinanceProfileOmit
   admissionEpisode?: Prisma.AdmissionEpisodeOmit
   patientArchiveIndex?: Prisma.PatientArchiveIndexOmit
+  admissionArchiveOperation?: Prisma.AdmissionArchiveOperationOmit
   systemStorageAlertState?: Prisma.SystemStorageAlertStateOmit
   patientFinancialTransaction?: Prisma.PatientFinancialTransactionOmit
   invoiceBatch?: Prisma.InvoiceBatchOmit

@@ -172,6 +172,11 @@ export type AdmissionEpisode = Prisma.AdmissionEpisodeModel
  */
 export type PatientArchiveIndex = Prisma.PatientArchiveIndexModel
 /**
+ * Model AdmissionArchiveOperation
+ * 
+ */
+export type AdmissionArchiveOperation = Prisma.AdmissionArchiveOperationModel
+/**
  * Model SystemStorageAlertState
  * 
  */

@@ -324,4 +324,58 @@ describe('SettingsService', () => {
       ),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('resolves site_identity global backgroundImageUrl/backgroundOpacity and rejects low-resolution assets', async () => {
+    const bgAssetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const lowResId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const prisma = {
+      websiteSetting: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            key: 'site_identity',
+            valueJson: {
+              name: 'Bolpur Shanti Foundation',
+              tagline: 'De-addiction and Rehabilitation Centre',
+              establishedYear: 2018,
+              logoMediaId: null,
+              faviconMediaId: null,
+              backgroundImageMediaId: bgAssetId,
+              backgroundOpacity: 16,
+            },
+          },
+        ]),
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      mediaAsset: {
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce([
+            { id: bgAssetId, publicUrl: 'https://cdn.example/site-bg.webp' },
+          ])
+          .mockResolvedValueOnce([{ id: lowResId, width: 400, height: 300 }]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const pub = await service.getPublicSettings();
+    expect(pub.site_identity.backgroundImageMediaId).toBe(bgAssetId);
+    expect(pub.site_identity.backgroundImageUrl).toBe(
+      'https://cdn.example/site-bg.webp',
+    );
+    expect(pub.site_identity.backgroundOpacity).toBe(16);
+
+    await expect(
+      service.updateSetting(
+        'site_identity',
+        { backgroundImageMediaId: lowResId },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(/too low/i);
+  });
 });

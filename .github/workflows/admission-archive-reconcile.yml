@@ -73,10 +73,25 @@ jobs:
         if: steps.check-secrets.outputs.ready == 'true'
         env:
           NODE_ENV: production
-          DRY_RUN: ${{ inputs.dry_run != false && 'true' || 'false' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run != false && 'true' || 'false') || 'false' }}
           TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          BSF_ACTIVE_TARGET_ENVIRONMENT: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
           PG_POOL_MAX: "3"
+          BSF_SUPABASE_MEDIA_BUCKET: ${{ secrets.BSF_SUPABASE_MEDIA_BUCKET }}
+          BSF_SUPABASE_INVOICE_BUCKET: ${{ secrets.BSF_SUPABASE_INVOICE_BUCKET }}
+          ADMISSION_ARCHIVE_ENCRYPTION_KEY: ${{ secrets.ADMISSION_ARCHIVE_ENCRYPTION_KEY }}
+          ADMISSION_ARCHIVE_S3_ENDPOINT: ${{ secrets.ADMISSION_ARCHIVE_S3_ENDPOINT }}
+          ADMISSION_ARCHIVE_S3_REGION: ${{ secrets.ADMISSION_ARCHIVE_S3_REGION }}
+          ADMISSION_ARCHIVE_S3_BUCKET: ${{ secrets.ADMISSION_ARCHIVE_S3_BUCKET }}
+          ADMISSION_ARCHIVE_S3_ACCESS_KEY: ${{ secrets.ADMISSION_ARCHIVE_S3_ACCESS_KEY }}
+          ADMISSION_ARCHIVE_S3_SECRET_KEY: ${{ secrets.ADMISSION_ARCHIVE_S3_SECRET_KEY }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY: ${{ secrets.BACKUP_S3_ACCESS_KEY }}
+          BACKUP_S3_SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_KEY }}
         run: |
           if [ "$DRY_RUN" = "false" ]; then
             npm run --silent worker:admission-archive-reconcile -- --execute --confirm-env="$TARGET_ENV"

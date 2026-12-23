@@ -29,7 +29,7 @@ export function AnnouncementBanner({ banner }: AnnouncementBannerProps) {
     <div
       role="region"
       aria-label="Foundation announcement"
-      className="border-b border-[#0f3634] bg-[#144542] text-white"
+      className="relative z-10 border-b border-[#0f3634] bg-[#144542] text-white"
     >
       <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 sm:py-3 lg:px-10">
         <div className="flex min-w-0 flex-1 items-center gap-2.5 text-sm leading-snug">

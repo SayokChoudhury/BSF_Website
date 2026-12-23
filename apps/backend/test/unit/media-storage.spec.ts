@@ -279,4 +279,83 @@ describe('MediaService', () => {
     expect(uploaded.height).toBe(200);
     expect(uploaded.mimeType).toBe('image/webp');
   });
+
+  it('rejects low-resolution background uploads and downscales oversized background images cleanly', async () => {
+    const service = new MediaService(
+      {
+        mediaAsset: {
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+            id: ASSET_ID,
+            ...data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null,
+          })),
+        },
+      } as unknown as PrismaService,
+      {
+        uploadObject: vi.fn(async ({ key }: { key: string }) => ({
+          key,
+          publicUrl: `http://localhost:9000/bsf-media/${key}`,
+        })),
+      } as unknown as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const tinyBg = await sharp({
+      create: {
+        width: 400,
+        height: 300,
+        channels: 3,
+        background: { r: 238, g: 244, b: 243 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    await expect(
+      service.uploadMedia(
+        {
+          fieldname: 'file',
+          originalname: 'tiny-bg.png',
+          encoding: '7bit',
+          mimetype: 'image/png',
+          buffer: tinyBg,
+          size: tinyBg.byteLength,
+        },
+        { altText: 'Tiny bg', category: 'backgrounds', consentVerified: false },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(UnprocessableEntityException);
+
+    const hugeBg = await sharp({
+      create: {
+        width: 2800,
+        height: 1600,
+        channels: 3,
+        background: { r: 238, g: 244, b: 243 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const uploaded = await service.uploadMedia(
+      {
+        fieldname: 'file',
+        originalname: 'huge-bg.png',
+        encoding: '7bit',
+        mimetype: 'image/png',
+        buffer: hugeBg,
+        size: hugeBg.byteLength,
+      },
+      { altText: 'Sanctuary bg', category: 'backgrounds', consentVerified: false },
+      ACTOR,
+      CLIENT_INFO,
+    );
+
+    expect(uploaded.width).toBeLessThanOrEqual(1920);
+    expect(uploaded.height).toBeLessThanOrEqual(1280);
+    expect(uploaded.mimeType).toBe('image/webp');
+  });
 });

@@ -163,38 +163,44 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     };
     const client = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
 
-    // 1. Collides with active record (different casing)
+    // 1. Collides with active record (different casing + extra whitespace)
     const svcActive = new AdmissionsService(
       {
         patientAdmission: {
-          findFirst: vi
+          findMany: vi
             .fn()
-            .mockResolvedValue({ patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' }),
+            .mockResolvedValue([
+              { patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' },
+            ]),
         },
-        patientArchiveIndex: { findFirst: vi.fn().mockResolvedValue(null) },
-        patientFinanceProfile: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientArchiveIndex: { findMany: vi.fn().mockResolvedValue([]) },
+        patientFinanceProfile: { findMany: vi.fn().mockResolvedValue([]) },
+        admissionEpisode: { findMany: vi.fn().mockResolvedValue([]) },
       } as unknown as PrismaService,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
     );
     await expect(
       svcActive.createAdmission(
-        { patientName: 'rohan das', admissionDate: '2026-12-22', admissionStatus: 'Admitted' },
+        { patientName: '  rohan   das ', admissionDate: '2026-12-22', admissionStatus: 'Admitted' },
         actor,
         client,
       ),
-    ).rejects.toThrow(/already exists.*case-insensitive/i);
+    ).rejects.toThrow(/already exists.*ignoring case and extra spaces/i);
 
     // 2. Collides with archived patient -> directs staff to Admission Archive or qualifier
     const svcArchived = new AdmissionsService(
       {
-        patientAdmission: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientAdmission: { findMany: vi.fn().mockResolvedValue([]) },
         patientArchiveIndex: {
-          findFirst: vi
+          findMany: vi
             .fn()
-            .mockResolvedValue({ patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' }),
+            .mockResolvedValue([
+              { patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' },
+            ]),
         },
-        patientFinanceProfile: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientFinanceProfile: { findMany: vi.fn().mockResolvedValue([]) },
+        admissionEpisode: { findMany: vi.fn().mockResolvedValue([]) },
       } as unknown as PrismaService,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
@@ -210,13 +216,16 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     // 3. Collides with existing finance profile (even without active/archived row)
     const svcProfile = new AdmissionsService(
       {
-        patientAdmission: { findFirst: vi.fn().mockResolvedValue(null) },
-        patientArchiveIndex: { findFirst: vi.fn().mockResolvedValue(null) },
+        patientAdmission: { findMany: vi.fn().mockResolvedValue([]) },
+        patientArchiveIndex: { findMany: vi.fn().mockResolvedValue([]) },
         patientFinanceProfile: {
-          findFirst: vi
+          findMany: vi
             .fn()
-            .mockResolvedValue({ patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' }),
+            .mockResolvedValue([
+              { patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' },
+            ]),
         },
+        admissionEpisode: { findMany: vi.fn().mockResolvedValue([]) },
       } as unknown as PrismaService,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
@@ -228,6 +237,31 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
         client,
       ),
     ).rejects.toThrow(/Patient Finance/);
+
+    // 4. Collides with historical admission episode
+    const svcEpisode = new AdmissionsService(
+      {
+        patientAdmission: { findMany: vi.fn().mockResolvedValue([]) },
+        patientArchiveIndex: { findMany: vi.fn().mockResolvedValue([]) },
+        patientFinanceProfile: { findMany: vi.fn().mockResolvedValue([]) },
+        admissionEpisode: {
+          findMany: vi
+            .fn()
+            .mockResolvedValue([
+              { patientName: 'Rohan Das', patientId: 'BSF-PAT-2026-0001' },
+            ]),
+        },
+      } as unknown as PrismaService,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+    await expect(
+      svcEpisode.createAdmission(
+        { patientName: '  rohan   das  ', admissionDate: '2026-12-22', admissionStatus: 'Admitted' },
+        actor,
+        client,
+      ),
+    ).rejects.toThrow(/historical admission episode/i);
   });
 
   it('lists archived patients in suggestions only when includeArchived=true and tags isArchived accurately', async () => {

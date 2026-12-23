@@ -20,6 +20,15 @@ import {
 } from '../../src/infrastructure/backup/admission-archive-storage.service.js';
 import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 import { AdmissionArchiveService } from '../../src/modules/admissions/admission-archive.service.js';
+import {
+  B2_CLEANUP_FAILED_PREFIX,
+  B2_CLEANUP_PENDING_PREFIX,
+  MAX_AUTO_B2_CLEANUP_RETRIES,
+  formatB2CleanupPendingMarker,
+  formatRestorePendingMarker,
+  parseB2CleanupMarker,
+  parseRestorePendingMarker,
+} from '../../src/modules/admissions/admission-archive-retry.util.js';
 import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
 
@@ -381,11 +390,19 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     const expectedTodayIst = new Date(Date.now() + 330 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
-    const restore1 = await service.restoreArchiveById('arc-1', ACTOR, {
-      ipAddress: '127.0.0.1',
-      userAgent: 'vitest',
-    });
-    expect(restore1).toEqual({
+    const restore1 = await service.restoreArchiveById(
+      'arc-1',
+      ACTOR,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      },
+      {
+        mode: 'readmission',
+        readmissionDate: expectedTodayIst,
+      },
+    );
+    expect(restore1).toMatchObject({
       restored: true,
       alreadyRestored: false,
       mode: 'readmission',
@@ -421,36 +438,60 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
         reasonForDischarge: 'Completed',
       },
     ]);
-    // Archive step updated each episode to inactive (3 times across ep-1, ep-2, ep-3);
-    // restore step MUST NOT reactivate an archived episode.
-    expect(episodeUpdates).toHaveLength(1);
+    // Archive step marked ep-1 inactive; readmission restore preserves full previous admission
+    // details onto ep-1 and MUST keep it inactive (isCurrentActive: false, isHistorical: true).
+    expect(episodeUpdates).toHaveLength(2);
+    expect(
+      episodeUpdates.every(
+        (u) => (u.data as Record<string, unknown>).isCurrentActive === false,
+      ),
+    ).toBe(true);
+    expect(episodeUpdates[1].data).toMatchObject({
+      isCurrentActive: false,
+      isHistorical: true,
+      source: 'READMISSION_SNAPSHOT',
+      reasonForDischarge: 'Completed',
+    });
 
     // Idempotent second restore click succeeds safely
-    const restore2 = await service.restoreArchiveById('arc-1', ACTOR, {
-      ipAddress: '127.0.0.1',
-      userAgent: 'vitest',
-    });
+    const restore2 = await service.restoreArchiveById(
+      'arc-1',
+      ACTOR,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      },
+      {
+        mode: 'readmission',
+        readmissionDate: expectedTodayIst,
+      },
+    );
     expect(restore2.alreadyRestored).toBe(true);
 
-    // Second treatment cycle: re-discharge, re-archive, and restore again -> appends #2
+    // Second treatment cycle: re-discharge, re-archive -> creates independent Episode 2 archive row!
     currentAdmissionRow = {
       ...currentAdmissionRow,
-      admissionDate: new Date('2027-01-05T00:00:00.000Z'),
-      dischargeDate: new Date('2027-02-10T00:00:00.000Z'),
+      admissionDate: new Date('2026-12-21T00:00:00.000Z'),
+      dischargeDate: new Date('2026-12-22T00:00:00.000Z'),
       admissionStatus: 'Discharged',
-      totalTreatmentDays: 37,
+      totalTreatmentDays: 2,
       reasonForDischarge: 'Completed cycle 2',
       currentEpisodeId: 'ep-2',
     };
-    await service.archivePatientByName('Suman Dutta', {}, ACTOR, {
-      ipAddress: '127.0.0.1',
-      userAgent: 'vitest',
-    });
+    const archivedEp2 = await service.archivePatientByName(
+      'Suman Dutta',
+      {},
+      ACTOR,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      },
+    );
     const restoreCycle2 = await service.restoreArchiveById(
-      'arc-1',
+      archivedEp2.id,
       ACTOR,
       { ipAddress: '127.0.0.1', userAgent: 'vitest' },
-      { mode: 'readmission' },
+      { mode: 'readmission', readmissionDate: expectedTodayIst },
     );
     expect(restoreCycle2.previousTreatmentPeriodsCount).toBe(2);
     expect(createdAdmissions[1].previousTreatmentPeriods).toEqual([
@@ -461,9 +502,9 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
         reasonForDischarge: 'Completed',
       },
       {
-        admissionDate: '2027-01-05',
-        dischargeDate: '2027-02-10',
-        totalTreatmentDays: 37,
+        admissionDate: '2026-12-21',
+        dischargeDate: '2026-12-22',
+        totalTreatmentDays: 2,
         reasonForDischarge: 'Completed cycle 2',
       },
     ]);
@@ -481,12 +522,17 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       reasonForDischarge: 'Accidental archive test',
       currentEpisodeId: 'ep-3',
     };
-    await service.archivePatientByName('Suman Dutta', {}, ACTOR, {
-      ipAddress: '127.0.0.1',
-      userAgent: 'vitest',
-    });
+    const archivedEp3 = await service.archivePatientByName(
+      'Suman Dutta',
+      {},
+      ACTOR,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      },
+    );
     const restoreExact = await service.restoreArchiveById(
-      'arc-1',
+      archivedEp3.id,
       ACTOR,
       { ipAddress: '127.0.0.1', userAgent: 'vitest' },
       { mode: 'exact' },
@@ -503,16 +549,23 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     ).toBe('2027-03-10');
     expect(createdAdmissions[2].currentEpisodeId).toBe('ep-3');
     expect(createdAdmissions[2].previousTreatmentPeriods).toHaveLength(2);
-    // Re-archiving across multiple treatment episodes MUST keep strictly 1 index entry per patient
-    expect(indexRows.size).toBe(1);
+    // Owner-approved §3.1: Re-archiving across multiple treatment episodes creates
+    // ONE independent archive index row per admission episode (never overwriting!).
+    expect(indexRows.size).toBe(3);
 
     // Conflict if ARCHIVED row tries to overwrite a different existing active patient row
-    indexState.archiveStatus = AdmissionArchiveStatus.ARCHIVED;
+    indexRows.get(archivedEp3.id)!.archiveStatus =
+      AdmissionArchiveStatus.ARCHIVED;
     await expect(
-      service.restoreArchiveById('arc-1', ACTOR, {
-        ipAddress: '127.0.0.1',
-        userAgent: 'vitest',
-      }),
+      service.restoreArchiveById(
+        archivedEp3.id,
+        ACTOR,
+        {
+          ipAddress: '127.0.0.1',
+          userAgent: 'vitest',
+        },
+        { mode: 'exact' },
+      ),
     ).rejects.toThrow(ConflictException);
   });
 
@@ -733,7 +786,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       archiveBucket: 'bsf-patient-admission-archive-preprod',
       archiveKey: 'archives/preprod/2026/08/Synced_Patient_BSF-PAT-2026-0077/admission_ep1.sql.zst.enc',
       sidecarKey: 'archives/preprod/2026/08/Synced_Patient_BSF-PAT-2026-0077/metadata_ep1.json.enc',
-      archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+      archiveStatus: AdmissionArchiveStatus.PENDING,
       archiveChecksumSha256: 'x',
       sidecarChecksumSha256: encryptedSidecar.encryptedSha256,
       archiveFormatVersion: 'v1',
@@ -825,6 +878,521 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     expect(ledger.emailDeliveriesCount).toBe(2);
     expect(auditRecord).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'ADMISSION_FINANCE_ARCHIVE_VIEWED' }),
+    );
+  });
+
+  it('round-trips RESTORE_PENDING and B2_CLEANUP markers cleanly', () => {
+    const rp = formatRestorePendingMarker('exact', 2, 'Transient DB reset');
+    expect(parseRestorePendingMarker(rp)).toEqual({
+      mode: 'exact',
+      attempt: 2,
+      readmissionDate: null,
+    });
+    expect(parseRestorePendingMarker(null)).toEqual({
+      mode: 'exact',
+      attempt: 0,
+      readmissionDate: null,
+    });
+
+    const pending = formatB2CleanupPendingMarker(2, [
+      { key: 'archives/preprod/k1', error: 'B2 503' },
+    ]);
+    expect(pending.startsWith(B2_CLEANUP_PENDING_PREFIX)).toBe(true);
+    expect(parseB2CleanupMarker(pending)).toEqual({
+      pending: true,
+      failed: false,
+      attempt: 2,
+      errorSummary: 'archives/preprod/k1 (B2 503)',
+    });
+
+    const exhausted = formatB2CleanupPendingMarker(
+      MAX_AUTO_B2_CLEANUP_RETRIES,
+      [{ key: 'archives/preprod/k1', error: 'AccessDenied' }],
+      true,
+    );
+    expect(exhausted.startsWith(B2_CLEANUP_FAILED_PREFIX)).toBe(true);
+    expect(parseB2CleanupMarker(exhausted)).toMatchObject({
+      pending: false,
+      failed: true,
+      attempt: MAX_AUTO_B2_CLEANUP_RETRIES,
+    });
+  });
+
+  it('retries transient DB failures on restore, reverts RESTORE_PENDING to ARCHIVED on persistent failure, and persists B2_CLEANUP_PENDING when post-restore B2 deletion fails', async () => {
+    const encKey = parseAdmissionArchiveEncryptionKey('c'.repeat(64));
+    const patientPayload = {
+      patientName: 'Retry Patient',
+      patientId: 'BSF-PAT-RETRY-1',
+      admissionDate: '2026-10-01',
+      dischargeDate: '2026-12-01',
+      admissionStatus: 'Discharged',
+      previousTreatmentPeriods: null,
+    };
+    const sqlEnc = compressAndEncryptAdmissionSql(
+      buildDeterministicAdmissionSql(patientPayload),
+      encKey,
+    );
+    const sidecarEnc = encryptArchiveSidecar(
+      {
+        archiveFormatVersion: 'v1',
+        encryptionKeyId: 'BSFARC01',
+        archivedAtIso: '2026-12-02T00:00:00.000Z',
+        patient: patientPayload,
+        episode: null,
+      },
+      encKey,
+    );
+
+    let archiveRow: Record<string, unknown> = {
+      id: 'arc-retry-1',
+      episodeId: 'ep-r1',
+      patientAccountId: 'acct-r1',
+      patientId: 'BSF-PAT-RETRY-1',
+      patientName: 'Retry Patient',
+      guardianName: null,
+      guardianPhoneNumber: null,
+      admissionDate: new Date('2026-10-01T00:00:00.000Z'),
+      dischargeDate: new Date('2026-12-01T00:00:00.000Z'),
+      archiveBucket: 'bsf-patient-admission-archive-preprod',
+      archiveKey: 'archives/preprod/2026/12/Retry_Patient/admission_ep1.sql.zst.enc',
+      sidecarKey: 'archives/preprod/2026/12/Retry_Patient/metadata_ep1.json.enc',
+      archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+      archiveChecksumSha256: sqlEnc.encryptedSha256,
+      sidecarChecksumSha256: sidecarEnc.encryptedSha256,
+      archiveFormatVersion: 'v1',
+      encryptionKeyId: 'BSFARC01',
+      errorMessage: null,
+      archivedAt: new Date('2026-12-02T00:00:00.000Z'),
+      restoredAt: null,
+      restoredById: null,
+      updatedAt: new Date('2026-12-02T00:00:00.000Z'),
+    };
+
+    let activeRow: { patientName: string; patientId: string } | null = null;
+    let txCalls = 0;
+    let failAllTx = true;
+    const deletePairMock = vi.fn().mockResolvedValue({
+      deletedKeys: [],
+      deletedVersionsCount: 0,
+      failedKeys: [
+        {
+          key: 'archives/preprod/2026/12/Retry_Patient/admission_ep1.sql.zst.enc',
+          error: 'ServiceUnavailable',
+        },
+      ],
+    });
+
+    const prisma = {
+      patientArchiveIndex: {
+        findUnique: vi.fn(async () => archiveRow),
+        update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+          archiveRow = { ...archiveRow, ...data };
+          return archiveRow;
+        }),
+      },
+      patientAdmission: {
+        findUnique: vi.fn(async () => activeRow),
+        create: vi.fn(async () => {
+          activeRow = {
+            patientName: 'Retry Patient',
+            patientId: 'BSF-PAT-RETRY-1',
+          };
+          return activeRow;
+        }),
+      },
+      patientFinanceProfile: {
+        upsert: vi.fn().mockResolvedValue({ id: 'acct-r1' }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      admissionEpisode: {
+        update: vi.fn().mockResolvedValue({}),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+        txCalls += 1;
+        if (failAllTx || txCalls === 4) {
+          throw new Error('ECONNRESET: transient database hiccup');
+        }
+        return cb(prisma);
+      }),
+    } as unknown as PrismaService;
+
+    const storage = {
+      loadConfig: vi.fn().mockReturnValue({
+        environment: 'preprod',
+        bucket: 'bsf-patient-admission-archive-preprod',
+        endpoint: 'https://s3.us-east-005.backblazeb2.com',
+        region: 'us-east-005',
+        accessKeyId: 'k',
+        secretAccessKey: 's',
+        encryptionKey: encKey,
+      }),
+      downloadArchiveObject: vi.fn(async (_cfg, key: string) =>
+        key.includes('metadata')
+          ? sidecarEnc.encryptedBuffer
+          : sqlEnc.encryptedBuffer,
+      ),
+      deleteArchivePair: deletePairMock,
+    } as unknown as AdmissionArchiveStorageService;
+
+    const service = new AdmissionArchiveService(
+      prisma,
+      storage,
+      { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+    );
+
+    // 1. Persistent failure retries 3x then reverts back to ARCHIVED (never stuck in RESTORE_PENDING)
+    await expect(
+      service.restoreArchiveById(
+        'arc-retry-1',
+        ACTOR,
+        {
+          ipAddress: '127.0.0.1',
+          userAgent: 'vitest',
+        },
+        { mode: 'exact' },
+      ),
+    ).rejects.toThrow(/ECONNRESET/);
+    expect(txCalls).toBe(3);
+    expect(archiveRow.archiveStatus).toBe(AdmissionArchiveStatus.ARCHIVED);
+    expect(String(archiveRow.errorMessage)).toContain('reverted to ARCHIVED');
+
+    // 2. Transient failure on first attempt succeeds on retry; B2 deletion fails -> B2_CLEANUP_PENDING persisted
+    failAllTx = false;
+    const restored = await service.restoreArchiveById(
+      'arc-retry-1',
+      ACTOR,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      },
+      { mode: 'exact' },
+    );
+    expect(restored.restored).toBe(true);
+    expect(restored.b2Deleted).toBe(false);
+    expect(restored.b2CleanupPending).toBe(true);
+    expect(restored.b2CleanupWarning).toContain('Automatic retry');
+    expect(archiveRow.archiveStatus).toBe(AdmissionArchiveStatus.RESTORED);
+    expect(String(archiveRow.errorMessage)).toContain(B2_CLEANUP_PENDING_PREFIX);
+    // Immediate B2 deletion retry ran twice
+    expect(deletePairMock).toHaveBeenCalledTimes(2);
+
+    // 3. Subsequent idempotent restore call retries B2 cleanup and clears marker on success
+    deletePairMock.mockResolvedValueOnce({
+      deletedKeys: [
+        'archives/preprod/2026/12/Retry_Patient/admission_ep1.sql.zst.enc',
+      ],
+      deletedVersionsCount: 1,
+      failedKeys: [],
+    });
+    const retryCleanup = await service.restoreArchiveById(
+      'arc-retry-1',
+      ACTOR,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      },
+      { mode: 'exact' },
+    );
+    expect(retryCleanup.alreadyRestored).toBe(true);
+    expect(retryCleanup.b2Deleted).toBe(true);
+    expect(archiveRow.errorMessage).toBeNull();
+  });
+
+  it('reconcilePendingArchives finalizes committed RESTORE_PENDING, auto-retries pending restores, handles conflicts, and retries/exhausts B2 cleanups', async () => {
+    const encKey = parseAdmissionArchiveEncryptionKey('d'.repeat(64));
+    const patientPayload = {
+      patientName: 'Auto Retry Patient',
+      patientId: 'BSF-PAT-AUTO-1',
+      admissionDate: '2026-11-01',
+      dischargeDate: '2026-12-01',
+      admissionStatus: 'Discharged',
+      previousTreatmentPeriods: null,
+    };
+    const sqlEnc = compressAndEncryptAdmissionSql(
+      buildDeterministicAdmissionSql(patientPayload),
+      encKey,
+    );
+    const sidecarEnc = encryptArchiveSidecar(
+      {
+        archiveFormatVersion: 'v1',
+        encryptionKeyId: 'BSFARC01',
+        archivedAtIso: '2026-12-02T00:00:00.000Z',
+        patient: patientPayload,
+        episode: null,
+      },
+      encKey,
+    );
+
+    const oldDate = new Date(Date.now() - 30 * 60 * 1000);
+    const rows = new Map<string, Record<string, unknown>>([
+      [
+        'arc-archiving',
+        {
+          id: 'arc-archiving',
+          patientId: 'BSF-PAT-ARC-1',
+          patientName: 'Stale Archiving',
+          archiveBucket: 'bsf-patient-admission-archive-preprod',
+          archiveKey: 'k-arc',
+          sidecarKey: 'k-arc-sidecar',
+          archiveStatus: AdmissionArchiveStatus.ARCHIVING,
+          errorMessage: null,
+          updatedAt: oldDate,
+        },
+      ],
+      [
+        'arc-rp-committed',
+        {
+          id: 'arc-rp-committed',
+          patientId: 'BSF-PAT-COM-1',
+          patientName: 'Already Committed',
+          archiveBucket: 'bsf-patient-admission-archive-preprod',
+          archiveKey: 'k-com',
+          sidecarKey: 'k-com-sidecar',
+          archiveStatus: AdmissionArchiveStatus.RESTORE_PENDING,
+          errorMessage: formatRestorePendingMarker('readmission', 0),
+          restoredAt: null,
+          restoredById: null,
+          updatedAt: oldDate,
+        },
+      ],
+      [
+        'arc-rp-conflict',
+        {
+          id: 'arc-rp-conflict',
+          patientId: 'BSF-PAT-CONF-1',
+          patientName: 'Name Conflict',
+          archiveBucket: 'bsf-patient-admission-archive-preprod',
+          archiveKey: 'k-conf',
+          sidecarKey: 'k-conf-sidecar',
+          archiveStatus: AdmissionArchiveStatus.RESTORE_PENDING,
+          errorMessage: formatRestorePendingMarker('readmission', 0),
+          updatedAt: oldDate,
+        },
+      ],
+      [
+        'arc-rp-retry',
+        {
+          id: 'arc-rp-retry',
+          episodeId: 'ep-auto-1',
+          patientId: 'BSF-PAT-AUTO-1',
+          patientName: 'Auto Retry Patient',
+          admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+          dischargeDate: new Date('2026-12-01T00:00:00.000Z'),
+          archiveBucket: 'bsf-patient-admission-archive-preprod',
+          archiveKey: 'k-auto',
+          sidecarKey: 'k-auto-sidecar',
+          archiveStatus: AdmissionArchiveStatus.RESTORE_PENDING,
+          archiveChecksumSha256: sqlEnc.encryptedSha256,
+          sidecarChecksumSha256: sidecarEnc.encryptedSha256,
+          errorMessage: formatRestorePendingMarker('exact', 1),
+          restoredById: ACTOR.id,
+          updatedAt: oldDate,
+        },
+      ],
+      [
+        'arc-b2-pending',
+        {
+          id: 'arc-b2-pending',
+          patientId: 'BSF-PAT-B2-1',
+          patientName: 'Pending B2 Cleanup',
+          archiveBucket: 'bsf-patient-admission-archive-preprod',
+          archiveKey: 'k-b2-ok',
+          sidecarKey: 'k-b2-ok-sidecar',
+          archiveStatus: AdmissionArchiveStatus.RESTORED,
+          errorMessage: formatB2CleanupPendingMarker(1, [
+            { key: 'k-b2-ok', error: 'Transient 500' },
+          ]),
+          updatedAt: oldDate,
+        },
+      ],
+      [
+        'arc-b2-exhausted',
+        {
+          id: 'arc-b2-exhausted',
+          patientId: 'BSF-PAT-B2-2',
+          patientName: 'Exhausted B2 Cleanup',
+          archiveBucket: 'bsf-patient-admission-archive-preprod',
+          archiveKey: 'k-b2-fail',
+          sidecarKey: null,
+          archiveStatus: AdmissionArchiveStatus.RESTORED,
+          errorMessage: formatB2CleanupPendingMarker(MAX_AUTO_B2_CLEANUP_RETRIES, [
+            { key: 'k-b2-fail', error: 'AccessDenied' },
+          ]),
+          updatedAt: oldDate,
+        },
+      ],
+    ]);
+
+    const activePatients = new Map<
+      string,
+      { patientName: string; patientId: string }
+    >([
+      [
+        'Already Committed',
+        { patientName: 'Already Committed', patientId: 'BSF-PAT-COM-1' },
+      ],
+      [
+        'Name Conflict',
+        { patientName: 'Name Conflict', patientId: 'BSF-PAT-DIFFERENT' },
+      ],
+    ]);
+
+    const prisma = {
+      patientArchiveIndex: {
+        findMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
+          const all = [...rows.values()];
+          return all.filter((r) => {
+            if (where.archiveStatus && r.archiveStatus !== where.archiveStatus) {
+              return false;
+            }
+            const errFilter = where.errorMessage as
+              | { startsWith?: string }
+              | undefined;
+            if (errFilter?.startsWith) {
+              return (
+                typeof r.errorMessage === 'string' &&
+                r.errorMessage.startsWith(errFilter.startsWith)
+              );
+            }
+            return true;
+          });
+        }),
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+          rows.get(where.id) ?? null,
+        ),
+        update: vi.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id: string };
+            data: Record<string, unknown>;
+          }) => {
+            const updated = { ...rows.get(where.id)!, ...data };
+            rows.set(where.id, updated);
+            return updated;
+          },
+        ),
+        updateMany: vi.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id: string | { in: string[] } };
+            data: Record<string, unknown>;
+          }) => {
+            const ids =
+              typeof where.id === 'string' ? [where.id] : where.id.in;
+            let count = 0;
+            for (const id of ids) {
+              const cur = rows.get(id);
+              if (cur) {
+                rows.set(id, { ...cur, ...data });
+                count += 1;
+              }
+            }
+            return { count };
+          },
+        ),
+      },
+      patientAdmission: {
+        findUnique: vi.fn(
+          async ({ where }: { where: { patientName: string } }) =>
+            activePatients.get(where.patientName) ?? null,
+        ),
+        create: vi.fn(async ({ data }: { data: { patientName: string; patientId: string } }) => {
+          activePatients.set(data.patientName, {
+            patientName: data.patientName,
+            patientId: data.patientId,
+          });
+          return data;
+        }),
+      },
+      patientFinanceProfile: {
+        upsert: vi.fn().mockResolvedValue({ id: 'acct-auto-1' }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      admissionEpisode: {
+        update: vi.fn().mockResolvedValue({}),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(prisma),
+      ),
+    } as unknown as PrismaService;
+
+    const storage = {
+      loadConfig: vi.fn().mockReturnValue({
+        environment: 'preprod',
+        bucket: 'bsf-patient-admission-archive-preprod',
+        endpoint: 'https://s3.us-east-005.backblazeb2.com',
+        region: 'us-east-005',
+        accessKeyId: 'k',
+        secretAccessKey: 's',
+        encryptionKey: encKey,
+      }),
+      downloadArchiveObject: vi.fn(async (_cfg, key: string) =>
+        key.includes('sidecar')
+          ? sidecarEnc.encryptedBuffer
+          : sqlEnc.encryptedBuffer,
+      ),
+      deleteArchivePair: vi.fn(async (_cfg, keys) => ({
+        deletedKeys: [keys.archiveKey, keys.sidecarKey].filter(Boolean),
+        deletedVersionsCount: 2,
+        failedKeys: [],
+      })),
+    } as unknown as AdmissionArchiveStorageService;
+
+    const auditRecord = vi.fn().mockResolvedValue(undefined);
+    const service = new AdmissionArchiveService(
+      prisma,
+      storage,
+      { record: auditRecord } as unknown as AuditLogsService,
+    );
+
+    const summary = await service.reconcilePendingArchives({ dryRun: false });
+    expect(summary).toMatchObject({
+      b2Configured: true,
+      staleArchivingFound: 1,
+      resetArchivingToFailedCount: 1,
+      staleRestorePendingFound: 3,
+      finalizedRestoredCount: 1,
+      retriedRestoreCount: 1,
+      failedRestoreCount: 1,
+      b2CleanupPendingFound: 2,
+      b2CleanupCompletedCount: 1,
+      b2CleanupExhaustedCount: 1,
+    });
+    expect(rows.get('arc-archiving')!.archiveStatus).toBe(
+      AdmissionArchiveStatus.FAILED,
+    );
+    expect(rows.get('arc-rp-committed')!.archiveStatus).toBe(
+      AdmissionArchiveStatus.RESTORED,
+    );
+    expect(rows.get('arc-rp-committed')!.errorMessage).toBeNull();
+    expect(rows.get('arc-rp-conflict')!.archiveStatus).toBe(
+      AdmissionArchiveStatus.FAILED,
+    );
+    expect(rows.get('arc-rp-retry')!.archiveStatus).toBe(
+      AdmissionArchiveStatus.RESTORED,
+    );
+    expect(rows.get('arc-b2-pending')!.errorMessage).toBeNull();
+    expect(String(rows.get('arc-b2-exhausted')!.errorMessage)).toContain(
+      B2_CLEANUP_FAILED_PREFIX,
+    );
+    expect(auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ADMISSION_ARCHIVE_RESTORE_AUTO_RETRIED',
+        metadata: expect.objectContaining({ mode: 'exact', retryAttempt: 2 }),
+      }),
+    );
+    expect(auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ADMISSION_ARCHIVE_B2_CLEANUP_COMPLETED',
+      }),
     );
   });
 });

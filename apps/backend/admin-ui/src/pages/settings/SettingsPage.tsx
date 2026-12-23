@@ -108,6 +108,7 @@ type MediaTargetField =
   | 'logoMediaId'
   | 'faviconMediaId'
   | 'chairmanSignatureMediaId'
+  | 'siteBackgroundMediaId'
   | 'ogImageMediaId'
   | 'upiQrMediaId'
   | 'backgroundImageMediaId';
@@ -180,7 +181,13 @@ export function SettingsPage() {
     faviconMediaId: null,
     chairmanName: null,
     chairmanSignatureMediaId: null,
+    backgroundImageMediaId: null,
+    backgroundOpacity: 12,
   });
+  const [siteBgMeta, setSiteBgMeta] = React.useState<{
+    width: number | null;
+    height: number | null;
+  }>({ width: null, height: null });
   const [contactInfo, setContactInfo] = React.useState<ContactInfoSetting>({
     address: '',
     city: '',
@@ -228,6 +235,7 @@ export function SettingsPage() {
     logoMediaId: null,
     faviconMediaId: null,
     chairmanSignatureMediaId: null,
+    siteBackgroundMediaId: null,
     ogImageMediaId: null,
     upiQrMediaId: null,
     backgroundImageMediaId: null,
@@ -276,6 +284,15 @@ export function SettingsPage() {
         chairmanSignatureMediaId: asNullableString(
           rawSite?.chairmanSignatureMediaId ??
             publicSettings.site_identity.chairmanSignatureMediaId,
+        ),
+        backgroundImageMediaId: asNullableString(
+          rawSite?.backgroundImageMediaId ??
+            publicSettings.site_identity.backgroundImageMediaId,
+        ),
+        backgroundOpacity: asNumber(
+          rawSite?.backgroundOpacity ??
+            publicSettings.site_identity.backgroundOpacity,
+          12,
         ),
       });
 
@@ -407,6 +424,8 @@ export function SettingsPage() {
         faviconMediaId: publicSettings.site_identity.faviconUrl ?? null,
         chairmanSignatureMediaId:
           publicSettings.site_identity.chairmanSignatureUrl ?? null,
+        siteBackgroundMediaId:
+          publicSettings.site_identity.backgroundImageUrl ?? null,
         ogImageMediaId: publicSettings.seo_defaults.ogImageUrl ?? null,
         upiQrMediaId:
           publicSettings.donation_info.bankDetails?.upiQrImageUrl ?? null,
@@ -435,6 +454,15 @@ export function SettingsPage() {
         ...prev,
         chairmanSignatureMediaId: asset.id,
       }));
+    } else if (pickerTarget === 'siteBackgroundMediaId') {
+      setSiteIdentity((prev) => ({
+        ...prev,
+        backgroundImageMediaId: asset.id,
+      }));
+      setSiteBgMeta({
+        width: asset.width ?? null,
+        height: asset.height ?? null,
+      });
     } else if (pickerTarget === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: asset.id }));
     } else if (pickerTarget === 'upiQrMediaId') {
@@ -459,6 +487,9 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: null }));
     } else if (field === 'chairmanSignatureMediaId') {
       setSiteIdentity((prev) => ({ ...prev, chairmanSignatureMediaId: null }));
+    } else if (field === 'siteBackgroundMediaId') {
+      setSiteIdentity((prev) => ({ ...prev, backgroundImageMediaId: null }));
+      setSiteBgMeta({ width: null, height: null });
     } else if (field === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: null }));
     } else if (field === 'upiQrMediaId') {
@@ -492,6 +523,12 @@ export function SettingsPage() {
             chairmanName: siteIdentity.chairmanName?.trim() || null,
             chairmanSignatureMediaId:
               siteIdentity.chairmanSignatureMediaId ?? null,
+            backgroundImageMediaId:
+              siteIdentity.backgroundImageMediaId ?? null,
+            backgroundOpacity: Math.min(
+              60,
+              Math.max(5, Number(siteIdentity.backgroundOpacity ?? 12)),
+            ),
           };
           break;
         }
@@ -778,6 +815,94 @@ export function SettingsPage() {
                       onPick={() => setPickerTarget('faviconMediaId')}
                       onClear={() => handleClearMedia('faviconMediaId')}
                     />
+                  </div>
+
+                  <div className="space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1A2423]">
+                        Website Global Background Image
+                      </p>
+                      <p className="text-xs text-[#4A5D5B]">
+                        Rendered softly across all public pages behind a calm
+                        readability scrim. Recommended: 1600&times;900px
+                        landscape (minimum 960&times;540px; oversized uploads
+                        auto-scale to max 1920&times;1280 WebP). Leave empty to
+                        use the built-in sanctuary background.
+                      </p>
+                    </div>
+                    <MediaSlotField
+                      label="Background Image"
+                      helperText="Use category 'backgrounds' when uploading to enforce landscape resolution checks."
+                      mediaId={siteIdentity.backgroundImageMediaId ?? null}
+                      previewUrl={mediaPreviewUrls.siteBackgroundMediaId}
+                      onPick={() => setPickerTarget('siteBackgroundMediaId')}
+                      onClear={() => handleClearMedia('siteBackgroundMediaId')}
+                    />
+                    {siteBgMeta.width &&
+                    siteBgMeta.height &&
+                    (siteBgMeta.height > siteBgMeta.width ||
+                      siteBgMeta.width < 1280) ? (
+                      <Alert variant="warning">
+                        Selected image is {siteBgMeta.width}&times;
+                        {siteBgMeta.height}px. For crisp display on desktop and
+                        widescreen monitors, a landscape image at least
+                        1280&times;720px (ideally 1600&times;900px) is
+                        recommended.
+                      </Alert>
+                    ) : null}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-medium text-[#1A2423]">
+                        <Label htmlFor="site-bg-opacity">
+                          Background Transparency / Visibility
+                        </Label>
+                        <span className="font-mono text-[#1E5F5B] tabular-nums">
+                          {siteIdentity.backgroundOpacity ?? 12}%
+                        </span>
+                      </div>
+                      <input
+                        id="site-bg-opacity"
+                        type="range"
+                        min={5}
+                        max={60}
+                        step={1}
+                        value={siteIdentity.backgroundOpacity ?? 12}
+                        onChange={(e) =>
+                          setSiteIdentity((prev) => ({
+                            ...prev,
+                            backgroundOpacity: Number(e.target.value),
+                          }))
+                        }
+                        className="h-2 w-full cursor-pointer accent-[#1E5F5B]"
+                      />
+                      <div className="relative overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                        {mediaPreviewUrls.siteBackgroundMediaId ? (
+                          <>
+                            <img
+                              src={mediaPreviewUrls.siteBackgroundMediaId}
+                              alt=""
+                              style={{
+                                opacity:
+                                  (siteIdentity.backgroundOpacity ?? 12) / 100,
+                              }}
+                              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(248,250,249,0.12)_0%,rgba(248,250,249,0.22)_55%,rgba(248,250,249,0.32)_100%)]"
+                            />
+                          </>
+                        ) : null}
+                        <div className="relative">
+                          <p className="text-xs font-semibold text-[#1A2423]">
+                            Live Readability Preview
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#4A5D5B]">
+                            Sample text over the background at{' '}
+                            {siteIdentity.backgroundOpacity ?? 12}% opacity.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
@@ -1513,18 +1638,24 @@ export function SettingsPage() {
             ? siteIdentity.logoMediaId
             : pickerTarget === 'faviconMediaId'
               ? siteIdentity.faviconMediaId
-              : pickerTarget === 'upiQrMediaId'
-                ? (bankDraft.upiQrMediaId ?? null)
-                : pickerTarget === 'backgroundImageMediaId'
-                  ? (announcementBanner.backgroundImageMediaId ?? null)
-                  : seoDefaults.ogImageMediaId
+              : pickerTarget === 'chairmanSignatureMediaId'
+                ? (siteIdentity.chairmanSignatureMediaId ?? null)
+                : pickerTarget === 'siteBackgroundMediaId'
+                  ? (siteIdentity.backgroundImageMediaId ?? null)
+                  : pickerTarget === 'upiQrMediaId'
+                    ? (bankDraft.upiQrMediaId ?? null)
+                    : pickerTarget === 'backgroundImageMediaId'
+                      ? (announcementBanner.backgroundImageMediaId ?? null)
+                      : seoDefaults.ogImageMediaId
         }
         defaultCategory={
           pickerTarget === 'upiQrMediaId'
             ? 'general'
             : pickerTarget === 'backgroundImageMediaId'
               ? 'announcements'
-              : 'brand'
+              : pickerTarget === 'siteBackgroundMediaId'
+                ? 'backgrounds'
+                : 'brand'
         }
         title="Select Asset from Media Library"
       />

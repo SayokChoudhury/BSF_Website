@@ -39,7 +39,9 @@ import {
   buildStatementVersionDecimalFields,
   createSinglePatientStatementJobInDb,
   ensureMonthlyBatchInDb,
+  filterTransactionsForStatement,
   loadStatementBrandingData,
+  resolveSameMonthReadmissionCutoff,
 } from './statement-queue.util.js';
 import { compileStatementHtml } from './statement-template.util.js';
 
@@ -420,6 +422,8 @@ export class FinanceStatementsService {
         admissionStatus: true,
         dischargeDate: true,
         lastSettledCutoffAt: true,
+        previousTreatmentPeriods: true,
+        createdAt: true,
         guardianEmail: true,
         guardianEmailVerified: true,
       },
@@ -451,16 +455,33 @@ export class FinanceStatementsService {
       const admissionDateOnly = exists.admissionDate.toISOString().slice(0, 10);
       const periodStartDateOnly = formatIstYyyyMmDd(resolvedPeriod.periodStart);
       const periodEndDateOnly = formatIstYyyyMmDd(resolvedPeriod.periodEnd);
+      const readmissionCutoff = resolveSameMonthReadmissionCutoff(exists);
       const txCountInPeriod =
-        await this.prisma.patientFinancialTransaction.count({
-          where: {
-            patientName: exists.patientName,
-            transactionDate: {
-              gte: resolvedPeriod.periodStart,
-              lte: resolvedPeriod.periodEnd,
-            },
-          },
-        });
+        readmissionCutoff &&
+        periodEndDateOnly >= readmissionCutoff.currentAdmissionIso
+          ? filterTransactionsForStatement(
+              await this.prisma.patientFinancialTransaction.findMany({
+                where: {
+                  patientName: exists.patientName,
+                  transactionDate: {
+                    gte: resolvedPeriod.periodStart,
+                    lte: resolvedPeriod.periodEnd,
+                  },
+                },
+                select: { transactionDate: true, createdAt: true },
+              }),
+              exists,
+              resolvedPeriod,
+            ).length
+          : await this.prisma.patientFinancialTransaction.count({
+              where: {
+                patientName: exists.patientName,
+                transactionDate: {
+                  gte: resolvedPeriod.periodStart,
+                  lte: resolvedPeriod.periodEnd,
+                },
+              },
+            });
       if (txCountInPeriod === 0) {
         if (admissionDateOnly > periodEndDateOnly) {
           throw new BadRequestException(
@@ -614,12 +635,28 @@ export class FinanceStatementsService {
 
     const nextVersionNumber =
       (statement.versions[0]?.versionNumber ?? statement.currentVersion) + 1;
-    const transactions = await this.prisma.patientFinancialTransaction.findMany(
-      {
+    const rawTransactions =
+      await this.prisma.patientFinancialTransaction.findMany({
         where: { patientName: statement.patient.patientName },
         orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
-      },
-    );
+      });
+    const activeAdmission = statement.isFinalSettlement
+      ? null
+      : await this.prisma.patientAdmission.findUnique({
+          where: { patientName: statement.patient.patientName },
+          select: {
+            admissionDate: true,
+            admissionStatus: true,
+            previousTreatmentPeriods: true,
+            createdAt: true,
+          },
+        });
+    const transactions =
+      activeAdmission && !statement.isFinalSettlement
+        ? filterTransactionsForStatement(rawTransactions, activeAdmission, {
+            periodEnd: statement.periodEnd,
+          })
+        : rawTransactions;
 
     const periodLabel = `${formatIstDateDdMmYyyy(statement.periodStart)} – ${formatIstDateDdMmYyyy(statement.periodEnd)}`;
     const snapshot = calculatePatientStatementSnapshot({
@@ -781,6 +818,8 @@ export class FinanceStatementsService {
         assignedRoomBedNo: true,
         dischargeDate: true,
         lastSettledCutoffAt: true,
+        previousTreatmentPeriods: true,
+        createdAt: true,
         patientPhotoKey: true,
         patientPhotoUrl: true,
       },
@@ -809,12 +848,15 @@ export class FinanceStatementsService {
       lastSettledCutoffAt: patient.lastSettledCutoffAt,
     });
 
-    const transactions = await this.prisma.patientFinancialTransaction.findMany(
-      {
+    const rawTransactions =
+      await this.prisma.patientFinancialTransaction.findMany({
         where: { patientName: patient.patientName },
         orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
-      },
-    );
+      });
+    const transactions =
+      input.preset === 'discharge_final'
+        ? rawTransactions
+        : filterTransactionsForStatement(rawTransactions, patient, period);
 
     const snapshot = calculatePatientStatementSnapshot({
       statementNumber: `PREVIEW-${patient.patientId}`,

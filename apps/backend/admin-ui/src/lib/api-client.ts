@@ -1968,7 +1968,13 @@ export async function fetchArchivedFinanceLedger(archiveId: string) {
 
 export async function restoreAdmissionArchive(
   archiveId: string,
-  payload?: { mode?: 'readmission' | 'exact' },
+  payload: {
+    mode: 'readmission' | 'exact';
+    readmissionDate?: string;
+    allergiesConfirmed?: boolean;
+    assignedRoomBedNo?: string | null;
+    assignedCounsellor?: string | null;
+  },
 ) {
   const res = await apiFetch<
     import('@/types/step42b').AdmissionArchiveRestoreResponse
@@ -1976,8 +1982,145 @@ export async function restoreAdmissionArchive(
     `/api/v1/admin/admissions/archives/${encodeURIComponent(archiveId)}/restore`,
     {
       method: 'POST',
-      body: payload ?? { mode: 'readmission' },
+      body: payload,
     },
   );
+  return res.data;
+}
+
+export async function fetchArchiveOperations(filters: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  operationType?: string;
+  status?: string;
+  fromDate?: string;
+  toDate?: string;
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.operationType) params.set('operationType', filters.operationType);
+  if (filters.status) params.set('status', filters.status);
+  if (filters.fromDate) params.set('fromDate', filters.fromDate);
+  if (filters.toDate) params.set('toDate', filters.toDate);
+  const qs = params.toString();
+  const res = await apiFetch<{
+    items: import('@/types/step42b').ArchiveOperationListItemView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/admissions/archive-operations${qs ? `?${qs}` : ''}`);
+  return res.data;
+}
+
+export async function fetchArchiveOperationDetail(operationId: string) {
+  const res = await apiFetch<
+    import('@/types/step42b').ArchiveOperationDetailView
+  >(
+    `/api/v1/admin/admissions/archive-operations/${encodeURIComponent(operationId)}`,
+  );
+  return res.data;
+}
+
+export async function fetchAdmissionEpisodes(filters: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  patientId?: string;
+  admissionStatus?: string;
+  cohort?: 'all' | 'current' | 'archived' | 'multi_episode';
+  isHistorical?: 'all' | 'true' | 'false';
+}) {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.patientId?.trim()) params.set('patientId', filters.patientId.trim());
+  if (filters.admissionStatus?.trim()) {
+    params.set('admissionStatus', filters.admissionStatus.trim());
+  }
+  if (filters.cohort && filters.cohort !== 'all') {
+    params.set('cohort', filters.cohort);
+  }
+  if (filters.isHistorical === 'true' || filters.isHistorical === 'false') {
+    params.set('isHistorical', filters.isHistorical);
+  }
+  const qs = params.toString();
+  const res = await apiFetch<{
+    items: import('@/types/step42b').AdmissionEpisodeView[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+    summary: {
+      totalEpisodes: number;
+      historicalEpisodes: number;
+      activeEpisodes: number;
+      archivedPatientEpisodes: number;
+      multiEpisodePatients: number;
+    };
+  }>(`/api/v1/admin/admissions/episodes${qs ? `?${qs}` : ''}`);
+  return res.data;
+}
+
+export async function fetchAdmissionEpisodeById(episodeId: string) {
+  const res = await apiFetch<import('@/types/step42b').AdmissionEpisodeView>(
+    `/api/v1/admin/admissions/episodes/${encodeURIComponent(episodeId)}`,
+  );
+  return res.data;
+}
+
+export async function fetchPatientEpisodes(patientId: string) {
+  const res = await apiFetch<import('@/types/step42b').PatientEpisodesResponse>(
+    `/api/v1/admin/admissions/patients/${encodeURIComponent(patientId)}/episodes`,
+  );
+  return res.data;
+}
+
+export async function createPatientEpisode(
+  patientId: string,
+  payload: Record<string, unknown>,
+) {
+  const res = await apiFetch<import('@/types/step42b').AdmissionEpisodeView>(
+    `/api/v1/admin/admissions/patients/${encodeURIComponent(patientId)}/episodes`,
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function updateAdmissionEpisode(
+  episodeId: string,
+  payload: Record<string, unknown>,
+) {
+  const res = await apiFetch<import('@/types/step42b').AdmissionEpisodeView>(
+    `/api/v1/admin/admissions/episodes/${encodeURIComponent(episodeId)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    },
+  );
+  return res.data;
+}
+
+export async function syncPatientEpisodes(patientId: string) {
+  const res = await apiFetch<
+    import('@/types/step42b').EpisodeSyncSummaryResponse
+  >(
+    `/api/v1/admin/admissions/patients/${encodeURIComponent(patientId)}/episodes/sync`,
+    {
+      method: 'POST',
+      body: {},
+    },
+  );
+  return res.data;
+}
+
+export async function syncAllAdmissionEpisodes() {
+  const res = await apiFetch<
+    import('@/types/step42b').EpisodeSyncSummaryResponse
+  >('/api/v1/admin/admissions/episodes/sync-all', {
+    method: 'POST',
+    body: {},
+  });
   return res.data;
 }

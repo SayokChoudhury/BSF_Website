@@ -14,6 +14,8 @@ export interface SiteIdentitySetting {
   faviconMediaId: string | null;
   chairmanName?: string | null;
   chairmanSignatureMediaId?: string | null;
+  backgroundImageMediaId?: string | null;
+  backgroundOpacity?: number;
 }
 
 export interface ContactInfoSetting {
@@ -84,6 +86,9 @@ export interface PublicSettingsPayload {
     chairmanName?: string | null;
     chairmanSignatureMediaId?: string | null;
     chairmanSignatureUrl?: string | null;
+    backgroundImageMediaId?: string | null;
+    backgroundImageUrl?: string | null;
+    backgroundOpacity?: number;
   };
   contact_info: ContactInfoSetting;
   social_links: SocialLinksSetting;

@@ -193,6 +193,31 @@ export const AdmissionArchiveStatus = {
 export type AdmissionArchiveStatus = (typeof AdmissionArchiveStatus)[keyof typeof AdmissionArchiveStatus]
 
 
+export const ArchiveOperationType = {
+  ARCHIVE: 'ARCHIVE',
+  EXACT_RESTORE: 'EXACT_RESTORE',
+  READMISSION_RESTORE: 'READMISSION_RESTORE',
+  B2_CLEANUP: 'B2_CLEANUP',
+  RECONCILE: 'RECONCILE'
+} as const
+
+export type ArchiveOperationType = (typeof ArchiveOperationType)[keyof typeof ArchiveOperationType]
+
+
+export const ArchiveOperationStatus = {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  ARCHIVED: 'ARCHIVED',
+  RESTORE_PENDING: 'RESTORE_PENDING',
+  RESTORED: 'RESTORED',
+  CLEANUP_PENDING: 'CLEANUP_PENDING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED'
+} as const
+
+export type ArchiveOperationStatus = (typeof ArchiveOperationStatus)[keyof typeof ArchiveOperationStatus]
+
+
 export const EmailCampaignStatus = {
   DRAFT: 'DRAFT',
   PENDING: 'PENDING',
