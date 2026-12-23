@@ -27,11 +27,6 @@ export function SiteBackgroundLayer({
   const [defaultFailed, setDefaultFailed] = React.useState(false);
 
   const customUrl = imageUrl?.trim() || null;
-
-  React.useEffect(() => {
-    setFailedUrl((prev) => (prev && prev !== customUrl ? null : prev));
-  }, [customUrl]);
-
   const isCustomActive = Boolean(customUrl && failedUrl !== customUrl);
   const activeSrc = isCustomActive
     ? customUrl
