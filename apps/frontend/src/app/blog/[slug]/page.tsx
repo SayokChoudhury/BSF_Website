@@ -94,8 +94,8 @@ async function BlogArticleContent({
   const publishedLabel = formatDate(article.publishedAt);
 
   return (
-    <div className="bg-[#F8FAF9]">
-      <section className="border-b border-[#D8E3E1]/80 bg-gradient-to-b from-[#EEF4F3]/60 to-[#F8FAF9]/40 backdrop-blur-[1px]">
+    <div>
+      <section className="border-b border-[#D8E3E1]/80 bg-gradient-to-b from-[#EEF4F3]/35 to-[#F8FAF9]/15">
         <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-14 lg:px-10">
           <nav aria-label="Breadcrumb" className="mb-5">
             <Link

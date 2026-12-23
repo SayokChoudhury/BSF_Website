@@ -79,7 +79,7 @@ async function HomeContent() {
   const contactDetails = resolveContactDetails(settings.contact_info);
 
   return (
-    <div className="bg-[#F8FAF9]">
+    <div>
       <HomeHeroAndIntro
         heroSection={sections.get("hero")}
         introSection={sections.get("introduction")}
@@ -131,7 +131,7 @@ async function HomeContent() {
 
 function HomeFallbackShell() {
   return (
-    <div className="bg-[#F8FAF9]">
+    <div>
       <HomeHeroAndIntro
         establishedYear={FALLBACK_PUBLIC_SETTINGS.site_identity.establishedYear}
       />
