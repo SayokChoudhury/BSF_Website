@@ -625,9 +625,12 @@ export function TestimonialsAdminPage() {
 
               {publishBlockedNoConsent ? (
                 <Alert variant="warning">
-                  <strong>Publish Disabled Pending Consent:</strong> Tick{' '}
-                  <em>Written Consent Documented</em> below to enable
-                  publishing. Drafts without documented consent remain private.
+                  <span>
+                    <strong>Publish Disabled Pending Consent:</strong> Tick{' '}
+                    <em>Written Consent Documented</em> below to enable
+                    publishing. Drafts without documented consent remain
+                    private.
+                  </span>
                 </Alert>
               ) : null}
 

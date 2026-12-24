@@ -777,9 +777,12 @@ export function BlogAdminPage() {
 
               {medicalPublishBlocked ? (
                 <Alert variant="warning">
-                  <strong>Publish Disabled Pending Medical Review:</strong>{' '}
-                  Articles marked as <em>Medical / Clinical Topic</em> cannot be
-                  published unless <em>Medically Reviewed</em> is ticked below.
+                  <span>
+                    <strong>Publish Disabled Pending Medical Review:</strong>{' '}
+                    Articles marked as <em>Medical / Clinical Topic</em> cannot
+                    be published unless <em>Medically Reviewed</em> is ticked
+                    below.
+                  </span>
                 </Alert>
               ) : null}
 

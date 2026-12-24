@@ -388,7 +388,9 @@ export function ArchiveOperationsHistoryPage() {
 
             {selectedDetail.failureReason ? (
               <Alert variant="destructive">
-                <strong>Failure Reason:</strong> {selectedDetail.failureReason}
+                <span>
+                  <strong>Failure Reason:</strong> {selectedDetail.failureReason}
+                </span>
               </Alert>
             ) : null}
 

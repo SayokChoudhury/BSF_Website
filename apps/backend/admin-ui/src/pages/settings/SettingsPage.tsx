@@ -949,12 +949,14 @@ export function SettingsPage() {
               {activeTab === 'contact_info' ? (
                 <div className="space-y-5">
                   <Alert variant="info">
-                    Verified telephone numbers, WhatsApp, email, office hours,
-                    and location details saved here populate the Site Header,
-                    Footer, Homepage Contact Summary tiles,{' '}
-                    <code>/contact</code>, and <code>/enquire</code>. Entries
-                    starting with <code>[PLACEHOLDER</code> stay hidden on the
-                    public website until replaced.
+                    <span>
+                      Verified telephone numbers, WhatsApp, email, office hours,
+                      and location details saved here populate the Site Header,
+                      Footer, Homepage Contact Summary tiles,{' '}
+                      <code>/contact</code>, and <code>/enquire</code>. Entries
+                      starting with <code>[PLACEHOLDER</code> stay hidden on
+                      the public website until replaced.
+                    </span>
                   </Alert>
 
                   <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] px-3.5 py-2.5 text-xs">
@@ -1131,7 +1133,8 @@ export function SettingsPage() {
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
+                              size="icon"
+                              className="h-10 w-10 shrink-0"
                               aria-label="Remove phone number"
                               onClick={() =>
                                 setContactInfo((prev) => ({

@@ -250,6 +250,7 @@ export function EmailDeliveryLogsPage() {
               type="button"
               size="sm"
               variant="outline"
+              className="h-9"
               onClick={() => {
                 setPage(1);
                 void loadLogs();

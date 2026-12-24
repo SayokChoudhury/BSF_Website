@@ -726,10 +726,13 @@ export function GalleryAdminPage() {
 
               {publishDisabledNoConsent ? (
                 <Alert variant="warning">
-                  <strong>Publish Disabled Pending Consent:</strong> Gallery
-                  items require informed-consent verification before appearing on
-                  the public website. Tick{' '}
-                  <em>Informed Consent Verified</em> below to enable publishing.
+                  <span>
+                    <strong>Publish Disabled Pending Consent:</strong> Gallery
+                    items require informed-consent verification before appearing
+                    on the public website. Tick{' '}
+                    <em>Informed Consent Verified</em> below to enable
+                    publishing.
+                  </span>
                 </Alert>
               ) : null}
 

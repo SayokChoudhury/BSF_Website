@@ -781,9 +781,11 @@ export function AdmissionsPage() {
       {notice ? <Alert variant="success">{notice}</Alert> : null}
       {selectedRecord?.needsDateReview ? (
         <Alert variant="warning">
-          <strong>NEEDS_REVIEW:</strong>{' '}
-          {selectedRecord.dateReviewNote ||
-            'Legacy admission/discharge dates require clinical verification. Open Edit Dossier to confirm valid dates.'}
+          <span>
+            <strong>NEEDS_REVIEW:</strong>{' '}
+            {selectedRecord.dateReviewNote ||
+              'Legacy admission/discharge dates require clinical verification. Open Edit Dossier to confirm valid dates.'}
+          </span>
         </Alert>
       ) : null}
 
@@ -955,11 +957,19 @@ export function AdmissionsPage() {
                           field.fullWidth && 'sm:col-span-2 lg:col-span-3',
                         )}
                       >
-                        <Label htmlFor={`adm-${field.key}`}>
-                          {field.label}
-                          {field.requiredOnCreate ? (
-                            <span className="text-[#BA1A1A]"> *</span>
-                          ) : null}
+                        <Label
+                          htmlFor={`adm-${field.key}`}
+                          className={cn(
+                            !field.fullWidth &&
+                              'leading-snug sm:flex sm:min-h-[2rem] sm:items-end',
+                          )}
+                        >
+                          <span>
+                            {field.label}
+                            {field.requiredOnCreate ? (
+                              <span className="text-[#BA1A1A]"> *</span>
+                            ) : null}
+                          </span>
                         </Label>
                         {field.inputType === 'textarea' ? (
                           <textarea
@@ -1488,7 +1498,6 @@ export function AdmissionsPage() {
                   </div>
                   <Button
                     type="button"
-                    size="sm"
                     disabled={guardianBusy || guardianActionInput.trim().length < 3}
                     onClick={() => {
                       void (async () => {
@@ -1547,7 +1556,6 @@ export function AdmissionsPage() {
                   </div>
                   <Button
                     type="button"
-                    size="sm"
                     variant={
                       selectedRecord.statementEmailExcluded
                         ? 'default'
@@ -1629,7 +1637,6 @@ export function AdmissionsPage() {
                   </div>
                   <Button
                     type="button"
-                    size="sm"
                     disabled={
                       guardianBusy ||
                       !dischargeDateInput ||

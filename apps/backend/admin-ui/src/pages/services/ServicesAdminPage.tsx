@@ -819,11 +819,13 @@ export function ServicesAdminPage() {
 
               {clinicalPublishBlocked ? (
                 <Alert variant="warning">
-                  <strong>Clinical Review Required:</strong> You checked{' '}
-                  <em>Clinical / Medical Programme</em> without confirming{' '}
-                  <em>Clinical Review Confirmed</em>. This service can be saved
-                  as a draft, but publishing is blocked until clinical review is
-                  confirmed.
+                  <span>
+                    <strong>Clinical Review Required:</strong> You checked{' '}
+                    <em>Clinical / Medical Programme</em> without confirming{' '}
+                    <em>Clinical Review Confirmed</em>. This service can be
+                    saved as a draft, but publishing is blocked until clinical
+                    review is confirmed.
+                  </span>
                 </Alert>
               ) : null}
 

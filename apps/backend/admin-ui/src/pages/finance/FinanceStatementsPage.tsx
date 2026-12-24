@@ -650,10 +650,9 @@ export function FinanceStatementsPage() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={() => void loadStatements()}
               >
-                <Search className="h-3.5 w-3.5" />
+                <Search className="h-4 w-4" />
                 <span>Filter</span>
               </Button>
             </div>

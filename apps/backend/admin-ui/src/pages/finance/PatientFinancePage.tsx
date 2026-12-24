@@ -876,7 +876,6 @@ export function PatientFinancePage() {
             ) : null}
             <Button
               type="button"
-              size="sm"
               disabled={loadingAdHocPreview}
               onClick={() => {
                 void (async () => {
@@ -1006,10 +1005,12 @@ export function PatientFinancePage() {
                     {linkedPatientInfo ? (
                       linkedPatientInfo.statementEmailExcluded ? (
                         <Alert variant="warning">
-                          Guardian statement email delivery is{' '}
-                          <strong>excluded</strong> for this patient. Update
-                          guardian preferences in the Admission Dossier before
-                          emailing statements.
+                          <span>
+                            Guardian statement email delivery is{' '}
+                            <strong>excluded</strong> for this patient. Update
+                            guardian preferences in the Admission Dossier before
+                            emailing statements.
+                          </span>
                         </Alert>
                       ) : !linkedPatientInfo.guardianEmail?.trim() ||
                         !linkedPatientInfo.guardianEmailVerified ? (
@@ -1037,12 +1038,15 @@ export function PatientFinancePage() {
                       ) : null
                     ) : canViewAdmissions && linkedPatientSummary ? (
                       <Alert variant="info">
-                        <strong>Clinical Dossier Archived:</strong> This patient
-                        is not in active Admissions. Transaction updates here
-                        are saved in PostgreSQL only; the Backblaze B2 finance
-                        archive (<code>finance-ledger.json.enc</code>) updates
-                        and merges automatically when settled retention cleanup
-                        runs.
+                        <span>
+                          <strong>Clinical Dossier Archived:</strong> This
+                          patient is not in active Admissions. Transaction
+                          updates here are saved in PostgreSQL only; the
+                          Backblaze B2 finance archive (
+                          <code>finance-ledger.json.enc</code>) updates and
+                          merges automatically when settled retention cleanup
+                          runs.
+                        </span>
                       </Alert>
                     ) : null}
                   </div>
@@ -1269,7 +1273,7 @@ export function PatientFinancePage() {
                   </div>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
                   <div className="space-y-1.5">
                     <Label htmlFor="tx-status-select">Transaction Status</Label>
                     <select
@@ -1294,7 +1298,7 @@ export function PatientFinancePage() {
                     </select>
                   </div>
 
-                  <div className="flex items-center gap-2.5 rounded-md border border-[#D8E3E1] bg-[#F8FAF9] px-3.5 py-2.5 sm:mt-6">
+                  <div className="flex min-h-10 items-center gap-2.5 rounded-md border border-[#D8E3E1] bg-[#F8FAF9] px-3.5 py-2">
                     <input
                       id="tx-settled"
                       type="checkbox"
@@ -1691,9 +1695,11 @@ export function PatientFinancePage() {
               </Card>
               {dashboard.patient.statementEmailExcluded ? (
                 <Alert variant="warning">
-                  Guardian email delivery is <strong>excluded</strong> for{' '}
-                  {dashboard.patient.patientName}. Statement emails will not be
-                  dispatched unless re-enabled in the Admission Dossier.
+                  <span>
+                    Guardian email delivery is <strong>excluded</strong> for{' '}
+                    {dashboard.patient.patientName}. Statement emails will not
+                    be dispatched unless re-enabled in the Admission Dossier.
+                  </span>
                 </Alert>
               ) : !dashboard.patient.guardianEmail?.trim() ||
                 !dashboard.patient.guardianEmailVerified ? (

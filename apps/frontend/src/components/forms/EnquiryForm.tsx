@@ -326,14 +326,16 @@ export function EnquiryForm({
           </div>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           {/* Phone */}
           <div className="space-y-1.5">
             <label
               htmlFor="enquiry-phone"
-              className="block text-sm font-semibold text-[#1A2423]"
+              className="block text-sm font-semibold leading-snug text-[#1A2423] sm:flex sm:min-h-[2.5rem] sm:items-end"
             >
-              Phone Number <span aria-hidden="true">*</span>
+              <span>
+                Phone Number <span aria-hidden="true">*</span>
+              </span>
             </label>
             <input
               id="enquiry-phone"
@@ -362,14 +364,16 @@ export function EnquiryForm({
           <div className="space-y-1.5">
             <label
               htmlFor="enquiry-email"
-              className="block text-sm font-semibold text-[#1A2423]"
+              className="block text-sm font-semibold leading-snug text-[#1A2423] sm:flex sm:min-h-[2.5rem] sm:items-end"
             >
-              Email Address{" "}
-              {preferredMethod === "EMAIL" ? (
-                <span aria-hidden="true">*</span>
-              ) : (
-                <span className="font-normal text-[#4A5D5B]">(optional)</span>
-              )}
+              <span>
+                Email Address{" "}
+                {preferredMethod === "EMAIL" ? (
+                  <span aria-hidden="true">*</span>
+                ) : (
+                  <span className="font-normal text-[#4A5D5B]">(optional)</span>
+                )}
+              </span>
             </label>
             <input
               id="enquiry-email"
@@ -395,14 +399,16 @@ export function EnquiryForm({
           </div>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           {/* Preferred Contact Method */}
           <div className="space-y-1.5">
             <label
               htmlFor="enquiry-contact-method"
-              className="block text-sm font-semibold text-[#1A2423]"
+              className="block text-sm font-semibold leading-snug text-[#1A2423] sm:flex sm:min-h-[2.5rem] sm:items-end"
             >
-              Preferred Contact Method <span aria-hidden="true">*</span>
+              <span>
+                Preferred Contact Method <span aria-hidden="true">*</span>
+              </span>
             </label>
             <select
               id="enquiry-contact-method"
@@ -438,9 +444,11 @@ export function EnquiryForm({
           <div className="space-y-1.5">
             <label
               htmlFor="enquiry-category"
-              className="block text-sm font-semibold text-[#1A2423]"
+              className="block text-sm font-semibold leading-snug text-[#1A2423] sm:flex sm:min-h-[2.5rem] sm:items-end"
             >
-              Enquiry Category <span aria-hidden="true">*</span>
+              <span>
+                Enquiry Category <span aria-hidden="true">*</span>
+              </span>
             </label>
             <select
               id="enquiry-category"
