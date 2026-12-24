@@ -8,7 +8,9 @@ import {
   decryptArchiveBuffer,
   parseAdmissionArchiveEncryptionKey,
 } from '../../src/infrastructure/backup/admission-archive-crypto.util.js';
+import { computeFinanceSummary } from '../../src/modules/finance/finance-summary.util.js';
 import {
+  hasUnappliedAdvanceCredit,
   purgeExpiredFinanceB2Archives,
   resolveFinanceB2ArchiveRetentionMonths,
   runFinanceRetentionCleanup,
@@ -16,7 +18,7 @@ import {
 import type { WorkerPrismaService } from '../../src/workers/worker-prisma.service.js';
 
 describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup', () => {
-  it('enforces DRY_RUN=true default, permits advance > 0, skips pending dues, clears in-flight PDFs automatically after B2 export, and preserves audit_logs', async () => {
+  it('enforces DRY_RUN=true default, skips unapplied advance > 0 and pending dues, archives settled BILL+PAYMENT ledgers, clears in-flight PDFs automatically after B2 export, and preserves audit_logs', async () => {
     const encKey = parseAdmissionArchiveEncryptionKey('f'.repeat(64));
     const uploadedArchives: Array<{ key: string; buffer: Buffer; sha: string }> = [];
     const deletedPdfObjects: Array<{ bucket: string; key: string }> = [];
@@ -71,7 +73,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
           },
         ],
       },
-      // 2. Eligible: Has unused Advance > 0, zero pending dues
+      // 2. Skip: Has unapplied unused Advance > 0 (must remain live in PostgreSQL until refunded/applied)
       {
         id: 'prof-advance',
         patientId: 'BSF-PAT-2026-0002',
@@ -86,6 +88,33 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
             id: 'tx-3',
             transactionType: 'ADVANCE',
             transactionAmountInr: '1200.00',
+            status: 'COMPLETED',
+          },
+        ],
+        statements: [],
+        emailDeliveries: [],
+      },
+      // 2b. Eligible: Fully settled COMPLETED BILL + matching COMPLETED PAYMENT (no unapplied advance)
+      {
+        id: 'prof-settled-paid',
+        patientId: 'BSF-PAT-2026-0008',
+        patientName: 'Settled Paid Patient',
+        admissionStatus: 'Discharged',
+        admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+        lastSettledCutoffAt: null,
+        admissions: [],
+        transactions: [
+          {
+            id: 'tx-8a',
+            transactionType: 'BILL',
+            transactionAmountInr: '5000.00',
+            status: 'COMPLETED',
+          },
+          {
+            id: 'tx-8b',
+            transactionType: 'PAYMENT',
+            transactionAmountInr: '5000.00',
             status: 'COMPLETED',
           },
         ],
@@ -258,7 +287,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
     expect(dry.eligibleCount).toBe(3);
     expect(dry.cleanedCount).toBe(0);
     expect(dry.clearedPdfObjectsCount).toBe(2);
-    expect(dry.skippedUnsettledOrAdvanceCount).toBe(1);
+    expect(dry.skippedUnsettledOrAdvanceCount).toBe(2);
     expect(dry.skippedActiveQueueOrPdfCount).toBe(1);
     expect(uploadedArchives).toHaveLength(0);
     expect(deletedPdfObjects).toHaveLength(0);
@@ -313,7 +342,7 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
     expect(execRun.cleanedCount).toBe(3);
     expect(execRun.clearedPdfObjectsCount).toBe(2);
     expect(execRun.failedCount).toBe(0);
-    expect(execRun.skippedUnsettledOrAdvanceCount).toBe(1);
+    expect(execRun.skippedUnsettledOrAdvanceCount).toBe(2);
     expect(execRun.skippedActiveQueueOrPdfCount).toBe(1);
     expect(uploadedArchives).toHaveLength(3);
     expect(uploadedArchives[0]?.key).toBe(
@@ -329,30 +358,32 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         key: 'invoices/preprod/2026/08/Ready_Pdf_Patient_BSF-PAT-2026-0003/discharge-settlement.pdf',
       },
     ]);
-    const decryptedAdvance = JSON.parse(
+    const decryptedSettledPaid = JSON.parse(
       decryptArchiveBuffer(
         uploadedArchives[1]!.buffer,
         encKey,
         uploadedArchives[1]!.sha,
       ).toString('utf8'),
-    ) as { profile: { patientId: string }; financeSummary: { advanceInr: number } };
-    expect(decryptedAdvance.profile.patientId).toBe('BSF-PAT-2026-0002');
-    expect(decryptedAdvance.financeSummary.advanceInr).toBe(1200);
+    ) as { profile: { patientId: string }; financeSummary: { completedBilledInr: number; completedPaidInr: number } };
+    expect(decryptedSettledPaid.profile.patientId).toBe('BSF-PAT-2026-0008');
+    expect(decryptedSettledPaid.financeSummary.completedBilledInr).toBe(5000);
+    expect(decryptedSettledPaid.financeSummary.completedPaidInr).toBe(5000);
     expect(deletedDeliveryNames).toEqual([
       'Eligible Patient',
-      'Advance Patient',
+      'Settled Paid Patient',
       'Ready Pdf Patient',
     ]);
     expect(deletedStatementNames).toEqual([
       'Eligible Patient',
-      'Advance Patient',
+      'Settled Paid Patient',
       'Ready Pdf Patient',
     ]);
     expect(deletedTransactionNames).toEqual([
       'Eligible Patient',
-      'Advance Patient',
+      'Settled Paid Patient',
       'Ready Pdf Patient',
     ]);
+    expect(deletedTransactionNames).not.toContain('Advance Patient');
   });
 
   it('purges expired B2 finance archives past 24 months (IST), protects clinical archives/, enforces env isolation, and skips active readmissions', async () => {
@@ -600,5 +631,92 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
     expect(corruptRun.cleanedCount).toBe(0);
     expect(deletedTxNames.length).toBe(beforeDeleteCount);
     expect(store.get(key)!.toString('utf8')).toBe('corrupt-bytes');
+  });
+
+  it('distinguishes true unapplied advance credit from fully settled BILL + PAYMENT ledgers', () => {
+    // Fully settled completed bill + matching payment -> NOT an unused advance
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'BILL', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+          { transactionType: 'PAYMENT', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+        ]),
+      ),
+    ).toBe(false);
+
+    // Completed bill + payment + internal expense -> NOT an unused advance
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'BILL', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+          { transactionType: 'PAYMENT', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+          { transactionType: 'EXPENSE', transactionAmountInr: '1500.00', status: 'COMPLETED' },
+        ]),
+      ),
+    ).toBe(false);
+
+    // Completed bill + partial payment + matching adjustment -> NOT an unused advance
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'BILL', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+          { transactionType: 'PAYMENT', transactionAmountInr: '3000.00', status: 'COMPLETED' },
+          { transactionType: 'ADJUSTMENT', transactionAmountInr: '2000.00', status: 'COMPLETED' },
+        ]),
+      ),
+    ).toBe(false);
+
+    // Unapplied advance -> TRUE unused advance
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'ADVANCE', transactionAmountInr: '1200.00', status: 'COMPLETED' },
+        ]),
+      ),
+    ).toBe(true);
+
+    // Advance fully refunded -> NOT an unused advance
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'ADVANCE', transactionAmountInr: '1200.00', status: 'COMPLETED' },
+          { transactionType: 'REFUND', transactionAmountInr: '1200.00', status: 'COMPLETED' },
+        ]),
+      ),
+    ).toBe(false);
+
+    // Overpayment above bill -> TRUE unused advance
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'BILL', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+          { transactionType: 'ADVANCE', transactionAmountInr: '6200.00', status: 'COMPLETED' },
+        ]),
+      ),
+    ).toBe(true);
+
+    // Pending bill with overpayment -> TRUE unused advance
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'BILL', transactionAmountInr: '16000.00', status: 'PENDING' },
+          { transactionType: 'PAYMENT', transactionAmountInr: '20000.00', status: 'COMPLETED' },
+        ]),
+        [
+          { transactionType: 'BILL', status: 'PENDING' },
+          { transactionType: 'PAYMENT', status: 'COMPLETED' },
+        ],
+      ),
+    ).toBe(true);
+
+    // Standalone PAYMENT with no BILL and no ADVANCE (e.g. settling an already-archived bill)
+    expect(
+      hasUnappliedAdvanceCredit(
+        computeFinanceSummary([
+          { transactionType: 'PAYMENT', transactionAmountInr: '5000.00', status: 'COMPLETED' },
+        ]),
+        [{ transactionType: 'PAYMENT', status: 'COMPLETED' }],
+      ),
+    ).toBe(false);
   });
 });

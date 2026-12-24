@@ -179,8 +179,55 @@ export function buildFinanceRetentionArchiveKey(input: {
 }
 
 /**
+ * Detects true unapplied advance credit (payments/advances/adjustments exceeding
+ * completed + pending bills and refunds).
+ *
+ * - Distinguishes real unused advance credit from fully settled ledgers where
+ *   `COMPLETED BILL + COMPLETED PAYMENT` cancel out (since `computeFinanceSummary`
+ *   excludes completed bills from `rawNetDuePaise`).
+ * - Standalone `PAYMENT` rows with zero `BILL` and zero `ADVANCE` rows (e.g. late
+ *   payments recorded for an already-archived billing cycle) remain eligible for
+ *   archival/merge so existing retention merge workflows do not stall.
+ */
+export function hasUnappliedAdvanceCredit(
+  summary: ReturnType<typeof computeFinanceSummary>,
+  transactions?: ReadonlyArray<{
+    transactionType: string;
+    status: string;
+  }>,
+): boolean {
+  if (summary.advanceInr <= 0) {
+    return false;
+  }
+  if (transactions) {
+    const hasAdvanceTx = transactions.some(
+      (tx) =>
+        tx.transactionType === 'ADVANCE' && tx.status === 'COMPLETED',
+    );
+    const hasAnyBill = transactions.some(
+      (tx) =>
+        tx.transactionType === 'BILL' &&
+        (tx.status === 'COMPLETED' || tx.status === 'PENDING'),
+    );
+    if (!hasAdvanceTx && !hasAnyBill) {
+      return false;
+    }
+  }
+  const toPaise = (inr: number) => Math.round(inr * 100);
+  const pendingBilledPaise =
+    toPaise(summary.pendingTotalInr) - toPaise(summary.pendingPaymentsInr);
+  const unappliedAdvancePaise =
+    toPaise(summary.completedPaidInr) +
+    toPaise(summary.completedAdjustmentsInr) -
+    toPaise(summary.completedBilledInr) -
+    pendingBilledPaise -
+    toPaise(summary.refundedTotalInr);
+  return unappliedAdvancePaise > 0;
+}
+
+/**
  * Retention cleanup rule: For Discharged patient finance profiles >= 3 calendar months (IST)
- * post-discharge with zero pending dues (advance credit > 0 is permitted), exports & AES-256-GCM
+ * post-discharge with zero pending dues and zero unapplied advance credit, exports & AES-256-GCM
  * encrypts the complete finance ledger to private Backblaze B2 FIRST and verifies checksum,
  * then automatically deletes any remaining/in-flight statement PDFs from private object storage,
  * and finally cleans PostgreSQL finance rows (including in-flight invoice/email jobs) while
@@ -278,8 +325,14 @@ export async function runFinanceRetentionCleanup(
     }
 
     const financeSummary = computeFinanceSummary(profile.transactions);
-    // Only pending dues block cleanup; unused advance credit (> 0) is permitted.
-    if (financeSummary.balanceDueInr > 0 || financeSummary.pendingCount > 0) {
+    // Skip profiles with pending dues, pending items, or unapplied advance credit so
+    // their full financial history remains live in PostgreSQL until settled/refunded.
+    // (Fully settled ledgers with matching COMPLETED BILL + PAYMENT are still eligible.)
+    if (
+      financeSummary.balanceDueInr > 0 ||
+      financeSummary.pendingCount > 0 ||
+      hasUnappliedAdvanceCredit(financeSummary, profile.transactions)
+    ) {
       summary.skippedUnsettledOrAdvanceCount += 1;
       continue;
     }
