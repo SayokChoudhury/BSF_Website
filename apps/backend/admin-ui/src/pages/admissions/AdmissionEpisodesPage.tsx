@@ -159,53 +159,43 @@ export function AdmissionEpisodesPage() {
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Card className="border-[#D8E3E1]">
-          <CardContent className="p-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="h-full border-[#D8E3E1]">
+          <CardContent className="flex h-full flex-col items-center justify-between p-4 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
               Total Episodes
             </p>
-            <p className="mt-1 text-2xl font-bold text-[#1E5F5B] tabular-nums">
+            <p className="mt-2 text-2xl font-bold text-[#1E5F5B] tabular-nums">
               {summary.totalEpisodes}
             </p>
           </CardContent>
         </Card>
-        <Card className="border-[#D8E3E1]">
-          <CardContent className="p-4">
+        <Card className="h-full border-[#D8E3E1]">
+          <CardContent className="flex h-full flex-col items-center justify-between p-4 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
               Current Active
             </p>
-            <p className="mt-1 text-2xl font-bold text-[#1E5F5B] tabular-nums">
+            <p className="mt-2 text-2xl font-bold text-[#1E5F5B] tabular-nums">
               {summary.activeEpisodes}
             </p>
           </CardContent>
         </Card>
-        <Card className="border-[#D8E3E1]">
-          <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
-              Previous / Historical
-            </p>
-            <p className="mt-1 text-2xl font-bold text-[#191C1C] tabular-nums">
-              {summary.historicalEpisodes}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-[#D8E3E1]">
-          <CardContent className="p-4">
+        <Card className="h-full border-[#D8E3E1]">
+          <CardContent className="flex h-full flex-col items-center justify-between p-4 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
               Readmitted / Multi-Episode Patients
             </p>
-            <p className="mt-1 text-2xl font-bold text-[#1E5F5B] tabular-nums">
+            <p className="mt-2 text-2xl font-bold text-[#1E5F5B] tabular-nums">
               {summary.multiEpisodePatients}
             </p>
           </CardContent>
         </Card>
-        <Card className="border-[#D8E3E1]">
-          <CardContent className="p-4">
+        <Card className="h-full border-[#D8E3E1]">
+          <CardContent className="flex h-full flex-col items-center justify-between p-4 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4A5D5B]">
               Archived Patient Episodes
             </p>
-            <p className="mt-1 text-2xl font-bold text-[#191C1C] tabular-nums">
+            <p className="mt-2 text-2xl font-bold text-[#191C1C] tabular-nums">
               {summary.archivedPatientEpisodes}
             </p>
           </CardContent>
