@@ -817,14 +817,14 @@ export function AdmissionsPage() {
                     {section.badge}
                   </Badge>
                 </CardHeader>
-                <CardContent className="grid gap-4 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+                <CardContent className="grid items-start gap-4 pt-5 sm:grid-cols-2 xl:grid-cols-3">
                   {section.id === 'admission' &&
                   editingFromDossier &&
                   formValues.admissionStatus.trim().toLowerCase() ===
                     'discharged' &&
                   linkedFinanceSummary &&
                   linkedFinanceSummary.balanceDueInr > 0 ? (
-                    <div className="sm:col-span-2 lg:col-span-3">
+                    <div className="sm:col-span-2 xl:col-span-3">
                       <Alert variant="destructive">
                         This patient has pending outstanding dues of ₹
                         {linkedFinanceSummary.balanceDueInr.toLocaleString(
@@ -840,7 +840,7 @@ export function AdmissionsPage() {
                     </div>
                   ) : null}
                   {section.id === 'personal' ? (
-                    <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                    <div className="sm:col-span-2 xl:col-span-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-3.5">
                           <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#D8E3E1] bg-white">
@@ -954,14 +954,14 @@ export function AdmissionsPage() {
                         key={field.key}
                         className={cn(
                           'space-y-1.5',
-                          field.fullWidth && 'sm:col-span-2 lg:col-span-3',
+                          field.fullWidth && 'sm:col-span-2 xl:col-span-3',
                         )}
                       >
                         <Label
                           htmlFor={`adm-${field.key}`}
                           className={cn(
                             !field.fullWidth &&
-                              'leading-snug sm:flex sm:min-h-[2rem] sm:items-end',
+                              'leading-tight sm:flex sm:min-h-[2.25rem] sm:items-end',
                           )}
                         >
                           <span>
@@ -1026,7 +1026,7 @@ export function AdmissionsPage() {
                     );
                   })}
                   {section.id === 'discharge' ? (
-                    <div className="sm:col-span-2 lg:col-span-3 space-y-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                    <div className="sm:col-span-2 xl:col-span-3 space-y-3 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <Label>Previous Treatment Periods</Label>
@@ -1083,7 +1083,7 @@ export function AdmissionsPage() {
                                   <Trash2 className="h-4 w-4 text-[#BA1A1A]" />
                                 </Button>
                               </div>
-                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
                                 <div className="space-y-1">
                                   <Label htmlFor={`adm-prev-adm-${idx}`}>
                                     Previous Admission Date
