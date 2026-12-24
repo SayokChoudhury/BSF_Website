@@ -62,16 +62,6 @@ import type {
 const SELECT_CLASSES =
   'h-10 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
 
-// Detect full browser reload once per page load so ledger/search results start cleared on F5/reload
-let pendingBrowserReloadClear =
-  typeof window !== 'undefined' &&
-  (window.performance
-    ?.getEntriesByType?.('navigation')
-    ?.some(
-      (entry) => (entry as PerformanceNavigationTiming).type === 'reload',
-    ) ??
-    false);
-
 const TEXTAREA_CLASSES =
   'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15';
 
@@ -172,26 +162,19 @@ export function PatientFinancePage() {
   const canPreviewStatements = hasPermission('finance:statements:read');
   const canViewAdmissions = hasPermission('admission:read');
 
-  const initialReloadRef = React.useRef<boolean | null>(null);
-  if (initialReloadRef.current === null) {
-    initialReloadRef.current = pendingBrowserReloadClear;
-    pendingBrowserReloadClear = false;
-  }
-  const startedFromReload = initialReloadRef.current;
-
   // Search / filter state
   const [autocompleteValue, setAutocompleteValue] = React.useState(
-    !startedFromReload && activePatientName ? activePatientName : '',
+    activePatientName ?? '',
   );
   const [appliedSearch, setAppliedSearch] = React.useState('');
   const [fromDate, setFromDate] = React.useState('');
   const [toDate, setToDate] = React.useState('');
 
-  const [hasSearched, setHasSearched] = React.useState(
-    () => !startedFromReload && Boolean(activePatientName),
+  const [hasSearched, setHasSearched] = React.useState(() =>
+    Boolean(activePatientName),
   );
   const [patientLedgerSearchActive, setPatientLedgerSearchActive] =
-    React.useState(() => !startedFromReload && Boolean(activePatientName));
+    React.useState(() => Boolean(activePatientName));
   const [dashboard, setDashboard] =
     React.useState<PatientFinanceDashboardResponse | null>(null);
   const [globalList, setGlobalList] = React.useState<FinanceTransactionView[]>([]);

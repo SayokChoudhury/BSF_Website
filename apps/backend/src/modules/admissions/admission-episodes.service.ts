@@ -4,7 +4,12 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { AdmissionArchiveStatus, Prisma } from '../../generated/prisma/client.js';
+import {
+  AdmissionArchiveStatus,
+  EmailDeliveryStatus,
+  JobQueueStatus,
+  Prisma,
+} from '../../generated/prisma/client.js';
 import {
   ARCHIVE_ENCRYPTION_KEY_ID,
   ARCHIVE_FORMAT_VERSION,
@@ -27,6 +32,7 @@ import {
   buildPreviousTreatmentPeriodsFromEpisodes,
   computeInclusiveDays,
   extractEpisodeFieldsFromPatientRecord,
+  extractPatientAdmissionPatchFromSnapshot,
   findOverlappingEpisode,
   formatEpisodeOverlapMessage,
   normalizeClinicalSnapshot,
@@ -600,11 +606,16 @@ export class AdmissionEpisodesService {
             : null
           : existing.totalTreatmentDays;
 
+    const normalizedSnapshot =
+      input.clinicalSnapshotJson !== undefined &&
+      input.clinicalSnapshotJson !== null
+        ? normalizeClinicalSnapshot(input.clinicalSnapshotJson)
+        : null;
     const mergedSnapshot =
       input.clinicalSnapshotJson !== undefined
         ? input.clinicalSnapshotJson === null
           ? Prisma.DbNull
-          : (normalizeClinicalSnapshot(input.clinicalSnapshotJson) as unknown as Prisma.InputJsonValue)
+          : (normalizedSnapshot as unknown as Prisma.InputJsonValue)
         : undefined;
 
     await this.prisma.$transaction(async (tx) => {
@@ -673,14 +684,22 @@ export class AdmissionEpisodesService {
 
       const activeAdmission = await tx.patientAdmission.findFirst({
         where: { patientAccountId: existing.patientAccountId },
-        select: { patientName: true, currentEpisodeId: true },
+        select: { patientName: true, currentEpisodeId: true, guardianEmail: true },
       });
 
       if (activeAdmission) {
         if (activeAdmission.currentEpisodeId === existing.id) {
+          const snapshotPatch =
+            extractPatientAdmissionPatchFromSnapshot(normalizedSnapshot);
+          const didGuardianEmailChange =
+            Object.prototype.hasOwnProperty.call(snapshotPatch, 'guardianEmail') &&
+            (snapshotPatch.guardianEmail ?? null) !==
+              (activeAdmission.guardianEmail ?? null);
+
           await tx.patientAdmission.update({
             where: { patientName: activeAdmission.patientName },
             data: {
+              ...snapshotPatch,
               ...(input.admissionDate !== undefined
                 ? { admissionDate: effectiveAdmissionDate }
                 : {}),
@@ -731,8 +750,40 @@ export class AdmissionEpisodesService {
               ...(input.medicationRecords !== undefined
                 ? { medicationRecords: input.medicationRecords }
                 : {}),
+              ...(didGuardianEmailChange
+                ? {
+                    guardianEmailVerified: false,
+                    guardianEmailVerifiedAt: null,
+                    guardianEmailVerificationNote: null,
+                    guardianEmailVerifiedById: null,
+                  }
+                : {}),
+              updatedById: actor.id,
             },
           });
+
+          if (
+            didGuardianEmailChange &&
+            typeof tx.emailDeliveryJob?.updateMany === 'function'
+          ) {
+            await tx.emailDeliveryJob.updateMany({
+              where: {
+                patientName: activeAdmission.patientName,
+                queueStatus: {
+                  in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY],
+                },
+                deliveryStatus: EmailDeliveryStatus.PENDING,
+              },
+              data: {
+                queueStatus: JobQueueStatus.COMPLETED,
+                deliveryStatus: EmailDeliveryStatus.CANCELLED,
+                lockedAt: null,
+                lockExpiresAt: null,
+                failureReason:
+                  'Cancelled automatically: guardian email address changed.',
+              },
+            });
+          }
         } else {
           const allEpisodes = await tx.admissionEpisode.findMany({
             where: { patientAccountId: existing.patientAccountId },

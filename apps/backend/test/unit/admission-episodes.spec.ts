@@ -19,6 +19,7 @@ import {
   buildPreviousTreatmentPeriodsFromEpisodes,
   computeInclusiveDays,
   extractEpisodeFieldsFromPatientRecord,
+  extractPatientAdmissionPatchFromSnapshot,
   findOverlappingEpisode,
   formatEpisodeOverlapMessage,
   resequencePatientEpisodes,
@@ -1071,5 +1072,151 @@ describe('Admission Episodes Utility & Service', () => {
     expect(downloadMock).not.toHaveBeenCalled();
     expect(summary.archivesScanned).toBe(0);
     expect(summary.archivesFailed).toBe(0);
+  });
+
+  it('extractPatientAdmissionPatchFromSnapshot coerces types, omits missing keys, and ignores protected metadata', () => {
+    const patch = extractPatientAdmissionPatchFromSnapshot({
+      fatherName: '  Rajesh Das  ',
+      age: '34',
+      ageAtFirstUse: '',
+      dateOfBirth: '1992-05-14',
+      initialAssessmentDate: null,
+      allergies: null,
+      patientName: 'Should Not Sync',
+      patientId: 'BSF-PAT-NOPE',
+      previousTreatmentPeriods: [],
+      guardianEmailVerified: true,
+    });
+
+    expect(patch).toEqual({
+      fatherName: 'Rajesh Das',
+      age: 34,
+      ageAtFirstUse: null,
+      dateOfBirth: new Date('1992-05-14T00:00:00.000Z'),
+      initialAssessmentDate: null,
+      allergies: null,
+    });
+    expect(patch).not.toHaveProperty('patientName');
+    expect(patch).not.toHaveProperty('patientId');
+    expect(patch).not.toHaveProperty('previousTreatmentPeriods');
+    expect(patch).not.toHaveProperty('guardianEmailVerified');
+    expect(patch).not.toHaveProperty('treatmentPlan');
+  });
+
+  it('syncs snapshot fields and resets guardian verification when editing the current episode', async () => {
+    const store = createInMemoryEpisodeStore([
+      {
+        id: 'ep-curr',
+        patientAccountId: 'acct-1',
+        patientId: 'BSF-PAT-2026-0001',
+        patientName: 'Rohan Das',
+        admissionDate: new Date('2026-01-10T00:00:00.000Z'),
+        dischargeDate: null,
+        admissionStatus: 'Admitted',
+        episodeSequence: 1,
+        isCurrentActive: true,
+        isHistorical: false,
+        source: 'LIVE_ADMISSION',
+        totalTreatmentDays: null,
+        reasonForDischarge: null,
+        assignedCounsellor: 'Dr. Sen',
+        assignedRoomBedNo: 'Room 102',
+        admissionType: 'Voluntary',
+        mainAddiction: 'Alcohol',
+        reasonForAdmission: null,
+        counsellorFinalRemarks: null,
+        doctorFinalRemarks: null,
+        followUpAppointmentDate: null,
+        aftercarePlan: null,
+        familyHandoverDetails: null,
+        medicationRecords: null,
+        clinicalSnapshotJson: {
+          fatherName: 'Old Father',
+          guardianEmail: 'old@example.com',
+        },
+        createdAt: new Date('2026-01-10T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-10T00:00:00.000Z'),
+      },
+    ]);
+
+    const patientAdmissionUpdate = vi.fn().mockResolvedValue({});
+    const emailDeliveryJobUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const activeAdmissionRow = {
+      patientName: 'Rohan Das',
+      currentEpisodeId: 'ep-curr',
+      guardianEmail: 'old@example.com',
+    };
+    const prisma = {
+      admissionEpisode: {
+        ...store.tx.admissionEpisode,
+        count: vi.fn(async () => store.rows.length),
+      },
+      patientAdmission: {
+        findFirst: vi.fn().mockResolvedValue(activeAdmissionRow),
+        update: patientAdmissionUpdate,
+      },
+      emailDeliveryJob: {
+        updateMany: emailDeliveryJobUpdateMany,
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          admissionEpisode: {
+            ...store.tx.admissionEpisode,
+            count: vi.fn(async () => store.rows.length),
+          },
+          patientAdmission: {
+            findFirst: vi.fn().mockResolvedValue(activeAdmissionRow),
+            update: patientAdmissionUpdate,
+          },
+          emailDeliveryJob: {
+            updateMany: emailDeliveryJobUpdateMany,
+          },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new AdmissionEpisodesService(
+      prisma,
+      { loadConfig: vi.fn() } as unknown as AdmissionArchiveStorageService,
+      { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+    );
+
+    await service.updateEpisodeById(
+      'ep-curr',
+      {
+        assignedCounsellor: 'Dr. Roy',
+        clinicalSnapshotJson: {
+          fatherName: 'Updated Father',
+          allergies: 'Penicillin',
+          age: '41',
+          dateOfBirth: '1985-03-20',
+          guardianEmail: 'new@example.com',
+          treatmentPlan: 'Updated plan',
+        },
+      },
+      ACTOR,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+
+    expect(patientAdmissionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { patientName: 'Rohan Das' },
+        data: expect.objectContaining({
+          assignedCounsellor: 'Dr. Roy',
+          fatherName: 'Updated Father',
+          allergies: 'Penicillin',
+          age: 41,
+          dateOfBirth: new Date('1985-03-20T00:00:00.000Z'),
+          guardianEmail: 'new@example.com',
+          treatmentPlan: 'Updated plan',
+          guardianEmailVerified: false,
+          guardianEmailVerifiedAt: null,
+          guardianEmailVerificationNote: null,
+          guardianEmailVerifiedById: null,
+          updatedById: ACTOR.id,
+        }),
+      }),
+    );
+    expect(emailDeliveryJobUpdateMany).toHaveBeenCalledOnce();
   });
 });

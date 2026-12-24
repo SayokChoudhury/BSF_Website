@@ -1251,12 +1251,12 @@ export function AdmissionsPage() {
                                 .getElementById(`adm-sec-${sec.number}`)
                                 ?.scrollIntoView({ behavior: 'smooth' });
                             }}
-                            className="flex items-center gap-2 font-medium text-[#1A2423] hover:text-[#1E5F5B]"
+                            className="flex min-w-0 items-center gap-2 font-medium text-[#1A2423] hover:text-[#1E5F5B]"
                           >
                             {hasData ? (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-[#1E5F5B]" />
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1E5F5B]" />
                             ) : (
-                              <Circle className="h-3.5 w-3.5 text-[#7A8C89]" />
+                              <Circle className="h-3.5 w-3.5 shrink-0 text-[#7A8C89]" />
                             )}
                             <span className="tabular-nums">
                               {sec.number}.{' '}
@@ -1271,7 +1271,7 @@ export function AdmissionsPage() {
                                   ? 'success'
                                   : 'neutral'
                             }
-                            className="tabular-nums"
+                            className="shrink-0 tabular-nums"
                           >
                             {sec.filled}/{sec.total}
                           </Badge>

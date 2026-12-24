@@ -342,8 +342,8 @@ export function EpisodeEditorModal({
       aria-labelledby="episode-editor-title"
     >
       <div className="w-full max-w-4xl rounded-xl border border-[#D8E3E1] bg-white shadow-xl">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D8E3E1] bg-[#F8FAF9] px-5 py-4 rounded-t-xl">
-          <div>
+        <div className="flex items-start justify-between gap-3 border-b border-[#D8E3E1] bg-[#F8FAF9] px-5 py-4 rounded-t-xl">
+          <div className="min-w-0 flex-1">
             <h2
               id="episode-editor-title"
               className="flex flex-wrap items-center gap-2 text-lg font-bold text-[#1A2423]"
@@ -388,6 +388,7 @@ export function EpisodeEditorModal({
             type="button"
             variant="ghost"
             size="sm"
+            className="shrink-0"
             onClick={onClose}
             aria-label="Close episode modal"
           >

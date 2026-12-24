@@ -528,3 +528,98 @@ export function serializeEpisodeForArchive(ep: {
     clinicalSnapshotJson: normalizeClinicalSnapshot(ep.clinicalSnapshotJson),
   };
 }
+
+const SNAPSHOT_SYNC_STRING_FIELDS = [
+  'fatherName',
+  'gender',
+  'patientMobileNumber',
+  'fullAddress',
+  'occupation',
+  'maritalStatus',
+  'guardianName',
+  'guardianPhoneNumber',
+  'guardianEmail',
+  'admissionTime',
+  'referredBy',
+  'durationOfAddiction',
+  'previousRehabHistory',
+  'alcoholConsumptionHistory',
+  'drugConsumptionHistory',
+  'substanceType',
+  'dailyConsumptionQuantity',
+  'consumptionFrequency',
+  'withdrawalSymptoms',
+  'previousRelapseHistory',
+  'familyAddictionHistory',
+  'previousMedicalIllness',
+  'currentMedicalProblems',
+  'previousSurgery',
+  'currentMedications',
+  'allergies',
+  'psychiatricHistory',
+  'sleepPattern',
+  'appetite',
+  'mentalHealthAssessment',
+  'doctorObservations',
+  'emergencyMedicalNotes',
+  'individualCounsellingSessions',
+  'familyCounsellingSessions',
+  'psychiatristConsultation',
+  'generalPhysicianConsultation',
+  'dailyProgressReport',
+  'behaviouralObservations',
+  'treatmentPlan',
+  'recoveryProgress',
+] as const;
+
+const SNAPSHOT_SYNC_INT_FIELDS = ['age', 'ageAtFirstUse'] as const;
+
+const SNAPSHOT_SYNC_DATE_FIELDS = [
+  'dateOfBirth',
+  'lastConsumptionDate',
+  'initialAssessmentDate',
+] as const;
+
+/**
+ * Extracts typed `patient_admissions` update fields from a current episode's
+ * `clinicalSnapshotJson` for sections #01–#05 (excluding identity keys, photo
+ * keys, guardian verification flags, and `previousTreatmentPeriods`).
+ * Only includes keys actually present on `snapshot` so omitted keys are not cleared.
+ */
+export function extractPatientAdmissionPatchFromSnapshot(
+  snapshot: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  if (!snapshot) return {};
+  const patch: Record<string, unknown> = {};
+
+  for (const key of SNAPSHOT_SYNC_STRING_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(snapshot, key)) continue;
+    const raw = snapshot[key];
+    patch[key] = raw === null || raw === undefined ? null : asNullableString(String(raw));
+  }
+
+  for (const key of SNAPSHOT_SYNC_INT_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(snapshot, key)) continue;
+    const raw = snapshot[key];
+    if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) {
+      patch[key] = null;
+    } else {
+      const parsed = asNullableInt(raw);
+      if (parsed !== null) {
+        patch[key] = parsed;
+      }
+    }
+  }
+
+  for (const key of SNAPSHOT_SYNC_DATE_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(snapshot, key)) continue;
+    const raw = snapshot[key];
+    if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) {
+      patch[key] = null;
+    } else {
+      patch[key] = parseDateOnly(toIsoDateSlice(raw));
+    }
+  }
+
+  return patch;
+}

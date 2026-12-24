@@ -26,6 +26,7 @@ import {
   extractEpisodeFieldsFromPatientRecord,
   findOverlappingEpisode,
   formatEpisodeOverlapMessage,
+  resequencePatientEpisodes,
   syncPreviousPeriodsToEpisodes,
 } from './admission-episodes.util.js';
 import {
@@ -1528,11 +1529,18 @@ export class AdmissionsService {
       if (currentEpisodeId) {
         const fields = extractEpisodeFieldsFromPatientRecord(
           record as unknown as Record<string, unknown>,
-          { includeSnapshot: false },
+          { includeSnapshot: true },
         );
         await tx.admissionEpisode.update({
           where: { id: currentEpisodeId },
           data: {
+            patientId: record.patientId,
+            patientName: record.patientName,
+            admissionDate: record.admissionDate,
+            dischargeDate: record.dischargeDate,
+            admissionStatus: record.admissionStatus,
+            isCurrentActive:
+              record.admissionStatus.trim().toLowerCase() !== 'discharged',
             totalTreatmentDays: fields.totalTreatmentDays,
             reasonForDischarge: fields.reasonForDischarge,
             assignedCounsellor: fields.assignedCounsellor,
@@ -1546,11 +1554,17 @@ export class AdmissionsService {
             aftercarePlan: fields.aftercarePlan,
             familyHandoverDetails: fields.familyHandoverDetails,
             medicationRecords: fields.medicationRecords,
+            ...(fields.clinicalSnapshotJson
+              ? {
+                  clinicalSnapshotJson:
+                    fields.clinicalSnapshotJson as unknown as Prisma.InputJsonValue,
+                }
+              : {}),
           },
         });
       }
 
-      await syncPreviousPeriodsToEpisodes(tx, {
+      const periodSync = await syncPreviousPeriodsToEpisodes(tx, {
         patientAccountId,
         patientId: record.patientId,
         patientName: record.patientName,
@@ -1559,6 +1573,10 @@ export class AdmissionsService {
         source: 'PREVIOUS_PERIOD_BACKFILL',
         resequence: true,
       });
+
+      if (!periodSync.resequenced) {
+        await resequencePatientEpisodes(tx, patientAccountId);
+      }
     });
   }
 
