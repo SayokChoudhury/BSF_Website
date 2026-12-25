@@ -250,4 +250,6 @@ export interface DeleteEpisodeResponse {
   patientName: string;
   deletedEpisodeSequence: number;
   remainingEpisodesCount: number;
+  deletedTransactionsCount: number;
+  promotedEpisodeId?: string | null;
 }

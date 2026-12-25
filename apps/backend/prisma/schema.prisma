@@ -839,6 +839,7 @@ model AdmissionEpisode {
   financeProfile PatientFinanceProfile       @relation(fields: [patientAccountId], references: [id], onDelete: Cascade)
   archiveRecord  PatientArchiveIndex?
   archiveOps     AdmissionArchiveOperation[]
+  transactions   PatientFinancialTransaction[]
 
   @@unique([patientAccountId, episodeSequence])
   @@index([patientId, admissionDate(sort: Desc)])
@@ -946,6 +947,7 @@ model PatientFinancialTransaction {
   id                    String                   @id @default(uuid()) @db.Uuid
   patientName           String                   @map("patient_name") @db.VarChar(160)
   patientAccountId      String?                  @map("patient_account_id") @db.Uuid
+  episodeId             String?                  @map("episode_id") @db.Uuid
   transactionType       FinanceTransactionType   @map("transaction_type")
   category              FinanceCategory          @default(TREATMENT_FEE)
   currency              String                   @default("INR") @db.VarChar(3)
@@ -966,11 +968,13 @@ model PatientFinancialTransaction {
   updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
 
   patient   PatientFinanceProfile @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  episode   AdmissionEpisode?     @relation(fields: [episodeId], references: [id], onDelete: SetNull)
   createdBy AdminUser?            @relation("CreatedFinanceTx", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy AdminUser?            @relation("UpdatedFinanceTx", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([patientName, transactionDate(sort: Desc)])
   @@index([patientAccountId, transactionDate(sort: Desc)])
+  @@index([episodeId, transactionDate(sort: Desc)])
   @@index([status, transactionDate(sort: Desc)])
   @@index([transactionType])
   @@map("patient_financial_transactions")

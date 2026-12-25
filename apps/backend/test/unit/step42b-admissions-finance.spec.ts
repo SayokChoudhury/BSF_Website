@@ -140,11 +140,34 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     expect(txt).not.toContain('Discharge Status:');
     expect(txt).toContain('Patient Full Name: Aarav Sen');
     expect(txt).toContain('Patient ID: BSF-PAT-2026-0001');
+    expect(txt).not.toContain('Previous Treatment Periods');
 
     const docx = buildAdmissionDocxDocument(SAMPLE_ADMISSION);
     // Valid ZIP local file header magic bytes: PK\x03\x04
     expect(docx.subarray(0, 4).toString('binary')).toBe('PK\x03\x04');
-    expect(docx.toString('utf8')).toContain('word/document.xml');
+    const emptyDocXml = readZipXmlEntries(docx)['word/document.xml'];
+    expect(emptyDocXml).toBeDefined();
+    expect(emptyDocXml).not.toContain('Previous Treatment Periods');
+
+    const withHistory = {
+      ...SAMPLE_ADMISSION,
+      previousTreatmentPeriods: [
+        {
+          admissionDate: '2025-01-01',
+          dischargeDate: '2025-02-01',
+          totalTreatmentDays: 32,
+          reasonForDischarge: 'Completed Stay 1',
+        },
+      ],
+    };
+    const txtWithHistory = buildAdmissionTextDocument(withHistory).toString('utf8');
+    expect(txtWithHistory).toContain(
+      'Previous Treatment Periods: 2025-01-01 to 2025-02-01 (32 days, Reason: Completed Stay 1)',
+    );
+    const docxWithHistory = buildAdmissionDocxDocument(withHistory);
+    const historyDocXml = readZipXmlEntries(docxWithHistory)['word/document.xml'];
+    expect(historyDocXml).toContain('Previous Treatment Periods');
+    expect(historyDocXml).toContain('2025-01-01 to 2025-02-01');
   });
 
   it('compresses patient photographs to WebP in private STORAGE_INVOICE_BUCKET patient-photos/ prefix without touching mediaAsset table', async () => {
@@ -675,15 +698,41 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
       updatedAt: new Date('2026-12-25T00:00:00.000Z'),
     }));
 
+    const matchIdFilter = (
+      actual: string,
+      filter: string | { equals: string; mode?: 'insensitive' } | undefined,
+    ) => {
+      if (!filter) return true;
+      if (typeof filter === 'string') return actual === filter;
+      return filter.mode === 'insensitive'
+        ? actual.toLowerCase() === filter.equals.toLowerCase()
+        : actual === filter.equals;
+    };
+
     const findById = <T extends { patientId: string }>(
       rows: T[],
-      where?: { patientId?: string; NOT?: { patientId?: string } },
+      where?: {
+        patientId?: string | { equals: string; mode?: 'insensitive' };
+        NOT?: {
+          patientId?: string | { equals: string; mode?: 'insensitive' };
+        };
+        OR?: Array<{
+          patientId?: string | { equals: string; mode?: 'insensitive' };
+        }>;
+      },
     ) =>
-      rows.find(
-        (r) =>
-          (!where?.patientId || r.patientId === where.patientId) &&
-          (!where?.NOT?.patientId || r.patientId !== where.NOT.patientId),
-      ) ?? null;
+      rows.find((r) => {
+        if (where?.OR) {
+          return where.OR.some((clause) =>
+            matchIdFilter(r.patientId, clause.patientId),
+          );
+        }
+        const matchesPositive = matchIdFilter(r.patientId, where?.patientId);
+        const excluded = where?.NOT?.patientId
+          ? matchIdFilter(r.patientId, where.NOT.patientId)
+          : false;
+        return matchesPositive && !excluded;
+      }) ?? null;
 
     return {
       createMock,

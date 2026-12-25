@@ -770,22 +770,26 @@ function matchesActivePatientFolder(
   sanitizedActiveIds: readonly string[],
   sanitizedActiveAccountIds: readonly string[] = [],
 ): boolean {
+  const segLower = folderSegment.toLowerCase();
   for (const accountId of sanitizedActiveAccountIds) {
     if (!accountId) continue;
+    const accLower = accountId.toLowerCase();
     if (
-      folderSegment === accountId ||
-      folderSegment.endsWith(`_${accountId}`) ||
-      folderSegment.startsWith(`${accountId}_`)
+      segLower === accLower ||
+      segLower.endsWith(`_${accLower}`) ||
+      segLower.startsWith(`${accLower}_`)
     ) {
       return true;
     }
   }
   for (const activeId of sanitizedActiveIds) {
     if (!activeId) continue;
-    // Matches both <PATIENT_NAME>_<PATIENT_ID> and legacy <PATIENT_ID>_<profileId>
+    const idLower = activeId.toLowerCase();
+    // Matches both <PATIENT_NAME>_<PATIENT_ID> and legacy <PATIENT_ID>_<profileId> (case-insensitive)
     if (
-      folderSegment.endsWith(`_${activeId}`) ||
-      folderSegment.startsWith(`${activeId}_`)
+      segLower === idLower ||
+      segLower.endsWith(`_${idLower}`) ||
+      segLower.startsWith(`${idLower}_`)
     ) {
       return true;
     }

@@ -3741,6 +3741,7 @@ export const PatientFinancialTransactionScalarFieldEnum = {
   id: 'id',
   patientName: 'patientName',
   patientAccountId: 'patientAccountId',
+  episodeId: 'episodeId',
   transactionType: 'transactionType',
   category: 'category',
   currency: 'currency',

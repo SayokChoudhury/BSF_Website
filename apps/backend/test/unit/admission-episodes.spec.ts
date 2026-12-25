@@ -1240,6 +1240,7 @@ describe('Admission Episodes Utility & Service', () => {
         patientAccountId: 'acct-del',
         admissionDate: new Date('2025-06-01T00:00:00.000Z'),
         dischargeDate: null,
+        admissionStatus: 'Admitted',
         episodeSequence: 2,
         isHistorical: false,
         totalTreatmentDays: null,
@@ -1316,10 +1317,11 @@ describe('Admission Episodes Utility & Service', () => {
           }
           return null;
         }),
-        count: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
+        count: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValueOnce(0),
         delete: deleteMock,
         findMany: vi.fn().mockResolvedValue(remainingRows),
         update: updateSeq,
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       patientAdmission: {
         findFirst: vi
@@ -1353,6 +1355,8 @@ describe('Admission Episodes Utility & Service', () => {
       patientName: 'Test Del Patient',
       deletedEpisodeSequence: 1,
       remainingEpisodesCount: 1,
+      deletedTransactionsCount: 0,
+      promotedEpisodeId: null,
     });
     expect(deleteMock).toHaveBeenCalledWith({ where: { id: 'ep-hist' } });
     expect(remainingRows[0].episodeSequence).toBe(1);
@@ -1370,12 +1374,16 @@ describe('Admission Episodes Utility & Service', () => {
       }),
     );
 
-    await expect(
-      service.deleteEpisodeById('ep-curr', ACTOR, {
-        ipAddress: '127.0.0.1',
-        userAgent: 'vitest',
-      }),
-    ).rejects.toThrow(/cannot delete the current admission episode/i);
+    const currDelRes = await service.deleteEpisodeById('ep-curr', ACTOR, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(currDelRes).toMatchObject({
+      deleted: true,
+      id: 'ep-curr',
+      deletedTransactionsCount: 0,
+      promotedEpisodeId: remainingRows[0].id,
+    });
 
     await expect(
       service.deleteEpisodeById('ep-arch', ACTOR, {

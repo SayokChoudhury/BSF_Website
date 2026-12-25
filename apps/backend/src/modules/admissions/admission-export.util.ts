@@ -112,12 +112,12 @@ export function buildAdmissionExportSections(
         { label: 'Follow-up Appointment Date', value: fmt(record.followUpAppointmentDate) },
         { label: 'Aftercare Plan', value: fmt(record.aftercarePlan) },
         { label: 'Family Handover Details', value: fmt(record.familyHandoverDetails) },
-        {
-          label: 'Previous Treatment Periods',
-          value:
-            record.previousTreatmentPeriods &&
-            record.previousTreatmentPeriods.length > 0
-              ? record.previousTreatmentPeriods
+        ...(record.previousTreatmentPeriods &&
+        record.previousTreatmentPeriods.length > 0
+          ? [
+              {
+                label: 'Previous Treatment Periods',
+                value: record.previousTreatmentPeriods
                   .map((p) => {
                     const extras: string[] = [];
                     if (
@@ -133,9 +133,10 @@ export function buildAdmissionExportSections(
                       extras.length > 0 ? ` (${extras.join(', ')})` : '';
                     return `${p.admissionDate} to ${p.dischargeDate}${suffix}`;
                   })
-                  .join('; ')
-              : 'Not Provided',
-        },
+                  .join('; '),
+              },
+            ]
+          : []),
       ],
     },
   ];

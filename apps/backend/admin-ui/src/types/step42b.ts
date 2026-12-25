@@ -157,6 +157,7 @@ export interface FinanceTransactionView {
   id: string;
   patientName: string;
   patientId?: string;
+  episodeId?: string | null;
   transactionType: FinanceTransactionType;
   category: FinanceCategory;
   currency: 'INR';

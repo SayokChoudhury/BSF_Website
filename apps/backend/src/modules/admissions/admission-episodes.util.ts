@@ -623,3 +623,227 @@ export function extractPatientAdmissionPatchFromSnapshot(
 
   return patch;
 }
+
+export interface EpisodeDateRangeRef {
+  id: string;
+  admissionDate: Date | string;
+  dischargeDate: Date | string | null;
+  episodeSequence: number;
+}
+
+export function toIstDateSlice(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return typeof value === 'string' ? value.slice(0, 10) : '';
+  }
+  const ist = new Date(date.getTime() + 330 * 60 * 1000);
+  return ist.toISOString().slice(0, 10);
+}
+
+/**
+ * Resolves which admission episode a financial transaction belongs to:
+ *   Rule 1 (stay window): exact match where `admissionDate <= txDayIst <= (dischargeDate ?? ∞)`
+ *          (prefers latest `episodeSequence` if multiple overlap).
+ *   Rule 2 (pre-admission / inter-episode advance): earliest episode whose
+ *          `admissionDate >= txDayIst`.
+ *   Rule 3 (post-discharge with no subsequent episode yet): returns `null` so a
+ *          later readmission automatically claims that advance payment.
+ */
+export function resolveEpisodeIdForTransactionDate(
+  transactionDate: Date | string,
+  episodes: readonly EpisodeDateRangeRef[],
+): string | null {
+  if (episodes.length === 0) return null;
+  const txDay = toIstDateSlice(transactionDate);
+  if (!txDay) return null;
+
+  const normalized = episodes
+    .map((ep) => ({
+      id: ep.id,
+      adm: toIsoDateSlice(ep.admissionDate) ?? '',
+      dis: ep.dischargeDate ? toIsoDateSlice(ep.dischargeDate) : null,
+      seq: ep.episodeSequence,
+    }))
+    .filter((ep) => ep.adm.length === 10);
+
+  if (normalized.length === 0) return null;
+
+  // Rule 1: Exact stay window match (prefer newest episodeSequence on overlap)
+  const stayMatches = normalized
+    .filter((ep) => ep.adm <= txDay && (ep.dis === null || txDay <= ep.dis))
+    .sort((a, b) => b.seq - a.seq || b.adm.localeCompare(a.adm));
+  if (stayMatches.length > 0) {
+    return stayMatches[0].id;
+  }
+
+  // Rule 2: Pre-admission / inter-episode advance -> earliest upcoming episode
+  const upcomingMatches = normalized
+    .filter((ep) => ep.adm >= txDay)
+    .sort((a, b) => a.adm.localeCompare(b.adm) || a.seq - b.seq);
+  if (upcomingMatches.length > 0) {
+    return upcomingMatches[0].id;
+  }
+
+  // Rule 3: Post-discharge with no subsequent episode yet -> leave unassigned
+  return null;
+}
+
+/**
+ * Links unassigned (`episodeId === null`) and Rule-2 pre-admission transactions
+ * for a patient to their matching episodes whenever an episode is created,
+ * readmitted, or has its dates updated.
+ *
+ * Transactions already strictly inside their episode's `[admissionDate, dischargeDate]`
+ * window are never moved.
+ */
+export async function relinkPatientTransactionsToEpisodes(
+  tx: {
+    admissionEpisode?: {
+      findMany?: (args: {
+        where: { patientAccountId: string };
+        select: {
+          id: true;
+          admissionDate: true;
+          dischargeDate: true;
+          episodeSequence: true;
+        };
+        orderBy: Array<{
+          admissionDate?: 'asc' | 'desc';
+          episodeSequence?: 'asc' | 'desc';
+        }>;
+      }) => Promise<EpisodeDateRangeRef[]>;
+    };
+    patientFinancialTransaction?: {
+      findMany?: (args: {
+        where: { patientAccountId: string };
+        select: {
+          id: true;
+          transactionDate: true;
+          episodeId: true;
+        };
+      }) => Promise<
+        Array<{ id: string; transactionDate: Date; episodeId: string | null }>
+      >;
+      update?: (args: {
+        where: { id: string };
+        data: { episodeId: string | null };
+      }) => Promise<unknown>;
+    };
+  },
+  patientAccountId: string,
+): Promise<number> {
+  if (
+    typeof tx.admissionEpisode?.findMany !== 'function' ||
+    typeof tx.patientFinancialTransaction?.findMany !== 'function' ||
+    typeof tx.patientFinancialTransaction?.update !== 'function'
+  ) {
+    return 0;
+  }
+
+  const [episodes, transactions] = await Promise.all([
+    tx.admissionEpisode.findMany({
+      where: { patientAccountId },
+      select: {
+        id: true,
+        admissionDate: true,
+        dischargeDate: true,
+        episodeSequence: true,
+      },
+      orderBy: [{ admissionDate: 'asc' }, { episodeSequence: 'asc' }],
+    }),
+    tx.patientFinancialTransaction.findMany({
+      where: { patientAccountId },
+      select: {
+        id: true,
+        transactionDate: true,
+        episodeId: true,
+      },
+    }),
+  ]);
+
+  if (transactions.length === 0) return 0;
+
+  const episodeMap = new Map(
+    episodes.map((ep) => [
+      ep.id,
+      {
+        adm: toIsoDateSlice(ep.admissionDate) ?? '',
+        dis: ep.dischargeDate ? toIsoDateSlice(ep.dischargeDate) : null,
+      },
+    ]),
+  );
+
+  let updatedCount = 0;
+  for (const row of transactions) {
+    const txDay = toIstDateSlice(row.transactionDate);
+    // Leave transactions strictly inside their currently assigned episode untouched
+    if (row.episodeId && episodeMap.has(row.episodeId)) {
+      const cur = episodeMap.get(row.episodeId)!;
+      if (cur.adm <= txDay && (cur.dis === null || txDay <= cur.dis)) {
+        continue;
+      }
+    }
+
+    const nextEpisodeId = resolveEpisodeIdForTransactionDate(
+      row.transactionDate,
+      episodes,
+    );
+    if (nextEpisodeId !== row.episodeId) {
+      await tx.patientFinancialTransaction.update({
+        where: { id: row.id },
+        data: { episodeId: nextEpisodeId },
+      });
+      updatedCount += 1;
+    }
+  }
+
+  return updatedCount;
+}
+
+/**
+ * Strips episode-specific clinical/admission/discharge fields from a previous
+ * archived patient snapshot so promoting an earlier episode never inherits
+ * stale details from a deleted newer episode.
+ */
+export function stripEpisodeSpecificSnapshotFields(
+  snapshot: Record<string, unknown>,
+): Record<string, unknown> {
+  const EPISODE_KEYS = [
+    'admissionDate',
+    'admissionTime',
+    'referredBy',
+    'admissionType',
+    'admissionStatus',
+    'mainAddiction',
+    'reasonForAdmission',
+    'assignedCounsellor',
+    'assignedRoomBedNo',
+    'initialAssessmentDate',
+    'individualCounsellingSessions',
+    'familyCounsellingSessions',
+    'psychiatristConsultation',
+    'generalPhysicianConsultation',
+    'dailyProgressReport',
+    'behaviouralObservations',
+    'treatmentPlan',
+    'medicationRecords',
+    'recoveryProgress',
+    'dischargeDate',
+    'totalTreatmentDays',
+    'reasonForDischarge',
+    'counsellorFinalRemarks',
+    'doctorFinalRemarks',
+    'followUpAppointmentDate',
+    'aftercarePlan',
+    'familyHandoverDetails',
+    'doctorObservations',
+    'emergencyMedicalNotes',
+    'mentalHealthAssessment',
+    'currentEpisodeId',
+  ];
+  const copy: Record<string, unknown> = { ...snapshot };
+  for (const key of EPISODE_KEYS) {
+    delete copy[key];
+  }
+  return copy;
+}

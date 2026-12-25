@@ -2162,6 +2162,8 @@ export async function deleteAdmissionEpisode(episodeId: string) {
     patientName: string;
     deletedEpisodeSequence: number;
     remainingEpisodesCount: number;
+    deletedTransactionsCount: number;
+    promotedEpisodeId?: string | null;
   }>(`/api/v1/admin/admissions/episodes/${encodeURIComponent(episodeId)}`, {
     method: 'DELETE',
   });

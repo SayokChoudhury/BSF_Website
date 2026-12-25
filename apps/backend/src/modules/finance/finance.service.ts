@@ -14,6 +14,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
+import { resolveEpisodeIdForTransactionDate } from '../admissions/admission-episodes.util.js';
 import type {
   CreateFinanceTransactionInput,
   FinanceTransactionView,
@@ -40,6 +41,7 @@ function mapTransaction(
     id: row.id,
     patientName: row.patientName,
     ...(row.patient?.patientId ? { patientId: row.patient.patientId } : {}),
+    ...(row.episodeId !== undefined ? { episodeId: row.episodeId } : {}),
     transactionType: row.transactionType,
     category: row.category,
     currency: 'INR',
@@ -186,16 +188,26 @@ export class FinanceService {
       isSettled: input.isSettled,
     });
 
+    const parsedDate = parseTransactionDate(input.transactionDate);
+    const patientAccountId =
+      'id' in patient && typeof patient.id === 'string' ? patient.id : null;
+    const episodeId = await this.resolveEpisodeIdForAccount(
+      patientAccountId,
+      parsedDate,
+    );
+
     const created = await this.prisma.patientFinancialTransaction.create({
       data: {
         patientName: patient.patientName,
+        ...(patientAccountId ? { patientAccountId } : {}),
+        ...(episodeId ? { episodeId } : {}),
         transactionType: input.transactionType,
         category: input.category,
         currency: 'INR',
         transactionAmountInr: new Prisma.Decimal(
           input.transactionAmountInr.toFixed(2),
         ),
-        transactionDate: parseTransactionDate(input.transactionDate),
+        transactionDate: parsedDate,
         transactionReason: input.transactionReason.trim(),
         paymentMethod: input.paymentMethod ?? null,
         referenceNo: input.referenceNo ?? null,
@@ -256,6 +268,18 @@ export class FinanceService {
         })
       : null;
 
+    const nextTransactionDate =
+      input.transactionDate !== undefined
+        ? parseTransactionDate(input.transactionDate)
+        : undefined;
+    const nextEpisodeId =
+      nextTransactionDate !== undefined
+        ? await this.resolveEpisodeIdForAccount(
+            existing.patientAccountId ?? null,
+            nextTransactionDate,
+          )
+        : undefined;
+
     const updated = await this.prisma.patientFinancialTransaction.update({
       where: { id: existing.id },
       data: {
@@ -270,8 +294,8 @@ export class FinanceService {
               ),
             }
           : {}),
-        ...(input.transactionDate !== undefined
-          ? { transactionDate: parseTransactionDate(input.transactionDate) }
+        ...(nextTransactionDate !== undefined
+          ? { transactionDate: nextTransactionDate, episodeId: nextEpisodeId }
           : {}),
         ...(input.transactionReason !== undefined
           ? { transactionReason: input.transactionReason.trim() }
@@ -746,6 +770,29 @@ export class FinanceService {
     };
   }
 
+  private async resolveEpisodeIdForAccount(
+    patientAccountId: string | null,
+    transactionDate: Date,
+  ): Promise<string | null> {
+    if (
+      !patientAccountId ||
+      typeof this.prisma.admissionEpisode?.findMany !== 'function'
+    ) {
+      return null;
+    }
+    const episodes = await this.prisma.admissionEpisode.findMany({
+      where: { patientAccountId },
+      select: {
+        id: true,
+        admissionDate: true,
+        dischargeDate: true,
+        episodeSequence: true,
+      },
+      orderBy: [{ admissionDate: 'asc' }, { episodeSequence: 'asc' }],
+    });
+    return resolveEpisodeIdForTransactionDate(transactionDate, episodes);
+  }
+
   private async findPatientOrThrow(rawName: string) {
     const trimmed = rawName.trim();
     const selectFields = {
@@ -761,7 +808,7 @@ export class FinanceService {
     const patient = await (this.prisma.patientFinanceProfile?.findUnique
       ? this.prisma.patientFinanceProfile.findUnique({
           where: { patientName: trimmed },
-          select: selectFields,
+          select: { id: true, ...selectFields },
         })
       : this.prisma.patientAdmission.findUnique({
           where: { patientName: trimmed },

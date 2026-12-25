@@ -49,13 +49,15 @@ function matchesExactPatientFolder(
 
 function buildPatientFolderSet(
   patientNames: ReadonlySet<string>,
-  patientId: string,
+  patientIds: ReadonlySet<string>,
 ): Set<string> {
-  const safeId = sanitizeKeySegment(patientId, 'ID', 40);
   const folders = new Set<string>();
   for (const name of patientNames) {
     const safeName = sanitizeKeySegment(name, 'Patient', 60);
-    folders.add(`${safeName}_${safeId}`);
+    for (const id of patientIds) {
+      const safeId = sanitizeKeySegment(id, 'ID', 40);
+      folders.add(`${safeName}_${safeId}`);
+    }
   }
   return folders;
 }
@@ -124,7 +126,11 @@ export class PatientDeletionService {
     ): Promise<PermanentDeletePatientResponse> => {
       await lock?.setStage('PREPARING');
 
-      // 1. Discover every DB record associated with this patientId
+      const eqPatientIdInsensitive = {
+        equals: patientId,
+        mode: 'insensitive' as const,
+      };
+      // 1. Discover every DB record associated with this patientId (case-insensitive)
       const [
         profiles,
         admissions,
@@ -133,7 +139,7 @@ export class PatientDeletionService {
         archiveOps,
       ] = await Promise.all([
         this.prisma.patientFinanceProfile.findMany({
-          where: { patientId },
+          where: { patientId: eqPatientIdInsensitive },
           select: {
             id: true,
             patientId: true,
@@ -143,7 +149,7 @@ export class PatientDeletionService {
           },
         }),
         this.prisma.patientAdmission.findMany({
-          where: { patientId },
+          where: { patientId: eqPatientIdInsensitive },
           select: {
             patientName: true,
             patientId: true,
@@ -153,13 +159,19 @@ export class PatientDeletionService {
           },
         }),
         this.prisma.admissionEpisode.findMany({
-          where: { patientId },
-          select: { id: true, patientAccountId: true, patientName: true },
-        }),
-        this.prisma.patientArchiveIndex.findMany({
-          where: { patientId },
+          where: { patientId: eqPatientIdInsensitive },
           select: {
             id: true,
+            patientId: true,
+            patientAccountId: true,
+            patientName: true,
+          },
+        }),
+        this.prisma.patientArchiveIndex.findMany({
+          where: { patientId: eqPatientIdInsensitive },
+          select: {
+            id: true,
+            patientId: true,
             patientAccountId: true,
             patientName: true,
             archiveBucket: true,
@@ -168,9 +180,10 @@ export class PatientDeletionService {
           },
         }),
         this.prisma.admissionArchiveOperation.findMany({
-          where: { patientId },
+          where: { patientId: eqPatientIdInsensitive },
           select: {
             id: true,
+            patientId: true,
             patientAccountId: true,
             patientName: true,
             archiveId: true,
@@ -309,7 +322,18 @@ export class PatientDeletionService {
           : [];
 
       // 2. Enumerate ALL storage objects across B2 archive bucket + private invoice/photo bucket
-      const patientFolders = buildPatientFolderSet(patientNamesSet, patientId);
+      const patientIdsSet = new Set<string>([
+        patientId,
+        ...profiles.map((p) => p.patientId),
+        ...admissions.map((a) => a.patientId),
+        ...episodes.map((e) => e.patientId),
+        ...archiveIndexes.map((a) => a.patientId),
+        ...archiveOps.map((o) => o.patientId),
+      ].filter(Boolean));
+      const patientFolders = buildPatientFolderSet(
+        patientNamesSet,
+        patientIdsSet,
+      );
 
       // 2a. B2 archive & finance-retention keys (grouped by bucket)
       const b2KeysByBucket = new Map<string, Set<string>>();

@@ -73,6 +73,9 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
     await prisma.patientFinancialTransaction.deleteMany({
       where: { patientName: { in: patientNames } },
     });
+    await prisma.admissionArchiveOperation.deleteMany({
+      where: { patientName: { in: patientNames } },
+    });
     await prisma.patientArchiveIndex.deleteMany({
       where: { patientName: { in: patientNames } },
     });

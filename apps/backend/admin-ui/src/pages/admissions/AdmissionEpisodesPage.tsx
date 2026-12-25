@@ -31,7 +31,7 @@ import type {
 } from '@/types/step42b';
 
 function canDeleteEpisode(ep: AdmissionEpisodeView): boolean {
-  if (ep.isCurrentActive || ep.totalPatientEpisodes <= 1) {
+  if (ep.totalPatientEpisodes <= 1) {
     return false;
   }
   if (
@@ -42,9 +42,6 @@ function canDeleteEpisode(ep: AdmissionEpisodeView): boolean {
   }
   if (ep.isPatientArchived) {
     return true;
-  }
-  if (!ep.isHistorical) {
-    return false;
   }
   return !(ep.hasArchiveRecord && ep.archiveStatus === 'ARCHIVED');
 }
@@ -591,8 +588,8 @@ export function AdmissionEpisodesPage() {
 
       <ExpensiveActionConfirmModal
         open={Boolean(deleteTarget)}
-        title="Delete Previous Admission Episode"
-        description="This permanently removes the selected previous treatment episode, resequences the remaining timeline, and updates the patient dossier and any archived B2 snapshot."
+        title="Delete Admission Episode"
+        description="This permanently removes the selected treatment episode AND all financial transactions linked to it, resequences the remaining timeline, promotes the latest previous episode if deleting the latest episode, and updates any archived B2 snapshot."
         confirmLabel={deleting ? 'Deleting...' : 'Confirm Delete'}
         confirmDisabled={deleting}
         onCancel={() => {

@@ -26,6 +26,7 @@ import {
   extractEpisodeFieldsFromPatientRecord,
   findOverlappingEpisode,
   formatEpisodeOverlapMessage,
+  relinkPatientTransactionsToEpisodes,
   resequencePatientEpisodes,
   syncPreviousPeriodsToEpisodes,
 } from './admission-episodes.util.js';
@@ -80,7 +81,7 @@ function formatPatientId(year: number, sequenceNumber: number): string {
 }
 
 function extractPatientSequence(patientId: string): number {
-  const match = patientId.match(/^BSF-PAT-\d{4}-(\d+)$/);
+  const match = patientId.trim().match(/^BSF-PAT-\d{4}-(\d+)$/i);
   if (!match) return 0;
   const num = Number.parseInt(match[1], 10);
   return Number.isFinite(num) && num > 0 ? num : 0;
@@ -996,25 +997,74 @@ export class AdmissionsService {
       }
     }
 
-    if (
+    const didPatientIdChange =
       input.patientId !== undefined &&
-      input.patientId.trim() !== existing.patientId
-    ) {
-      await this.assertUniquePatientId(input.patientId.trim(), {
+      input.patientId.trim() !== existing.patientId;
+    if (didPatientIdChange) {
+      const nextPatientId = input.patientId!.trim();
+      await this.assertUniquePatientId(nextPatientId, {
         excludePatientName: existing.patientName,
         excludePatientId: existing.patientId,
       });
-      if (
-        existing.patientAccountId &&
-        typeof this.prisma.patientArchiveIndex?.findFirst === 'function'
-      ) {
+      if (typeof this.prisma.patientArchiveIndex?.findFirst === 'function') {
         const existingArchive = await this.prisma.patientArchiveIndex.findFirst({
-          where: { patientAccountId: existing.patientAccountId },
+          where: {
+            OR: [
+              ...(existing.patientAccountId
+                ? [{ patientAccountId: existing.patientAccountId }]
+                : []),
+              { patientId: { equals: existing.patientId, mode: 'insensitive' } },
+            ],
+          },
           select: { id: true },
         });
         if (existingArchive) {
           throw new ConflictException(
-            'Cannot change Patient ID while admission archive records exist for this patient, as legacy archive discovery relies on the original Patient ID.',
+            'Cannot change Patient ID while admission archive records exist for this patient, as archive discovery relies on the original Patient ID.',
+          );
+        }
+      }
+      if (
+        typeof this.prisma.admissionArchiveOperation?.findFirst === 'function'
+      ) {
+        const existingArchiveOp =
+          await this.prisma.admissionArchiveOperation.findFirst({
+            where: {
+              OR: [
+                ...(existing.patientAccountId
+                  ? [{ patientAccountId: existing.patientAccountId }]
+                  : []),
+                {
+                  patientId: {
+                    equals: existing.patientId,
+                    mode: 'insensitive',
+                  },
+                },
+              ],
+            },
+            select: { id: true },
+          });
+        if (existingArchiveOp) {
+          throw new ConflictException(
+            'Cannot change Patient ID while archive operation history exists for this patient.',
+          );
+        }
+      }
+      if (typeof this.prisma.patientStatement?.findFirst === 'function') {
+        const existingStatement = await this.prisma.patientStatement.findFirst({
+          where: {
+            OR: [
+              { patientName: existing.patientName },
+              ...(existing.patientAccountId
+                ? [{ patientAccountId: existing.patientAccountId }]
+                : []),
+            ],
+          },
+          select: { id: true },
+        });
+        if (existingStatement) {
+          throw new ConflictException(
+            'Cannot change Patient ID after financial statements/invoices have been issued for this patient, because statement idempotency keys and PDF storage paths depend on the original Patient ID.',
           );
         }
       }
@@ -1061,6 +1111,22 @@ export class AdmissionsService {
             updatedById: actor.id,
           },
         });
+
+        if (didPatientIdChange && existing.patientAccountId) {
+          const nextPatientId = input.patientId!.trim();
+          if (typeof tx.patientFinanceProfile?.update === 'function') {
+            await tx.patientFinanceProfile.update({
+              where: { id: existing.patientAccountId },
+              data: { patientId: nextPatientId },
+            });
+          }
+          if (typeof tx.admissionEpisode?.updateMany === 'function') {
+            await tx.admissionEpisode.updateMany({
+              where: { patientAccountId: existing.patientAccountId },
+              data: { patientId: nextPatientId },
+            });
+          }
+        }
 
         if (didGuardianEmailChange) {
           await tx.emailDeliveryJob.updateMany({
@@ -1630,6 +1696,13 @@ export class AdmissionsService {
           const adm = ep.admissionDate.toISOString().slice(0, 10);
           const dis = ep.dischargeDate?.toISOString().slice(0, 10) ?? null;
           if (!dis || !keptKeys.has(`${adm}|${dis}`)) {
+            if (
+              typeof tx.patientFinancialTransaction?.deleteMany === 'function'
+            ) {
+              await tx.patientFinancialTransaction.deleteMany({
+                where: { episodeId: ep.id },
+              });
+            }
             await tx.admissionEpisode.delete({ where: { id: ep.id } });
           }
         }
@@ -1648,6 +1721,7 @@ export class AdmissionsService {
       if (!periodSync.resequenced) {
         await resequencePatientEpisodes(tx, patientAccountId);
       }
+      await relinkPatientTransactionsToEpisodes(tx, patientAccountId);
     });
   }
 
@@ -1674,13 +1748,24 @@ export class AdmissionsService {
     if (!trimmedId) return;
 
     const notExcludedId = exclude?.excludePatientId
-      ? { NOT: { patientId: exclude.excludePatientId } }
+      ? {
+          NOT: {
+            patientId: {
+              equals: exclude.excludePatientId,
+              mode: 'insensitive' as const,
+            },
+          },
+        }
       : undefined;
+    const eqIdInsensitive = {
+      equals: trimmedId,
+      mode: 'insensitive' as const,
+    };
 
     if (typeof this.prisma.patientAdmission?.findFirst === 'function') {
       const activeHit = await this.prisma.patientAdmission.findFirst({
         where: {
-          patientId: trimmedId,
+          patientId: eqIdInsensitive,
           ...(exclude?.excludePatientName
             ? { NOT: { patientName: exclude.excludePatientName } }
             : {}),
@@ -1696,7 +1781,7 @@ export class AdmissionsService {
 
     if (typeof this.prisma.patientFinanceProfile?.findFirst === 'function') {
       const profileHit = await this.prisma.patientFinanceProfile.findFirst({
-        where: { patientId: trimmedId, ...notExcludedId },
+        where: { patientId: eqIdInsensitive, ...notExcludedId },
         select: { patientName: true, patientId: true },
       });
       if (profileHit) {
@@ -1708,7 +1793,7 @@ export class AdmissionsService {
 
     if (typeof this.prisma.admissionEpisode?.findFirst === 'function') {
       const epHit = await this.prisma.admissionEpisode.findFirst({
-        where: { patientId: trimmedId, ...notExcludedId },
+        where: { patientId: eqIdInsensitive, ...notExcludedId },
         select: { patientName: true, patientId: true },
       });
       if (epHit) {
@@ -1720,12 +1805,26 @@ export class AdmissionsService {
 
     if (typeof this.prisma.patientArchiveIndex?.findFirst === 'function') {
       const archiveHit = await this.prisma.patientArchiveIndex.findFirst({
-        where: { patientId: trimmedId, ...notExcludedId },
+        where: { patientId: eqIdInsensitive, ...notExcludedId },
         select: { patientName: true, patientId: true },
       });
       if (archiveHit) {
         throw new ConflictException(
           `Patient ID "${trimmedId}" already belongs to archived patient "${archiveHit.patientName}". Restore/readmit them from /admin/admissions/archives or leave Patient ID blank to auto-generate a new unique ID.`,
+        );
+      }
+    }
+
+    if (
+      typeof this.prisma.admissionArchiveOperation?.findFirst === 'function'
+    ) {
+      const opHit = await this.prisma.admissionArchiveOperation.findFirst({
+        where: { patientId: eqIdInsensitive, ...notExcludedId },
+        select: { patientName: true, patientId: true },
+      });
+      if (opHit) {
+        throw new ConflictException(
+          `Patient ID "${trimmedId}" already belongs to archive operation history for "${opHit.patientName}". Choose a new unique Patient ID or leave blank to auto-generate.`,
         );
       }
     }
@@ -1750,12 +1849,17 @@ export class AdmissionsService {
       }
     };
 
+    const startsWithInsensitive = {
+      startsWith: prefix,
+      mode: 'insensitive' as const,
+    };
+
     await Promise.all([
       collectFrom(
         typeof this.prisma.patientAdmission?.findMany === 'function'
           ? () =>
               this.prisma.patientAdmission.findMany({
-                where: { patientId: { startsWith: prefix } },
+                where: { patientId: startsWithInsensitive },
                 select: { patientId: true },
               })
           : undefined,
@@ -1764,7 +1868,7 @@ export class AdmissionsService {
         typeof this.prisma.patientFinanceProfile?.findMany === 'function'
           ? () =>
               this.prisma.patientFinanceProfile.findMany({
-                where: { patientId: { startsWith: prefix } },
+                where: { patientId: startsWithInsensitive },
                 select: { patientId: true },
               })
           : undefined,
@@ -1773,7 +1877,7 @@ export class AdmissionsService {
         typeof this.prisma.admissionEpisode?.findMany === 'function'
           ? () =>
               this.prisma.admissionEpisode.findMany({
-                where: { patientId: { startsWith: prefix } },
+                where: { patientId: startsWithInsensitive },
                 select: { patientId: true },
               })
           : undefined,
@@ -1782,7 +1886,7 @@ export class AdmissionsService {
         typeof this.prisma.patientArchiveIndex?.findMany === 'function'
           ? () =>
               this.prisma.patientArchiveIndex.findMany({
-                where: { patientId: { startsWith: prefix } },
+                where: { patientId: startsWithInsensitive },
                 select: { patientId: true },
               })
           : undefined,
@@ -1791,7 +1895,7 @@ export class AdmissionsService {
         typeof this.prisma.admissionArchiveOperation?.findMany === 'function'
           ? () =>
               this.prisma.admissionArchiveOperation.findMany({
-                where: { patientId: { startsWith: prefix } },
+                where: { patientId: startsWithInsensitive },
                 select: { patientId: true },
               })
           : undefined,

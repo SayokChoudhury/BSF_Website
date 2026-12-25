@@ -49,8 +49,10 @@ import {
   formatEpisodeOverlapMessage,
   normalizeClinicalSnapshot,
   parseDateOnly,
+  relinkPatientTransactionsToEpisodes,
   resequencePatientEpisodes,
   serializeEpisodeForArchive,
+  stripEpisodeSpecificSnapshotFields,
   syncPreviousPeriodsToEpisodes,
 } from './admission-episodes.util.js';
 import type {
@@ -515,6 +517,7 @@ export class AdmissionEpisodesService {
           });
 
           await resequencePatientEpisodes(tx, profile.id);
+          await relinkPatientTransactionsToEpisodes(tx, profile.id);
 
           if (activeAdmission) {
             const allEpisodes = await tx.admissionEpisode.findMany({
@@ -825,6 +828,10 @@ export class AdmissionEpisodesService {
             input.dischargeDate !== undefined
           ) {
             await resequencePatientEpisodes(tx, existing.patientAccountId);
+            await relinkPatientTransactionsToEpisodes(
+              tx,
+              existing.patientAccountId,
+            );
           }
 
           const activeAdmission = await tx.patientAdmission.findFirst({
@@ -1007,12 +1014,6 @@ export class AdmissionEpisodesService {
           })
         : null;
 
-    if (activeAdmission && activeAdmission.currentEpisodeId === existing.id) {
-      throw new ConflictException(
-        'Cannot delete the current admission episode. Edit or archive the current admission dossier instead.',
-      );
-    }
-
     const lockedArchiveStatuses = new Set<string>([
       AdmissionArchiveStatus.ARCHIVING,
       AdmissionArchiveStatus.ARCHIVED,
@@ -1029,7 +1030,7 @@ export class AdmissionEpisodesService {
     }
 
     const isArchivedPatient = !activeAdmission;
-    const remainingEpisodesCount = await this.runUnderArchivedSnapshotLock(
+    const outcome = await this.runUnderArchivedSnapshotLock(
       isArchivedPatient,
       async (lock) => {
         if (isArchivedPatient) {
@@ -1070,7 +1071,7 @@ export class AdmissionEpisodesService {
         });
         if (siblingCount === 0) {
           throw new ConflictException(
-            `Cannot delete the only remaining episode for "${freshExisting.patientName}".`,
+            `Cannot delete the only remaining episode for "${freshExisting.patientName}". Use Permanent Delete Patient Record to erase the entire patient.`,
           );
         }
 
@@ -1085,11 +1086,22 @@ export class AdmissionEpisodesService {
             { deleteEpisodeId: freshExisting.id },
           );
           if (rebuilt) {
-            return rebuilt.remainingEpisodesCount;
+            return {
+              remainingEpisodesCount: rebuilt.remainingEpisodesCount,
+              deletedTransactionsCount: rebuilt.deletedTransactionsCount ?? 0,
+              promotedEpisodeId: rebuilt.promotedEpisodeId ?? null,
+            };
           }
         }
 
         return this.prisma.$transaction(async (tx) => {
+          const deletedTxRes =
+            typeof tx.patientFinancialTransaction?.deleteMany === 'function'
+              ? await tx.patientFinancialTransaction.deleteMany({
+                  where: { episodeId: freshExisting.id },
+                })
+              : { count: 0 };
+
           await tx.admissionEpisode.delete({
             where: { id: freshExisting.id },
           });
@@ -1098,32 +1110,112 @@ export class AdmissionEpisodesService {
 
           const remaining = await tx.admissionEpisode.findMany({
             where: { patientAccountId: freshExisting.patientAccountId },
-            select: {
-              id: true,
-              admissionDate: true,
-              dischargeDate: true,
-              isHistorical: true,
-              totalTreatmentDays: true,
-              reasonForDischarge: true,
-            },
+            orderBy: [
+              { episodeSequence: 'asc' },
+              { admissionDate: 'asc' },
+            ],
           });
 
-          if (activeAdmission) {
-            const periods = buildPreviousTreatmentPeriodsFromEpisodes(
-              remaining,
-              activeAdmission.currentEpisodeId,
-            );
-            await tx.patientAdmission.update({
-              where: { patientName: activeAdmission.patientName },
-              data: {
-                previousTreatmentPeriods:
-                  periods as unknown as Prisma.InputJsonValue,
-                updatedById: actor.id,
-              },
-            });
+          let promotedEpisodeId: string | null = null;
+          if (activeAdmission && remaining.length > 0) {
+            const deletingCurrentEpisode =
+              activeAdmission.currentEpisodeId === freshExisting.id;
+
+            if (deletingCurrentEpisode) {
+              const prevLatest = remaining[remaining.length - 1];
+              promotedEpisodeId = prevLatest.id;
+              const promotedIsActive =
+                prevLatest.admissionStatus.trim().toLowerCase() !==
+                'discharged';
+
+              await tx.admissionEpisode.updateMany({
+                where: {
+                  patientAccountId: freshExisting.patientAccountId,
+                  id: { not: prevLatest.id },
+                },
+                data: { isHistorical: true, isCurrentActive: false },
+              });
+              await tx.admissionEpisode.update({
+                where: { id: prevLatest.id },
+                data: {
+                  isHistorical: false,
+                  isCurrentActive: promotedIsActive,
+                },
+              });
+
+              const promotedSnapshotPatch =
+                extractPatientAdmissionPatchFromSnapshot(
+                  normalizeClinicalSnapshot(prevLatest.clinicalSnapshotJson),
+                );
+              const periods = buildPreviousTreatmentPeriodsFromEpisodes(
+                remaining.map((ep) => ({
+                  ...ep,
+                  isHistorical: ep.id !== prevLatest.id,
+                })),
+                prevLatest.id,
+              );
+
+              await tx.patientAdmission.update({
+                where: { patientName: activeAdmission.patientName },
+                data: {
+                  ...promotedSnapshotPatch,
+                  currentEpisodeId: prevLatest.id,
+                  admissionDate: prevLatest.admissionDate,
+                  dischargeDate: prevLatest.dischargeDate,
+                  admissionStatus: prevLatest.admissionStatus,
+                  totalTreatmentDays: prevLatest.totalTreatmentDays,
+                  reasonForDischarge: prevLatest.reasonForDischarge,
+                  assignedCounsellor: prevLatest.assignedCounsellor,
+                  assignedRoomBedNo: prevLatest.assignedRoomBedNo,
+                  admissionType: prevLatest.admissionType,
+                  mainAddiction: prevLatest.mainAddiction,
+                  reasonForAdmission: prevLatest.reasonForAdmission,
+                  counsellorFinalRemarks: prevLatest.counsellorFinalRemarks,
+                  doctorFinalRemarks: prevLatest.doctorFinalRemarks,
+                  followUpAppointmentDate: prevLatest.followUpAppointmentDate,
+                  aftercarePlan: prevLatest.aftercarePlan,
+                  familyHandoverDetails: prevLatest.familyHandoverDetails,
+                  medicationRecords: prevLatest.medicationRecords,
+                  previousTreatmentPeriods:
+                    periods as unknown as Prisma.InputJsonValue,
+                  needsDateReview: false,
+                  dateReviewNote: null,
+                  updatedById: actor.id,
+                },
+              });
+
+              if (typeof tx.patientFinanceProfile?.update === 'function') {
+                await tx.patientFinanceProfile.update({
+                  where: { id: freshExisting.patientAccountId },
+                  data: {
+                    admissionDate: prevLatest.admissionDate,
+                    dischargeDate: prevLatest.dischargeDate,
+                    admissionStatus: prevLatest.admissionStatus,
+                    assignedRoomBedNo: prevLatest.assignedRoomBedNo,
+                  },
+                });
+              }
+            } else {
+              const periods = buildPreviousTreatmentPeriodsFromEpisodes(
+                remaining,
+                activeAdmission.currentEpisodeId,
+              );
+              await tx.patientAdmission.update({
+                where: { patientName: activeAdmission.patientName },
+                data: {
+                  previousTreatmentPeriods:
+                    periods as unknown as Prisma.InputJsonValue,
+                  updatedById: actor.id,
+                },
+              });
+            }
           }
 
-          return remaining.length;
+          return {
+            remainingEpisodesCount: remaining.length,
+            deletedTransactionsCount: deletedTxRes.count,
+            promotedEpisodeId,
+          };
         });
       },
     );
@@ -1142,7 +1234,9 @@ export class AdmissionEpisodesService {
         dischargeDate: existing.dischargeDate
           ? existing.dischargeDate.toISOString().slice(0, 10)
           : null,
-        remainingEpisodesCount,
+        remainingEpisodesCount: outcome.remainingEpisodesCount,
+        deletedTransactionsCount: outcome.deletedTransactionsCount,
+        promotedEpisodeId: outcome.promotedEpisodeId,
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
@@ -1154,7 +1248,9 @@ export class AdmissionEpisodesService {
       patientId: existing.patientId,
       patientName: existing.patientName,
       deletedEpisodeSequence: existing.episodeSequence,
-      remainingEpisodesCount,
+      remainingEpisodesCount: outcome.remainingEpisodesCount,
+      deletedTransactionsCount: outcome.deletedTransactionsCount,
+      promotedEpisodeId: outcome.promotedEpisodeId,
     };
   }
 
@@ -1474,7 +1570,11 @@ export class AdmissionEpisodesService {
     patientAccountId: string,
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
-  ): Promise<{ remainingEpisodesCount: number } | null> {
+  ): Promise<{
+    remainingEpisodesCount: number;
+    deletedTransactionsCount?: number;
+    promotedEpisodeId?: string | null;
+  } | null> {
     if (this.archiveLock) {
       return this.archiveLock.withLockOrThrow(
         'SNAPSHOT_REBUILD',
@@ -1579,7 +1679,11 @@ export class AdmissionEpisodesService {
       }>;
       commitMutationInTx?: (tx: Prisma.TransactionClient) => Promise<void>;
     },
-  ): Promise<{ remainingEpisodesCount: number } | null> {
+  ): Promise<{
+    remainingEpisodesCount: number;
+    deletedTransactionsCount?: number;
+    promotedEpisodeId?: string | null;
+  } | null> {
     if (
       typeof this.prisma.patientArchiveIndex?.findFirst !== 'function' ||
       typeof this.archiveStorage?.uploadArchivePair !== 'function'
@@ -1752,8 +1856,12 @@ export class AdmissionEpisodesService {
 
     const dischargeDateForKey =
       primaryEpisode.dischargeDate ?? activeArchive.dischargeDate;
+    const basePatientSnapshot =
+      primaryEpisode.id !== activeArchive.episodeId
+        ? stripEpisodeSpecificSnapshotFields(existingPatientSnapshot)
+        : existingPatientSnapshot;
     const mergedPatientSnapshot: Record<string, unknown> = {
-      ...existingPatientSnapshot,
+      ...basePatientSnapshot,
       ...baseFromSnapshot,
       patientId: primaryEpisode.patientId,
       patientName: primaryEpisode.patientName,
@@ -1900,6 +2008,9 @@ export class AdmissionEpisodesService {
     //    - For upload-first mutations (create / update / delete on archived patients),
     //      commit episode mutation + promote primary + resequence + repoint index
     //      inside ONE transaction so DB and B2 never diverge on failure.
+    let deletedTransactionsCount = 0;
+    const promotedEpisodeId =
+      primaryEpisode.id !== activeArchive.episodeId ? primaryEpisode.id : null;
     if (isUploadFirstAtomic && typeof this.prisma.$transaction === 'function') {
       await this.prisma.$transaction(async (tx) => {
         if (options?.commitMutationInTx) {
@@ -1920,6 +2031,12 @@ export class AdmissionEpisodesService {
           },
         });
         if (deleteEpisodeId) {
+          if (typeof tx.patientFinancialTransaction?.deleteMany === 'function') {
+            const delTx = await tx.patientFinancialTransaction.deleteMany({
+              where: { episodeId: deleteEpisodeId },
+            });
+            deletedTransactionsCount = delTx.count;
+          }
           await tx.admissionEpisode.delete({
             where: { id: deleteEpisodeId },
           });
@@ -1933,6 +2050,20 @@ export class AdmissionEpisodesService {
           data: { isHistorical: false, isCurrentActive: false },
         });
         await resequencePatientEpisodes(tx, patientAccountId);
+        if (!deleteEpisodeId) {
+          await relinkPatientTransactionsToEpisodes(tx, patientAccountId);
+        }
+        if (typeof tx.patientFinanceProfile?.update === 'function') {
+          await tx.patientFinanceProfile.update({
+            where: { id: patientAccountId },
+            data: {
+              admissionDate: primaryEpisode.admissionDate,
+              dischargeDate: primaryEpisode.dischargeDate,
+              admissionStatus: primaryEpisode.admissionStatus,
+              assignedRoomBedNo: primaryEpisode.assignedRoomBedNo,
+            },
+          });
+        }
       });
     } else {
       await this.prisma.patientArchiveIndex.update({
@@ -2051,6 +2182,10 @@ export class AdmissionEpisodesService {
       userAgent: clientInfo.userAgent,
     });
 
-    return { remainingEpisodesCount: allEpisodes.length };
+    return {
+      remainingEpisodesCount: allEpisodes.length,
+      deletedTransactionsCount,
+      promotedEpisodeId,
+    };
   }
 }

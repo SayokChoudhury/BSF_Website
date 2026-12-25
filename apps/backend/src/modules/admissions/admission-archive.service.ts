@@ -68,6 +68,7 @@ import {
   extractEpisodeFieldsFromPatientRecord,
   findOverlappingEpisode,
   formatEpisodeOverlapMessage,
+  relinkPatientTransactionsToEpisodes,
   resequencePatientEpisodes,
   serializeEpisodeForArchive,
   syncPreviousPeriodsToEpisodes,
@@ -2395,6 +2396,7 @@ export class AdmissionArchiveService {
         }
 
         await resequencePatientEpisodes(tx, profile.id);
+        await relinkPatientTransactionsToEpisodes(tx, profile.id);
 
         await tx.patientArchiveIndex.update({
           where: { id: indexRow.id },

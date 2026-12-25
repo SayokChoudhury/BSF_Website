@@ -857,14 +857,6 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .set('X-CSRF-Token', sessions.ENQUIRY_MANAGER.csrf)
       .expect(403);
 
-    // Guard: cannot delete the current active episode
-    await request(app.getHttpServer())
-      .delete(`/api/v1/admin/admissions/episodes/${String(eps[2].id)}`)
-      .set('Origin', trustedOrigin)
-      .set('Cookie', sessions.ADMIN.cookies)
-      .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .expect(409);
-
     // Delete mistaken historical episode #1 -> syncs patient_admissions & resequences remaining [1, 2]
     const deleteRes = await request(app.getHttpServer())
       .delete(`/api/v1/admin/admissions/episodes/${String(eps[0].id)}`)
@@ -927,6 +919,16 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .expect(200);
     expect(afterPruneRes.body.data.episodes).toHaveLength(1);
     expect(afterPruneRes.body.data.episodes[0].admissionDate).toBe('2025-09-01');
+
+    // Guard: cannot delete the ONLY remaining episode for a patient
+    await request(app.getHttpServer())
+      .delete(
+        `/api/v1/admin/admissions/episodes/${String(afterPruneRes.body.data.episodes[0].id)}`,
+      )
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(409);
 
     // Syncing again does NOT resurrect deleted episodes
     await request(app.getHttpServer())
