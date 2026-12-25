@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ArchiveOperationBusyException } from '../../src/modules/admissions/admission-archive-lock.service.js';
+import { AdmissionEpisodesService } from '../../src/modules/admissions/admission-episodes.service.js';
 import {
   relinkPatientTransactionsToEpisodes,
   resolveEpisodeIdForTransactionDate,
@@ -122,5 +124,70 @@ describe('stripEpisodeSpecificSnapshotFields', () => {
       fatherName: 'Suresh Sen',
       guardianPhoneNumber: '9800000001',
     });
+  });
+});
+
+describe('AdmissionEpisodesService active episode delete locking', () => {
+  it('acquires global advisory lock before deleting an active patient episode and aborts with 409 when busy', async () => {
+    const deleteMock = vi.fn();
+    const withLockOrThrow = vi.fn().mockRejectedValue(
+      new ArchiveOperationBusyException(30, {
+        type: 'ARCHIVE',
+        startedAt: new Date().toISOString(),
+        elapsedSeconds: 4,
+        stage: 'UPLOADING_ARCHIVE',
+        operationRef: 'op-active-lock',
+      }),
+    );
+
+    const prisma = {
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ep-active-1',
+          patientAccountId: 'acct-active-1',
+          patientId: 'BSF-PAT-2026-0001',
+          patientName: 'Active Locked Patient',
+          admissionDate: new Date('2026-01-01'),
+          dischargeDate: new Date('2026-02-01'),
+          episodeSequence: 1,
+          isHistorical: true,
+          isCurrentActive: false,
+          archiveRecord: null,
+        }),
+        delete: deleteMock,
+      },
+      patientAdmission: {
+        findFirst: vi.fn().mockResolvedValue({
+          patientName: 'Active Locked Patient',
+          currentEpisodeId: 'ep-active-2',
+        }),
+      },
+    };
+
+    const service = new AdmissionEpisodesService(
+      prisma as never,
+      {} as never,
+      { record: vi.fn() } as never,
+      { withLockOrThrow } as never,
+    );
+
+    await expect(
+      service.deleteEpisodeById(
+        'ep-active-1',
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          email: 'admin@bsf.local',
+          fullName: 'Admin',
+          roles: ['SUPER_ADMIN'],
+          permissions: ['admission:write'],
+          isActive: true,
+          lastLoginAt: null,
+        },
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(ArchiveOperationBusyException);
+
+    expect(withLockOrThrow).toHaveBeenCalledTimes(1);
+    expect(deleteMock).not.toHaveBeenCalled();
   });
 });

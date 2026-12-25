@@ -240,9 +240,12 @@ export function PermanentDeletePatientModal({
 
             <div className="mt-4 space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="confirm-patient-full-name" className="text-xs">
+                <Label
+                  htmlFor="confirm-patient-full-name"
+                  className="text-xs normal-case tracking-normal text-[#1A2423]"
+                >
                   Type the exact Patient Full Name (case-sensitive) to confirm:{' '}
-                  <span className="font-mono font-bold text-[#991B1B]">
+                  <span className="font-mono font-bold normal-case text-[#991B1B]">
                     {target.patientName}
                   </span>
                 </Label>
