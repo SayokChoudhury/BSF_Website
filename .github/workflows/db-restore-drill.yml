@@ -5,18 +5,28 @@ on:
     # Monthly on the 1st at 22:19 UTC (03:49 AM IST on the 2nd)
     - cron: "19 22 1 * *"
   workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target backup environment secrets (preprod or production)"
+        required: false
+        type: choice
+        default: preprod
+        options:
+          - preprod
+          - production
 
 permissions:
   contents: read
 
 concurrency:
-  group: db-restore-drill
+  group: db-restore-drill-${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
   cancel-in-progress: false
 
 jobs:
   restore-drill:
     name: Restore Latest Encrypted Backup into Ephemeral Postgres
     runs-on: ubuntu-latest
+    environment: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -38,16 +48,22 @@ jobs:
           --health-retries=10
 
     steps:
-      - name: Check required backup secrets
+      - name: Check required backup secrets (fail loudly when missing)
         id: check-secrets
         working-directory: ${{ github.workspace }}
         env:
           HAS_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY != '' }}
           HAS_S3: ${{ secrets.BACKUP_S3_BUCKET != '' && secrets.BACKUP_S3_ACCESS_KEY != '' && secrets.BACKUP_S3_SECRET_KEY != '' }}
+          ALLOW_SKIP: ${{ vars.ALLOW_UNCONFIGURED_WORKFLOW_SKIP || 'false' }}
         run: |
           if [ "$HAS_KEY" != "true" ] || [ "$HAS_S3" != "true" ]; then
-            echo "::notice::Backup secrets (BACKUP_ENCRYPTION_KEY, BACKUP_S3_*) are not configured yet. Skipping restore drill."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [ "$ALLOW_SKIP" = "true" ]; then
+              echo "::warning::Restore drill secrets are incomplete; skipped explicitly via ALLOW_UNCONFIGURED_WORKFLOW_SKIP=true. No drill ran."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Required backup secrets (BACKUP_ENCRYPTION_KEY, BACKUP_S3_BUCKET/ACCESS_KEY/SECRET_KEY) are missing. Failing so skipped restore drills never appear green."
+              exit 1
+            fi
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi

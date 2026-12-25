@@ -57,6 +57,8 @@ export const siteIdentitySchema = z.object({
   chairmanName: nullableChairmanNameSchema,
   chairmanSignatureMediaId: z.uuid().nullable().optional(),
   backgroundImageMediaId: z.uuid().nullable().optional(),
+  backgroundImageDesktopMediaId: z.uuid().nullable().optional(),
+  backgroundImageMobileMediaId: z.uuid().nullable().optional(),
   backgroundOpacity: z.coerce.number().int().min(5).max(60).optional(),
 });
 
@@ -168,6 +170,10 @@ export interface PublicSettingsPayload {
     chairmanSignatureUrl?: string | null;
     backgroundImageMediaId?: string | null;
     backgroundImageUrl?: string | null;
+    backgroundImageDesktopMediaId: string | null;
+    backgroundImageDesktopUrl: string | null;
+    backgroundImageMobileMediaId: string | null;
+    backgroundImageMobileUrl: string | null;
     backgroundOpacity?: number;
   };
   contact_info: ContactInfoSetting;

@@ -384,16 +384,8 @@ export async function readS3StreamToBuffer(
     [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array | Buffer | string>;
   };
 
-  if (typeof sdkBody.transformToByteArray === 'function') {
-    const bytes = await sdkBody.transformToByteArray();
-    if (bytes.byteLength > maxBytes) {
-      throw new Error(
-        `[Invoice Storage] Object exceeds maximum allowed size (${String(maxBytes)} bytes).`,
-      );
-    }
-    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  }
-
+  // Prefer incremental streaming when available so oversized objects abort
+  // before buffering the full payload in memory.
   if (typeof sdkBody[Symbol.asyncIterator] === 'function') {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -414,6 +406,16 @@ export async function readS3StreamToBuffer(
       chunks.push(buf);
     }
     return Buffer.concat(chunks);
+  }
+
+  if (typeof sdkBody.transformToByteArray === 'function') {
+    const bytes = await sdkBody.transformToByteArray();
+    if (bytes.byteLength > maxBytes) {
+      throw new Error(
+        `[Invoice Storage] Object exceeds maximum allowed size (${String(maxBytes)} bytes).`,
+      );
+    }
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
   throw new Error('[Invoice Storage] Unsupported S3 body stream type.');

@@ -760,3 +760,19 @@ Designed cleanly without complicating Release 1:
 | **`#9`** | **Supabase DB & Storage Alert Thresholds (`§16.3–§16.4`)** | Use configurable `500 MB` DB (`70/80/90%`) and `1000 MB` S3 (`60/70/80%`) defaults in `Phase F`; verify/adjust against live Supabase Usage panel before enabling Prod alerts | Avoids hard-coded quota drift |
 | **`#10`** | **`Outstanding Dues` Email Authorisation (`§6.4`)** | Allow both `SUPER_ADMIN` and `ADMIN` (via `finance:read` or assignable permission) to trigger the `SUPER_ADMIN` summary email (plus `> 0` filter & duplicate cooldown in `Phase C`) | Preserves existing operational workflow for `ADMIN` + `SUPER_ADMIN` |
 | **`#11`** | **Patient & Guardian Phone Schema (`§5`)** | **Keep existing Pre-Prod columns (`patientMobileNumber` + `guardianPhoneNumber`); keep Emergency Contact removed** | Matches Pre-Prod schema `20261222000000_init_schema` cleanly (`guardianPhoneNumber` feeds `Outstanding Dues`); `4–8h` migration work no longer needed |
+
+
+---
+
+## Global Archive Lifecycle Concurrency & Production-Hardening Addendum (2026-12-25)
+
+### Global Archive/Restore Mutation Lock (`concurrency = 1`)
+- **Mechanism Selected:** PostgreSQL session-level Advisory Lock (`pg_try_advisory_lock(20261224, 1)` / `pg_advisory_unlock(20261224, 1)`) via a dedicated physical `pg.Client` per attempt (`AdmissionArchiveLockService`).
+- **Alternatives Evaluated:** Database lease table with separate heartbeat (higher churn, unnecessary when concurrency = 1) and Redis/BullMQ (extra infrastructure unsuitable for Hostinger KVM 1 `1 vCPU / 4 GB RAM`).
+- **Connection Requirement:** Session-capable PostgreSQL URI (`ADMISSION_ARCHIVE_LOCK_DATABASE_URL` → `DIRECT_URL` → `BSF_DATABASE_URL` → `DATABASE_URL`). Supabase Transaction Pooler (`:6543` / `pgbouncer=true`) is explicitly rejected; use a direct connection or Session Pooler (`:5432`).
+- **Per-Patient Scope (No Batch Lock):** Candidate discovery runs unlocked. Every individual archival, restoration, snapshot rebuild, reconciliation repair, B2 cleanup retry, orphan cleanup, and finance purge acquires and releases a fresh lock independently with a `150 ms` inter-patient yield.
+- **Connection-Loss & Re-Entrancy Safeguards:** Socket `error`/`end` events flip `ownershipLost`, abort the `AbortController` passed to AWS SDK B2 calls, and block further mutations via `assertOwned()`. `AsyncLocalStorage` blocks nested re-entrant acquisition. Unlock failures terminate the dedicated session without masking the original error.
+- **Manual vs Automated Semantics:** Manual busy requests return HTTP `409` (`ARCHIVE_OPERATION_BUSY`, `Retry-After: 30`) with zero DB/B2 mutation and no queueing; Admin Portal shows a 30s countdown and requires explicit Retry. Automated contention retries with fresh sessions using bounded exponential backoff + ±15% jitter (`0 / 30s / 60s / 120s`), classifying exhaustion as `DEFERRED_LOCK_BUSY` (never `FAILED`).
+- **Authoritative Status:** `GET /api/v1/admin/admissions/archives/lock-status` reads live `pg_locks` + `pg_stat_activity` using a compact zero-PII `application_name` (`ba|<type>|<stage>|<epoch>|<gen8>`).
+- **Restoration vs B2 Cleanup:** Initial DB restore + immediate B2 cleanup share one lock lifecycle; subsequent cleanup retries acquire fresh locks independently without re-restoring the patient. `RESTORED` persists regardless of cleanup failure; `COMPLETED` requires verified permanent versioned deletion of both archive objects.
+- **Single-vCPU Resource Policy (Hostinger KVM 1, Ubuntu 24.04 LTS):** Max 1 expensive archive lifecycle mutation globally; PDF rendering, email dispatch, backups, and scheduled cleanup remain off-VPS on GitHub Actions; `zstdDecompressSync` enforces `MAX_DECOMPRESSED_ADMISSION_SQL_BYTES = 128 MiB`; encrypted object limits default to `64 MiB`.

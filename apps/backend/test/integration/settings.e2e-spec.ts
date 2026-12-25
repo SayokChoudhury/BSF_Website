@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
@@ -23,6 +24,8 @@ describe('Website Settings API Integration (e2e)', () => {
   let trustedOrigin = '';
   let originalContactInfo: unknown = null;
   let originalUpdatedById: string | null = null;
+  let originalSiteIdentity: unknown = null;
+  let originalSiteIdentityUpdatedById: string | null = null;
 
   const contentMgrEmail = 'e2e-settings-cm@bsf.local';
   const adminEmail = 'e2e-settings-admin@bsf.local';
@@ -47,6 +50,14 @@ describe('Website Settings API Integration (e2e)', () => {
     if (existingContact) {
       originalContactInfo = existingContact.valueJson;
       originalUpdatedById = existingContact.updatedById;
+    }
+
+    const existingSiteIdentity = await prisma.websiteSetting.findUnique({
+      where: { key: 'site_identity' },
+    });
+    if (existingSiteIdentity) {
+      originalSiteIdentity = existingSiteIdentity.valueJson;
+      originalSiteIdentityUpdatedById = existingSiteIdentity.updatedById;
     }
 
     await prisma.adminUser.deleteMany({
@@ -91,6 +102,15 @@ describe('Website Settings API Integration (e2e)', () => {
         data: {
           valueJson: originalContactInfo as Prisma.InputJsonValue,
           updatedById: originalUpdatedById,
+        },
+      });
+    }
+    if (originalSiteIdentity !== null) {
+      await prisma.websiteSetting.update({
+        where: { key: 'site_identity' },
+        data: {
+          valueJson: originalSiteIdentity as Prisma.InputJsonValue,
+          updatedById: originalSiteIdentityUpdatedById,
         },
       });
     }
@@ -199,5 +219,177 @@ describe('Website Settings API Integration (e2e)', () => {
       orderBy: { createdAt: 'desc' },
     });
     expect(auditEntry).not.toBeNull();
+  });
+
+  it('supports uploading desktop landscape & mobile portrait backgrounds, rejects wrong orientations, exposes both publicly, and protects referenced assets from deletion', async () => {
+    const adminLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'supertest-settings-e2e')
+      .send({ email: adminEmail, password: testPassword })
+      .expect(200);
+    const adminCookies = adminLogin.headers['set-cookie'] as unknown as string[];
+    const adminCsrf = extractCsrfValue(adminCookies);
+
+    const landscapePng = await sharp({
+      create: {
+        width: 1280,
+        height: 720,
+        channels: 3,
+        background: { r: 238, g: 244, b: 243 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const portraitPng = await sharp({
+      create: {
+        width: 720,
+        height: 1280,
+        channels: 3,
+        background: { r: 226, g: 238, b: 235 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    let desktopId: string | null = null;
+    let mobileId: string | null = null;
+
+    try {
+      // Wrong orientation uploads rejected with 422
+      const wrongDesktopUpload = await request(app.getHttpServer())
+        .post('/api/v1/admin/media')
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .field('altText', 'Wrong portrait for desktop')
+        .field('category', 'backgrounds')
+        .attach('file', portraitPng, 'wrong-desktop.png')
+        .expect(422);
+      expect(wrongDesktopUpload.body.error.code).toBe('IMAGE_ORIENTATION_INVALID');
+
+      const wrongMobileUpload = await request(app.getHttpServer())
+        .post('/api/v1/admin/media')
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .field('altText', 'Wrong landscape for mobile')
+        .field('category', 'backgrounds-mobile')
+        .attach('file', landscapePng, 'wrong-mobile.png')
+        .expect(422);
+      expect(wrongMobileUpload.body.error.code).toBe('IMAGE_ORIENTATION_INVALID');
+
+      // Valid landscape & portrait uploads succeed
+      const desktopRes = await request(app.getHttpServer())
+        .post('/api/v1/admin/media')
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .field('altText', 'E2E Desktop Background')
+        .field('category', 'backgrounds')
+        .attach('file', landscapePng, 'e2e-desktop.png')
+        .expect(201);
+      desktopId = desktopRes.body.data.id as string;
+
+      const mobileRes = await request(app.getHttpServer())
+        .post('/api/v1/admin/media')
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .field('altText', 'E2E Mobile Background')
+        .field('category', 'backgrounds-mobile')
+        .attach('file', portraitPng, 'e2e-mobile.png')
+        .expect(201);
+      mobileId = mobileRes.body.data.id as string;
+
+      // Reject swapped orientations when assigning to site_identity
+      await request(app.getHttpServer())
+        .patch('/api/v1/admin/settings/site_identity')
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({ backgroundImageDesktopMediaId: mobileId })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .patch('/api/v1/admin/settings/site_identity')
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({ backgroundImageMobileMediaId: desktopId })
+        .expect(400);
+
+      // Save both valid responsive background images
+      await request(app.getHttpServer())
+        .patch('/api/v1/admin/settings/site_identity')
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({
+          backgroundImageMediaId: desktopId,
+          backgroundImageDesktopMediaId: desktopId,
+          backgroundImageMobileMediaId: mobileId,
+          backgroundOpacity: 16,
+        })
+        .expect(200);
+
+      const pubRes = await request(app.getHttpServer())
+        .get('/api/v1/settings/public')
+        .expect(200);
+      expect(pubRes.body.data.site_identity.backgroundImageDesktopMediaId).toBe(
+        desktopId,
+      );
+      expect(pubRes.body.data.site_identity.backgroundImageDesktopUrl).toBe(
+        desktopRes.body.data.publicUrl,
+      );
+      expect(pubRes.body.data.site_identity.backgroundImageMobileMediaId).toBe(
+        mobileId,
+      );
+      expect(pubRes.body.data.site_identity.backgroundImageMobileUrl).toBe(
+        mobileRes.body.data.publicUrl,
+      );
+
+      // Both referenced assets are protected from deletion
+      await request(app.getHttpServer())
+        .delete(`/api/v1/admin/media/${desktopId}`)
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .expect(409);
+
+      await request(app.getHttpServer())
+        .delete(`/api/v1/admin/media/${mobileId}`)
+        .set('User-Agent', 'supertest-settings-e2e')
+        .set('Cookie', adminCookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', adminCsrf)
+        .expect(409);
+    } finally {
+      if (originalSiteIdentity !== null) {
+        await prisma.websiteSetting.update({
+          where: { key: 'site_identity' },
+          data: {
+            valueJson: originalSiteIdentity as Prisma.InputJsonValue,
+            updatedById: originalSiteIdentityUpdatedById,
+          },
+        });
+      }
+      for (const id of [desktopId, mobileId]) {
+        if (!id) continue;
+        await request(app.getHttpServer())
+          .delete(`/api/v1/admin/media/${id}`)
+          .set('User-Agent', 'supertest-settings-e2e')
+          .set('Cookie', adminCookies)
+          .set('Origin', trustedOrigin)
+          .set('X-CSRF-Token', adminCsrf);
+      }
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   CreateBucketCommand,
   DeleteObjectCommand,
@@ -12,17 +13,215 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   isS3NotFoundError,
   listPrivateObjects,
-  MAX_STATEMENT_PDF_BYTES,
   normalizeObjectKey,
   readS3StreamToBuffer,
   sanitizeKeySegment,
 } from '../storage/invoice-s3.util.js';
 import { parseAdmissionArchiveEncryptionKey } from './admission-archive-crypto.util.js';
 
+/**
+ * Maximum encrypted size for any archive object (admission SQL, sidecar, or
+ * finance retention ledger). Enforced consistently before upload and during
+ * download, deliberately separate from the 15 MiB statement-PDF ceiling.
+ */
+export const MAX_ADMISSION_ARCHIVE_OBJECT_BYTES = 64 * 1024 * 1024;
+export const MAX_FINANCE_ARCHIVE_OBJECT_BYTES = 64 * 1024 * 1024;
+
+function resolveConfiguredMaxBytes(
+  raw: string | undefined,
+  fallbackBytes: number,
+  envName: string,
+): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallbackBytes;
+  const parsed = Number(trimmed);
+  if (
+    !Number.isSafeInteger(parsed) ||
+    parsed < 1024 * 1024 ||
+    parsed > 512 * 1024 * 1024
+  ) {
+    throw new Error(
+      `[Admission Archive Config Blocked] ${envName} must be an integer byte size between 1 MiB and 512 MiB.`,
+    );
+  }
+  return parsed;
+}
+
+export function getMaxAdmissionArchiveObjectBytes(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  return resolveConfiguredMaxBytes(
+    env.ADMISSION_ARCHIVE_MAX_OBJECT_BYTES,
+    MAX_ADMISSION_ARCHIVE_OBJECT_BYTES,
+    'ADMISSION_ARCHIVE_MAX_OBJECT_BYTES',
+  );
+}
+
+export function getMaxFinanceArchiveObjectBytes(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  return resolveConfiguredMaxBytes(
+    env.FINANCE_ARCHIVE_MAX_OBJECT_BYTES,
+    MAX_FINANCE_ARCHIVE_OBJECT_BYTES,
+    'FINANCE_ARCHIVE_MAX_OBJECT_BYTES',
+  );
+}
+
+export async function computeS3BodySha256Stream(
+  body: unknown,
+  maxBytes: number,
+): Promise<{ sha256: string; sizeBytes: number }> {
+  if (!body || typeof body !== 'object') {
+    throw new Error('[Archive Verify Failed] Empty S3 response body.');
+  }
+  const hasher = createHash('sha256');
+  let total = 0;
+  const sdkBody = body as {
+    transformToByteArray?: () => Promise<Uint8Array>;
+    [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array | Buffer | string>;
+  };
+
+  if (typeof sdkBody[Symbol.asyncIterator] === 'function') {
+    for await (const chunk of sdkBody as AsyncIterable<
+      Uint8Array | Buffer | string
+    >) {
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : typeof chunk === 'string'
+          ? Buffer.from(chunk)
+          : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      total += buf.byteLength;
+      if (total > maxBytes) {
+        throw new Error(
+          `[Archive Verify Failed] Read-back stream exceeded maximum allowed size (${String(maxBytes)} bytes).`,
+        );
+      }
+      hasher.update(buf);
+    }
+    return { sha256: hasher.digest('hex'), sizeBytes: total };
+  }
+
+  if (typeof sdkBody.transformToByteArray === 'function') {
+    const bytes = await sdkBody.transformToByteArray();
+    if (bytes.byteLength > maxBytes) {
+      throw new Error(
+        `[Archive Verify Failed] Read-back object exceeded maximum allowed size (${String(maxBytes)} bytes).`,
+      );
+    }
+    hasher.update(bytes);
+    return { sha256: hasher.digest('hex'), sizeBytes: bytes.byteLength };
+  }
+
+  throw new Error('[Archive Verify Failed] Unsupported S3 response body type.');
+}
+
+export async function verifyUploadedS3ObjectIntegrity(
+  client: S3Client,
+  input: {
+    bucket: string;
+    key: string;
+    expectedSizeBytes: number;
+    expectedSha256: string;
+    maxBytes: number;
+    abortSignal?: AbortSignal;
+  },
+): Promise<void> {
+  const normalizedSha = input.expectedSha256.trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(normalizedSha)) {
+    throw new Error(
+      `[Archive Verify Failed] Expected SHA-256 digest is invalid for uploaded archive object.`,
+    );
+  }
+  const normalizedKey = normalizeObjectKey(input.key);
+  const head = await client.send(
+    new HeadObjectCommand({ Bucket: input.bucket, Key: normalizedKey }),
+    input.abortSignal ? { abortSignal: input.abortSignal } : undefined,
+  );
+  if (!head.ContentLength || head.ContentLength !== input.expectedSizeBytes) {
+    throw new Error(
+      `B2 HeadObject verification failed: ContentLength mismatch (expected=${String(input.expectedSizeBytes)} actual=${String(head.ContentLength ?? 'missing')}).`,
+    );
+  }
+  const metaSha = (
+    head.Metadata?.['sha256'] ??
+    head.Metadata?.['x-amz-meta-sha256'] ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  if (metaSha && metaSha !== normalizedSha) {
+    throw new Error(
+      'B2 HeadObject verification failed: stored sha256 metadata mismatch.',
+    );
+  }
+
+  // Bounded streaming read-back SHA-256 verification so stored bytes are
+  // cryptographically proven intact (ContentLength alone cannot detect corruption).
+  const readBack = await client.send(
+    new GetObjectCommand({ Bucket: input.bucket, Key: normalizedKey }),
+    input.abortSignal ? { abortSignal: input.abortSignal } : undefined,
+  );
+  if (
+    typeof readBack.ContentLength === 'number' &&
+    readBack.ContentLength !== input.expectedSizeBytes
+  ) {
+    throw new Error(
+      `B2 read-back verification failed: ContentLength mismatch (expected=${String(input.expectedSizeBytes)} actual=${String(readBack.ContentLength)}).`,
+    );
+  }
+  const actual = await computeS3BodySha256Stream(
+    readBack.Body,
+    input.maxBytes,
+  );
+  if (actual.sizeBytes !== input.expectedSizeBytes) {
+    throw new Error(
+      `B2 read-back verification failed: byte count mismatch (expected=${String(input.expectedSizeBytes)} actual=${String(actual.sizeBytes)}).`,
+    );
+  }
+  if (actual.sha256 !== normalizedSha) {
+    throw new Error(
+      'B2 read-back checksum verification failed: stored object SHA-256 does not match expected digest.',
+    );
+  }
+}
+
+export function assertAdmissionArchiveObjectSize(
+  sizeBytes: number,
+  label: string,
+  maxBytes = getMaxAdmissionArchiveObjectBytes(),
+): void {
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) {
+    throw new Error(`${label} must contain a non-empty, valid byte length.`);
+  }
+  if (sizeBytes > maxBytes) {
+    const maxMiB = Math.round((maxBytes / (1024 * 1024)) * 100) / 100;
+    throw new Error(
+      `${label} exceeds the maximum supported encrypted object size of ${String(maxMiB)} MiB (${String(maxBytes)} bytes). The object was not uploaded.`,
+    );
+  }
+}
+
+const PROD_BUCKET_TOKEN_REGEX = /(?:^|[-_])(?:prod|production)(?:$|[-_])/i;
+const PREPROD_BUCKET_TOKEN_REGEX = /(?:^|[-_])(?:preprod|pre-prod)(?:$|[-_])/i;
+
+export function hasProductionBucketToken(bucketName: string): boolean {
+  const normalized = bucketName.trim();
+  if (!normalized || PREPROD_BUCKET_TOKEN_REGEX.test(normalized)) {
+    return false;
+  }
+  return PROD_BUCKET_TOKEN_REGEX.test(normalized);
+}
+
+export function hasPreprodBucketToken(bucketName: string): boolean {
+  return PREPROD_BUCKET_TOKEN_REGEX.test(bucketName.trim());
+}
+
 export function assertPrivateArchiveBucket(
   archiveBucket: string,
   mediaBucket?: string,
   invoiceBucket?: string,
+  backupBucket?: string,
+  targetEnvironment?: 'preprod' | 'production',
 ): string {
   const normalized = archiveBucket.trim();
   if (!normalized) {
@@ -30,14 +229,31 @@ export function assertPrivateArchiveBucket(
       '[Admission Archive Blocked] Private archive S3/B2 bucket is empty.',
     );
   }
+  const lower = normalized.toLowerCase();
   if (
     (mediaBucket && normalized === mediaBucket.trim()) ||
     (invoiceBucket && normalized === invoiceBucket.trim()) ||
-    normalized.endsWith('-media') ||
-    normalized.endsWith('-invoices')
+    (backupBucket && normalized === backupBucket.trim()) ||
+    lower.endsWith('-media') ||
+    lower.endsWith('-invoices') ||
+    lower.endsWith('-backups') ||
+    lower.includes('db-backup')
   ) {
     throw new Error(
-      `[Admission Archive Blocked] Bucket "${normalized}" cannot store encrypted admission archives; configure a dedicated private Backblaze B2 archive bucket (e.g. bsf-patient-admission-archive-preprod).`,
+      `[Admission Archive Blocked] Bucket "${normalized}" cannot store encrypted admission archives; configure a dedicated private Backblaze B2 archive bucket (never a media, invoice, or database-backup bucket).`,
+    );
+  }
+  if (targetEnvironment === 'production' && hasPreprodBucketToken(normalized)) {
+    throw new Error(
+      `[Admission Archive Blocked] Production environment cannot target non-production archive bucket "${normalized}".`,
+    );
+  }
+  if (
+    targetEnvironment === 'preprod' &&
+    hasProductionBucketToken(normalized)
+  ) {
+    throw new Error(
+      `[Admission Archive Blocked] Pre-production environment cannot target production archive bucket "${normalized}".`,
     );
   }
   return normalized;
@@ -99,60 +315,98 @@ export class AdmissionArchiveStorageService {
 
   loadConfig(env: NodeJS.ProcessEnv = process.env): AdmissionArchiveRuntimeConfig {
     const nodeEnv = env.NODE_ENV ?? 'development';
+    const rawTargetEnv = env.BSF_ACTIVE_TARGET_ENVIRONMENT?.trim().toLowerCase();
+    const rawBucketEnv = env.ADMISSION_ARCHIVE_S3_BUCKET?.trim() ?? '';
+
+    if (
+      rawTargetEnv &&
+      rawTargetEnv !== 'production' &&
+      rawTargetEnv !== 'preprod'
+    ) {
+      throw new Error(
+        `[Admission Archive Config Blocked] Invalid BSF_ACTIVE_TARGET_ENVIRONMENT="${rawTargetEnv}" (expected "preprod" or "production").`,
+      );
+    }
+
     const environment: 'preprod' | 'production' =
-      nodeEnv === 'production' &&
-      (env.BSF_ACTIVE_TARGET_ENVIRONMENT === 'production' ||
-        env.ADMISSION_ARCHIVE_S3_BUCKET?.includes('-prod'))
+      rawTargetEnv === 'production'
         ? 'production'
-        : 'preprod';
+        : rawTargetEnv === 'preprod'
+          ? 'preprod'
+          : nodeEnv === 'production' && hasProductionBucketToken(rawBucketEnv)
+            ? 'production'
+            : 'preprod';
 
     const mediaBucket = env.STORAGE_BUCKET ?? env.BSF_SUPABASE_MEDIA_BUCKET;
     const invoiceBucket =
       env.STORAGE_INVOICE_BUCKET ?? env.BSF_SUPABASE_INVOICE_BUCKET;
+    const backupBucket = env.BACKUP_S3_BUCKET;
+
     const rawBucket =
       env.ADMISSION_ARCHIVE_S3_BUCKET?.trim() ||
       (environment === 'production'
-        ? 'bsf-patient-admission-archive-prod'
+        ? ''
         : 'bsf-patient-admission-archive-preprod');
+    if (environment === 'production' && !rawBucket) {
+      throw new Error(
+        '[Admission Archive Config Blocked] Production requires dedicated ADMISSION_ARCHIVE_S3_BUCKET (no default/fallback allowed).',
+      );
+    }
     const bucket = assertPrivateArchiveBucket(
       rawBucket,
       mediaBucket,
       invoiceBucket,
+      backupBucket,
+      environment,
     );
 
+    // Production MUST use dedicated ADMISSION_ARCHIVE_* credentials — never silently
+    // fall back to general database-backup, media, or invoice credentials.
     const endpoint = (
-      env.ADMISSION_ARCHIVE_S3_ENDPOINT ||
-      env.BACKUP_S3_ENDPOINT ||
-      env.STORAGE_ENDPOINT ||
-      ''
+      environment === 'production'
+        ? env.ADMISSION_ARCHIVE_S3_ENDPOINT || ''
+        : env.ADMISSION_ARCHIVE_S3_ENDPOINT ||
+          env.BACKUP_S3_ENDPOINT ||
+          env.STORAGE_ENDPOINT ||
+          ''
     ).trim();
     const region = (
-      env.ADMISSION_ARCHIVE_S3_REGION ||
-      env.BACKUP_S3_REGION ||
-      env.STORAGE_REGION ||
-      'us-east-1'
+      environment === 'production'
+        ? env.ADMISSION_ARCHIVE_S3_REGION || ''
+        : env.ADMISSION_ARCHIVE_S3_REGION ||
+          env.BACKUP_S3_REGION ||
+          env.STORAGE_REGION ||
+          'us-east-1'
     ).trim();
     const accessKeyId = (
-      env.ADMISSION_ARCHIVE_S3_ACCESS_KEY ||
-      env.BACKUP_S3_ACCESS_KEY ||
-      env.STORAGE_ACCESS_KEY ||
-      ''
+      environment === 'production'
+        ? env.ADMISSION_ARCHIVE_S3_ACCESS_KEY || ''
+        : env.ADMISSION_ARCHIVE_S3_ACCESS_KEY ||
+          env.BACKUP_S3_ACCESS_KEY ||
+          env.STORAGE_ACCESS_KEY ||
+          ''
     ).trim();
     const secretAccessKey = (
-      env.ADMISSION_ARCHIVE_S3_SECRET_KEY ||
-      env.BACKUP_S3_SECRET_KEY ||
-      env.STORAGE_SECRET_KEY ||
-      ''
+      environment === 'production'
+        ? env.ADMISSION_ARCHIVE_S3_SECRET_KEY || ''
+        : env.ADMISSION_ARCHIVE_S3_SECRET_KEY ||
+          env.BACKUP_S3_SECRET_KEY ||
+          env.STORAGE_SECRET_KEY ||
+          ''
     ).trim();
     const rawEncKey = (
-      env.ADMISSION_ARCHIVE_ENCRYPTION_KEY ||
-      env.BACKUP_ENCRYPTION_KEY ||
-      ''
+      environment === 'production'
+        ? env.ADMISSION_ARCHIVE_ENCRYPTION_KEY || ''
+        : env.ADMISSION_ARCHIVE_ENCRYPTION_KEY ||
+          env.BACKUP_ENCRYPTION_KEY ||
+          ''
     ).trim();
 
-    if (!endpoint || !accessKeyId || !secretAccessKey || !rawEncKey) {
+    if (!endpoint || !region || !accessKeyId || !secretAccessKey || !rawEncKey) {
       throw new Error(
-        '[Admission Archive Config Blocked] Configure ADMISSION_ARCHIVE_ENCRYPTION_KEY and Backblaze B2 ADMISSION_ARCHIVE_S3_* (or BACKUP_S3_*).',
+        environment === 'production'
+          ? '[Admission Archive Config Blocked] Production requires dedicated ADMISSION_ARCHIVE_ENCRYPTION_KEY and ADMISSION_ARCHIVE_S3_ENDPOINT/REGION/BUCKET/ACCESS_KEY/SECRET_KEY (no fallback to BACKUP_* or STORAGE_*).'
+          : '[Admission Archive Config Blocked] Configure ADMISSION_ARCHIVE_ENCRYPTION_KEY and Backblaze B2 ADMISSION_ARCHIVE_S3_* (or BACKUP_S3_*).',
       );
     }
 
@@ -195,17 +449,36 @@ export class AdmissionArchiveStorageService {
       sidecarKey: string;
       sidecarBuffer: Buffer;
       sidecarSha256: string;
+      abortSignal?: AbortSignal;
     },
   ): Promise<void> {
+    const maxBytes = getMaxAdmissionArchiveObjectBytes();
+    assertAdmissionArchiveObjectSize(
+      input.archiveBuffer.byteLength,
+      'Encrypted admission SQL archive',
+      maxBytes,
+    );
+    assertAdmissionArchiveObjectSize(
+      input.sidecarBuffer.byteLength,
+      'Encrypted admission archive sidecar',
+      maxBytes,
+    );
+
     const client = this.getClient(cfg);
     if (this.ensuredBucket !== cfg.bucket) {
       try {
-        await client.send(new HeadBucketCommand({ Bucket: cfg.bucket }));
+        await client.send(
+          new HeadBucketCommand({ Bucket: cfg.bucket }),
+          input.abortSignal ? { abortSignal: input.abortSignal } : undefined,
+        );
       } catch (err) {
         if ((process.env.NODE_ENV ?? 'development') === 'production') {
           throw err;
         }
-        await client.send(new CreateBucketCommand({ Bucket: cfg.bucket }));
+        await client.send(
+          new CreateBucketCommand({ Bucket: cfg.bucket }),
+          input.abortSignal ? { abortSignal: input.abortSignal } : undefined,
+        );
       }
       this.ensuredBucket = cfg.bucket;
     }
@@ -236,38 +509,47 @@ export class AdmissionArchiveStorageService {
           CacheControl: 'private, no-store',
           Metadata: { sha256: item.sha256 },
         }),
+        input.abortSignal ? { abortSignal: input.abortSignal } : undefined,
       );
-      const head = await client.send(
-        new HeadObjectCommand({ Bucket: cfg.bucket, Key: item.key }),
-      );
-      if (
-        !head.ContentLength ||
-        head.ContentLength !== item.body.byteLength
-      ) {
-        throw new Error(
-          `B2 HeadObject verification failed for archive object key="${item.key}".`,
-        );
-      }
+      await verifyUploadedS3ObjectIntegrity(client, {
+        bucket: cfg.bucket,
+        key: item.key,
+        expectedSizeBytes: item.body.byteLength,
+        expectedSha256: item.sha256,
+        maxBytes,
+        abortSignal: input.abortSignal,
+      });
     }
   }
 
   async downloadArchiveObject(
     cfg: AdmissionArchiveRuntimeConfig,
     key: string,
+    options?: { maxBytes?: number; abortSignal?: AbortSignal },
   ): Promise<Buffer> {
+    const maxBytes = options?.maxBytes ?? getMaxAdmissionArchiveObjectBytes();
     const client = this.getClient(cfg);
     const resp = await client.send(
       new GetObjectCommand({
         Bucket: cfg.bucket,
         Key: normalizeObjectKey(key),
       }),
+      options?.abortSignal ? { abortSignal: options.abortSignal } : undefined,
     );
-    return readS3StreamToBuffer(resp.Body, MAX_STATEMENT_PDF_BYTES);
+    if (typeof resp.ContentLength === 'number') {
+      assertAdmissionArchiveObjectSize(
+        resp.ContentLength,
+        'Admission archive object',
+        maxBytes,
+      );
+    }
+    return readS3StreamToBuffer(resp.Body, maxBytes);
   }
 
   async archiveObjectExists(
     cfg: AdmissionArchiveRuntimeConfig,
     key: string,
+    options?: { abortSignal?: AbortSignal },
   ): Promise<boolean> {
     const client = this.getClient(cfg);
     try {
@@ -276,6 +558,7 @@ export class AdmissionArchiveStorageService {
           Bucket: cfg.bucket,
           Key: normalizeObjectKey(key),
         }),
+        options?.abortSignal ? { abortSignal: options.abortSignal } : undefined,
       );
       return true;
     } catch (err) {
@@ -298,7 +581,9 @@ export class AdmissionArchiveStorageService {
   async downloadArchiveObjectIfExists(
     cfg: AdmissionArchiveRuntimeConfig,
     key: string,
+    options?: { maxBytes?: number; abortSignal?: AbortSignal },
   ): Promise<Buffer | null> {
+    const maxBytes = options?.maxBytes ?? getMaxAdmissionArchiveObjectBytes();
     const client = this.getClient(cfg);
     try {
       const resp = await client.send(
@@ -306,8 +591,16 @@ export class AdmissionArchiveStorageService {
           Bucket: cfg.bucket,
           Key: normalizeObjectKey(key),
         }),
+        options?.abortSignal ? { abortSignal: options.abortSignal } : undefined,
       );
-      return readS3StreamToBuffer(resp.Body, MAX_STATEMENT_PDF_BYTES);
+      if (typeof resp.ContentLength === 'number') {
+        assertAdmissionArchiveObjectSize(
+          resp.ContentLength,
+          'Admission archive object',
+          maxBytes,
+        );
+      }
+      return readS3StreamToBuffer(resp.Body, maxBytes);
     } catch (err) {
       if (isS3NotFoundError(err)) {
         return null;
@@ -316,9 +609,62 @@ export class AdmissionArchiveStorageService {
     }
   }
 
+  private async enumerateExactObjectVersions(
+    client: S3Client,
+    bucket: string,
+    exactKey: string,
+    abortSignal?: AbortSignal,
+  ): Promise<Array<{ versionId: string }>> {
+    const targets: Array<{ versionId: string }> = [];
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+
+    for (let page = 0; page < 1000; page += 1) {
+      const resp = await client.send(
+        new ListObjectVersionsCommand({
+          Bucket: bucket,
+          Prefix: exactKey,
+          KeyMarker: keyMarker,
+          VersionIdMarker: versionIdMarker,
+        }),
+        abortSignal ? { abortSignal } : undefined,
+      );
+      for (const entry of resp.Versions ?? []) {
+        if (entry.Key === exactKey && entry.VersionId) {
+          targets.push({ versionId: entry.VersionId });
+        }
+      }
+      for (const marker of resp.DeleteMarkers ?? []) {
+        if (marker.Key === exactKey && marker.VersionId) {
+          targets.push({ versionId: marker.VersionId });
+        }
+      }
+      if (!resp.IsTruncated) {
+        return targets;
+      }
+      const nextKeyMarker = resp.NextKeyMarker;
+      const nextVersionIdMarker = resp.NextVersionIdMarker;
+      if (
+        (!nextKeyMarker && !nextVersionIdMarker) ||
+        (nextKeyMarker === keyMarker && nextVersionIdMarker === versionIdMarker)
+      ) {
+        throw new Error(
+          'B2 ListObjectVersions pagination stalled while IsTruncated=true; failing closed.',
+        );
+      }
+      keyMarker = nextKeyMarker;
+      versionIdMarker = nextVersionIdMarker;
+    }
+
+    throw new Error(
+      'B2 ListObjectVersions exceeded maximum pagination limit (1000 pages); failing closed.',
+    );
+  }
+
   async deleteArchivePair(
     cfg: AdmissionArchiveRuntimeConfig,
     keys: { archiveKey?: string | null; sidecarKey?: string | null },
+    options?: { abortSignal?: AbortSignal },
   ): Promise<DeleteArchivePairResult> {
     const client = this.getClient(cfg);
     const deletedKeys: string[] = [];
@@ -330,47 +676,19 @@ export class AdmissionArchiveStorageService {
       const key = normalizeObjectKey(rawKey);
       let versionsDeletedForKey = 0;
       let keyFailed = false;
-      let listFailed = false;
+      let lastKeyError = '';
 
       try {
-        const targets: Array<{ versionId: string }> = [];
-        let keyMarker: string | undefined;
-        let versionIdMarker: string | undefined;
+        const targets = await this.enumerateExactObjectVersions(
+          client,
+          cfg.bucket,
+          key,
+          options?.abortSignal,
+        );
 
-        do {
-          const resp = await client.send(
-            new ListObjectVersionsCommand({
-              Bucket: cfg.bucket,
-              Prefix: key,
-              KeyMarker: keyMarker,
-              VersionIdMarker: versionIdMarker,
-            }),
-          );
-          for (const entry of resp.Versions ?? []) {
-            if (entry.Key === key && entry.VersionId) {
-              targets.push({ versionId: entry.VersionId });
-            }
-          }
-          for (const marker of resp.DeleteMarkers ?? []) {
-            if (marker.Key === key && marker.VersionId) {
-              targets.push({ versionId: marker.VersionId });
-            }
-          }
-          if (!resp.IsTruncated) break;
-          const nextKeyMarker = resp.NextKeyMarker;
-          const nextVersionIdMarker = resp.NextVersionIdMarker;
-          if (
-            nextKeyMarker === keyMarker &&
-            nextVersionIdMarker === versionIdMarker
-          ) {
-            break;
-          }
-          keyMarker = nextKeyMarker;
-          versionIdMarker = nextVersionIdMarker;
-        } while (keyMarker || versionIdMarker);
-
-        // Permanently delete every version and delete marker (required on Backblaze B2,
-        // where unversioned DeleteObject only inserts a hide/delete marker).
+        // Permanently delete every exact-match version and delete marker.
+        // Never fall back to unversioned DeleteObject (on Backblaze B2 that only
+        // inserts a hide marker and cannot prove permanent removal).
         for (const target of targets) {
           try {
             await client.send(
@@ -379,50 +697,58 @@ export class AdmissionArchiveStorageService {
                 Key: key,
                 VersionId: target.versionId,
               }),
+              options?.abortSignal
+                ? { abortSignal: options.abortSignal }
+                : undefined,
             );
             versionsDeletedForKey += 1;
             deletedVersionsCount += 1;
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             keyFailed = true;
-            failedKeys.push({ key, error: msg });
+            lastKeyError = msg;
             this.logger.error(
-              `Failed permanently deleting archive object key="${key}" versionId="${target.versionId}" from bucket="${cfg.bucket}": ${msg}`,
+              `Failed permanently deleting archive object version in bucket="${cfg.bucket}": ${msg}`,
             );
           }
         }
-      } catch (listErr) {
-        listFailed = true;
-        const listMsg =
-          listErr instanceof Error ? listErr.message : String(listErr);
-        this.logger.warn(
-          `ListObjectVersions failed for key="${key}" in bucket="${cfg.bucket}" (${listMsg}); falling back to unversioned DeleteObject.`,
-        );
-      }
 
-      if (listFailed) {
-        try {
-          await client.send(
-            new DeleteObjectCommand({
-              Bucket: cfg.bucket,
-              Key: key,
-            }),
-          );
-          deletedKeys.push(key);
-          this.logger.warn(
-            `Issued unversioned DeleteObject for key="${key}" in bucket="${cfg.bucket}" (on Backblaze B2 this creates a hide marker until lifecycle cleanup).`,
-          );
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+        if (keyFailed) {
+          failedKeys.push({ key, error: lastKeyError });
+          continue;
+        }
+
+        // Re-enumerate to independently verify zero versions or delete markers remain.
+        // Also confirms absence idempotently when the object was already removed.
+        const remaining = await this.enumerateExactObjectVersions(
+          client,
+          cfg.bucket,
+          key,
+          options?.abortSignal,
+        );
+        if (remaining.length > 0) {
+          const msg = `Post-delete verification failed: ${String(remaining.length)} object version(s)/marker(s) still remain in B2.`;
           failedKeys.push({ key, error: msg });
           this.logger.error(
-            `Failed deleting archive object key="${key}" from bucket="${cfg.bucket}": ${msg}`,
+            `Archive permanent delete verification failed in bucket="${cfg.bucket}": remaining=${String(remaining.length)}`,
           );
+          continue;
         }
-      } else if (!keyFailed) {
+
         deletedKeys.push(key);
         this.logger.log(
-          `Permanently deleted archive object key="${key}" (${versionsDeletedForKey} version(s)/marker(s)) from bucket="${cfg.bucket}".`,
+          `Permanently deleted and verified archive object in bucket="${cfg.bucket}" (${String(versionsDeletedForKey)} version(s)/marker(s) removed, 0 remaining).`,
+        );
+      } catch (listErr) {
+        const listMsg =
+          listErr instanceof Error ? listErr.message : String(listErr);
+        // Fail closed: do NOT issue unversioned DeleteObject or report success.
+        failedKeys.push({
+          key,
+          error: `Version enumeration/verification failed (fail-closed): ${listMsg}`,
+        });
+        this.logger.error(
+          `B2 permanent deletion failed closed in bucket="${cfg.bucket}" (no hide-marker fallback): ${listMsg}`,
         );
       }
     }

@@ -108,7 +108,8 @@ type MediaTargetField =
   | 'logoMediaId'
   | 'faviconMediaId'
   | 'chairmanSignatureMediaId'
-  | 'siteBackgroundMediaId'
+  | 'siteBackgroundDesktopMediaId'
+  | 'siteBackgroundMobileMediaId'
   | 'ogImageMediaId'
   | 'upiQrMediaId'
   | 'backgroundImageMediaId';
@@ -182,12 +183,17 @@ export function SettingsPage() {
     chairmanName: null,
     chairmanSignatureMediaId: null,
     backgroundImageMediaId: null,
+    backgroundImageDesktopMediaId: null,
+    backgroundImageMobileMediaId: null,
     backgroundOpacity: 12,
   });
   const [siteBgMeta, setSiteBgMeta] = React.useState<{
-    width: number | null;
-    height: number | null;
-  }>({ width: null, height: null });
+    desktop: { width: number | null; height: number | null };
+    mobile: { width: number | null; height: number | null };
+  }>({
+    desktop: { width: null, height: null },
+    mobile: { width: null, height: null },
+  });
   const [contactInfo, setContactInfo] = React.useState<ContactInfoSetting>({
     address: '',
     city: '',
@@ -235,7 +241,8 @@ export function SettingsPage() {
     logoMediaId: null,
     faviconMediaId: null,
     chairmanSignatureMediaId: null,
-    siteBackgroundMediaId: null,
+    siteBackgroundDesktopMediaId: null,
+    siteBackgroundMobileMediaId: null,
     ogImageMediaId: null,
     upiQrMediaId: null,
     backgroundImageMediaId: null,
@@ -288,6 +295,12 @@ export function SettingsPage() {
         backgroundImageMediaId: asNullableString(
           rawSite?.backgroundImageMediaId ??
             publicSettings.site_identity.backgroundImageMediaId,
+        ),
+        backgroundImageDesktopMediaId: asNullableString(
+          rawSite?.backgroundImageDesktopMediaId,
+        ),
+        backgroundImageMobileMediaId: asNullableString(
+          rawSite?.backgroundImageMobileMediaId,
         ),
         backgroundOpacity: asNumber(
           rawSite?.backgroundOpacity ??
@@ -424,8 +437,12 @@ export function SettingsPage() {
         faviconMediaId: publicSettings.site_identity.faviconUrl ?? null,
         chairmanSignatureMediaId:
           publicSettings.site_identity.chairmanSignatureUrl ?? null,
-        siteBackgroundMediaId:
-          publicSettings.site_identity.backgroundImageUrl ?? null,
+        siteBackgroundDesktopMediaId:
+          publicSettings.site_identity.backgroundImageDesktopUrl ??
+          publicSettings.site_identity.backgroundImageUrl ??
+          null,
+        siteBackgroundMobileMediaId:
+          publicSettings.site_identity.backgroundImageMobileUrl ?? null,
         ogImageMediaId: publicSettings.seo_defaults.ogImageUrl ?? null,
         upiQrMediaId:
           publicSettings.donation_info.bankDetails?.upiQrImageUrl ?? null,
@@ -454,15 +471,25 @@ export function SettingsPage() {
         ...prev,
         chairmanSignatureMediaId: asset.id,
       }));
-    } else if (pickerTarget === 'siteBackgroundMediaId') {
+    } else if (pickerTarget === 'siteBackgroundDesktopMediaId') {
       setSiteIdentity((prev) => ({
         ...prev,
         backgroundImageMediaId: asset.id,
+        backgroundImageDesktopMediaId: asset.id,
       }));
-      setSiteBgMeta({
-        width: asset.width ?? null,
-        height: asset.height ?? null,
-      });
+      setSiteBgMeta((prev) => ({
+        ...prev,
+        desktop: { width: asset.width ?? null, height: asset.height ?? null },
+      }));
+    } else if (pickerTarget === 'siteBackgroundMobileMediaId') {
+      setSiteIdentity((prev) => ({
+        ...prev,
+        backgroundImageMobileMediaId: asset.id,
+      }));
+      setSiteBgMeta((prev) => ({
+        ...prev,
+        mobile: { width: asset.width ?? null, height: asset.height ?? null },
+      }));
     } else if (pickerTarget === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: asset.id }));
     } else if (pickerTarget === 'upiQrMediaId') {
@@ -487,9 +514,25 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: null }));
     } else if (field === 'chairmanSignatureMediaId') {
       setSiteIdentity((prev) => ({ ...prev, chairmanSignatureMediaId: null }));
-    } else if (field === 'siteBackgroundMediaId') {
-      setSiteIdentity((prev) => ({ ...prev, backgroundImageMediaId: null }));
-      setSiteBgMeta({ width: null, height: null });
+    } else if (field === 'siteBackgroundDesktopMediaId') {
+      setSiteIdentity((prev) => ({
+        ...prev,
+        backgroundImageMediaId: null,
+        backgroundImageDesktopMediaId: null,
+      }));
+      setSiteBgMeta((prev) => ({
+        ...prev,
+        desktop: { width: null, height: null },
+      }));
+    } else if (field === 'siteBackgroundMobileMediaId') {
+      setSiteIdentity((prev) => ({
+        ...prev,
+        backgroundImageMobileMediaId: null,
+      }));
+      setSiteBgMeta((prev) => ({
+        ...prev,
+        mobile: { width: null, height: null },
+      }));
     } else if (field === 'ogImageMediaId') {
       setSeoDefaults((prev) => ({ ...prev, ogImageMediaId: null }));
     } else if (field === 'upiQrMediaId') {
@@ -524,7 +567,13 @@ export function SettingsPage() {
             chairmanSignatureMediaId:
               siteIdentity.chairmanSignatureMediaId ?? null,
             backgroundImageMediaId:
-              siteIdentity.backgroundImageMediaId ?? null,
+              siteIdentity.backgroundImageDesktopMediaId ??
+              siteIdentity.backgroundImageMediaId ??
+              null,
+            backgroundImageDesktopMediaId:
+              siteIdentity.backgroundImageDesktopMediaId ?? null,
+            backgroundImageMobileMediaId:
+              siteIdentity.backgroundImageMobileMediaId ?? null,
             backgroundOpacity: Math.min(
               60,
               Math.max(5, Number(siteIdentity.backgroundOpacity ?? 12)),
@@ -820,36 +869,78 @@ export function SettingsPage() {
                   <div className="space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
                     <div>
                       <p className="text-sm font-semibold text-[#1A2423]">
-                        Website Global Background Image
+                        Responsive Website Background Images
                       </p>
                       <p className="text-xs text-[#4A5D5B]">
-                        Rendered softly across all public pages behind a calm
-                        readability scrim. Recommended: 1600&times;900px
-                        landscape (minimum 960&times;540px; oversized uploads
-                        auto-scale to max 1920&times;1280 WebP). Leave empty to
-                        use the built-in sanctuary background.
+                        Upload separate background images for desktop and mobile.
+                        Desktop views (&ge; 768px) use the landscape image; mobile
+                        views (&le; 767px) use the portrait image (falling back to
+                        the desktop image if unset). Leave both empty to display
+                        the built-in sanctuary background.
                       </p>
                     </div>
-                    <MediaSlotField
-                      label="Background Image"
-                      helperText="Use category 'backgrounds' when uploading to enforce landscape resolution checks."
-                      mediaId={siteIdentity.backgroundImageMediaId ?? null}
-                      previewUrl={mediaPreviewUrls.siteBackgroundMediaId}
-                      onPick={() => setPickerTarget('siteBackgroundMediaId')}
-                      onClear={() => handleClearMedia('siteBackgroundMediaId')}
-                    />
-                    {siteBgMeta.width &&
-                    siteBgMeta.height &&
-                    (siteBgMeta.height > siteBgMeta.width ||
-                      siteBgMeta.width < 1280) ? (
-                      <Alert variant="warning">
-                        Selected image is {siteBgMeta.width}&times;
-                        {siteBgMeta.height}px. For crisp display on desktop and
-                        widescreen monitors, a landscape image at least
-                        1280&times;720px (ideally 1600&times;900px) is
-                        recommended.
-                      </Alert>
-                    ) : null}
+                    <div className="grid gap-4 lg:grid-cols-2">
+                      <div className="space-y-2">
+                        <MediaSlotField
+                          label="Desktop Background (Landscape)"
+                          helperText="Recommended 1600×900px; minimum 960×540px. Category: Website Backgrounds — Desktop."
+                          mediaId={
+                            siteIdentity.backgroundImageDesktopMediaId ??
+                            siteIdentity.backgroundImageMediaId ??
+                            null
+                          }
+                          previewUrl={
+                            mediaPreviewUrls.siteBackgroundDesktopMediaId
+                          }
+                          onPick={() =>
+                            setPickerTarget('siteBackgroundDesktopMediaId')
+                          }
+                          onClear={() =>
+                            handleClearMedia('siteBackgroundDesktopMediaId')
+                          }
+                        />
+                        {siteBgMeta.desktop.width &&
+                        siteBgMeta.desktop.height &&
+                        (siteBgMeta.desktop.width <=
+                          siteBgMeta.desktop.height ||
+                          siteBgMeta.desktop.width < 1280) ? (
+                          <Alert variant="warning">
+                            Selected desktop image is {siteBgMeta.desktop.width}
+                            &times;{siteBgMeta.desktop.height}px. A landscape
+                            image at least 1280&times;720px is recommended.
+                          </Alert>
+                        ) : null}
+                      </div>
+                      <div className="space-y-2">
+                        <MediaSlotField
+                          label="Mobile Background (Portrait)"
+                          helperText="Recommended 1080×1920px; minimum 540×960px. Category: Website Backgrounds — Mobile."
+                          mediaId={
+                            siteIdentity.backgroundImageMobileMediaId ?? null
+                          }
+                          previewUrl={
+                            mediaPreviewUrls.siteBackgroundMobileMediaId
+                          }
+                          onPick={() =>
+                            setPickerTarget('siteBackgroundMobileMediaId')
+                          }
+                          onClear={() =>
+                            handleClearMedia('siteBackgroundMobileMediaId')
+                          }
+                        />
+                        {siteBgMeta.mobile.width &&
+                        siteBgMeta.mobile.height &&
+                        (siteBgMeta.mobile.height <=
+                          siteBgMeta.mobile.width ||
+                          siteBgMeta.mobile.height < 1280) ? (
+                          <Alert variant="warning">
+                            Selected mobile image is {siteBgMeta.mobile.width}
+                            &times;{siteBgMeta.mobile.height}px. A portrait
+                            image at least 720&times;1280px is recommended.
+                          </Alert>
+                        ) : null}
+                      </div>
+                    </div>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs font-medium text-[#1A2423]">
                         <Label htmlFor="site-bg-opacity">
@@ -874,32 +965,58 @@ export function SettingsPage() {
                         }
                         className="h-2 w-full cursor-pointer accent-[#1E5F5B]"
                       />
-                      <div className="relative overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
-                        {mediaPreviewUrls.siteBackgroundMediaId ? (
-                          <>
+                      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                        <div className="relative min-h-28 overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                          {mediaPreviewUrls.siteBackgroundDesktopMediaId ? (
+                            <>
+                              <img
+                                src={
+                                  mediaPreviewUrls.siteBackgroundDesktopMediaId
+                                }
+                                alt=""
+                                style={{
+                                  opacity:
+                                    (siteIdentity.backgroundOpacity ?? 12) /
+                                    100,
+                                }}
+                                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                              />
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(248,250,249,0.12)_0%,rgba(248,250,249,0.22)_55%,rgba(248,250,249,0.32)_100%)]"
+                              />
+                            </>
+                          ) : null}
+                          <div className="relative">
+                            <p className="text-xs font-semibold text-[#1A2423]">
+                              Desktop readability preview
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#4A5D5B]">
+                              Sample text at{' '}
+                              {siteIdentity.backgroundOpacity ?? 12}% opacity.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="relative mx-auto aspect-[9/16] w-full max-w-[110px] overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9]">
+                          {mediaPreviewUrls.siteBackgroundMobileMediaId ||
+                          mediaPreviewUrls.siteBackgroundDesktopMediaId ? (
                             <img
-                              src={mediaPreviewUrls.siteBackgroundMediaId}
+                              src={
+                                mediaPreviewUrls.siteBackgroundMobileMediaId ??
+                                mediaPreviewUrls.siteBackgroundDesktopMediaId ??
+                                ''
+                              }
                               alt=""
                               style={{
                                 opacity:
                                   (siteIdentity.backgroundOpacity ?? 12) / 100,
                               }}
-                              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                              className="absolute inset-0 h-full w-full object-cover"
                             />
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(248,250,249,0.12)_0%,rgba(248,250,249,0.22)_55%,rgba(248,250,249,0.32)_100%)]"
-                            />
-                          </>
-                        ) : null}
-                        <div className="relative">
-                          <p className="text-xs font-semibold text-[#1A2423]">
-                            Live Readability Preview
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#4A5D5B]">
-                            Sample text over the background at{' '}
-                            {siteIdentity.backgroundOpacity ?? 12}% opacity.
-                          </p>
+                          ) : null}
+                          <span className="absolute inset-x-1 bottom-2 rounded bg-white/80 px-1 py-1 text-center text-[9px] font-semibold text-[#1A2423]">
+                            Mobile preview
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -1643,9 +1760,13 @@ export function SettingsPage() {
               ? siteIdentity.faviconMediaId
               : pickerTarget === 'chairmanSignatureMediaId'
                 ? (siteIdentity.chairmanSignatureMediaId ?? null)
-                : pickerTarget === 'siteBackgroundMediaId'
-                  ? (siteIdentity.backgroundImageMediaId ?? null)
-                  : pickerTarget === 'upiQrMediaId'
+                : pickerTarget === 'siteBackgroundDesktopMediaId'
+                  ? (siteIdentity.backgroundImageDesktopMediaId ??
+                    siteIdentity.backgroundImageMediaId ??
+                    null)
+                  : pickerTarget === 'siteBackgroundMobileMediaId'
+                    ? (siteIdentity.backgroundImageMobileMediaId ?? null)
+                    : pickerTarget === 'upiQrMediaId'
                     ? (bankDraft.upiQrMediaId ?? null)
                     : pickerTarget === 'backgroundImageMediaId'
                       ? (announcementBanner.backgroundImageMediaId ?? null)
@@ -1656,9 +1777,11 @@ export function SettingsPage() {
             ? 'general'
             : pickerTarget === 'backgroundImageMediaId'
               ? 'announcements'
-              : pickerTarget === 'siteBackgroundMediaId'
+              : pickerTarget === 'siteBackgroundDesktopMediaId'
                 ? 'backgrounds'
-                : 'brand'
+                : pickerTarget === 'siteBackgroundMobileMediaId'
+                  ? 'backgrounds-mobile'
+                  : 'brand'
         }
         title="Select Asset from Media Library"
       />

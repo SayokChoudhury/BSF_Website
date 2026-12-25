@@ -17,3 +17,20 @@ if (process.env.TEST_DATABASE_URL) {
     '/bsf_test_db',
   );
 }
+
+// Safety guard: integration/E2E tests MUST NEVER execute against remote,
+// Pre-Production, or Production PostgreSQL databases.
+if (process.env.DATABASE_URL) {
+  const parsed = new URL(process.env.DATABASE_URL);
+  const host = parsed.hostname.toLowerCase();
+  const dbName = parsed.pathname.replace(/^\/+/, '').toLowerCase();
+  const isLocalHost =
+    host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  const isTestDb =
+    dbName.includes('test') || dbName.includes('drill') || dbName === 'bsf_test_db';
+  if (!isLocalHost || !isTestDb) {
+    throw new Error(
+      `[Test Environment Safety Guard] Refusing to run integration tests against host="${host}" db="${dbName}". Only local test databases (e.g. localhost/bsf_test_db) are permitted.`,
+    );
+  }
+}

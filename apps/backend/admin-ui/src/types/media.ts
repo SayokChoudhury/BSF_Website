@@ -40,6 +40,8 @@ export const MEDIA_CATEGORY_OPTIONS: ReadonlyArray<{
   { value: 'gallery', label: 'Gallery & Activities' },
   { value: 'announcements', label: 'Announcements & Events' },
   { value: 'blog', label: 'Blog & Awareness' },
+  { value: 'backgrounds', label: 'Website Backgrounds — Desktop' },
+  { value: 'backgrounds-mobile', label: 'Website Backgrounds — Mobile' },
   { value: 'brand', label: 'Brand & Identity' },
   { value: 'general', label: 'General' },
 ];

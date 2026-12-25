@@ -66,7 +66,7 @@ export class AdmissionArchiveReconcileService
         summary.b2CleanupPendingFound > 0;
       if (hadWork) {
         this.logger.log(
-          `Archive reconcile tick: staleArchiving=${summary.staleArchivingFound} resetFailed=${summary.resetArchivingToFailedCount} staleRestorePending=${summary.staleRestorePendingFound} finalized=${summary.finalizedRestoredCount} retriedRestore=${summary.retriedRestoreCount} revertedArchived=${summary.revertedRestoreToArchivedCount} b2Pending=${summary.b2CleanupPendingFound} b2Completed=${summary.b2CleanupCompletedCount} b2Retried=${summary.b2CleanupRetriedCount} b2Exhausted=${summary.b2CleanupExhaustedCount}`,
+          `Archive reconcile tick: staleArchiving=${summary.staleArchivingFound} resetFailed=${summary.resetArchivingToFailedCount} staleRestorePending=${summary.staleRestorePendingFound} finalized=${summary.finalizedRestoredCount} retriedRestore=${summary.retriedRestoreCount} revertedArchived=${summary.revertedRestoreToArchivedCount} b2Pending=${summary.b2CleanupPendingFound} b2Completed=${summary.b2CleanupCompletedCount} b2Retried=${summary.b2CleanupRetriedCount} b2Exhausted=${summary.b2CleanupExhaustedCount} deferredBusy=${summary.deferredLockBusyCount}`,
         );
       }
     } catch (error) {

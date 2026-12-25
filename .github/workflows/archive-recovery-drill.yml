@@ -1,0 +1,42 @@
+name: Synthetic Application-Level Archive Recovery Drill
+
+on:
+  schedule:
+    # Monthly on the 2nd at 22:30 UTC (04:00 AM IST on the 3rd)
+    - cron: "30 22 2 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-recovery-drill
+  cancel-in-progress: false
+
+jobs:
+  synthetic-archive-drill:
+    name: Verify Archive Crypto, Consistency, Finance Merge & Isolation (Synthetic Only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: apps/backend/package-lock.json
+
+      - name: Install backend dependencies and generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
+        run: npm ci --no-audit --no-fund && npx prisma generate
+
+      - name: Run synthetic application-level archive recovery drill (zero real data)
+        run: npx tsx -e "import { runSyntheticArchiveRecoveryDrill } from './src/workers/archive-recovery-drill.util.ts'; const res = runSyntheticArchiveRecoveryDrill(); console.log(JSON.stringify(res, null, 2)); if (!res.passed) process.exit(1);"

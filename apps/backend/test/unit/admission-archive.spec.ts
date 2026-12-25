@@ -576,6 +576,13 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     const mockSend = vi.fn(async (cmd: unknown) => {
       sentCommands.push(cmd);
       if (cmd instanceof ListObjectVersionsCommand) {
+        const key = cmd.input.Prefix ?? '';
+        const deletedForKey = sentCommands.some(
+          (c) => c instanceof DeleteObjectCommand && c.input.Key === key,
+        );
+        if (deletedForKey) {
+          return { IsTruncated: false, Versions: [], DeleteMarkers: [] };
+        }
         if (cmd.input.Prefix === 'archives/preprod/2026/12/P1/admission.sql.zst.enc') {
           return {
             IsTruncated: false,
@@ -647,7 +654,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     ]);
   });
 
-  it('falls back to unversioned DeleteObject when ListObjectVersions is unsupported', async () => {
+  it('fails closed without issuing unversioned DeleteObject when ListObjectVersions fails', async () => {
     const storage = new AdmissionArchiveStorageService();
     const sentCommands: unknown[] = [];
     const mockSend = vi.fn(async (cmd: unknown) => {
@@ -678,20 +685,16 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       },
     );
 
-    const deleteCalls = sentCommands
-      .filter((c): c is DeleteObjectCommand => c instanceof DeleteObjectCommand)
-      .map((c) => ({ key: c.input.Key, versionId: c.input.VersionId }));
-
-    expect(deleteCalls).toEqual([
-      {
-        key: 'archives/preprod/2026/12/P1/admission.sql.zst.enc',
-        versionId: undefined,
-      },
-    ]);
-    expect(res.deletedKeys).toEqual([
+    const deleteCalls = sentCommands.filter(
+      (c): c is DeleteObjectCommand => c instanceof DeleteObjectCommand,
+    );
+    expect(deleteCalls).toEqual([]);
+    expect(res.deletedKeys).toEqual([]);
+    expect(res.failedKeys).toHaveLength(1);
+    expect(res.failedKeys[0]?.key).toBe(
       'archives/preprod/2026/12/P1/admission.sql.zst.enc',
-    ]);
-    expect(res.failedKeys).toEqual([]);
+    );
+    expect(res.failedKeys[0]?.error).toMatch(/fail-closed/i);
   });
 
   it('syncs opt-out/cutoff/photo fields on archive upsert, exposes hasFinanceArchive, and decrypts finance-ledger.json.enc read-only', async () => {

@@ -8,6 +8,10 @@ export interface PublicSiteIdentity {
   faviconUrl: string | null;
   backgroundImageMediaId?: string | null;
   backgroundImageUrl?: string | null;
+  backgroundImageDesktopMediaId?: string | null;
+  backgroundImageDesktopUrl?: string | null;
+  backgroundImageMobileMediaId?: string | null;
+  backgroundImageMobileUrl?: string | null;
   backgroundOpacity?: number;
 }
 

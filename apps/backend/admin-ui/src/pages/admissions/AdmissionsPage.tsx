@@ -26,6 +26,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { ArchiveOperationBusyModal } from '@/components/admissions/ArchiveOperationBusyModal';
 import { PatientEpisodesPanel } from '@/components/admissions/PatientEpisodesPanel';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
@@ -55,6 +56,7 @@ import {
 import { getTodayIstDateInput } from '@/lib/ist-date';
 import { cn } from '@/lib/utils';
 import type {
+  ActiveArchiveOperationView,
   PatientAdmissionDetailView,
   PatientAdmissionListItemView,
   PatientAdmissionStatsView,
@@ -182,6 +184,11 @@ export function AdmissionsPage() {
   const [confirmSaveDischargedOpen, setConfirmSaveDischargedOpen] =
     React.useState(false);
   const [confirmArchiveOpen, setConfirmArchiveOpen] = React.useState(false);
+  const [archiveBusyState, setArchiveBusyState] = React.useState<{
+    open: boolean;
+    retryAfterSeconds: number;
+    activeOperation: ActiveArchiveOperationView | null;
+  }>({ open: false, retryAfterSeconds: 30, activeOperation: null });
   const preserveNoticeOnNextRouteRef = React.useRef(false);
 
   const isFormView = isCreateRoute || editingFromDossier;
@@ -2440,6 +2447,18 @@ export function AdmissionsPage() {
               navigate(canArchiveRead ? '/admissions/archives' : '/admissions');
             } catch (err) {
               setConfirmArchiveOpen(false);
+              if (
+                err instanceof ApiClientError &&
+                err.status === 409 &&
+                err.code === 'ARCHIVE_OPERATION_BUSY'
+              ) {
+                setArchiveBusyState({
+                  open: true,
+                  retryAfterSeconds: err.retryAfterSeconds ?? 30,
+                  activeOperation: err.activeOperation ?? null,
+                });
+                return;
+              }
               setError(
                 err instanceof ApiClientError
                   ? err.message
@@ -2450,6 +2469,23 @@ export function AdmissionsPage() {
               setGuardianBusy(false);
             }
           })();
+        }}
+      />
+
+      <ArchiveOperationBusyModal
+        open={archiveBusyState.open}
+        initialRetryAfterSeconds={archiveBusyState.retryAfterSeconds}
+        initialActiveOperation={archiveBusyState.activeOperation}
+        onClose={() =>
+          setArchiveBusyState({
+            open: false,
+            retryAfterSeconds: 30,
+            activeOperation: null,
+          })
+        }
+        onRetry={() => {
+          setArchiveBusyState((prev) => ({ ...prev, open: false }));
+          setConfirmArchiveOpen(true);
         }}
       />
     </div>

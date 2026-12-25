@@ -192,3 +192,8 @@ export type EmailCampaign = Prisma.EmailCampaignModel
  * 
  */
 export type EmailDeliveryJob = Prisma.EmailDeliveryJobModel
+/**
+ * Model WebhookEvent
+ * 
+ */
+export type WebhookEvent = Prisma.WebhookEventModel

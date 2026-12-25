@@ -78,16 +78,21 @@ function parseNullableString(raw: unknown, maxLen: number): string | null {
 
 /**
  * Matches a B2 `finance-archives/<env>/<YYYY>/<MM>/<folder>/finance-ledger.json.enc`
- * object key against a specific patient ID (supports both `<PATIENT_NAME>_<PATIENT_ID>`
- * and legacy `<PATIENT_ID>_<profileId>` folder conventions).
+ * object key against a patient by immutable `patientAccountId` (preferred) or
+ * legacy `patientId` (supports `<PATIENT_NAME>_<PATIENT_ID>`, `<PATIENT_ID>_<profileId>`,
+ * and `<PATIENT_ID>_<patientAccountId>` folder conventions).
  */
 export function isFinanceArchiveKeyForPatient(
   key: string,
   environment: 'preprod' | 'production',
   patientId: string,
+  patientAccountId?: string | null,
 ): boolean {
   const safePatientId = sanitizeKeySegment(patientId, '', 40);
-  if (!safePatientId) return false;
+  const safeAccountId = patientAccountId
+    ? sanitizeKeySegment(patientAccountId, '', 64)
+    : '';
+  if (!safePatientId && !safeAccountId) return false;
   const normalized = key.replace(/^\/+/, '');
   const match =
     /^finance-archives\/(preprod|production)\/\d{4}\/\d{2}\/([^/]+)\/finance-ledger\.json\.enc$/.exec(
@@ -95,6 +100,15 @@ export function isFinanceArchiveKeyForPatient(
     );
   if (!match || match[1] !== environment) return false;
   const folder = match[2];
+  if (
+    safeAccountId &&
+    (folder === safeAccountId ||
+      folder.endsWith(`_${safeAccountId}`) ||
+      folder.startsWith(`${safeAccountId}_`))
+  ) {
+    return true;
+  }
+  if (!safePatientId) return false;
   return (
     folder.endsWith(`_${safePatientId}`) ||
     folder.startsWith(`${safePatientId}_`)
@@ -257,6 +271,8 @@ export function buildFinanceRestoreSummaryView(input: {
     status: FinanceTransactionStatus;
   }>;
   sourceKeys: string[];
+  statementsCount?: number;
+  emailDeliveriesCount?: number;
 }): FinanceRestoreSummaryView {
   const summary = computeFinanceSummary(input.finalRows);
   return {
@@ -271,6 +287,15 @@ export function buildFinanceRestoreSummaryView(input: {
     completedPaidInr: summary.completedPaidInr,
     refundedTotalInr: summary.refundedTotalInr,
     sourceKeys: input.sourceKeys,
+    ...(input.statementsCount !== undefined
+      ? { statementsCount: input.statementsCount }
+      : {}),
+    ...(input.emailDeliveriesCount !== undefined
+      ? { emailDeliveriesCount: input.emailDeliveriesCount }
+      : {}),
+    ...(input.archivesFound > 0
+      ? { historicalPdfsAvailable: false as const }
+      : {}),
   };
 }
 

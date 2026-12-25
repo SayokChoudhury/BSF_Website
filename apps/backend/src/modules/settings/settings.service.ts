@@ -35,11 +35,15 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     chairmanName: null,
     chairmanSignatureMediaId: null,
     backgroundImageMediaId: null,
+    backgroundImageDesktopMediaId: null,
+    backgroundImageMobileMediaId: null,
     backgroundOpacity: 12,
     logoUrl: null,
     faviconUrl: null,
     chairmanSignatureUrl: null,
     backgroundImageUrl: null,
+    backgroundImageDesktopUrl: null,
+    backgroundImageMobileUrl: null,
   },
   contact_info: {
     address:
@@ -101,6 +105,8 @@ function collectMediaIds(
     siteIdentity.faviconMediaId,
     siteIdentity.chairmanSignatureMediaId ?? null,
     siteIdentity.backgroundImageMediaId ?? null,
+    siteIdentity.backgroundImageDesktopMediaId ?? null,
+    siteIdentity.backgroundImageMobileMediaId ?? null,
     seoDefaults.ogImageMediaId,
     donationInfo.bankDetailsAuthorized
       ? (donationInfo.bankDetails?.upiQrMediaId ?? null)
@@ -215,6 +221,20 @@ export class SettingsService {
         backgroundImageMediaId: siteIdentity.backgroundImageMediaId ?? null,
         backgroundImageUrl: siteIdentity.backgroundImageMediaId
           ? (mediaUrlById.get(siteIdentity.backgroundImageMediaId) ?? null)
+          : null,
+        backgroundImageDesktopMediaId:
+          siteIdentity.backgroundImageDesktopMediaId ?? null,
+        backgroundImageDesktopUrl: siteIdentity.backgroundImageDesktopMediaId
+          ? (mediaUrlById.get(siteIdentity.backgroundImageDesktopMediaId) ??
+            null)
+          : siteIdentity.backgroundImageMediaId
+            ? (mediaUrlById.get(siteIdentity.backgroundImageMediaId) ?? null)
+            : null,
+        backgroundImageMobileMediaId:
+          siteIdentity.backgroundImageMobileMediaId ?? null,
+        backgroundImageMobileUrl: siteIdentity.backgroundImageMobileMediaId
+          ? (mediaUrlById.get(siteIdentity.backgroundImageMobileMediaId) ??
+            null)
           : null,
         backgroundOpacity: siteIdentity.backgroundOpacity ?? 12,
       },
@@ -360,6 +380,8 @@ export class SettingsService {
     delete cleanedDefaults.chairmanSignatureUrl;
     delete cleanedDefaults.ogImageUrl;
     delete cleanedDefaults.backgroundImageUrl;
+    delete cleanedDefaults.backgroundImageDesktopUrl;
+    delete cleanedDefaults.backgroundImageMobileUrl;
 
     if (isPlainRecord(existingJson)) {
       return { ...cleanedDefaults, ...existingJson };
@@ -395,6 +417,8 @@ export class SettingsService {
             'chairmanSignatureMediaId',
             'ogImageMediaId',
             'backgroundImageMediaId',
+            'backgroundImageDesktopMediaId',
+            'backgroundImageMobileMediaId',
           ]
             .map((field) => valueJson[field])
             .filter(
@@ -417,23 +441,75 @@ export class SettingsService {
       );
     }
 
-    if (
-      key === 'site_identity' &&
-      typeof valueJson.backgroundImageMediaId === 'string' &&
-      valueJson.backgroundImageMediaId.length > 0
-    ) {
-      const bgAsset = existingAssets.find(
-        (a) => a.id === valueJson.backgroundImageMediaId,
-      );
+    if (key === 'site_identity') {
+      const checkBackgroundAsset = (
+        fieldValue: unknown,
+        options: {
+          label: string;
+          minWidth: number;
+          minHeight: number;
+          orientation?: 'landscape' | 'portrait';
+          recommended: string;
+        },
+      ) => {
+        if (typeof fieldValue !== 'string' || fieldValue.length === 0) {
+          return;
+        }
+        const asset = existingAssets.find((a) => a.id === fieldValue);
+        if (
+          !asset ||
+          typeof asset.width !== 'number' ||
+          typeof asset.height !== 'number'
+        ) {
+          return;
+        }
+        if (
+          options.orientation === 'landscape' &&
+          asset.width <= asset.height
+        ) {
+          throw new BadRequestException(
+            `Selected ${options.label} (${String(asset.width)}×${String(asset.height)}px) must use landscape orientation.`,
+          );
+        }
+        if (
+          options.orientation === 'portrait' &&
+          asset.height <= asset.width
+        ) {
+          throw new BadRequestException(
+            `Selected ${options.label} (${String(asset.width)}×${String(asset.height)}px) must use portrait orientation.`,
+          );
+        }
+        if (asset.width < options.minWidth || asset.height < options.minHeight) {
+          throw new BadRequestException(
+            `Selected ${options.label} resolution (${String(asset.width)}×${String(asset.height)}px) is too low for a full-viewport website background. Upload an image of at least ${String(options.minWidth)}×${String(options.minHeight)}px (recommended ${options.recommended}).`,
+          );
+        }
+      };
+
+      checkBackgroundAsset(valueJson.backgroundImageDesktopMediaId, {
+        label: 'desktop background image',
+        minWidth: 960,
+        minHeight: 540,
+        orientation: 'landscape',
+        recommended: '1600×900px landscape',
+      });
+      checkBackgroundAsset(valueJson.backgroundImageMobileMediaId, {
+        label: 'mobile background image',
+        minWidth: 540,
+        minHeight: 960,
+        orientation: 'portrait',
+        recommended: '1080×1920px portrait',
+      });
       if (
-        bgAsset &&
-        typeof bgAsset.width === 'number' &&
-        typeof bgAsset.height === 'number' &&
-        (bgAsset.width < 800 || bgAsset.height < 450)
+        valueJson.backgroundImageMediaId !==
+        valueJson.backgroundImageDesktopMediaId
       ) {
-        throw new BadRequestException(
-          `Selected background image resolution (${String(bgAsset.width)}×${String(bgAsset.height)}px) is too low for a full-viewport website background. Upload an image of at least 960×540px (recommended 1600×900px landscape).`,
-        );
+        checkBackgroundAsset(valueJson.backgroundImageMediaId, {
+          label: 'background image',
+          minWidth: 800,
+          minHeight: 450,
+          recommended: '1600×900px landscape',
+        });
       }
     }
   }

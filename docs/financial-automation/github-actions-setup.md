@@ -72,3 +72,13 @@ Scheduled financial workflows run in `UTC` aligned to **`Asia/Kolkata` (IST, UTC
 | **`finance-retention-cleanup.yml`** *(Phase J)* | Monthly **`45 21 2 * *`** (`03:15 AM IST`, 3rd of month) + `workflow_dispatch` (`dry_run`) | `DRY_RUN=true` default (`FINANCE_CLEANUP_DRY_RUN` for schedule; `worker:finance-retention-cleanup`); merges into **1** encrypted B2 `finance-ledger.json.enc` per patient first (`#6`), skips active `PENDING`/`RETRY`/`PROCESSING` jobs, cleans `DISCHARGED` >= 3 mo settled rows (`audit_logs` kept), and purges B2 finance archives older than `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` (`24` default) | Existing `BSF_*` + `ADMISSION_ARCHIVE_S3_*` + `ADMISSION_ARCHIVE_ENCRYPTION_KEY` + `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` + `FINANCE_CLEANUP_DRY_RUN` + `DRY_RUN` |
 | **`admission-archive-reconcile.yml`** *(Phase H)* | Weekly **`0 22 * * 6`** (`03:30 AM IST` Sunday) + `workflow_dispatch` (`dry_run`) | Serialised (`max-parallel: 1`, `worker:admission-archive-reconcile`); SHA-256 verification mandatory before deleting active `patient_admissions` row | Existing `BSF_*` + `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET` (`bsf-patient-admission-archive-*`), `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY` |
 | **`db-backup.yml`** *(Phase G Updated)* | Daily `30 20 * * *` (`02:00 AM IST`) | GFS configured at **5 daily + 1 monthly snapshot (`6` objects max)** + paired `.meta.json` cleanup (`#8`) | Repository secrets `BACKUP_*` + `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` |
+
+
+---
+
+## Hardening Addendum (2026-12-25)
+
+- **Archive Reconcile (`admission-archive-reconcile.yml`):** Now forwards `DIRECT_URL` and optional `ADMISSION_ARCHIVE_LOCK_DATABASE_URL` (must be session-capable `:5432`, never `:6543`). Shares advisory lock `(20261224, 1)` per patient with the API/scheduler. Fails loudly if `BSF_DATABASE_URL` is missing unless `ALLOW_UNCONFIGURED_WORKFLOW_SKIP=true`.
+- **Database Backup & Restore Drill (`db-backup.yml`, `db-restore-drill.yml`):** Added `target_environment` (`preprod` / `production`) GitHub Environment routing and fail-loud secret checks so missed backups/drills never appear green.
+- **Synthetic Archive Recovery Drill (`archive-recovery-drill.yml`):** Monthly synthetic-only drill verifying archive crypto, checksum tampering detection, decompression cap, finance archive merge, bucket isolation, and lock codec with zero real patient data.
+- **PDF & Email Workers:** Lease-renewal heartbeats + `worker_id` ownership fencing added; unrelated PDF/email workflows are **not** blocked by the admission archive advisory lock.

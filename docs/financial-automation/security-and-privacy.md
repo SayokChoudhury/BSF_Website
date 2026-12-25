@@ -43,3 +43,13 @@ Even though internal admins enter financial records, worker-side Playwright rend
 
 - Because the GitHub repository is **Public**, Actions compute minutes are **unlimited**, **AND workflow stdout/stderr logs are publicly viewable by anyone on the internet**. Therefore, zero patient PII (names, emails, amounts, errors containing row values) may EVER be logged by worker scripts or uploaded to GitHub Actions artifacts!
 - Transient processing of Pre-Prod & Production PDFs on GitHub-hosted `ubuntu-latest` runners (outside APAC, `~2s` per PDF with immediate `/tmp` deletion) has been explicitly **approved** under these zero-log, zero-artifact guarantees. Synthetic non-real fixtures remain mandatory for all automated CI unit, integration, and E2E tests.
+
+
+---
+
+## Security & Privacy Hardening Addendum (2026-12-25)
+
+- **Fail-Closed RBAC:** `RbacPermissionsGuard` denies guarded routes lacking `@RequirePermissions`, `@RequireAnyPermission`, or explicit `@AllowAuthenticated()`.
+- **Zero-PII Logs:** `sanitizeWorkerError()` redacts PostgreSQL URIs, emails, presigned query strings, and patient-bearing `archives/...`, `finance-archives/...`, and `invoices/...` object keys; archive logs emit opaque `archiveId`/`episodeId`/`profileId` references only.
+- **Strict Production Storage Isolation:** Production archive & finance-retention code paths forbid fallback to `BACKUP_*` or `STORAGE_*`, reject media/invoice/backup buckets, and use token-boundary environment matching (`hasProductionBucketToken` / `hasPreprodBucketToken`).
+- **Webhook Replay Protection:** Resend webhooks require `svix-id`, persist event IDs in `webhook_events` (`UNIQUE`), ignore duplicates idempotently, and enforce monotonic delivery status transitions.

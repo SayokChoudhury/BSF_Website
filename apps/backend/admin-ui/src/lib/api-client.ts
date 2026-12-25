@@ -50,7 +50,9 @@ import type {
   WebsiteSettingKey,
 } from '@/types/governance';
 import type {
+  ActiveArchiveOperationView,
   AdHocPreviewResponse,
+  ArchiveLockStatusResponse,
   AdmissionSuggestionView,
   BatchRecipientPreviewResponse,
   EmailCampaignSummaryView,
@@ -84,18 +86,26 @@ export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details?: ValidationIssueDetail[];
+  readonly retryAfterSeconds?: number;
+  readonly activeOperation?: ActiveArchiveOperationView | null;
 
   constructor(
     status: number,
     code: string,
     message: string,
     details?: ValidationIssueDetail[],
+    extra?: {
+      retryAfterSeconds?: number;
+      activeOperation?: ActiveArchiveOperationView | null;
+    },
   ) {
     super(message);
     this.name = 'ApiClientError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfterSeconds = extra?.retryAfterSeconds;
+    this.activeOperation = extra?.activeOperation;
   }
 }
 
@@ -168,7 +178,36 @@ function buildRequestHeaders(
 
 async function parseErrorResponse(response: Response): Promise<ApiClientError> {
   try {
-    const json = (await response.json()) as Partial<ApiErrorEnvelope>;
+    const json = (await response.json()) as Partial<ApiErrorEnvelope> & {
+      code?: string;
+      message?: string;
+      retryAfterSeconds?: number;
+      activeOperation?: ActiveArchiveOperationView | null;
+    };
+    if (json && json.success === false && json.code === 'ARCHIVE_OPERATION_BUSY') {
+      const headerRetry = Number.parseInt(
+        response.headers.get('Retry-After') ?? '',
+        10,
+      );
+      const retryAfterSeconds =
+        typeof json.retryAfterSeconds === 'number' &&
+        Number.isFinite(json.retryAfterSeconds)
+          ? json.retryAfterSeconds
+          : Number.isFinite(headerRetry) && headerRetry > 0
+            ? headerRetry
+            : 30;
+      return new ApiClientError(
+        response.status,
+        'ARCHIVE_OPERATION_BUSY',
+        json.message ||
+          'Another archive or restoration operation is currently running.',
+        undefined,
+        {
+          retryAfterSeconds,
+          activeOperation: json.activeOperation ?? null,
+        },
+      );
+    }
     if (json && json.success === false && json.error) {
       return new ApiClientError(
         response.status,
@@ -1934,6 +1973,13 @@ export async function archivePatientAdmission(
     method: 'POST',
     body: payload ?? {},
   });
+  return res.data;
+}
+
+export async function fetchArchiveLockStatus(): Promise<ArchiveLockStatusResponse> {
+  const res = await apiFetch<ArchiveLockStatusResponse>(
+    '/api/v1/admin/admissions/archives/lock-status',
+  );
   return res.data;
 }
 

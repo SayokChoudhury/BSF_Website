@@ -842,7 +842,7 @@
   - `apps/backend/src/scripts/db-backup.ts`, `db-restore.ts`, `db-backups-list.ts` + `apps/backend/package.json` scripts (`db:backup`, `db:restore`, `db:backups:list`)
   - `apps/backend/test/unit/backup-crypto-retention.spec.ts` (unit tests for AES-256-GCM roundtrip, tamper/wrong-key rejection, GFS retention, and restore safety guards)
   - `.github/workflows/db-backup.yml` & `.github/workflows/db-restore-drill.yml`
-- **Security & Low-Memory Safeguards:**
+- **Security & Single-vCPU / Low-Overhead Safeguards:**
   - Zero unencrypted `.sql`/`.dump` files leave the host or enter object storage.
   - Streaming cipher/decipher prevents V8 heap spikes on `1 vCPU / 4 GB RAM` VPS.
   - Destructive `db:restore` remains CLI/CI-only (no public or web-exposed restore endpoint).
@@ -951,7 +951,7 @@
 
 ### Phase L — Production Release Readiness & Sign-Off
 - **Depends On:** Phase K green on Pre-Production + signed checklist.
-- **Scope:** Verify isolated Prod secrets, Supabase `bsf-prod` plan quotas (`#9`), encryption keys (`BACKUP_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`), `bsf-db-backups-prod` (max 5) & `bsf-patient-admission-archive-prod`, monitoring alerts, Hostinger KVM 1 `1 vCPU / 4 GB` VPS off-VPS worker isolation; single-vCPU builds and archive operations must be controlled/sequential, and final stakeholder go-live sign-off.
+- **Scope:** Verify isolated Prod secrets, Supabase `bsf-prod` plan quotas (`#9`), encryption keys (`BACKUP_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`), `bsf-db-backups-prod` (max 6: 5 daily + 1 monthly) & `bsf-patient-admission-archive-prod`, monitoring alerts, Hostinger KVM 1 `1 vCPU / 4 GB` VPS off-VPS worker isolation; single-vCPU builds and archive operations must be controlled/sequential, and final stakeholder go-live sign-off.
 
 ---
 
@@ -1008,3 +1008,30 @@
      - **Dashboard Search, Summary & Excel `.xlsx` Export:** Includes **Patient Name (`PATIENT_NAME`) prefilled/auto-complete DB search**, delete/update support, Advance & Net Balance Due & Refunded tiles (adjusting advance/due automatically on refunds), and formatted `.xlsx` workbook export (`<PATIENT_NAME>_Finance_<YYYY-MM-DD>.xlsx`).
 - **Verification & Ship Path:**
   - Verified inside `apps/backend` via `tsc`, `oxlint`, `npm run build` (NestJS + Admin UI), unit tests, and PostgreSQL integration E2E tests (`deploymentPlan.md` §6.2).
+
+
+---
+
+## Milestone — Production-Readiness Hardening & Global Archive Concurrency (2026-12-25)
+
+- **Data Integrity (Phase 2):**
+  - B2 permanent deletion fails closed on `ListObjectVersionsCommand` errors, handles paginated listings, and re-enumerates to verify `0` versions/markers remain (`admission-archive-storage.service.ts`).
+  - Streaming SHA-256 read-back verification (`verifyUploadedS3ObjectIntegrity`) added for both admission and finance archive uploads (`admission-archive-storage.service.ts`, `worker-main.ts`).
+  - Configurable archive max-byte limits (`ADMISSION_ARCHIVE_MAX_OBJECT_BYTES`, `FINANCE_ARCHIVE_MAX_OBJECT_BYTES`, default `64 MiB`) and `zstdDecompressSync` `128 MiB` cap (`admission-archive-crypto.util.ts`).
+  - Fail-closed finance restoration with environment/identity checks and `RESTORE_PENDING → ARCHIVED` revert on verification failure (`admission-archive.service.ts`).
+  - Finance retention cleanup revalidates exact snapshotted row IDs/`updatedAt` inside `prisma.$transaction`, deletes only verified IDs, and deletes statement PDFs **after** DB commit (`finance-retention-cleanup.util.ts`).
+  - Finance B2 archive purge re-checks active non-discharged admissions by `patientAccountId` and legacy `patientId` immediately before each deletion.
+  - Durable snapshot rebuild failure/stale tracking (`SNAPSHOT_REBUILD_FAILED`), restore block on stale snapshots, lock-held reconciliation guard, durable orphan-key cleanup, and `patientId` rename guard when archives exist.
+- **Global Concurrency & Admin Portal (Phase 3):**
+  - Added `AdmissionArchiveLockService` (dedicated `pg.Client` advisory lock `(20261224, 1)`), `ArchiveOperationBusyFilter` (HTTP `409` + `Retry-After: 30`), `GET /api/v1/admin/admissions/archives/lock-status`, bounded `0/30s/60s/120s` contention backoff, per-patient reconciliation locking with `150 ms` yield, consistent manual `B2_CLEANUP` operation history, and `ArchiveOperationBusyModal` + distinct `Status: RESTORED` / `Archive cleanup: PENDING | COMPLETED | FAILED` UI copy.
+- **Security & Worker Hardening (Phase 4):**
+  - Fail-closed `RbacPermissionsGuard` + `@AllowAuthenticated()`.
+  - PII & patient-bearing B2/invoice object-key redaction in `sanitizeWorkerError()` and archive logs.
+  - Strict Production `ADMISSION_ARCHIVE_*` config (no fallback to `BACKUP_*` / `STORAGE_*`), backup-bucket rejection, and token-boundary `hasProductionBucketToken()` / `hasPreprodBucketToken()` guards.
+  - Additive `webhook_events` Prisma model/migration for Resend `svix-id` replay protection + monotonic delivery status ordering.
+  - Worker lease-renewal heartbeats + `worker_id` ownership fencing in `StatementJobProcessor` and `EmailDeliveryProcessor`.
+- **Recovery & Verification (Phase 5):**
+  - Remote/non-test DB hard-abort guard in `test/integration/setup-env.ts`.
+  - Fail-loud secret checks in `db-backup.yml`, `db-restore-drill.yml`, and `admission-archive-reconcile.yml` (opt-in `ALLOW_UNCONFIGURED_WORKFLOW_SKIP=true` only).
+  - Synthetic application-level recovery drill (`archive-recovery-drill.util.ts` + `.github/workflows/archive-recovery-drill.yml`).
+  - PostgreSQL advisory lock integration suite (`admission-archive-concurrency.e2e-spec.ts`).

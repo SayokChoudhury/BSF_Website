@@ -358,4 +358,209 @@ describe('MediaService', () => {
     expect(uploaded.height).toBeLessThanOrEqual(1280);
     expect(uploaded.mimeType).toBe('image/webp');
   });
+
+  it('enforces landscape orientation on backgrounds and portrait orientation/resolution on backgrounds-mobile', async () => {
+    const service = new MediaService(
+      {
+        mediaAsset: {
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+            id: ASSET_ID,
+            ...data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null,
+          })),
+        },
+      } as unknown as PrismaService,
+      {
+        uploadObject: vi.fn(async ({ key }: { key: string }) => ({
+          key,
+          publicUrl: `http://localhost:9000/bsf-media/${key}`,
+        })),
+      } as unknown as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const portraitBg = await sharp({
+      create: {
+        width: 1080,
+        height: 1920,
+        channels: 3,
+        background: { r: 238, g: 244, b: 243 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    // Portrait rejected for desktop backgrounds
+    await expect(
+      service.uploadMedia(
+        {
+          fieldname: 'file',
+          originalname: 'portrait-wrong.png',
+          encoding: '7bit',
+          mimetype: 'image/png',
+          buffer: portraitBg,
+          size: portraitBg.byteLength,
+        },
+        { altText: 'Portrait bg', category: 'backgrounds', consentVerified: false },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'IMAGE_ORIENTATION_INVALID' }),
+    });
+
+    // Oversized portrait accepted and downscaled cleanly for backgrounds-mobile
+    const hugePortrait = await sharp({
+      create: {
+        width: 1600,
+        height: 2800,
+        channels: 3,
+        background: { r: 238, g: 244, b: 243 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const uploadedMobile = await service.uploadMedia(
+      {
+        fieldname: 'file',
+        originalname: 'mobile-bg.png',
+        encoding: '7bit',
+        mimetype: 'image/png',
+        buffer: hugePortrait,
+        size: hugePortrait.byteLength,
+      },
+      {
+        altText: 'Mobile sanctuary bg',
+        category: 'backgrounds-mobile',
+        consentVerified: false,
+      },
+      ACTOR,
+      CLIENT_INFO,
+    );
+    expect(uploadedMobile.width).toBeLessThanOrEqual(1280);
+    expect(uploadedMobile.height).toBeLessThanOrEqual(1920);
+    expect(uploadedMobile.height!).toBeGreaterThan(uploadedMobile.width!);
+    expect(uploadedMobile.mimeType).toBe('image/webp');
+
+    // Landscape rejected for backgrounds-mobile
+    const landscapeBg = await sharp({
+      create: {
+        width: 1600,
+        height: 900,
+        channels: 3,
+        background: { r: 238, g: 244, b: 243 },
+      },
+    })
+      .png()
+      .toBuffer();
+    await expect(
+      service.uploadMedia(
+        {
+          fieldname: 'file',
+          originalname: 'landscape-wrong.png',
+          encoding: '7bit',
+          mimetype: 'image/png',
+          buffer: landscapeBg,
+          size: landscapeBg.byteLength,
+        },
+        {
+          altText: 'Wrong orientation',
+          category: 'backgrounds-mobile',
+          consentVerified: false,
+        },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'IMAGE_ORIENTATION_INVALID' }),
+    });
+
+    // Low-res portrait rejected with portrait recommendation message
+    const tinyPortrait = await sharp({
+      create: {
+        width: 400,
+        height: 700,
+        channels: 3,
+        background: { r: 238, g: 244, b: 243 },
+      },
+    })
+      .png()
+      .toBuffer();
+    await expect(
+      service.uploadMedia(
+        {
+          fieldname: 'file',
+          originalname: 'tiny-portrait.png',
+          encoding: '7bit',
+          mimetype: 'image/png',
+          buffer: tinyPortrait,
+          size: tinyPortrait.byteLength,
+        },
+        {
+          altText: 'Tiny portrait',
+          category: 'backgrounds-mobile',
+          consentVerified: false,
+        },
+        ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(/1080×1920px portrait/);
+  });
+
+  it('blocks deletion when referenced by backgroundImageDesktopMediaId or backgroundImageMobileMediaId', async () => {
+    const now = new Date();
+    const assetRow = {
+      id: ASSET_ID,
+      storageKey: 'media/backgrounds-mobile/2026/12/sample.webp',
+      publicUrl:
+        'http://localhost:9000/bsf-media/media/backgrounds-mobile/2026/12/sample.webp',
+      originalFilename: 'mobile.webp',
+      mimeType: 'image/webp',
+      sizeBytes: 1200,
+      width: 720,
+      height: 1280,
+      altText: 'Mobile bg',
+      category: 'backgrounds-mobile',
+      consentVerified: false,
+      uploadedById: ACTOR.id,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    for (const field of [
+      'backgroundImageDesktopMediaId',
+      'backgroundImageMobileMediaId',
+    ] as const) {
+      const prisma = {
+        mediaAsset: { findFirst: vi.fn().mockResolvedValue(assetRow) },
+        service: { count: vi.fn() },
+        staffMember: { count: vi.fn() },
+        galleryItem: { count: vi.fn() },
+        announcement: { count: vi.fn() },
+        blogArticle: { count: vi.fn() },
+        websiteSetting: { findMany: vi.fn() },
+        $transaction: vi.fn().mockResolvedValue([
+          0,
+          0,
+          0,
+          0,
+          0,
+          [{ valueJson: { [field]: ASSET_ID } }],
+        ]),
+      } as unknown as PrismaService;
+
+      const service = new MediaService(
+        prisma,
+        {} as unknown as ObjectStorageService,
+        { record: vi.fn() } as unknown as AuditLogsService,
+      );
+
+      await expect(
+        service.deleteMedia(ASSET_ID, ACTOR, CLIENT_INFO),
+      ).rejects.toThrow(ConflictException);
+    }
+  });
 });

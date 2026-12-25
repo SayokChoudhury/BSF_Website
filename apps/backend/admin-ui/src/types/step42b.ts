@@ -584,6 +584,30 @@ export interface FinanceRestoreSummaryView {
   completedPaidInr: number;
   refundedTotalInr: number;
   sourceKeys: string[];
+  statementsCount?: number;
+  emailDeliveriesCount?: number;
+  historicalPdfsAvailable?: false;
+}
+
+export interface ActiveArchiveOperationView {
+  type:
+    | 'ARCHIVE'
+    | 'RESTORE'
+    | 'SNAPSHOT_REBUILD'
+    | 'B2_CLEANUP'
+    | 'RECONCILE'
+    | 'FINANCE_PURGE'
+    | 'UNKNOWN';
+  startedAt: string;
+  elapsedSeconds: number;
+  stage: string;
+  operationRef: string | null;
+}
+
+export interface ArchiveLockStatusResponse {
+  locked: boolean;
+  retryAfterSeconds: number;
+  activeOperation: ActiveArchiveOperationView | null;
 }
 
 export interface AdmissionArchiveDetailResponse {

@@ -62,7 +62,11 @@ async function LayoutShell({ children }: { children: React.ReactNode }) {
         }}
       />
       <SiteBackgroundLayer
-        imageUrl={settings.site_identity.backgroundImageUrl}
+        desktopImageUrl={
+          settings.site_identity.backgroundImageDesktopUrl ??
+          settings.site_identity.backgroundImageUrl
+        }
+        mobileImageUrl={settings.site_identity.backgroundImageMobileUrl}
         opacityPercent={settings.site_identity.backgroundOpacity}
       />
       <DraftPreviewBanner />

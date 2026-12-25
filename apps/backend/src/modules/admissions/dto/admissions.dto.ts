@@ -711,4 +711,7 @@ export interface FinanceRestoreSummaryView {
   completedPaidInr: number;
   refundedTotalInr: number;
   sourceKeys: string[];
+  statementsCount?: number;
+  emailDeliveriesCount?: number;
+  historicalPdfsAvailable?: false;
 }

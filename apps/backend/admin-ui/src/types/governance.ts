@@ -15,6 +15,8 @@ export interface SiteIdentitySetting {
   chairmanName?: string | null;
   chairmanSignatureMediaId?: string | null;
   backgroundImageMediaId?: string | null;
+  backgroundImageDesktopMediaId?: string | null;
+  backgroundImageMobileMediaId?: string | null;
   backgroundOpacity?: number;
 }
 
@@ -88,6 +90,10 @@ export interface PublicSettingsPayload {
     chairmanSignatureUrl?: string | null;
     backgroundImageMediaId?: string | null;
     backgroundImageUrl?: string | null;
+    backgroundImageDesktopMediaId?: string | null;
+    backgroundImageDesktopUrl?: string | null;
+    backgroundImageMobileMediaId?: string | null;
+    backgroundImageMobileUrl?: string | null;
     backgroundOpacity?: number;
   };
   contact_info: ContactInfoSetting;

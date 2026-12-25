@@ -8,6 +8,21 @@ import {
 export const RESTORE_PENDING_MARKER_PREFIX = 'RESTORE_PENDING_MODE:';
 export const B2_CLEANUP_PENDING_PREFIX = 'B2_CLEANUP_PENDING';
 export const B2_CLEANUP_FAILED_PREFIX = 'B2_CLEANUP_FAILED';
+export const SNAPSHOT_REBUILD_FAILED_PREFIX = 'SNAPSHOT_REBUILD_FAILED';
+
+export function formatSnapshotRebuildFailedMarker(reason: string): string {
+  const cleaned = sanitizeMarkerText(reason, 420);
+  return `${SNAPSHOT_REBUILD_FAILED_PREFIX};ERR:${cleaned || 'Snapshot rebuild failed'}`.slice(
+    0,
+    500,
+  );
+}
+
+export function isSnapshotRebuildStaleMessage(
+  errorMessage: string | null | undefined,
+): boolean {
+  return Boolean(errorMessage?.startsWith(SNAPSHOT_REBUILD_FAILED_PREFIX));
+}
 
 /**
  * Approved automatic retry schedule (§11):
@@ -197,9 +212,74 @@ export function isNonRetryableArchiveError(error: unknown): boolean {
     return true;
   }
   const msg = error instanceof Error ? error.message : String(error);
-  return /checksum verification failed|decryption failed|truncated|config blocked|already exists|missing encrypted sidecar|snapshot mismatch|consistency check failed|invalid admission archive header/i.test(
+  return /checksum verification failed|decryption failed|truncated|config blocked|already exists|missing encrypted sidecar|snapshot mismatch|consistency check failed|invalid admission archive header|exceeds the maximum supported encrypted object size/i.test(
     msg,
   );
+}
+
+/**
+ * Bounded exponential backoff schedule for global archive lock contention:
+ * Initial attempt (0 ms), Retry 1 (30s), Retry 2 (60s), Retry 3 (120s) + small jitter.
+ * Never holds the lock while waiting; each retry opens a fresh lock lifecycle.
+ */
+export const LOCK_CONTENTION_RETRY_DELAYS_MS: readonly number[] = [
+  0,
+  30 * 1000,
+  60 * 1000,
+  120 * 1000,
+];
+
+export function computeLockContentionDelayMs(
+  retryIndex: number,
+  randomFn: () => number = Math.random,
+): number | null {
+  if (retryIndex < 0 || retryIndex >= LOCK_CONTENTION_RETRY_DELAYS_MS.length) {
+    return null;
+  }
+  const base = LOCK_CONTENTION_RETRY_DELAYS_MS[retryIndex];
+  if (base === 0) return 0;
+  // Small ±15% random jitter prevents thundering-herd contention with manual actions.
+  const jitterFactor = 0.85 + randomFn() * 0.3;
+  return Math.round(base * jitterFactor);
+}
+
+export type FreshLockRetryResult<T> =
+  | { status: 'SUCCESS'; value: T; attempts: number }
+  | { status: 'DEFERRED_LOCK_BUSY'; attempts: number };
+
+/**
+ * Repeatedly executes `attemptFn` using a fresh lock acquisition per attempt.
+ * When `attemptFn` returns `{ status: 'BUSY' }`, waits outside the lock using
+ * bounded exponential backoff + jitter. Never classifies contention as FAILED.
+ */
+export async function executeWithFreshLockRetry<T>(
+  attemptFn: (attempt: number) => Promise<
+    { status: 'ACQUIRED'; value: T } | { status: 'BUSY' }
+  >,
+  options?: {
+    delaysMs?: readonly number[];
+    randomFn?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+  },
+): Promise<FreshLockRetryResult<T>> {
+  const delays = options?.delaysMs ?? LOCK_CONTENTION_RETRY_DELAYS_MS;
+  const randomFn = options?.randomFn ?? Math.random;
+  const sleep =
+    options?.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  for (let i = 0; i < delays.length; i += 1) {
+    const base = delays[i];
+    if (base > 0) {
+      const waitMs = Math.round(base * (0.85 + randomFn() * 0.3));
+      await sleep(waitMs);
+    }
+    const res = await attemptFn(i + 1);
+    if (res.status === 'ACQUIRED') {
+      return { status: 'SUCCESS', value: res.value, attempts: i + 1 };
+    }
+  }
+  return { status: 'DEFERRED_LOCK_BUSY', attempts: delays.length };
 }
 
 export async function retryArchiveOperation<T>(

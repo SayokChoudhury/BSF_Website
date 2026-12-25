@@ -25,6 +25,7 @@ import { verifyResendWebhookSignature } from './resend-webhook.util.js';
 
 const resendWebhookPayloadSchema = z.object({
   type: z.string().min(1),
+  created_at: z.string().optional(),
   data: z.object({
     email_id: z.string().min(1),
     bounce: z
@@ -34,6 +35,47 @@ const resendWebhookPayloadSchema = z.object({
       .optional(),
   }),
 });
+
+/**
+ * Monotonic precedence order for email delivery states. Higher rank states
+ * (DELIVERED, BOUNCED) cannot regress to earlier states (PENDING, ACCEPTED, SENT).
+ * BOUNCED is terminal and cannot transition to DELIVERED.
+ */
+export const EMAIL_DELIVERY_STATUS_RANK: Readonly<
+  Record<EmailDeliveryStatus, number>
+> = {
+  [EmailDeliveryStatus.PENDING]: 0,
+  [EmailDeliveryStatus.PROCESSING]: 1,
+  [EmailDeliveryStatus.CANCELLED]: 2,
+  [EmailDeliveryStatus.FAILED]: 2,
+  [EmailDeliveryStatus.ACCEPTED]: 3,
+  [EmailDeliveryStatus.SENT]: 4,
+  [EmailDeliveryStatus.DELIVERED]: 5,
+  [EmailDeliveryStatus.BOUNCED]: 6,
+};
+
+export function canTransitionEmailDeliveryStatus(
+  current: EmailDeliveryStatus,
+  next: EmailDeliveryStatus,
+): boolean {
+  if (current === next) return false;
+  if (
+    current === EmailDeliveryStatus.BOUNCED ||
+    current === EmailDeliveryStatus.CANCELLED
+  ) {
+    return false;
+  }
+  if (next === EmailDeliveryStatus.BOUNCED) {
+    return true;
+  }
+  return EMAIL_DELIVERY_STATUS_RANK[next] > EMAIL_DELIVERY_STATUS_RANK[current];
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  return code === 'P2002';
+}
 
 @ApiTags('Email Webhooks (Step 64)')
 @Controller('api/v1/webhooks/email')
@@ -84,18 +126,55 @@ export class ResendWebhookController {
       throw new BadRequestException('Invalid Resend webhook event payload.');
     }
 
-    const { type, data } = parsed.data;
+    const eventId = svixId?.trim();
+    if (!eventId) {
+      throw new BadRequestException('Missing required svix-id webhook header.');
+    }
+
+    const { type, data, created_at } = parsed.data;
+    const parsedEventTime = created_at ? new Date(created_at) : null;
+    const validEventTime =
+      parsedEventTime && !Number.isNaN(parsedEventTime.getTime())
+        ? parsedEventTime
+        : null;
+
+    // Replay / duplicate-event protection enforced via unique event_id constraint.
+    if (typeof this.prisma.webhookEvent?.create === 'function') {
+      try {
+        await this.prisma.webhookEvent.create({
+          data: {
+            provider: 'resend',
+            eventId: eventId.slice(0, 200),
+            eventType: type.slice(0, 100),
+            providerMessageId: data.email_id.slice(0, 255),
+            eventTimestamp: validEventTime,
+          },
+        });
+      } catch (err) {
+        if (isUniqueConstraintError(err)) {
+          return {
+            received: true,
+            duplicate: true,
+            matched: false,
+            updated: false,
+          };
+        }
+        throw err;
+      }
+    }
+
     const job = await this.prisma.emailDeliveryJob.findFirst({
       where: { providerMessageId: data.email_id },
       select: {
         id: true,
         campaignId: true,
         deliveryStatus: true,
+        deliveredAt: true,
       },
     });
 
     if (!job) {
-      return { received: true, matched: false };
+      return { received: true, duplicate: false, matched: false, updated: false };
     }
 
     const now = new Date();
@@ -103,7 +182,10 @@ export class ResendWebhookController {
 
     if (
       type === 'email.sent' &&
-      job.deliveryStatus === EmailDeliveryStatus.ACCEPTED
+      canTransitionEmailDeliveryStatus(
+        job.deliveryStatus,
+        EmailDeliveryStatus.SENT,
+      )
     ) {
       await this.prisma.emailDeliveryJob.update({
         where: { id: job.id },
@@ -112,18 +194,27 @@ export class ResendWebhookController {
       updated = true;
     } else if (
       type === 'email.delivered' &&
-      job.deliveryStatus !== EmailDeliveryStatus.BOUNCED
+      canTransitionEmailDeliveryStatus(
+        job.deliveryStatus,
+        EmailDeliveryStatus.DELIVERED,
+      )
     ) {
       await this.prisma.emailDeliveryJob.update({
         where: { id: job.id },
         data: {
           deliveryStatus: EmailDeliveryStatus.DELIVERED,
-          deliveredAt: now,
+          deliveredAt: validEventTime ?? now,
           failureReason: null,
         },
       });
       updated = true;
-    } else if (type === 'email.bounced' || type === 'email.complained') {
+    } else if (
+      (type === 'email.bounced' || type === 'email.complained') &&
+      canTransitionEmailDeliveryStatus(
+        job.deliveryStatus,
+        EmailDeliveryStatus.BOUNCED,
+      )
+    ) {
       const safeReason = (
         data.bounce?.message?.trim() ||
         `Provider webhook reported ${type}.`
@@ -145,7 +236,7 @@ export class ResendWebhookController {
       );
     }
 
-    return { received: true, matched: true, updated };
+    return { received: true, duplicate: false, matched: true, updated };
   }
 
   private async syncCampaignCounters(campaignId: string): Promise<void> {

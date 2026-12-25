@@ -10,6 +10,7 @@ import {
   computeNextRetryAt,
   DEFAULT_LOCK_TTL_MINUTES,
   sanitizeWorkerError,
+  startWorkerLeaseHeartbeat,
 } from './queue-backoff.util.js';
 import { ReconciliationProcessor } from './reconciliation.processor.js';
 import {
@@ -29,6 +30,7 @@ export interface ClaimedInvoiceJob {
   statementVersionId: string;
   attemptCount: number;
   maxAttempts: number;
+  workerId?: string | null;
 }
 
 export interface StatementJobOutcome {
@@ -106,18 +108,48 @@ export class StatementJobProcessor {
           j.statement_id AS "statementId",
           j.statement_version_id AS "statementVersionId",
           j.attempt_count AS "attemptCount",
-          j.max_attempts AS "maxAttempts"
+          j.max_attempts AS "maxAttempts",
+          j.worker_id AS "workerId"
       `,
     );
 
     return rows[0] ?? null;
   }
 
+  async renewJobLease(
+    jobId: string,
+    workerId: string,
+    lockTtlMinutes = DEFAULT_LOCK_TTL_MINUTES,
+  ): Promise<boolean> {
+    if (typeof this.prisma.invoiceJob?.updateMany !== 'function') {
+      return true;
+    }
+    const nextExpires = new Date(Date.now() + lockTtlMinutes * 60_000);
+    const res = await this.prisma.invoiceJob.updateMany({
+      where: {
+        id: jobId,
+        status: JobQueueStatus.PROCESSING,
+        workerId,
+      },
+      data: {
+        lockExpiresAt: nextExpires,
+      },
+    });
+    return res.count > 0;
+  }
+
   async processClaimedJob(
     job: ClaimedInvoiceJob,
+    lockTtlMinutes = DEFAULT_LOCK_TTL_MINUTES,
   ): Promise<StatementJobOutcome> {
     const startedMs = Date.now();
     let cleanupPdf: (() => Promise<void>) | null = null;
+    const heartbeat = job.workerId
+      ? startWorkerLeaseHeartbeat(
+          () => this.renewJobLease(job.id, job.workerId!, lockTtlMinutes),
+          { lockTtlMinutes },
+        )
+      : null;
 
     try {
       const version =
@@ -309,15 +341,28 @@ export class StatementJobProcessor {
         recoveredFromUpload: false,
       };
     } catch (error) {
+      if (heartbeat?.isOwnershipLost()) {
+        throw new Error(
+          'Invoice job lease ownership lost before finalization; aborting state update.',
+        );
+      }
+
       const sanitizedError = sanitizeWorkerError(error);
       const isExhausted = job.attemptCount >= job.maxAttempts;
       const nextStatus = isExhausted
         ? JobQueueStatus.FAILED
         : JobQueueStatus.RETRY;
 
-      await this.prisma.$transaction([
-        this.prisma.invoiceJob.update({
-          where: { id: job.id },
+      if (
+        job.workerId &&
+        typeof this.prisma.invoiceJob?.updateMany === 'function'
+      ) {
+        const updated = await this.prisma.invoiceJob.updateMany({
+          where: {
+            id: job.id,
+            status: JobQueueStatus.PROCESSING,
+            workerId: job.workerId,
+          },
           data: {
             status: nextStatus,
             nextRunAt: isExhausted
@@ -327,12 +372,42 @@ export class StatementJobProcessor {
             lockExpiresAt: null,
             lastError: sanitizedError,
           },
-        }),
-        this.prisma.patientStatementVersion.update({
+        });
+        if (updated.count === 0) {
+          this.logger.warn(
+            `Skipped failure update for jobId=${job.id} because worker ownership was lost.`,
+          );
+          return {
+            jobId: job.id,
+            batchId: job.batchId,
+            status: nextStatus,
+            recoveredFromUpload: false,
+          };
+        }
+        await this.prisma.patientStatementVersion.update({
           where: { id: job.statementVersionId },
           data: { artifactStatus: StatementArtifactStatus.FAILED },
-        }),
-      ]);
+        });
+      } else {
+        await this.prisma.$transaction([
+          this.prisma.invoiceJob.update({
+            where: { id: job.id },
+            data: {
+              status: nextStatus,
+              nextRunAt: isExhausted
+                ? new Date()
+                : computeNextRetryAt(job.attemptCount),
+              lockedAt: null,
+              lockExpiresAt: null,
+              lastError: sanitizedError,
+            },
+          }),
+          this.prisma.patientStatementVersion.update({
+            where: { id: job.statementVersionId },
+            data: { artifactStatus: StatementArtifactStatus.FAILED },
+          }),
+        ]);
+      }
 
       this.logger.warn(
         `Statement job failed jobId=${job.id} batchId=${job.batchId} nextStatus=${nextStatus} attempt=${String(job.attemptCount)}/${String(job.maxAttempts)} durationMs=${String(Date.now() - startedMs)}`,
@@ -345,6 +420,7 @@ export class StatementJobProcessor {
         recoveredFromUpload: false,
       };
     } finally {
+      heartbeat?.stop();
       if (cleanupPdf) {
         await cleanupPdf();
       }
@@ -376,7 +452,7 @@ export class StatementJobProcessor {
         break;
       }
       touchedBatches.add(claimed.batchId);
-      const outcome = await this.processClaimedJob(claimed);
+      const outcome = await this.processClaimedJob(claimed, lockTtlMinutes);
       processedCount += 1;
       if (outcome.status === 'COMPLETED') completedCount += 1;
       else if (outcome.status === 'RETRY') retriedCount += 1;
@@ -539,16 +615,41 @@ export class StatementJobProcessor {
         });
       }
 
-      await tx.invoiceJob.update({
-        where: { id: job.id },
-        data: {
-          status: JobQueueStatus.COMPLETED,
-          lockedAt: null,
-          lockExpiresAt: null,
-          lastError: null,
-          completedAt: now,
-        },
-      });
+      if (
+        job.workerId &&
+        typeof tx.invoiceJob?.updateMany === 'function'
+      ) {
+        const fenced = await tx.invoiceJob.updateMany({
+          where: {
+            id: job.id,
+            status: JobQueueStatus.PROCESSING,
+            workerId: job.workerId,
+          },
+          data: {
+            status: JobQueueStatus.COMPLETED,
+            lockedAt: null,
+            lockExpiresAt: null,
+            lastError: null,
+            completedAt: now,
+          },
+        });
+        if (fenced.count === 0) {
+          throw new Error(
+            'Invoice job ownership lost during finalization; rolling back completion write.',
+          );
+        }
+      } else {
+        await tx.invoiceJob.update({
+          where: { id: job.id },
+          data: {
+            status: JobQueueStatus.COMPLETED,
+            lockedAt: null,
+            lockExpiresAt: null,
+            lastError: null,
+            completedAt: now,
+          },
+        });
+      }
     });
 
     // Only delete obsolete physical objects AFTER DB transaction commits & new HeadObject passed.

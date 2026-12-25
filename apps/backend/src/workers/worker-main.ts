@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import {
   GetObjectCommand,
-  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -13,15 +12,19 @@ import {
 } from '../infrastructure/backup/admission-archive-crypto.util.js';
 import {
   AdmissionArchiveStorageService,
+  assertAdmissionArchiveObjectSize,
   assertPrivateArchiveBucket,
+  getMaxFinanceArchiveObjectBytes,
+  hasProductionBucketToken,
+  verifyUploadedS3ObjectIntegrity,
 } from '../infrastructure/backup/admission-archive-storage.service.js';
 import type { PrismaService } from '../infrastructure/prisma/prisma.service.js';
+import { AdmissionArchiveLockService } from '../modules/admissions/admission-archive-lock.service.js';
 import { AdmissionArchiveService } from '../modules/admissions/admission-archive.service.js';
 import type { AuditLogsService } from '../modules/audit-logs/audit-logs.service.js';
 import {
   isS3NotFoundError,
   listPrivateObjects,
-  MAX_STATEMENT_PDF_BYTES,
   readS3StreamToBuffer,
 } from '../infrastructure/storage/invoice-s3.util.js';
 
@@ -477,6 +480,7 @@ async function main(): Promise<void> {
         prisma as unknown as PrismaService,
         new AdmissionArchiveStorageService(),
         workerAuditRecorder,
+        new AdmissionArchiveLockService(),
       );
       const summary = await archiveService.reconcilePendingArchives({
         dryRun: args.dryRun,
@@ -501,61 +505,76 @@ async function main(): Promise<void> {
       const runtimeEnv: 'preprod' | 'production' =
         args.confirmEnv ??
         (process.env.BSF_ACTIVE_TARGET_ENVIRONMENT === 'production' ||
-        process.env.ADMISSION_ARCHIVE_S3_BUCKET?.includes('-prod')
+        hasProductionBucketToken(process.env.ADMISSION_ARCHIVE_S3_BUCKET ?? '')
           ? 'production'
           : 'preprod');
 
       const rawBucket = (
         process.env.ADMISSION_ARCHIVE_S3_BUCKET ||
         (runtimeEnv === 'production'
-          ? 'bsf-patient-admission-archive-prod'
+          ? ''
           : 'bsf-patient-admission-archive-preprod')
       ).trim();
+      if (runtimeEnv === 'production' && !rawBucket) {
+        throw new Error(
+          '[Finance Retention Cleanup Blocked] Production requires dedicated ADMISSION_ARCHIVE_S3_BUCKET (no default/fallback allowed).',
+        );
+      }
       const bucket = assertPrivateArchiveBucket(
         rawBucket,
         env.mediaBucket,
         env.invoiceBucket,
+        process.env.BACKUP_S3_BUCKET,
+        runtimeEnv,
       );
 
-      if (runtimeEnv === 'production' && bucket.includes('preprod')) {
-        throw new Error(
-          `[Environment Guard Abort] production cleanup cannot target bucket="${bucket}".`,
-        );
-      }
-
+      // Production finance retention MUST use dedicated ADMISSION_ARCHIVE_* credentials
+      // — never silently fall back to BACKUP_* or media/invoice storage credentials.
       const b2Endpoint = (
-        process.env.ADMISSION_ARCHIVE_S3_ENDPOINT ||
-        process.env.BACKUP_S3_ENDPOINT ||
-        env.s3Endpoint ||
-        ''
+        runtimeEnv === 'production'
+          ? process.env.ADMISSION_ARCHIVE_S3_ENDPOINT || ''
+          : process.env.ADMISSION_ARCHIVE_S3_ENDPOINT ||
+            process.env.BACKUP_S3_ENDPOINT ||
+            env.s3Endpoint ||
+            ''
       ).trim();
       const b2Region = (
-        process.env.ADMISSION_ARCHIVE_S3_REGION ||
-        process.env.BACKUP_S3_REGION ||
-        env.s3Region ||
-        'us-east-1'
+        runtimeEnv === 'production'
+          ? process.env.ADMISSION_ARCHIVE_S3_REGION || ''
+          : process.env.ADMISSION_ARCHIVE_S3_REGION ||
+            process.env.BACKUP_S3_REGION ||
+            env.s3Region ||
+            'us-east-1'
       ).trim();
       const b2AccessKey = (
-        process.env.ADMISSION_ARCHIVE_S3_ACCESS_KEY ||
-        process.env.BACKUP_S3_ACCESS_KEY ||
-        env.s3AccessKeyId ||
-        ''
+        runtimeEnv === 'production'
+          ? process.env.ADMISSION_ARCHIVE_S3_ACCESS_KEY || ''
+          : process.env.ADMISSION_ARCHIVE_S3_ACCESS_KEY ||
+            process.env.BACKUP_S3_ACCESS_KEY ||
+            env.s3AccessKeyId ||
+            ''
       ).trim();
       const b2SecretKey = (
-        process.env.ADMISSION_ARCHIVE_S3_SECRET_KEY ||
-        process.env.BACKUP_S3_SECRET_KEY ||
-        env.s3SecretAccessKey ||
-        ''
+        runtimeEnv === 'production'
+          ? process.env.ADMISSION_ARCHIVE_S3_SECRET_KEY || ''
+          : process.env.ADMISSION_ARCHIVE_S3_SECRET_KEY ||
+            process.env.BACKUP_S3_SECRET_KEY ||
+            env.s3SecretAccessKey ||
+            ''
       ).trim();
       const rawEncKey = (
-        process.env.ADMISSION_ARCHIVE_ENCRYPTION_KEY ||
-        process.env.BACKUP_ENCRYPTION_KEY ||
-        ''
+        runtimeEnv === 'production'
+          ? process.env.ADMISSION_ARCHIVE_ENCRYPTION_KEY || ''
+          : process.env.ADMISSION_ARCHIVE_ENCRYPTION_KEY ||
+            process.env.BACKUP_ENCRYPTION_KEY ||
+            ''
       ).trim();
 
-      if (!b2Endpoint || !b2AccessKey || !b2SecretKey || !rawEncKey) {
+      if (!b2Endpoint || !b2Region || !b2AccessKey || !b2SecretKey || !rawEncKey) {
         throw new Error(
-          '[Finance Retention Cleanup Blocked] Missing private B2 archive S3 credentials or ADMISSION_ARCHIVE_ENCRYPTION_KEY.',
+          runtimeEnv === 'production'
+            ? '[Finance Retention Cleanup Blocked] Production requires dedicated ADMISSION_ARCHIVE_ENCRYPTION_KEY and ADMISSION_ARCHIVE_S3_* credentials (no fallback to BACKUP_* or STORAGE_*).'
+            : '[Finance Retention Cleanup Blocked] Missing private B2 archive S3 credentials or ADMISSION_ARCHIVE_ENCRYPTION_KEY.',
         );
       }
 
@@ -584,6 +603,7 @@ async function main(): Promise<void> {
                   statementStorage.deleteStatementObject!(pdfBucket, pdfKey)
               : undefined,
           downloadExistingArchive: async (archiveBucket, archiveKey) => {
+            const maxFinanceBytes = getMaxFinanceArchiveObjectBytes();
             try {
               const existing = await b2Client.send(
                 new GetObjectCommand({
@@ -591,10 +611,14 @@ async function main(): Promise<void> {
                   Key: archiveKey,
                 }),
               );
-              return await readS3StreamToBuffer(
-                existing.Body,
-                MAX_STATEMENT_PDF_BYTES,
-              );
+              if (typeof existing.ContentLength === 'number') {
+                assertAdmissionArchiveObjectSize(
+                  existing.ContentLength,
+                  'Existing finance retention archive',
+                  maxFinanceBytes,
+                );
+              }
+              return await readS3StreamToBuffer(existing.Body, maxFinanceBytes);
             } catch (err) {
               if (isS3NotFoundError(err)) {
                 return null;
@@ -603,6 +627,12 @@ async function main(): Promise<void> {
             }
           },
           uploadAndVerifyArchive: async (target) => {
+            const maxFinanceBytes = getMaxFinanceArchiveObjectBytes();
+            assertAdmissionArchiveObjectSize(
+              target.encryptedBuffer.byteLength,
+              'Encrypted finance retention archive',
+              maxFinanceBytes,
+            );
             await b2Client.send(
               new PutObjectCommand({
                 Bucket: target.bucket,
@@ -614,20 +644,13 @@ async function main(): Promise<void> {
                 Metadata: { sha256: target.encryptedSha256 },
               }),
             );
-            const head = await b2Client.send(
-              new HeadObjectCommand({
-                Bucket: target.bucket,
-                Key: target.key,
-              }),
-            );
-            if (
-              !head.ContentLength ||
-              head.ContentLength !== target.encryptedBuffer.byteLength
-            ) {
-              throw new Error(
-                `B2 archive upload verification failed for key="${target.key}".`,
-              );
-            }
+            await verifyUploadedS3ObjectIntegrity(b2Client, {
+              bucket: target.bucket,
+              key: target.key,
+              expectedSizeBytes: target.encryptedBuffer.byteLength,
+              expectedSha256: target.encryptedSha256,
+              maxBytes: maxFinanceBytes,
+            });
           },
         },
         {
@@ -649,6 +672,7 @@ async function main(): Promise<void> {
         secretAccessKey: b2SecretKey,
         encryptionKey: parseAdmissionArchiveEncryptionKey(rawEncKey),
       };
+      const archiveLock = new AdmissionArchiveLockService();
       const b2ArchivePurge = await purgeExpiredFinanceB2Archives(
         prisma,
         {
@@ -671,6 +695,8 @@ async function main(): Promise<void> {
           dryRun: args.dryRun,
           environment: runtimeEnv,
           retentionMonths,
+          withArchiveLock: (fn) =>
+            archiveLock.withLockOrThrow('FINANCE_PURGE', () => fn(), 'CLEANUP'),
         },
       );
 

@@ -14,6 +14,10 @@ const workerEnvSchema = z.object({
     .default('development'),
   BSF_DATABASE_URL: z.preprocess(trimmedOptional, z.string().optional()),
   DIRECT_URL: z.preprocess(trimmedOptional, z.string().optional()),
+  ADMISSION_ARCHIVE_LOCK_DATABASE_URL: z.preprocess(
+    trimmedOptional,
+    z.string().optional(),
+  ),
   DATABASE_URL: z.preprocess(trimmedOptional, z.string().optional()),
   PG_POOL_MAX: z.coerce.number().int().min(1).max(20).default(3),
   WORKER_LOCK_TTL_MINUTES: z.coerce.number().int().min(1).max(60).default(5),

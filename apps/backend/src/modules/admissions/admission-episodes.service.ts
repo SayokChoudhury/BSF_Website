@@ -3,9 +3,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   AdmissionArchiveStatus,
+  ArchiveOperationStatus,
+  ArchiveOperationType,
   EmailDeliveryStatus,
   JobQueueStatus,
   Prisma,
@@ -27,7 +30,11 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
-import { retryArchiveOperation } from './admission-archive-retry.util.js';
+import { AdmissionArchiveLockService } from './admission-archive-lock.service.js';
+import {
+  formatSnapshotRebuildFailedMarker,
+  retryArchiveOperation,
+} from './admission-archive-retry.util.js';
 import {
   buildPreviousTreatmentPeriodsFromEpisodes,
   computeInclusiveDays,
@@ -116,6 +123,8 @@ export class AdmissionEpisodesService {
     private readonly prisma: PrismaService,
     private readonly archiveStorage: AdmissionArchiveStorageService,
     private readonly auditLogs: AuditLogsService,
+    @Optional()
+    private readonly archiveLock?: AdmissionArchiveLockService,
   ) {}
 
   async listEpisodes(query: ListEpisodesQuery): Promise<{
@@ -1161,6 +1170,34 @@ export class AdmissionEpisodesService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<void> {
+    if (this.archiveLock) {
+      return this.archiveLock.withLockOrThrow(
+        'SNAPSHOT_REBUILD',
+        (lock) =>
+          this.replaceArchivedPatientB2ObjectUnlocked(
+            patientAccountId,
+            actor,
+            clientInfo,
+            lock.abortSignal,
+            () => lock.assertOwned(),
+          ),
+        'PREPARING',
+      );
+    }
+    return this.replaceArchivedPatientB2ObjectUnlocked(
+      patientAccountId,
+      actor,
+      clientInfo,
+    );
+  }
+
+  private async replaceArchivedPatientB2ObjectUnlocked(
+    patientAccountId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+    abortSignal?: AbortSignal,
+    assertOwned?: () => void,
+  ): Promise<void> {
     if (
       typeof this.prisma.patientArchiveIndex?.findFirst !== 'function' ||
       typeof this.archiveStorage?.uploadArchivePair !== 'function'
@@ -1184,8 +1221,44 @@ export class AdmissionEpisodesService {
       storageCfg = this.archiveStorage.loadConfig();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      const staleNote = formatSnapshotRebuildFailedMarker(
+        `Archive storage config unavailable: ${msg}`,
+      );
+      await this.prisma.patientArchiveIndex
+        .update({
+          where: { id: activeArchive.id },
+          data: { errorMessage: staleNote },
+        })
+        .catch(() => undefined);
+      if (typeof this.prisma.admissionArchiveOperation?.create === 'function') {
+        await this.prisma.admissionArchiveOperation
+          .create({
+            data: {
+              archiveId: activeArchive.id,
+              patientAccountId,
+              episodeId: activeArchive.episodeId,
+              patientId: activeArchive.patientId,
+              patientName: activeArchive.patientName,
+              operationType: ArchiveOperationType.RECONCILE,
+              status: ArchiveOperationStatus.FAILED,
+              stage: 'SNAPSHOT_REBUILD_FAILED',
+              initiatedById: actor.id,
+              initiatedByEmail: actor.email,
+              lastAttemptAt: new Date(),
+              retryCount: 1,
+              maxAttempts: 5,
+              b2UploadStatus: 'FAILED',
+              dbStatus: 'EPISODE_UPDATED_ARCHIVE_STALE',
+              failureReason: staleNote,
+              metadataJson: {
+                archiveBucket: activeArchive.archiveBucket,
+              },
+            },
+          })
+          .catch(() => undefined);
+      }
       this.logger.warn(
-        `Skipped B2 archive replacement for archiveId=${activeArchive.id}: ${msg}`,
+        `B2 archive replacement failed (missing config); flagged stale archiveId=${activeArchive.id}: ${msg}`,
       );
       return;
     }
@@ -1240,7 +1313,7 @@ export class AdmissionEpisodesService {
         existingPatientSnapshot = { ...(decoded.patient ?? {}) };
       } catch (err) {
         this.logger.warn(
-          `Could not read existing sidecar ${oldSidecarKey} before archive replacement; reconstructing from DB episodes: ${err instanceof Error ? err.message : String(err)}`,
+          `Could not read existing sidecar archiveId=${activeArchive.id} before archive replacement; reconstructing from DB episodes: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
@@ -1338,18 +1411,66 @@ export class AdmissionEpisodesService {
       });
 
     // 1. Upload & verify NEW archive pair BEFORE touching DB or deleting old object.
-    await retryArchiveOperation(
-      () =>
-        this.archiveStorage.uploadArchivePair(cfgForArchive, {
-          archiveKey: newArchiveKey,
-          archiveBuffer: encryptedSql.encryptedBuffer,
-          archiveSha256: encryptedSql.encryptedSha256,
-          sidecarKey: newSidecarKey,
-          sidecarBuffer: encryptedSidecar.encryptedBuffer,
-          sidecarSha256: encryptedSidecar.encryptedSha256,
-        }),
-      { maxAttempts: 3, baseDelayMs: 250 },
-    );
+    //    If upload fails, keep the previous valid archive keys intact and mark the
+    //    archive stale so restoration cannot silently overwrite newer episode history.
+    try {
+      assertOwned?.();
+      await retryArchiveOperation(
+        () =>
+          this.archiveStorage.uploadArchivePair(cfgForArchive, {
+            archiveKey: newArchiveKey,
+            archiveBuffer: encryptedSql.encryptedBuffer,
+            archiveSha256: encryptedSql.encryptedSha256,
+            sidecarKey: newSidecarKey,
+            sidecarBuffer: encryptedSidecar.encryptedBuffer,
+            sidecarSha256: encryptedSidecar.encryptedSha256,
+            abortSignal,
+          }),
+        { maxAttempts: 3, baseDelayMs: 250 },
+      );
+      assertOwned?.();
+    } catch (uploadErr) {
+      const uploadMsg =
+        uploadErr instanceof Error ? uploadErr.message : String(uploadErr);
+      const staleNote = formatSnapshotRebuildFailedMarker(uploadMsg);
+      await this.prisma.patientArchiveIndex
+        .update({
+          where: { id: activeArchive.id },
+          data: { errorMessage: staleNote },
+        })
+        .catch(() => undefined);
+      if (typeof this.prisma.admissionArchiveOperation?.create === 'function') {
+        await this.prisma.admissionArchiveOperation
+          .create({
+            data: {
+              archiveId: activeArchive.id,
+              patientAccountId,
+              episodeId: primaryEpisode.id,
+              episodeSequence: primaryEpisode.episodeSequence,
+              patientId: primaryEpisode.patientId,
+              patientName: primaryEpisode.patientName,
+              operationType: ArchiveOperationType.RECONCILE,
+              status: ArchiveOperationStatus.FAILED,
+              stage: 'SNAPSHOT_REBUILD_FAILED',
+              initiatedById: actor.id,
+              initiatedByEmail: actor.email,
+              lastAttemptAt: replacedAt,
+              retryCount: 1,
+              maxAttempts: 5,
+              b2UploadStatus: 'FAILED',
+              b2DeleteStatus: 'SKIPPED_SAFETY',
+              dbStatus: 'PREVIOUS_ARCHIVE_PRESERVED',
+              orphanedB2Keys: [newArchiveKey, newSidecarKey],
+              failureReason: staleNote,
+              metadataJson: {
+                archiveBucket: cfgForArchive.bucket,
+              },
+            },
+          })
+          .catch(() => undefined);
+      }
+      throw uploadErr;
+    }
 
     // 2. Atomically repoint patient_archive_index to the NEW object keys.
     await this.prisma.patientArchiveIndex.update({
@@ -1408,8 +1529,41 @@ export class AdmissionEpisodesService {
       oldKeysDeleted = remainingFailed.length === 0;
       if (!oldKeysDeleted) {
         this.logger.warn(
-          `Old B2 archive deletion failed after retries for archiveId=${activeArchive.id}: ${remainingFailed.map((f) => `${f.key} (${f.error})`).join('; ')}`,
+          `Old B2 archive deletion failed after retries for archiveId=${activeArchive.id}; recorded orphanedB2Keys for durable cleanup.`,
         );
+        if (typeof this.prisma.admissionArchiveOperation?.create === 'function') {
+          await this.prisma.admissionArchiveOperation
+            .create({
+              data: {
+                archiveId: activeArchive.id,
+                patientAccountId,
+                episodeId: primaryEpisode.id,
+                episodeSequence: primaryEpisode.episodeSequence,
+                patientId: primaryEpisode.patientId,
+                patientName: primaryEpisode.patientName,
+                operationType: ArchiveOperationType.B2_CLEANUP,
+                status: ArchiveOperationStatus.CLEANUP_PENDING,
+                stage: 'OLD_ARCHIVE_ORPHAN_CLEANUP_PENDING',
+                initiatedById: actor.id,
+                initiatedByEmail: actor.email,
+                lastAttemptAt: new Date(),
+                retryCount: 1,
+                maxAttempts: 5,
+                b2UploadStatus: 'VERIFIED',
+                b2DeleteStatus: 'PENDING',
+                dbStatus: 'INDEX_UPDATED',
+                orphanedB2Keys: remainingFailed.map((f) => f.key),
+                failureReason: remainingFailed
+                  .map((f) => f.error)
+                  .join('; ')
+                  .slice(0, 500),
+                metadataJson: {
+                  archiveBucket: cfgForArchive.bucket,
+                },
+              },
+            })
+            .catch(() => undefined);
+        }
       }
     }
 

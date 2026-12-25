@@ -78,6 +78,8 @@ function settingsReferenceMedia(valueJson: unknown, mediaId: string): boolean {
     obj.chairmanSignatureMediaId === mediaId ||
     obj.ogImageMediaId === mediaId ||
     obj.backgroundImageMediaId === mediaId ||
+    obj.backgroundImageDesktopMediaId === mediaId ||
+    obj.backgroundImageMobileMediaId === mediaId ||
     bank?.upiQrMediaId === mediaId
   );
 }
@@ -168,16 +170,39 @@ export class MediaService {
     clientInfo: RequestClientInfo,
   ): Promise<MediaAssetView> {
     const safeCategory = sanitizeSegment(input.category);
-    const isBackgroundCategory =
+    const isDesktopBackgroundCategory =
       safeCategory === 'backgrounds' || safeCategory === 'background';
+    const isMobileBackgroundCategory =
+      safeCategory === 'backgrounds-mobile' ||
+      safeCategory === 'background-mobile';
     const processed = await validateAndOptimizeImageToWebp(file, {
-      maxWidth: MAX_IMAGE_WIDTH_PX,
-      maxHeight: isBackgroundCategory ? 1280 : MAX_IMAGE_WIDTH_PX,
+      maxWidth: isMobileBackgroundCategory ? 1280 : MAX_IMAGE_WIDTH_PX,
+      maxHeight: isDesktopBackgroundCategory
+        ? 1280
+        : isMobileBackgroundCategory
+          ? MAX_IMAGE_WIDTH_PX
+          : MAX_IMAGE_WIDTH_PX,
       fit: 'inside',
-      ...(isBackgroundCategory
-        ? { minWidth: 960, minHeight: 540, quality: 80 }
-        : { quality: 82 }),
-      label: isBackgroundCategory ? 'background image' : 'image file',
+      ...(isDesktopBackgroundCategory
+        ? {
+            minWidth: 960,
+            minHeight: 540,
+            orientation: 'landscape' as const,
+            quality: 80,
+          }
+        : isMobileBackgroundCategory
+          ? {
+              minWidth: 540,
+              minHeight: 960,
+              orientation: 'portrait' as const,
+              quality: 80,
+            }
+          : { quality: 82 }),
+      label: isDesktopBackgroundCategory
+        ? 'desktop background image'
+        : isMobileBackgroundCategory
+          ? 'mobile background image'
+          : 'image file',
     });
 
     const now = new Date();

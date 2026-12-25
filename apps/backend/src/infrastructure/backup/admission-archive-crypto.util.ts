@@ -15,6 +15,7 @@ export const ARCHIVE_ENCRYPTION_KEY_ID = 'BSFARC01';
 export const ARCHIVE_FORMAT_VERSION = 'v1';
 export const ARCHIVE_IV_BYTES = 12;
 export const ARCHIVE_AUTH_TAG_BYTES = 16;
+export const MAX_DECOMPRESSED_ADMISSION_SQL_BYTES = 128 * 1024 * 1024;
 
 export function parseAdmissionArchiveEncryptionKey(rawKey: string): Buffer {
   const trimmed = rawKey.trim();
@@ -275,13 +276,14 @@ export function decryptAndDecompressAdmissionSql(
   encryptedBuffer: Buffer,
   key: Buffer,
   expectedEncryptedSha256?: string | null,
+  maxOutputLength = MAX_DECOMPRESSED_ADMISSION_SQL_BYTES,
 ): string {
   const compressed = decryptArchiveBuffer(
     encryptedBuffer,
     key,
     expectedEncryptedSha256,
   );
-  const decompressed = zstdDecompressSync(compressed);
+  const decompressed = zstdDecompressSync(compressed, { maxOutputLength });
   return decompressed.toString('utf8');
 }
 

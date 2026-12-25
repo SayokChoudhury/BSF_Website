@@ -13,6 +13,10 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     faviconUrl: null,
     backgroundImageMediaId: null,
     backgroundImageUrl: null,
+    backgroundImageDesktopMediaId: null,
+    backgroundImageDesktopUrl: null,
+    backgroundImageMobileMediaId: null,
+    backgroundImageMobileUrl: null,
     backgroundOpacity: 12,
   },
   contact_info: {

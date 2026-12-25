@@ -993,6 +993,23 @@ export class AdmissionsService {
       }
     }
 
+    if (
+      input.patientId !== undefined &&
+      input.patientId.trim() !== existing.patientId &&
+      existing.patientAccountId &&
+      typeof this.prisma.patientArchiveIndex?.findFirst === 'function'
+    ) {
+      const existingArchive = await this.prisma.patientArchiveIndex.findFirst({
+        where: { patientAccountId: existing.patientAccountId },
+        select: { id: true },
+      });
+      if (existingArchive) {
+        throw new ConflictException(
+          'Cannot change Patient ID while admission archive records exist for this patient, as legacy archive discovery relies on the original Patient ID.',
+        );
+      }
+    }
+
     const commonData = buildAdmissionDataPayload(input);
     const didGuardianEmailChange =
       input.guardianEmail !== undefined &&

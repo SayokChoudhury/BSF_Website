@@ -37,8 +37,11 @@ export function UploadMediaModal({
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!open) return;
-    setCategory((prev) => prev || defaultCategory);
+    if (!open) {
+      setCategory(defaultCategory);
+      return;
+    }
+    setCategory(defaultCategory);
   }, [open, defaultCategory]);
 
   React.useEffect(() => {
@@ -298,6 +301,15 @@ export function UploadMediaModal({
                 </option>
               ))}
             </select>
+            {category === 'backgrounds' ? (
+              <p className="text-xs text-[#4A5D5B]">
+                Requires landscape orientation (width &gt; height), minimum 960×540px (recommended 1600×900px).
+              </p>
+            ) : category === 'backgrounds-mobile' ? (
+              <p className="text-xs text-[#4A5D5B]">
+                Requires portrait orientation (height &gt; width), minimum 540×960px (recommended 1080×1920px).
+              </p>
+            ) : null}
           </div>
 
           <div className="rounded-lg border border-[#D8E3E1] bg-[#EEF4F3] p-4 flex items-start gap-3">

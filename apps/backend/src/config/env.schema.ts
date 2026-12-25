@@ -85,6 +85,7 @@ const envBaseSchema = z.object({
       'DATABASE_URL must start with postgresql:// or postgres://',
     ),
   DIRECT_URL: optionalDatabaseUrlSchema,
+  ADMISSION_ARCHIVE_LOCK_DATABASE_URL: optionalDatabaseUrlSchema,
   FRONTEND_ORIGIN: z.url({ message: 'FRONTEND_ORIGIN must be a valid URL' }),
 
   SESSION_SECRET: z

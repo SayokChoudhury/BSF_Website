@@ -11,6 +11,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { ArchiveOperationBusyModal } from '@/components/admissions/ArchiveOperationBusyModal';
 import { PatientEpisodesPanel } from '@/components/admissions/PatientEpisodesPanel';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
@@ -28,6 +29,7 @@ import {
 } from '@/lib/api-client';
 import { formatIstDateTime, getTodayIstDateInput } from '@/lib/ist-date';
 import type {
+  ActiveArchiveOperationView,
   AdmissionArchiveDetailResponse,
   AdmissionArchiveListItemView,
   ArchivedFinanceLedgerResponse,
@@ -97,6 +99,11 @@ export function AdmissionArchivesPage() {
   const [newRoomBedNo, setNewRoomBedNo] = React.useState('');
   const [newCounsellor, setNewCounsellor] = React.useState('');
   const [restoring, setRestoring] = React.useState(false);
+  const [busyState, setBusyState] = React.useState<{
+    open: boolean;
+    retryAfterSeconds: number;
+    activeOperation: ActiveArchiveOperationView | null;
+  }>({ open: false, retryAfterSeconds: 30, activeOperation: null });
 
   const loadArchives = React.useCallback(async () => {
     setLoading(true);
@@ -268,6 +275,18 @@ export function AdmissionArchivesPage() {
       }
       await loadArchives();
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        err.status === 409 &&
+        err.code === 'ARCHIVE_OPERATION_BUSY'
+      ) {
+        setBusyState({
+          open: true,
+          retryAfterSeconds: err.retryAfterSeconds ?? 30,
+          activeOperation: err.activeOperation ?? null,
+        });
+        return;
+      }
       setError(
         err instanceof ApiClientError
           ? err.message
@@ -722,19 +741,45 @@ export function AdmissionArchivesPage() {
                           <Badge
                             variant={archiveStatusBadgeVariant(row.archiveStatus)}
                           >
-                            {row.archiveStatus}
+                            Status: {row.archiveStatus}
                           </Badge>
                           {row.b2CleanupPending ? (
-                            <Badge variant="warning">B2 Cleanup Retrying</Badge>
+                            <Badge variant="warning">
+                              Archive cleanup: PENDING
+                            </Badge>
                           ) : row.b2CleanupFailed ? (
-                            <Badge variant="danger">B2 Cleanup Failed</Badge>
+                            <Badge variant="danger">
+                              Archive cleanup: FAILED
+                            </Badge>
+                          ) : row.archiveStatus === 'RESTORED' ? (
+                            <Badge variant="success">
+                              Archive cleanup: COMPLETED
+                            </Badge>
                           ) : null}
                         </div>
+                        {row.archiveStatus === 'RESTORED' &&
+                        row.b2CleanupPending ? (
+                          <div className="mt-1 max-w-[240px] text-[11px] text-[#92400E]">
+                            Patient records have been successfully restored. The
+                            original encrypted archive is awaiting automatic
+                            cleanup in Backblaze B2.
+                          </div>
+                        ) : null}
+                        {row.archiveStatus === 'RESTORED' &&
+                        row.b2CleanupFailed ? (
+                          <div className="mt-1 max-w-[240px] text-[11px] text-[#B91C1C]">
+                            Patient records were successfully restored.
+                            Automatic deletion of the original encrypted archive
+                            could not be completed; administrative attention is
+                            required.
+                          </div>
+                        ) : null}
                         {row.archiveStatus === 'RESTORED' &&
                         !row.b2CleanupPending &&
                         !row.b2CleanupFailed ? (
                           <div className="mt-1 text-[11px] text-[#4A5D5B]">
-                            B2 archive deleted after restore
+                            Original B2 archive permanently deleted after
+                            verification
                           </div>
                         ) : null}
                         {row.archiveStatus === 'RESTORE_PENDING' ? (
@@ -1070,6 +1115,23 @@ export function AdmissionArchivesPage() {
           </div>
         ) : null}
       </ExpensiveActionConfirmModal>
+
+      <ArchiveOperationBusyModal
+        open={busyState.open}
+        initialRetryAfterSeconds={busyState.retryAfterSeconds}
+        initialActiveOperation={busyState.activeOperation}
+        onClose={() =>
+          setBusyState({
+            open: false,
+            retryAfterSeconds: 30,
+            activeOperation: null,
+          })
+        }
+        onRetry={async () => {
+          setBusyState((prev) => ({ ...prev, open: false }));
+          await handleConfirmRestore();
+        }}
+      />
     </div>
   );
 }

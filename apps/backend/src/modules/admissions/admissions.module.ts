@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { FinanceModule } from '../finance/finance.module.js';
+import { AdmissionArchiveLockService } from './admission-archive-lock.service.js';
 import { AdmissionArchiveReconcileService } from './admission-archive-reconcile.service.js';
 import { AdmissionArchiveService } from './admission-archive.service.js';
 import { AdmissionEpisodesService } from './admission-episodes.service.js';
@@ -11,12 +12,14 @@ import { AdmissionsService } from './admissions.service.js';
   controllers: [AdmissionsController],
   providers: [
     AdmissionsService,
+    AdmissionArchiveLockService,
     AdmissionArchiveService,
     AdmissionArchiveReconcileService,
     AdmissionEpisodesService,
   ],
   exports: [
     AdmissionsService,
+    AdmissionArchiveLockService,
     AdmissionArchiveService,
     AdmissionEpisodesService,
   ],

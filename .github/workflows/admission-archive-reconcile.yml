@@ -38,15 +38,21 @@ jobs:
         working-directory: apps/backend
 
     steps:
-      - name: Check required database secrets
+      - name: Check required database secrets (fail loudly when missing)
         id: check-secrets
         working-directory: ${{ github.workspace }}
         env:
           HAS_DB: ${{ secrets.BSF_DATABASE_URL != '' }}
+          ALLOW_SKIP: ${{ vars.ALLOW_UNCONFIGURED_WORKFLOW_SKIP || 'false' }}
         run: |
           if [ "$HAS_DB" != "true" ]; then
-            echo "::notice::BSF_DATABASE_URL is not configured. Skipping."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [ "$ALLOW_SKIP" = "true" ]; then
+              echo "::warning::BSF_DATABASE_URL is missing; skipped explicitly via ALLOW_UNCONFIGURED_WORKFLOW_SKIP=true."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::BSF_DATABASE_URL is missing. Failing so unexecuted archive reconciliation never appears green."
+              exit 1
+            fi
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
@@ -77,6 +83,8 @@ jobs:
           TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
           BSF_ACTIVE_TARGET_ENVIRONMENT: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          ADMISSION_ARCHIVE_LOCK_DATABASE_URL: ${{ secrets.ADMISSION_ARCHIVE_LOCK_DATABASE_URL }}
           PG_POOL_MAX: "3"
           BSF_SUPABASE_MEDIA_BUCKET: ${{ secrets.BSF_SUPABASE_MEDIA_BUCKET }}
           BSF_SUPABASE_INVOICE_BUCKET: ${{ secrets.BSF_SUPABASE_INVOICE_BUCKET }}

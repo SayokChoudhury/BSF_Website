@@ -401,8 +401,10 @@ Summary of the 2 Gated Deployment Phases:
 [ ] Step 2.3: Provision dedicated Production Free Asia Managed PostgreSQL (`bsf-prod`
     on Supabase Free Tier IPv4 Session Pooler `:5432` or Prisma Postgres, No Card —
     never on VPS) + Production media bucket (`bsf-prod-media`).
-[ ] Step 2.4: Clone repo, create fresh production .env files, build both apps,
-    run `npx prisma migrate deploy` and one-time `npx prisma db seed`.
+[ ] Step 2.4: Clone repo, create fresh production .env files (incl. B2 &
+    ADMISSION_ARCHIVE_* keys), build backend and frontend sequentially
+    (`NODE_OPTIONS="--max-old-space-size=1024"`), run `npx prisma migrate deploy`,
+    and run one-time `npx prisma db seed`.
 [ ] Step 2.5: Start PM2 processes, configure Nginx reverse proxy (10m upload
     limit), and issue Let's Encrypt SSL certificates via Certbot.
 [ ] Step 2.6: Rotate Super Admin password, verify production smoke tests &

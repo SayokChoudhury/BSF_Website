@@ -19,6 +19,7 @@ export interface OptimizeImageOptions {
   minHeight?: number;
   limitInputPixels?: number;
   fit?: keyof FitEnum;
+  orientation?: 'landscape' | 'portrait';
   quality: number;
   effort?: number;
   label: string;
@@ -82,6 +83,20 @@ export async function validateAndOptimizeImageToWebp(
         : metadata.height;
 
     if (
+      options.orientation &&
+      typeof orientedWidth === 'number' &&
+      typeof orientedHeight === 'number' &&
+      (options.orientation === 'landscape'
+        ? orientedWidth <= orientedHeight
+        : orientedHeight <= orientedWidth)
+    ) {
+      throw new UnprocessableEntityException({
+        code: 'IMAGE_ORIENTATION_INVALID',
+        message: `Uploaded ${options.label} must use ${options.orientation} orientation.`,
+      });
+    }
+
+    if (
       (options.minWidth &&
         typeof orientedWidth === 'number' &&
         orientedWidth < options.minWidth) ||
@@ -89,9 +104,15 @@ export async function validateAndOptimizeImageToWebp(
         typeof orientedHeight === 'number' &&
         orientedHeight < options.minHeight)
     ) {
+      const recommendation =
+        options.orientation === 'portrait'
+          ? ' (recommended 1080×1920px portrait)'
+          : options.orientation === 'landscape'
+            ? ' (recommended 1600×900px landscape)'
+            : '';
       throw new UnprocessableEntityException({
         code: 'IMAGE_RESOLUTION_TOO_LOW',
-        message: `Uploaded ${options.label} resolution (${String(orientedWidth ?? 0)}×${String(orientedHeight ?? 0)}px) is too low. Minimum required is ${String(options.minWidth ?? 1)}×${String(options.minHeight ?? 1)}px (recommended 1600×900px landscape).`,
+        message: `Uploaded ${options.label} resolution (${String(orientedWidth ?? 0)}×${String(orientedHeight ?? 0)}px) is too low. Minimum required is ${String(options.minWidth ?? 1)}×${String(options.minHeight ?? 1)}px${recommendation}.`,
       });
     }
 

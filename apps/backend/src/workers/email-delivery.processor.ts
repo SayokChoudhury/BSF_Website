@@ -19,6 +19,7 @@ import {
   computeNextRetryAt,
   DEFAULT_LOCK_TTL_MINUTES,
   sanitizeWorkerError,
+  startWorkerLeaseHeartbeat,
 } from './queue-backoff.util.js';
 import { ReconciliationProcessor } from './reconciliation.processor.js';
 import {
@@ -41,6 +42,7 @@ export interface ClaimedEmailDeliveryJob {
   idempotencyKey: string;
   attemptCount: number;
   maxAttempts: number;
+  workerId?: string | null;
 }
 
 export interface EmailDeliveryOutcome {
@@ -238,18 +240,48 @@ export class EmailDeliveryProcessor {
           j.recipient_email_snapshot AS "recipientEmailSnapshot",
           j.idempotency_key AS "idempotencyKey",
           j.attempt_count AS "attemptCount",
-          j.max_attempts AS "maxAttempts"
+          j.max_attempts AS "maxAttempts",
+          j.worker_id AS "workerId"
       `,
     );
 
     return rows[0] ?? null;
   }
 
+  async renewEmailJobLease(
+    jobId: string,
+    workerId: string,
+    lockTtlMinutes = DEFAULT_LOCK_TTL_MINUTES,
+  ): Promise<boolean> {
+    if (typeof this.prisma.emailDeliveryJob?.updateMany !== 'function') {
+      return true;
+    }
+    const nextExpires = new Date(Date.now() + lockTtlMinutes * 60_000);
+    const res = await this.prisma.emailDeliveryJob.updateMany({
+      where: {
+        id: jobId,
+        queueStatus: JobQueueStatus.PROCESSING,
+        workerId,
+      },
+      data: {
+        lockExpiresAt: nextExpires,
+      },
+    });
+    return res.count > 0;
+  }
+
   async processClaimedEmailJob(
     job: ClaimedEmailDeliveryJob,
     now = new Date(),
+    lockTtlMinutes = DEFAULT_LOCK_TTL_MINUTES,
   ): Promise<EmailDeliveryOutcome> {
     const startedMs = Date.now();
+    const heartbeat = job.workerId
+      ? startWorkerLeaseHeartbeat(
+          () => this.renewEmailJobLease(job.id, job.workerId!, lockTtlMinutes),
+          { lockTtlMinutes },
+        )
+      : null;
     try {
       const record = await this.prisma.emailDeliveryJob.findUniqueOrThrow({
         where: { id: job.id },
@@ -433,21 +465,62 @@ export class EmailDeliveryProcessor {
         idempotencyKey: job.idempotencyKey,
       });
 
+      if (heartbeat?.isOwnershipLost()) {
+        throw new Error(
+          'Email delivery job lease ownership lost prior to finalization.',
+        );
+      }
+
       const completedAt = new Date();
-      await this.prisma.emailDeliveryJob.update({
-        where: { id: job.id },
-        data: {
-          queueStatus: JobQueueStatus.COMPLETED,
-          deliveryStatus: EmailDeliveryStatus.ACCEPTED,
-          provider: sendResult.provider,
-          providerMessageId: sendResult.messageId ?? null,
-          lastAttemptedAt: completedAt,
-          acceptedAt: completedAt,
-          lockedAt: null,
-          lockExpiresAt: null,
-          failureReason: null,
-        },
-      });
+      if (
+        job.workerId &&
+        typeof this.prisma.emailDeliveryJob?.updateMany === 'function'
+      ) {
+        const fenced = await this.prisma.emailDeliveryJob.updateMany({
+          where: {
+            id: job.id,
+            queueStatus: JobQueueStatus.PROCESSING,
+            workerId: job.workerId,
+          },
+          data: {
+            queueStatus: JobQueueStatus.COMPLETED,
+            deliveryStatus: EmailDeliveryStatus.ACCEPTED,
+            provider: sendResult.provider,
+            providerMessageId: sendResult.messageId ?? null,
+            lastAttemptedAt: completedAt,
+            acceptedAt: completedAt,
+            lockedAt: null,
+            lockExpiresAt: null,
+            failureReason: null,
+          },
+        });
+        if (fenced.count === 0) {
+          this.logger.warn(
+            `Skipped ACCEPTED write for email jobId=${job.id} because worker ownership was lost.`,
+          );
+          return {
+            jobId: job.id,
+            campaignId: job.campaignId,
+            status: 'ACCEPTED',
+            providerMessageId: sendResult.messageId,
+          };
+        }
+      } else {
+        await this.prisma.emailDeliveryJob.update({
+          where: { id: job.id },
+          data: {
+            queueStatus: JobQueueStatus.COMPLETED,
+            deliveryStatus: EmailDeliveryStatus.ACCEPTED,
+            provider: sendResult.provider,
+            providerMessageId: sendResult.messageId ?? null,
+            lastAttemptedAt: completedAt,
+            acceptedAt: completedAt,
+            lockedAt: null,
+            lockExpiresAt: null,
+            failureReason: null,
+          },
+        });
+      }
 
       this.logger.log(
         `Email accepted jobId=${job.id} campaignId=${job.campaignId} provider=${sendResult.provider} messageId=${sendResult.messageId ?? 'none'} bytes=${String(pdfBuffer.byteLength)} durationMs=${String(Date.now() - startedMs)}`,
@@ -469,20 +542,44 @@ export class EmailDeliveryProcessor {
         ? EmailDeliveryStatus.FAILED
         : EmailDeliveryStatus.PENDING;
 
-      await this.prisma.emailDeliveryJob.update({
-        where: { id: job.id },
-        data: {
-          queueStatus: nextQueueStatus,
-          deliveryStatus: nextDeliveryStatus,
-          nextRunAt: isExhausted
-            ? new Date()
-            : computeNextRetryAt(job.attemptCount),
-          lastAttemptedAt: new Date(),
-          lockedAt: null,
-          lockExpiresAt: null,
-          failureReason: sanitized,
-        },
-      });
+      if (
+        job.workerId &&
+        typeof this.prisma.emailDeliveryJob?.updateMany === 'function'
+      ) {
+        await this.prisma.emailDeliveryJob.updateMany({
+          where: {
+            id: job.id,
+            queueStatus: JobQueueStatus.PROCESSING,
+            workerId: job.workerId,
+          },
+          data: {
+            queueStatus: nextQueueStatus,
+            deliveryStatus: nextDeliveryStatus,
+            nextRunAt: isExhausted
+              ? new Date()
+              : computeNextRetryAt(job.attemptCount),
+            lastAttemptedAt: new Date(),
+            lockedAt: null,
+            lockExpiresAt: null,
+            failureReason: sanitized,
+          },
+        });
+      } else {
+        await this.prisma.emailDeliveryJob.update({
+          where: { id: job.id },
+          data: {
+            queueStatus: nextQueueStatus,
+            deliveryStatus: nextDeliveryStatus,
+            nextRunAt: isExhausted
+              ? new Date()
+              : computeNextRetryAt(job.attemptCount),
+            lastAttemptedAt: new Date(),
+            lockedAt: null,
+            lockExpiresAt: null,
+            failureReason: sanitized,
+          },
+        });
+      }
 
       this.logger.warn(
         `Email delivery failed jobId=${job.id} campaignId=${job.campaignId} nextQueueStatus=${nextQueueStatus} attempt=${String(job.attemptCount)}/${String(job.maxAttempts)} durationMs=${String(Date.now() - startedMs)}`,
@@ -493,6 +590,8 @@ export class EmailDeliveryProcessor {
         campaignId: job.campaignId,
         status: isExhausted ? 'FAILED' : 'RETRY',
       };
+    } finally {
+      heartbeat?.stop();
     }
   }
 
@@ -523,7 +622,11 @@ export class EmailDeliveryProcessor {
         break;
       }
       touchedCampaigns.add(claimed.campaignId);
-      const outcome = await this.processClaimedEmailJob(claimed);
+      const outcome = await this.processClaimedEmailJob(
+        claimed,
+        new Date(),
+        lockTtlMinutes,
+      );
       processedCount += 1;
 
       if (outcome.status === 'ACCEPTED') acceptedCount += 1;

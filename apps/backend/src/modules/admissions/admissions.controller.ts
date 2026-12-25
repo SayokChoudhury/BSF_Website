@@ -12,6 +12,7 @@ import {
   Req,
   StreamableFile,
   UploadedFile,
+  UseFilters,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -45,6 +46,10 @@ import {
   MAX_MEDIA_UPLOAD_BYTES,
   type UploadedImageFile,
 } from '../media/media.schemas.js';
+import {
+  AdmissionArchiveLockService,
+  ArchiveOperationBusyFilter,
+} from './admission-archive-lock.service.js';
 import { AdmissionArchiveService } from './admission-archive.service.js';
 import { AdmissionEpisodesService } from './admission-episodes.service.js';
 import { AdmissionsService } from './admissions.service.js';
@@ -89,12 +94,14 @@ import {
 @ApiCookieAuth('bsf_session')
 @Controller('api/v1/admin/admissions')
 @UseGuards(AuthGuard, CsrfGuard, RbacPermissionsGuard)
+@UseFilters(ArchiveOperationBusyFilter)
 export class AdmissionsController {
   constructor(
     private readonly admissionsService: AdmissionsService,
     private readonly financeStatementsService: FinanceStatementsService,
     private readonly admissionArchiveService: AdmissionArchiveService,
     private readonly admissionEpisodesService: AdmissionEpisodesService,
+    private readonly admissionArchiveLock: AdmissionArchiveLockService,
   ) {}
 
   // Declared before `:patientName` so `/suggestions` is matched explicitly.
@@ -275,6 +282,17 @@ export class AdmissionsController {
     query: ListAdmissionArchivesQuery,
   ) {
     return this.admissionArchiveService.listArchives(query);
+  }
+
+  // Declared before `:archiveId` so `/archives/lock-status` is never captured as an archive UUID.
+  @Get('archives/lock-status')
+  @RequirePermissions('admission:archive:read')
+  @ApiOperation({
+    summary:
+      'Inspect authoritative PostgreSQL advisory lock status for active archive/restore mutations (zero PII)',
+  })
+  async getArchiveLockStatus() {
+    return this.admissionArchiveLock.getStatus();
   }
 
   @Get('archives/:archiveId/finance-ledger')

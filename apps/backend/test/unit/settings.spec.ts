@@ -378,4 +378,126 @@ describe('SettingsService', () => {
       ),
     ).rejects.toThrow(/too low/i);
   });
+
+  it('resolves separate desktop/mobile backgrounds, falls back desktop to legacy image, and validates orientation and resolution', async () => {
+    const desktopId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const mobileId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const legacyId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+    const prisma = {
+      websiteSetting: {
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              key: 'site_identity',
+              valueJson: {
+                name: 'Bolpur Shanti Foundation',
+                tagline: 'De-addiction and Rehabilitation Centre',
+                establishedYear: 2018,
+                logoMediaId: null,
+                faviconMediaId: null,
+                backgroundImageDesktopMediaId: desktopId,
+                backgroundImageMobileMediaId: mobileId,
+                backgroundOpacity: 18,
+              },
+            },
+          ])
+          .mockResolvedValueOnce([
+            {
+              key: 'site_identity',
+              valueJson: {
+                name: 'Bolpur Shanti Foundation',
+                tagline: 'De-addiction and Rehabilitation Centre',
+                establishedYear: 2018,
+                logoMediaId: null,
+                faviconMediaId: null,
+                backgroundImageMediaId: legacyId,
+                backgroundOpacity: 12,
+              },
+            },
+          ]),
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      mediaAsset: {
+        findMany: vi
+          .fn()
+          // 1. Both desktop + mobile resolved
+          .mockResolvedValueOnce([
+            { id: desktopId, publicUrl: 'https://cdn.example/desktop.webp' },
+            { id: mobileId, publicUrl: 'https://cdn.example/mobile.webp' },
+          ])
+          // 2. Legacy fallback into backgroundImageDesktopUrl
+          .mockResolvedValueOnce([
+            { id: legacyId, publicUrl: 'https://cdn.example/legacy.webp' },
+          ])
+          // 3. Portrait image rejected for desktop slot
+          .mockResolvedValueOnce([{ id: mobileId, width: 720, height: 1280 }])
+          // 4. Landscape image rejected for mobile slot
+          .mockResolvedValueOnce([{ id: desktopId, width: 1600, height: 900 }])
+          // 5. Low-res portrait rejected for mobile slot
+          .mockResolvedValueOnce([{ id: mobileId, width: 400, height: 720 }])
+          // 6. Low-res landscape rejected for desktop slot
+          .mockResolvedValueOnce([{ id: desktopId, width: 850, height: 480 }]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const both = await service.getPublicSettings();
+    expect(both.site_identity.backgroundImageDesktopMediaId).toBe(desktopId);
+    expect(both.site_identity.backgroundImageDesktopUrl).toBe(
+      'https://cdn.example/desktop.webp',
+    );
+    expect(both.site_identity.backgroundImageMobileMediaId).toBe(mobileId);
+    expect(both.site_identity.backgroundImageMobileUrl).toBe(
+      'https://cdn.example/mobile.webp',
+    );
+
+    const legacy = await service.getPublicSettings();
+    expect(legacy.site_identity.backgroundImageDesktopUrl).toBe(
+      'https://cdn.example/legacy.webp',
+    );
+    expect(legacy.site_identity.backgroundImageMobileUrl).toBeNull();
+
+    await expect(
+      service.updateSetting(
+        'site_identity',
+        { backgroundImageDesktopMediaId: mobileId },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(/landscape orientation/i);
+
+    await expect(
+      service.updateSetting(
+        'site_identity',
+        { backgroundImageMobileMediaId: desktopId },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(/portrait orientation/i);
+
+    await expect(
+      service.updateSetting(
+        'site_identity',
+        { backgroundImageMobileMediaId: mobileId },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(/too low/i);
+
+    await expect(
+      service.updateSetting(
+        'site_identity',
+        { backgroundImageDesktopMediaId: desktopId },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(/too low/i);
+  });
 });
