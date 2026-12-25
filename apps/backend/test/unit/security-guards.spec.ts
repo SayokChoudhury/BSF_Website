@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { REQUIRED_PERMISSIONS_METADATA_KEY } from '../../src/common/decorators/require-permissions.decorator.js';
+import {
+  ALLOW_AUTHENTICATED_METADATA_KEY,
+  REQUIRED_PERMISSIONS_METADATA_KEY,
+} from '../../src/common/decorators/require-permissions.decorator.js';
 import {
   type AuthenticatedRequest,
   AuthGuard,
@@ -160,9 +163,22 @@ describe('CsrfGuard', () => {
 });
 
 describe('RbacPermissionsGuard', () => {
-  it('allows access when no @RequirePermissions metadata is attached', () => {
+  it('denies access (fail-closed) when no permission metadata or @AllowAuthenticated is attached', () => {
     const reflector = {
       getAllAndOverride: vi.fn().mockReturnValue(undefined),
+    } as unknown as Reflector;
+    const guard = new RbacPermissionsGuard(reflector);
+
+    expect(() =>
+      guard.canActivate(createHttpContext({ user: ENQUIRY_MANAGER_USER })),
+    ).toThrow(ForbiddenException);
+  });
+
+  it('allows access when @AllowAuthenticated metadata is explicitly attached', () => {
+    const reflector = {
+      getAllAndOverride: vi.fn((key: string) =>
+        key === ALLOW_AUTHENTICATED_METADATA_KEY ? true : undefined,
+      ),
     } as unknown as Reflector;
     const guard = new RbacPermissionsGuard(reflector);
 
