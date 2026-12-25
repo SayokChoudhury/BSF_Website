@@ -13,12 +13,15 @@ import {
   assertPrivateInvoiceBucket,
   buildInvoiceStatementObjectKey,
   createPrivateInvoicePresignedUrl,
+  deletePrivateObject,
   downloadPrivateObjectBuffer,
   ensurePrivateBucketExists,
   fetchMediaObjectAsDataUri,
   type HeadStatementObjectResult,
   headPrivateStatementObject,
   isPrivatePatientPhotoKey,
+  type ListedS3Object,
+  listPrivateObjects,
   MAX_PATIENT_PHOTO_FETCH_BYTES,
   normalizeObjectKey,
   resolveMediaKeyFromUrlOrKey,
@@ -316,6 +319,48 @@ export class ObjectStorageService {
       key: normalizedKey,
       publicUrl: this.buildPublicUrl(normalizedKey),
     };
+  }
+
+  async listPrivateInvoiceObjects(
+    prefix: string,
+    bucket = this.invoiceBucket,
+  ): Promise<ListedS3Object[]> {
+    const safeBucket = assertPrivateInvoiceBucket(bucket, this.bucket);
+    return listPrivateObjects(this.client, safeBucket, prefix);
+  }
+
+  async deleteAndVerifyPrivateInvoiceObject(
+    key: string,
+    bucket = this.invoiceBucket,
+  ): Promise<void> {
+    const safeBucket = assertPrivateInvoiceBucket(bucket, this.bucket);
+    const normalizedKey = normalizeObjectKey(key);
+    await deletePrivateObject(this.client, safeBucket, normalizedKey);
+    const after = await headPrivateStatementObject(
+      this.client,
+      safeBucket,
+      normalizedKey,
+    );
+    if (after.exists) {
+      throw new Error(
+        `Post-delete verification failed: private object still exists in bucket "${safeBucket}".`,
+      );
+    }
+  }
+
+  async deleteAndVerifyMediaObject(key: string): Promise<void> {
+    const normalizedKey = normalizeObjectKey(key);
+    await deletePrivateObject(this.client, this.bucket, normalizedKey);
+    const after = await headPrivateStatementObject(
+      this.client,
+      this.bucket,
+      normalizedKey,
+    );
+    if (after.exists) {
+      throw new Error(
+        `Post-delete verification failed: media object still exists in bucket "${this.bucket}".`,
+      );
+    }
   }
 
   async deleteObject(key: string): Promise<void> {

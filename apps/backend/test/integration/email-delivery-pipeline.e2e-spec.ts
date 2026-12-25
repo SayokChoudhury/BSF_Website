@@ -94,6 +94,9 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
     await prisma.patientAdmission.deleteMany({
       where: { patientName: { in: [p1Name, p2Name, p3Name] } },
     });
+    await prisma.patientFinanceProfile.deleteMany({
+      where: { patientName: { in: [p1Name, p2Name, p3Name] } },
+    });
   }
 
   beforeAll(async () => {

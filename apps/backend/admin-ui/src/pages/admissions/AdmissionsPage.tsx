@@ -27,6 +27,10 @@ import {
   X,
 } from 'lucide-react';
 import { ArchiveOperationBusyModal } from '@/components/admissions/ArchiveOperationBusyModal';
+import {
+  PermanentDeletePatientModal,
+  formatPermanentDeleteSummary,
+} from '@/components/admissions/PermanentDeletePatientModal';
 import { PatientEpisodesPanel } from '@/components/admissions/PatientEpisodesPanel';
 import { PatientNameAutocomplete } from '@/components/admissions/PatientNameAutocomplete';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
@@ -124,6 +128,7 @@ export function AdmissionsPage() {
   const canVerifyGuardian = hasPermission('admission:guardian:verify');
   const canGenerateStatements = hasPermission('finance:statements:generate');
   const canArchiveRead = hasPermission('admission:archive:read');
+  const canDeletePatient = hasPermission('admission:delete');
 
   // Search / filter state matching search mock
   const [autocompleteValue, setAutocompleteValue] = React.useState(
@@ -184,6 +189,8 @@ export function AdmissionsPage() {
   const [confirmSaveDischargedOpen, setConfirmSaveDischargedOpen] =
     React.useState(false);
   const [confirmArchiveOpen, setConfirmArchiveOpen] = React.useState(false);
+  const [confirmDeletePatientOpen, setConfirmDeletePatientOpen] =
+    React.useState(false);
   const [archiveBusyState, setArchiveBusyState] = React.useState<{
     open: boolean;
     retryAfterSeconds: number;
@@ -1485,6 +1492,18 @@ export function AdmissionsPage() {
                     <span>Archive Dossier to B2</span>
                   </Button>
                 ) : null}
+                {canDeletePatient ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    disabled={guardianBusy}
+                    onClick={() => setConfirmDeletePatientOpen(true)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Patient Record</span>
+                  </Button>
+                ) : null}
               </div>
             </CardContent>
 
@@ -2469,6 +2488,36 @@ export function AdmissionsPage() {
               setGuardianBusy(false);
             }
           })();
+        }}
+      />
+
+      <PermanentDeletePatientModal
+        open={confirmDeletePatientOpen}
+        target={
+          selectedRecord
+            ? {
+                patientId: selectedRecord.patientId,
+                patientName: selectedRecord.patientName,
+                statusLabel: selectedRecord.admissionStatus,
+                isArchived: false,
+              }
+            : null
+        }
+        onClose={() => setConfirmDeletePatientOpen(false)}
+        onDeleted={(result, target) => {
+          setConfirmDeletePatientOpen(false);
+          setSelectedRecord(null);
+          preserveNoticeOnNextRouteRef.current = true;
+          setNotice(
+            formatPermanentDeleteSummary(
+              result,
+              target.patientName,
+              target.patientId,
+            ),
+          );
+          void loadStats();
+          void loadList();
+          navigate('/admissions');
         }}
       />
 

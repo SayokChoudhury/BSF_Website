@@ -6,6 +6,7 @@ import { AdmissionArchiveService } from './admission-archive.service.js';
 import { AdmissionEpisodesService } from './admission-episodes.service.js';
 import { AdmissionsController } from './admissions.controller.js';
 import { AdmissionsService } from './admissions.service.js';
+import { PatientDeletionService } from './patient-deletion.service.js';
 
 @Module({
   imports: [FinanceModule],
@@ -16,12 +17,14 @@ import { AdmissionsService } from './admissions.service.js';
     AdmissionArchiveService,
     AdmissionArchiveReconcileService,
     AdmissionEpisodesService,
+    PatientDeletionService,
   ],
   exports: [
     AdmissionsService,
     AdmissionArchiveLockService,
     AdmissionArchiveService,
     AdmissionEpisodesService,
+    PatientDeletionService,
   ],
 })
 export class AdmissionsModule {}

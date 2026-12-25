@@ -108,6 +108,9 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
     await prisma.patientAdmission.deleteMany({
       where: { patientName: { in: allSyntheticPatients } },
     });
+    await prisma.patientFinanceProfile.deleteMany({
+      where: { patientName: { in: allSyntheticPatients } },
+    });
   }
 
   beforeAll(async () => {

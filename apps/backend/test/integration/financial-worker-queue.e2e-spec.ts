@@ -73,6 +73,11 @@ describe('Step 64 Milestone 5 — Worker Queue, FOR UPDATE SKIP LOCKED & Reconci
         patientName: { in: [syntheticPatientOne, syntheticPatientTwo] },
       },
     });
+    await prisma.patientFinanceProfile.deleteMany({
+      where: {
+        patientName: { in: [syntheticPatientOne, syntheticPatientTwo] },
+      },
+    });
   }
 
   beforeAll(async () => {

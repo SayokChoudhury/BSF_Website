@@ -30,7 +30,8 @@ export type ArchiveLockOperationType =
   | 'SNAPSHOT_REBUILD'
   | 'B2_CLEANUP'
   | 'RECONCILE'
-  | 'FINANCE_PURGE';
+  | 'FINANCE_PURGE'
+  | 'PATIENT_PURGE';
 
 export type ArchiveLockStage =
   | 'PREPARING'
@@ -42,6 +43,8 @@ export type ArchiveLockStage =
   | 'UPLOADING_ARCHIVE'
   | 'RESTORING_DATABASE'
   | 'VERIFYING_RESTORATION'
+  | 'DELETING_RECORDS'
+  | 'VERIFYING_DELETION'
   | 'CLEANUP';
 
 export interface ActiveArchiveOperationView {
@@ -124,6 +127,7 @@ const OP_TYPE_CODES: Record<ArchiveLockOperationType, string> = {
   B2_CLEANUP: 'CL',
   RECONCILE: 'RC',
   FINANCE_PURGE: 'FP',
+  PATIENT_PURGE: 'PP',
 };
 
 const CODE_TO_OP_TYPE: Record<string, ArchiveLockOperationType> = {
@@ -133,6 +137,7 @@ const CODE_TO_OP_TYPE: Record<string, ArchiveLockOperationType> = {
   CL: 'B2_CLEANUP',
   RC: 'RECONCILE',
   FP: 'FINANCE_PURGE',
+  PP: 'PATIENT_PURGE',
 };
 
 const STAGE_CODES: Record<ArchiveLockStage, string> = {
@@ -145,6 +150,8 @@ const STAGE_CODES: Record<ArchiveLockStage, string> = {
   UPLOADING_ARCHIVE: 'UL',
   RESTORING_DATABASE: 'RD',
   VERIFYING_RESTORATION: 'VR',
+  DELETING_RECORDS: 'DR',
+  VERIFYING_DELETION: 'VD',
   CLEANUP: 'CL',
 };
 
@@ -158,6 +165,8 @@ const CODE_TO_STAGE: Record<string, ArchiveLockStage> = {
   UL: 'UPLOADING_ARCHIVE',
   RD: 'RESTORING_DATABASE',
   VR: 'VERIFYING_RESTORATION',
+  DR: 'DELETING_RECORDS',
+  VD: 'VERIFYING_DELETION',
   CL: 'CLEANUP',
 };
 

@@ -45,6 +45,9 @@ describe('Step 64 Milestone 6 — Private S3 Invoice Bucket, Presigned URLs & UP
     await prisma.patientAdmission.deleteMany({
       where: { patientName: syntheticPatientName },
     });
+    await prisma.patientFinanceProfile.deleteMany({
+      where: { patientName: syntheticPatientName },
+    });
   }
 
   beforeAll(async () => {

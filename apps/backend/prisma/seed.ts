@@ -53,6 +53,7 @@ const PERMISSIONS: Array<{ code: string; module: string; description: string }> 
   { code: 'finance:jobs:retry', module: 'finance', description: 'Retry failed background invoice or email queue jobs' },
   { code: 'finance:settings:manage', module: 'finance', description: 'Manage financial statement automation settings' },
   { code: 'admission:guardian:verify', module: 'admissions', description: 'Verify guardian email addresses and manage statement email exclusions' },
+  { code: 'admission:delete', module: 'admissions', description: 'Permanently delete entire patient admission, episode, archive, and financial records with zero-trace verification' },
 ];
 
 const ROLES: Array<{ name: string; description: string; permissions: string[] }> = [

@@ -27,6 +27,7 @@ import { AdmissionArchiveService } from '../../src/modules/admissions/admission-
 import { AdmissionEpisodesService } from '../../src/modules/admissions/admission-episodes.service.js';
 import { AdmissionsController } from '../../src/modules/admissions/admissions.controller.js';
 import { AdmissionsService } from '../../src/modules/admissions/admissions.service.js';
+import { PatientDeletionService } from '../../src/modules/admissions/patient-deletion.service.js';
 import { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import { FinanceStatementsService } from '../../src/modules/finance/finance-statements.service.js';
 
@@ -292,6 +293,7 @@ describe('Admission Archive Concurrency — NestJS HTTP E2E (isolated mocked B2)
         { provide: AdmissionArchiveService, useValue: archiveService },
         { provide: AdmissionEpisodesService, useValue: {} },
         { provide: AdmissionArchiveLockService, useValue: simLock },
+        { provide: PatientDeletionService, useValue: {} },
       ],
     })
       .overrideGuard(AuthGuard)

@@ -11,6 +11,7 @@ const OPERATION_LABELS: Record<ActiveArchiveOperationView['type'], string> = {
   B2_CLEANUP: 'Backblaze B2 cleanup',
   RECONCILE: 'Archive reconciliation',
   FINANCE_PURGE: 'Expired finance archive purge',
+  PATIENT_PURGE: 'Permanent patient deletion',
   UNKNOWN: 'Archive lifecycle operation',
 };
 
@@ -24,6 +25,8 @@ const STAGE_LABELS: Record<string, string> = {
   UPLOADING_ARCHIVE: 'Uploading archive',
   RESTORING_DATABASE: 'Restoring database records',
   VERIFYING_RESTORATION: 'Verifying restoration',
+  DELETING_RECORDS: 'Deleting database records',
+  VERIFYING_DELETION: 'Verifying zero traces remain',
   CLEANUP: 'Cleaning up Backblaze B2 objects',
   UNKNOWN: 'Processing',
 };

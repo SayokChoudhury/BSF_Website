@@ -9,9 +9,15 @@ import {
   IndianRupee,
   RotateCcw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import { ArchiveOperationBusyModal } from '@/components/admissions/ArchiveOperationBusyModal';
+import {
+  PermanentDeletePatientModal,
+  formatPermanentDeleteSummary,
+  type PermanentDeletePatientTarget,
+} from '@/components/admissions/PermanentDeletePatientModal';
 import { PatientEpisodesPanel } from '@/components/admissions/PatientEpisodesPanel';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
@@ -59,6 +65,7 @@ export function AdmissionArchivesPage() {
   const canWrite = hasPermission('admission:write');
   const canRestore = hasPermission('admission:archive:restore');
   const canViewFinance = hasPermission('finance:read');
+  const canDeletePatient = hasPermission('admission:delete');
   const todayIst = React.useMemo(() => getTodayIstDateInput(), []);
 
   const [search, setSearch] = React.useState('');
@@ -99,6 +106,8 @@ export function AdmissionArchivesPage() {
   const [newRoomBedNo, setNewRoomBedNo] = React.useState('');
   const [newCounsellor, setNewCounsellor] = React.useState('');
   const [restoring, setRestoring] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<PermanentDeletePatientTarget | null>(null);
   const [busyState, setBusyState] = React.useState<{
     open: boolean;
     retryAfterSeconds: number;
@@ -402,7 +411,7 @@ export function AdmissionArchivesPage() {
 
       {viewingDetail ? (
         <Card className="border-[#1E5F5B] bg-white">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-[#D8E3E1] pb-3">
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8E3E1] pb-3">
             <div>
               <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                 <span>
@@ -427,18 +436,39 @@ export function AdmissionArchivesPage() {
                   : ''}
               </p>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setViewingDetail(null);
-                setArchivedFinance(null);
-              }}
-            >
-              <X className="h-4 w-4" />
-              <span>Close Preview</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {canDeletePatient ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() =>
+                    setDeleteTarget({
+                      patientId: viewingDetail.archive.patientId,
+                      patientName: viewingDetail.archive.patientName,
+                      statusLabel: viewingDetail.archive.archiveStatus,
+                      isArchived:
+                        viewingDetail.archive.archiveStatus === 'ARCHIVED',
+                    })
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Permanently</span>
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setViewingDetail(null);
+                  setArchivedFinance(null);
+                }}
+              >
+                <X className="h-4 w-4" />
+                <span>Close Preview</span>
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4 pt-4">
             {viewingDetail.source === 'RESTORED_ACTIVE_TABLE' ? (
@@ -834,6 +864,28 @@ export function AdmissionArchivesPage() {
                               <span>Restore</span>
                             </Button>
                           ) : null}
+                          {canDeletePatient &&
+                          row.archiveStatus !== 'ARCHIVING' &&
+                          row.archiveStatus !== 'RESTORE_PENDING' ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              disabled={restoring}
+                              title="Permanently delete this entire patient record, archives, financial ledger, PDFs, and photos"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  patientId: row.patientId,
+                                  patientName: row.patientName,
+                                  statusLabel: row.archiveStatus,
+                                  isArchived: row.archiveStatus === 'ARCHIVED',
+                                })
+                              }
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete Permanently</span>
+                            </Button>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -1115,6 +1167,29 @@ export function AdmissionArchivesPage() {
           </div>
         ) : null}
       </ExpensiveActionConfirmModal>
+
+      <PermanentDeletePatientModal
+        open={Boolean(deleteTarget)}
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(result, target) => {
+          setDeleteTarget(null);
+          if (viewingDetail?.archive.patientId === target.patientId) {
+            setViewingDetail(null);
+            setArchivedFinance(null);
+          }
+          setWarning(null);
+          setError(null);
+          setNotice(
+            formatPermanentDeleteSummary(
+              result,
+              target.patientName,
+              target.patientId,
+            ),
+          );
+          void loadArchives();
+        }}
+      />
 
       <ArchiveOperationBusyModal
         open={busyState.open}

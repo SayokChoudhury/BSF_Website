@@ -2190,3 +2190,22 @@ export async function syncAllAdmissionEpisodes() {
   });
   return res.data;
 }
+
+export async function permanentlyDeletePatient(
+  patientId: string,
+  payload: {
+    confirmPatientName: string;
+    acknowledged: true;
+  },
+) {
+  const res = await apiFetch<
+    import('@/types/step42b').PermanentDeletePatientResponse
+  >(
+    `/api/v1/admin/admissions/patients/${encodeURIComponent(patientId)}/permanent-delete`,
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+  return res.data;
+}

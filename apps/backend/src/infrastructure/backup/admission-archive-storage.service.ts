@@ -666,14 +666,35 @@ export class AdmissionArchiveStorageService {
     keys: { archiveKey?: string | null; sidecarKey?: string | null },
     options?: { abortSignal?: AbortSignal },
   ): Promise<DeleteArchivePairResult> {
+    return this.deleteAndVerifyExactKeys(
+      cfg,
+      [keys.archiveKey, keys.sidecarKey].filter(
+        (k): k is string => typeof k === 'string' && k.trim().length > 0,
+      ),
+      options,
+    );
+  }
+
+  async deleteAndVerifyExactKeys(
+    cfg: AdmissionArchiveRuntimeConfig,
+    rawKeys: readonly string[],
+    options?: { abortSignal?: AbortSignal },
+  ): Promise<DeleteArchivePairResult> {
     const client = this.getClient(cfg);
     const deletedKeys: string[] = [];
     const failedKeys: Array<{ key: string; error: string }> = [];
     let deletedVersionsCount = 0;
 
-    for (const rawKey of [keys.archiveKey, keys.sidecarKey]) {
-      if (!rawKey) continue;
-      const key = normalizeObjectKey(rawKey);
+    const uniqueKeys = Array.from(
+      new Set(
+        rawKeys
+          .map((k) => k?.trim())
+          .filter((k): k is string => Boolean(k))
+          .map((k) => normalizeObjectKey(k)),
+      ),
+    );
+
+    for (const key of uniqueKeys) {
       let versionsDeletedForKey = 0;
       let keyFailed = false;
       let lastKeyError = '';

@@ -55,6 +55,9 @@ describe('Step 64 Milestone 8 — Finance Statements, Regenerations, Discharge S
     await prisma.patientAdmission.deleteMany({
       where: { patientName },
     });
+    await prisma.patientFinanceProfile.deleteMany({
+      where: { patientName },
+    });
   }
 
   beforeAll(async () => {

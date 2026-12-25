@@ -53,6 +53,11 @@ import {
 import { AdmissionArchiveService } from './admission-archive.service.js';
 import { AdmissionEpisodesService } from './admission-episodes.service.js';
 import { AdmissionsService } from './admissions.service.js';
+import { PatientDeletionService } from './patient-deletion.service.js';
+import {
+  type PermanentDeletePatientInput,
+  permanentDeletePatientSchema,
+} from './dto/patient-deletion.dto.js';
 import {
   type CreateEpisodeInput,
   createEpisodeSchema,
@@ -102,6 +107,7 @@ export class AdmissionsController {
     private readonly admissionArchiveService: AdmissionArchiveService,
     private readonly admissionEpisodesService: AdmissionEpisodesService,
     private readonly admissionArchiveLock: AdmissionArchiveLockService,
+    private readonly patientDeletionService: PatientDeletionService,
   ) {}
 
   // Declared before `:patientName` so `/suggestions` is matched explicitly.
@@ -259,6 +265,29 @@ export class AdmissionsController {
   ) {
     return this.admissionEpisodesService.syncPatientEpisodes(
       patientId,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
+  @Post('patients/:patientId/permanent-delete')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('admission:delete')
+  @ApiOperation({
+    summary:
+      'Permanently delete an entire patient record (admission, episodes, archives, financial ledger, PDFs, photos) with zero-trace verification',
+  })
+  async permanentlyDeletePatient(
+    @Param('patientId', new ZodValidationPipe(patientIdParamSchema))
+    patientId: string,
+    @Body(new ZodValidationPipe(permanentDeletePatientSchema))
+    body: PermanentDeletePatientInput,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.patientDeletionService.permanentlyDeletePatient(
+      patientId,
+      body,
       actor,
       extractRequestClientInfo(request),
     );

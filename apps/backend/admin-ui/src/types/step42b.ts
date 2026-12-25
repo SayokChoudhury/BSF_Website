@@ -597,6 +597,7 @@ export interface ActiveArchiveOperationView {
     | 'B2_CLEANUP'
     | 'RECONCILE'
     | 'FINANCE_PURGE'
+    | 'PATIENT_PURGE'
     | 'UNKNOWN';
   startedAt: string;
   elapsedSeconds: number;
@@ -716,4 +717,34 @@ export interface EpisodeSyncSummaryResponse {
   episodesUpdated: number;
   patientsResequenced: number;
   warnings: string[];
+}
+
+export interface PermanentDeletePatientResponse {
+  deleted: true;
+  verified: true;
+  storageVerified: true;
+  databaseVerified: true;
+  deletedCounts: {
+    admissions: number;
+    financeProfiles: number;
+    episodes: number;
+    archiveIndexes: number;
+    archiveOperations: number;
+    financialTransactions: number;
+    statements: number;
+    statementVersions: number;
+    invoiceJobs: number;
+    emailDeliveries: number;
+    webhookEvents: number;
+  };
+  storageDeletedCounts: {
+    b2ArchiveObjects: number;
+    b2ArchiveVersions: number;
+    invoicePdfObjects: number;
+    photoObjects: number;
+  };
+  batchesDeleted: number;
+  batchesUpdated: number;
+  campaignsDeleted: number;
+  campaignsUpdated: number;
 }
