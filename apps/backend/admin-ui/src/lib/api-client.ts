@@ -2154,6 +2154,20 @@ export async function updateAdmissionEpisode(
   return res.data;
 }
 
+export async function deleteAdmissionEpisode(episodeId: string) {
+  const res = await apiFetch<{
+    deleted: true;
+    id: string;
+    patientId: string;
+    patientName: string;
+    deletedEpisodeSequence: number;
+    remainingEpisodesCount: number;
+  }>(`/api/v1/admin/admissions/episodes/${encodeURIComponent(episodeId)}`, {
+    method: 'DELETE',
+  });
+  return res.data;
+}
+
 export async function syncPatientEpisodes(patientId: string) {
   const res = await apiFetch<
     import('@/types/step42b').EpisodeSyncSummaryResponse

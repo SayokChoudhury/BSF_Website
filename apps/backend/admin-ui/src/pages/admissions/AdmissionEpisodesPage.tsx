@@ -8,8 +8,10 @@ import {
   History,
   RefreshCw,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { EpisodeEditorModal } from '@/components/admissions/EpisodeEditorModal';
+import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,10 +20,26 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
+  deleteAdmissionEpisode,
   fetchAdmissionEpisodes,
   syncAllAdmissionEpisodes,
 } from '@/lib/api-client';
 import type { AdmissionEpisodeView } from '@/types/step42b';
+
+function canDeleteEpisode(ep: AdmissionEpisodeView): boolean {
+  if (!ep.isHistorical || ep.isCurrentActive || ep.totalPatientEpisodes <= 1) {
+    return false;
+  }
+  if (
+    ep.hasArchiveRecord &&
+    (ep.archiveStatus === 'ARCHIVING' ||
+      ep.archiveStatus === 'ARCHIVED' ||
+      ep.archiveStatus === 'RESTORE_PENDING')
+  ) {
+    return false;
+  }
+  return true;
+}
 
 export function AdmissionEpisodesPage() {
   const { hasPermission } = useAuth();
@@ -62,6 +80,9 @@ export function AdmissionEpisodesPage() {
   const [selectedEpisode, setSelectedEpisode] =
     React.useState<AdmissionEpisodeView | null>(null);
   const [modalOpen, setModalOpen] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<AdmissionEpisodeView | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
 
   const loadEpisodes = React.useCallback(async () => {
     setLoading(true);
@@ -111,6 +132,30 @@ export function AdmissionEpisodesPage() {
       );
     } finally {
       setSyncingAll(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await deleteAdmissionEpisode(deleteTarget.id);
+      setDeleteTarget(null);
+      setNotice(
+        `Deleted Episode #${res.deletedEpisodeSequence} for "${res.patientName}" and synchronized all related admission history.`,
+      );
+      await loadEpisodes();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to delete admission episode.',
+      );
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -415,27 +460,42 @@ export function AdmissionEpisodesPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setSelectedEpisode(ep);
-                            setModalOpen(true);
-                          }}
-                        >
-                          {canWrite ? (
-                            <>
-                              <Edit3 className="h-3.5 w-3.5" />
-                              <span>View / Edit</span>
-                            </>
-                          ) : (
-                            <>
-                              <Eye className="h-3.5 w-3.5" />
-                              <span>View</span>
-                            </>
-                          )}
-                        </Button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedEpisode(ep);
+                              setModalOpen(true);
+                            }}
+                          >
+                            {canWrite ? (
+                              <>
+                                <Edit3 className="h-3.5 w-3.5" />
+                                <span>View / Edit</span>
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="h-3.5 w-3.5" />
+                                <span>View</span>
+                              </>
+                            )}
+                          </Button>
+                          {canWrite && canDeleteEpisode(ep) ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-label={`Delete Episode #${ep.episodeSequence} for ${ep.patientName}`}
+                              className="border-[#F3D0D0] text-[#BA1A1A] hover:bg-[#FEF2F2] hover:text-[#991B1B]"
+                              onClick={() => setDeleteTarget(ep)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete</span>
+                            </Button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -492,6 +552,30 @@ export function AdmissionEpisodesPage() {
           }}
         />
       ) : null}
+
+      <ExpensiveActionConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Previous Admission Episode"
+        description="This permanently removes the selected previous treatment episode, resequences the remaining timeline, and updates the patient dossier and any archived B2 snapshot."
+        confirmLabel={deleting ? 'Deleting...' : 'Confirm Delete'}
+        confirmDisabled={deleting}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+      >
+        {deleteTarget ? (
+          <div className="rounded-lg border border-[#F3D0D0] bg-[#FEF2F2] p-3 text-xs text-[#7F1D1D]">
+            <p className="font-semibold">
+              {deleteTarget.patientName} ({deleteTarget.patientId})
+            </p>
+            <p className="mt-1 font-mono tabular-nums">
+              Episode #{deleteTarget.episodeSequence}: {deleteTarget.admissionDate}{' '}
+              → {deleteTarget.dischargeDate ?? 'Ongoing'}
+            </p>
+          </div>
+        ) : null}
+      </ExpensiveActionConfirmModal>
     </div>
   );
 }

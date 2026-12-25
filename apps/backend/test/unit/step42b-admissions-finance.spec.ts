@@ -572,3 +572,237 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
     expect(entries['xl/worksheets/sheet1.xml']).toContain('30-Day Recovery Package');
   });
 });
+
+describe('AdmissionsService patient ID uniqueness across archived & historical records', () => {
+  const actor: AuthenticatedUserView = {
+    id: '11111111-1111-4111-8111-111111111111',
+    email: 'admin@bsf.local',
+    fullName: 'Admin',
+    lastLoginAt: null,
+    roles: ['ADMIN'],
+    permissions: ['admission:write'],
+  };
+  const clientInfo = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+
+  function makePrismaMock(overrides?: Partial<{
+    activeRows: Array<{ patientName: string; patientId: string }>;
+    profileRows: Array<{ patientName: string; patientId: string }>;
+    episodeRows: Array<{ patientName: string; patientId: string }>;
+    archiveRows: Array<{ patientName: string; patientId: string }>;
+    operationRows: Array<{ patientId: string }>;
+  }>) {
+    const activeRows = overrides?.activeRows ?? [];
+    const profileRows = overrides?.profileRows ?? [];
+    const episodeRows = overrides?.episodeRows ?? [];
+    const archiveRows = overrides?.archiveRows ?? [];
+    const operationRows = overrides?.operationRows ?? [];
+    const createMock = vi.fn().mockImplementation(async ({ data }) => ({
+      ...data,
+      fatherName: null,
+      age: null,
+      gender: null,
+      dateOfBirth: null,
+      patientMobileNumber: null,
+      fullAddress: null,
+      occupation: null,
+      maritalStatus: null,
+      guardianName: null,
+      guardianPhoneNumber: null,
+      guardianEmail: null,
+      guardianEmailVerified: false,
+      guardianEmailVerifiedAt: null,
+      guardianEmailVerificationNote: null,
+      guardianEmailVerifiedById: null,
+      statementEmailExcluded: false,
+      statementEmailExclusionReason: null,
+      lastSettledCutoffAt: null,
+      patientPhotoUrl: null,
+      patientPhotoKey: null,
+      admissionTime: null,
+      referredBy: null,
+      admissionType: null,
+      mainAddiction: null,
+      durationOfAddiction: null,
+      previousRehabHistory: null,
+      reasonForAdmission: null,
+      assignedCounsellor: null,
+      assignedRoomBedNo: null,
+      alcoholConsumptionHistory: null,
+      drugConsumptionHistory: null,
+      substanceType: null,
+      dailyConsumptionQuantity: null,
+      consumptionFrequency: null,
+      ageAtFirstUse: null,
+      lastConsumptionDate: null,
+      withdrawalSymptoms: null,
+      previousRelapseHistory: null,
+      familyAddictionHistory: null,
+      previousMedicalIllness: null,
+      currentMedicalProblems: null,
+      previousSurgery: null,
+      currentMedications: null,
+      allergies: null,
+      psychiatricHistory: null,
+      sleepPattern: null,
+      appetite: null,
+      mentalHealthAssessment: null,
+      doctorObservations: null,
+      emergencyMedicalNotes: null,
+      initialAssessmentDate: null,
+      individualCounsellingSessions: null,
+      familyCounsellingSessions: null,
+      psychiatristConsultation: null,
+      generalPhysicianConsultation: null,
+      dailyProgressReport: null,
+      behaviouralObservations: null,
+      treatmentPlan: null,
+      medicationRecords: null,
+      recoveryProgress: null,
+      dischargeDate: data.dischargeDate ?? null,
+      totalTreatmentDays: null,
+      reasonForDischarge: null,
+      counsellorFinalRemarks: null,
+      doctorFinalRemarks: null,
+      followUpAppointmentDate: null,
+      aftercarePlan: null,
+      familyHandoverDetails: null,
+      previousTreatmentPeriods: null,
+      patientAccountId: null,
+      currentEpisodeId: null,
+      needsDateReview: false,
+      dateReviewNote: null,
+      createdAt: new Date('2026-12-25T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-25T00:00:00.000Z'),
+    }));
+
+    const findById = <T extends { patientId: string }>(
+      rows: T[],
+      where?: { patientId?: string; NOT?: { patientId?: string } },
+    ) =>
+      rows.find(
+        (r) =>
+          (!where?.patientId || r.patientId === where.patientId) &&
+          (!where?.NOT?.patientId || r.patientId !== where.NOT.patientId),
+      ) ?? null;
+
+    return {
+      createMock,
+      prisma: {
+        patientAdmission: {
+          findMany: vi.fn().mockResolvedValue(activeRows),
+          findFirst: vi.fn(async ({ where }) => findById(activeRows, where)),
+          findUnique: vi.fn().mockResolvedValue(activeRows[0] ?? null),
+          create: createMock,
+        },
+        patientFinanceProfile: {
+          findMany: vi.fn().mockResolvedValue(profileRows),
+          findFirst: vi.fn(async ({ where }) => findById(profileRows, where)),
+        },
+        admissionEpisode: {
+          findMany: vi.fn().mockResolvedValue(episodeRows),
+          findFirst: vi.fn(async ({ where }) => findById(episodeRows, where)),
+        },
+        patientArchiveIndex: {
+          findMany: vi.fn().mockResolvedValue(archiveRows),
+          findFirst: vi.fn(async ({ where }) => findById(archiveRows, where)),
+        },
+        admissionArchiveOperation: {
+          findMany: vi.fn().mockResolvedValue(operationRows),
+        },
+      } as unknown as PrismaService,
+    };
+  }
+
+  it('auto-generates a new patientId above archived, profile, episode, and operation history IDs using numeric max', async () => {
+    const { prisma, createMock } = makePrismaMock({
+      activeRows: [],
+      profileRows: [{ patientName: 'Archived A', patientId: 'BSF-PAT-2025-0005' }],
+      episodeRows: [{ patientName: 'Archived B', patientId: 'BSF-PAT-2025-0009' }],
+      archiveRows: [{ patientName: 'Archived C', patientId: 'BSF-PAT-2025-9999' }],
+      operationRows: [{ patientId: 'BSF-PAT-2025-10000' }],
+    });
+    const service = new AdmissionsService(
+      prisma,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    const created = await service.createAdmission(
+      {
+        patientName: 'New Released Patient',
+        admissionDate: '2025-06-01',
+        dischargeDate: '2025-07-01',
+        admissionStatus: 'Discharged',
+      },
+      actor,
+      clientInfo,
+    );
+
+    expect(created.patientId).toBe('BSF-PAT-2025-10001');
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          patientId: 'BSF-PAT-2025-10001',
+          patientName: 'New Released Patient',
+        }),
+      }),
+    );
+  });
+
+  it('rejects manually supplied patientId that already belongs to an archived patient profile', async () => {
+    const { prisma, createMock } = makePrismaMock({
+      activeRows: [],
+      profileRows: [{ patientName: 'Archived A', patientId: 'BSF-PAT-2025-0001' }],
+    });
+    const service = new AdmissionsService(
+      prisma,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.createAdmission(
+        {
+          patientName: 'Different Person',
+          patientId: 'BSF-PAT-2025-0001',
+          admissionDate: '2025-06-01',
+          dischargeDate: '2025-07-01',
+          admissionStatus: 'Discharged',
+        },
+        actor,
+        clientInfo,
+      ),
+    ).rejects.toThrow(/already belongs to existing patient profile/i);
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects updating patientId to one already belonging to another archived/episode patient', async () => {
+    const { prisma } = makePrismaMock({
+      activeRows: [
+        {
+          patientName: 'Active Person',
+          patientId: 'BSF-PAT-2026-0002',
+          admissionDate: new Date('2026-01-01T00:00:00.000Z'),
+          dischargeDate: null,
+          admissionStatus: 'Admitted',
+          patientAccountId: null,
+        } as unknown as { patientName: string; patientId: string },
+      ],
+      archiveRows: [{ patientName: 'Archived Person', patientId: 'BSF-PAT-2025-0001' }],
+    });
+    const service = new AdmissionsService(
+      prisma,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.updateAdmissionByName(
+        'Active Person',
+        { patientId: 'BSF-PAT-2025-0001' },
+        actor,
+        clientInfo,
+      ),
+    ).rejects.toThrow(/already belongs to archived patient/i);
+  });
+});

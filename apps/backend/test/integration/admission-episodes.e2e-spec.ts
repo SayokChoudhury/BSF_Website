@@ -848,5 +848,141 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .send({})
       .expect(201);
     expect(syncAllRes.body.data.episodesCreated).toBe(0);
+
+    // RBAC: ENQUIRY_MANAGER cannot delete episodes
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${String(eps[0].id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ENQUIRY_MANAGER.cookies)
+      .set('X-CSRF-Token', sessions.ENQUIRY_MANAGER.csrf)
+      .expect(403);
+
+    // Guard: cannot delete the current active episode
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${String(eps[2].id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(409);
+
+    // Delete mistaken historical episode #1 -> syncs patient_admissions & resequences remaining [1, 2]
+    const deleteRes = await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${String(eps[0].id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(200);
+    expect(deleteRes.body.data).toMatchObject({
+      deleted: true,
+      id: eps[0].id,
+      patientId: readmitPatientId,
+      remainingEpisodesCount: 2,
+    });
+
+    const afterDelEpRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${readmitPatientId}/episodes`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    const afterDelEps = afterDelEpRes.body.data.episodes as Array<{
+      episodeSequence: number;
+      admissionDate: string;
+    }>;
+    expect(afterDelEps.map((e) => e.episodeSequence)).toEqual([1, 2]);
+    expect(afterDelEps.map((e) => e.admissionDate)).toEqual([
+      '2025-01-01',
+      '2025-09-01',
+    ]);
+
+    const readmitDossierRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/${encodeURIComponent(readmitPatientName)}`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(readmitDossierRes.body.data.previousTreatmentPeriods).toHaveLength(1);
+    expect(readmitDossierRes.body.data.previousTreatmentPeriods[0].admissionDate).toBe(
+      '2025-01-01',
+    );
+
+    // Audit log recorded
+    const deleteAudit = await prisma.auditLog.findFirst({
+      where: {
+        action: 'ADMISSION_EPISODE_DELETED',
+        resourceType: 'ADMISSION_EPISODE',
+        resourceId: String(eps[0].id),
+      },
+    });
+    expect(deleteAudit).not.toBeNull();
+
+    // Deleting a previous period via Edit Dossier PATCH also prunes the matching admission_episodes row
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/${encodeURIComponent(readmitPatientName)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({ previousTreatmentPeriods: [] })
+      .expect(200);
+
+    const afterPruneRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${readmitPatientId}/episodes`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(afterPruneRes.body.data.episodes).toHaveLength(1);
+    expect(afterPruneRes.body.data.episodes[0].admissionDate).toBe('2025-09-01');
+
+    // Syncing again does NOT resurrect deleted episodes
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/admissions/episodes/sync-all')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({})
+      .expect(201);
+    const afterResyncRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${readmitPatientId}/episodes`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(afterResyncRes.body.data.episodes).toHaveLength(1);
+
+    // Archived patient: deleting primary ARCHIVED episode is blocked (409),
+    // while deleting a non-archived historical episode succeeds and rebuilds B2 sidecar.
+    const archEpList = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${archivedPatientId}/episodes`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    const archEps = archEpList.body.data.episodes as Array<{
+      id: string;
+      hasArchiveRecord: boolean;
+      archiveStatus: string | null;
+      isHistorical: boolean;
+    }>;
+    const lockedArchEp = archEps.find((e) => e.archiveStatus === 'ARCHIVED');
+    const deletableArchHistEp = archEps.find((e) => e.isHistorical && !e.hasArchiveRecord);
+    expect(lockedArchEp).toBeDefined();
+    expect(deletableArchHistEp).toBeDefined();
+
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${lockedArchEp!.id}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(409);
+
+    const beforeCount = archEps.length;
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${deletableArchHistEp!.id}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(200);
+
+    const activeArch = await prisma.patientArchiveIndex.findFirstOrThrow({
+      where: { patientId: archivedPatientId, archiveStatus: AdmissionArchiveStatus.ARCHIVED },
+    });
+    const rebuiltDossier = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/archives/${activeArch.id}`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(rebuiltDossier.body.data.patient.previousTreatmentPeriods).toHaveLength(
+      beforeCount - 2,
+    );
   });
 });

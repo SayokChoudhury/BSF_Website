@@ -242,3 +242,12 @@ export interface EpisodeSyncSummaryResponse {
   patientsResequenced: number;
   warnings: string[];
 }
+
+export interface DeleteEpisodeResponse {
+  deleted: true;
+  id: string;
+  patientId: string;
+  patientName: string;
+  deletedEpisodeSequence: number;
+  remainingEpisodesCount: number;
+}

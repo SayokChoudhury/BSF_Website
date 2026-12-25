@@ -5,18 +5,39 @@ import {
   History,
   Plus,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
+import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   ApiClientError,
+  deleteAdmissionEpisode,
   fetchPatientEpisodes,
   syncPatientEpisodes,
 } from '@/lib/api-client';
 import type { AdmissionEpisodeView } from '@/types/step42b';
 import { EpisodeEditorModal } from './EpisodeEditorModal';
+
+function canDeleteEpisode(
+  ep: AdmissionEpisodeView,
+  totalEpisodes: number,
+): boolean {
+  if (!ep.isHistorical || ep.isCurrentActive || totalEpisodes <= 1) {
+    return false;
+  }
+  if (
+    ep.hasArchiveRecord &&
+    (ep.archiveStatus === 'ARCHIVING' ||
+      ep.archiveStatus === 'ARCHIVED' ||
+      ep.archiveStatus === 'RESTORE_PENDING')
+  ) {
+    return false;
+  }
+  return true;
+}
 
 interface PatientEpisodesPanelProps {
   patientId: string;
@@ -46,6 +67,9 @@ export function PatientEpisodesPanel({
   );
   const [selectedEpisode, setSelectedEpisode] =
     React.useState<AdmissionEpisodeView | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<AdmissionEpisodeView | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
 
   const loadEpisodes = React.useCallback(async () => {
     setLoading(true);
@@ -88,6 +112,31 @@ export function PatientEpisodesPanel({
       );
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await deleteAdmissionEpisode(deleteTarget.id);
+      setDeleteTarget(null);
+      await loadEpisodes();
+      onEpisodesChanged?.();
+      setNotice(
+        `Deleted Episode #${res.deletedEpisodeSequence} for "${patientName}" and synchronized all related admission history.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to delete admission episode.',
+      );
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -245,6 +294,19 @@ export function PatientEpisodesPanel({
                       </>
                     )}
                   </Button>
+                  {canWrite && canDeleteEpisode(ep, episodes.length) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Delete Episode #${ep.episodeSequence}`}
+                      className="border-[#F3D0D0] text-[#BA1A1A] hover:bg-[#FEF2F2] hover:text-[#991B1B]"
+                      onClick={() => setDeleteTarget(ep)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Delete</span>
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -268,6 +330,36 @@ export function PatientEpisodesPanel({
           onEpisodesChanged?.();
         }}
       />
+
+      <ExpensiveActionConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Previous Admission Episode"
+        description="This permanently removes the selected previous treatment episode, resequences the remaining timeline, and updates the patient dossier and any archived B2 snapshot."
+        confirmLabel={deleting ? 'Deleting...' : 'Confirm Delete'}
+        confirmDisabled={deleting}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+      >
+        {deleteTarget ? (
+          <div className="rounded-lg border border-[#F3D0D0] bg-[#FEF2F2] p-3 text-xs text-[#7F1D1D]">
+            <p className="font-semibold">
+              {patientName} ({patientId})
+            </p>
+            <p className="mt-1 font-mono tabular-nums">
+              Episode #{deleteTarget.episodeSequence}: {deleteTarget.admissionDate}{' '}
+              → {deleteTarget.dischargeDate ?? 'Ongoing'}
+            </p>
+            {deleteTarget.reasonForDischarge ? (
+              <p className="mt-1">
+                <strong>Discharge Reason:</strong>{' '}
+                {deleteTarget.reasonForDischarge}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </ExpensiveActionConfirmModal>
     </Card>
   );
 }

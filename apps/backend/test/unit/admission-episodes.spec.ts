@@ -1219,4 +1219,158 @@ describe('Admission Episodes Utility & Service', () => {
     );
     expect(emailDeliveryJobUpdateMany).toHaveBeenCalledOnce();
   });
+
+  it('deletes a historical episode, resequences remaining episodes, syncs previousTreatmentPeriods, and guards protected episodes', async () => {
+    const deleteMock = vi.fn().mockResolvedValue({});
+    const patientAdmissionUpdate = vi.fn().mockResolvedValue({});
+    const auditRecord = vi.fn().mockResolvedValue(undefined);
+    const remainingRows = [
+      {
+        id: 'ep-curr',
+        patientAccountId: 'acct-del',
+        admissionDate: new Date('2025-06-01T00:00:00.000Z'),
+        dischargeDate: null,
+        episodeSequence: 2,
+        isHistorical: false,
+        totalTreatmentDays: null,
+        reasonForDischarge: null,
+        createdAt: new Date('2025-06-01T00:00:00.000Z'),
+      },
+    ];
+    const updateSeq = vi.fn(async ({ where, data }) => {
+      const target = remainingRows.find((r) => r.id === where.id);
+      if (target && data.episodeSequence !== undefined) {
+        target.episodeSequence = data.episodeSequence;
+      }
+      return target;
+    });
+
+    const prisma = {
+      admissionEpisode: {
+        findUnique: vi
+          .fn()
+          // 1. Delete historical succeeds
+          .mockResolvedValueOnce({
+            id: 'ep-hist',
+            patientAccountId: 'acct-del',
+            patientId: 'BSF-PAT-2025-0100',
+            patientName: 'Test Del Patient',
+            admissionDate: new Date('2024-01-01T00:00:00.000Z'),
+            dischargeDate: new Date('2024-02-01T00:00:00.000Z'),
+            episodeSequence: 1,
+            isHistorical: true,
+            isCurrentActive: false,
+            archiveRecord: null,
+          })
+          // 2. Delete current episode blocked
+          .mockResolvedValueOnce({
+            id: 'ep-curr',
+            patientAccountId: 'acct-del',
+            patientId: 'BSF-PAT-2025-0100',
+            patientName: 'Test Del Patient',
+            admissionDate: new Date('2025-06-01T00:00:00.000Z'),
+            dischargeDate: null,
+            episodeSequence: 1,
+            isHistorical: false,
+            isCurrentActive: true,
+            archiveRecord: null,
+          })
+          // 3. Delete archived-locked episode blocked
+          .mockResolvedValueOnce({
+            id: 'ep-arch',
+            patientAccountId: 'acct-del',
+            patientId: 'BSF-PAT-2025-0100',
+            patientName: 'Test Del Patient',
+            admissionDate: new Date('2023-01-01T00:00:00.000Z'),
+            dischargeDate: new Date('2023-02-01T00:00:00.000Z'),
+            episodeSequence: 1,
+            isHistorical: true,
+            isCurrentActive: false,
+            archiveRecord: { id: 'arc-1', archiveStatus: AdmissionArchiveStatus.ARCHIVED },
+          })
+          // 4. Delete sole remaining episode blocked
+          .mockResolvedValueOnce({
+            id: 'ep-only',
+            patientAccountId: 'acct-del',
+            patientId: 'BSF-PAT-2025-0100',
+            patientName: 'Test Del Patient',
+            admissionDate: new Date('2024-01-01T00:00:00.000Z'),
+            dischargeDate: new Date('2024-02-01T00:00:00.000Z'),
+            episodeSequence: 1,
+            isHistorical: true,
+            isCurrentActive: false,
+            archiveRecord: null,
+          }),
+        count: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
+        delete: deleteMock,
+        findMany: vi.fn().mockResolvedValue(remainingRows),
+        update: updateSeq,
+      },
+      patientAdmission: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce({ patientName: 'Test Del Patient', currentEpisodeId: 'ep-curr' })
+          .mockResolvedValueOnce({ patientName: 'Test Del Patient', currentEpisodeId: 'ep-curr' })
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null),
+        update: patientAdmissionUpdate,
+      },
+      $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+    } as unknown as PrismaService;
+
+    const service = new AdmissionEpisodesService(
+      prisma,
+      {} as AdmissionArchiveStorageService,
+      { record: auditRecord } as unknown as AuditLogsService,
+    );
+
+    const res = await service.deleteEpisodeById('ep-hist', ACTOR, {
+      ipAddress: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(res).toEqual({
+      deleted: true,
+      id: 'ep-hist',
+      patientId: 'BSF-PAT-2025-0100',
+      patientName: 'Test Del Patient',
+      deletedEpisodeSequence: 1,
+      remainingEpisodesCount: 1,
+    });
+    expect(deleteMock).toHaveBeenCalledWith({ where: { id: 'ep-hist' } });
+    expect(remainingRows[0].episodeSequence).toBe(1);
+    expect(patientAdmissionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { patientName: 'Test Del Patient' },
+        data: expect.objectContaining({ previousTreatmentPeriods: [] }),
+      }),
+    );
+    expect(auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ADMISSION_EPISODE_DELETED',
+        resourceType: 'ADMISSION_EPISODE',
+        resourceId: 'ep-hist',
+      }),
+    );
+
+    await expect(
+      service.deleteEpisodeById('ep-curr', ACTOR, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      }),
+    ).rejects.toThrow(/cannot delete the current admission episode/i);
+
+    await expect(
+      service.deleteEpisodeById('ep-arch', ACTOR, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      }),
+    ).rejects.toThrow(/active Backblaze B2 archive/i);
+
+    await expect(
+      service.deleteEpisodeById('ep-only', ACTOR, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      }),
+    ).rejects.toThrow(/only remaining episode/i);
+  });
 });

@@ -191,6 +191,25 @@ export class AdmissionsController {
     );
   }
 
+  @Delete('episodes/:episodeId')
+  @RequirePermissions('admission:write')
+  @ApiOperation({
+    summary:
+      'Delete a mistaken previous/historical admission episode and synchronize related patient history',
+  })
+  async deleteEpisode(
+    @Param('episodeId', new ZodValidationPipe(episodeUuidParamSchema))
+    episodeId: string,
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.admissionEpisodesService.deleteEpisodeById(
+      episodeId,
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
   @Get('patients/:patientId/episodes')
   @RequirePermissions('admission:read')
   @ApiOperation({

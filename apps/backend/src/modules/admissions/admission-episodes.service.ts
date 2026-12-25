@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -51,6 +52,7 @@ import {
 import type {
   AdmissionEpisodeView,
   CreateEpisodeInput,
+  DeleteEpisodeResponse,
   EpisodeSyncSummaryResponse,
   ListEpisodesQuery,
   PatientEpisodesResponse,
@@ -851,6 +853,138 @@ export class AdmissionEpisodesService {
     });
 
     return this.getEpisodeById(existing.id);
+  }
+
+  async deleteEpisodeById(
+    episodeId: string,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<DeleteEpisodeResponse> {
+    const existing = await this.prisma.admissionEpisode.findUnique({
+      where: { id: episodeId },
+      include: {
+        archiveRecord: {
+          select: { id: true, archiveStatus: true },
+        },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Admission episode "${episodeId}" was not found.`);
+    }
+
+    const activeAdmission =
+      typeof this.prisma.patientAdmission?.findFirst === 'function'
+        ? await this.prisma.patientAdmission.findFirst({
+            where: { patientAccountId: existing.patientAccountId },
+            select: { patientName: true, currentEpisodeId: true },
+          })
+        : null;
+
+    if (activeAdmission && activeAdmission.currentEpisodeId === existing.id) {
+      throw new ConflictException(
+        'Cannot delete the current admission episode. Edit or archive the current admission dossier instead.',
+      );
+    }
+
+    const lockedArchiveStatuses = new Set<string>([
+      AdmissionArchiveStatus.ARCHIVING,
+      AdmissionArchiveStatus.ARCHIVED,
+      AdmissionArchiveStatus.RESTORE_PENDING,
+    ]);
+    if (
+      existing.archiveRecord &&
+      lockedArchiveStatuses.has(existing.archiveRecord.archiveStatus)
+    ) {
+      throw new ConflictException(
+        `Cannot delete Episode #${existing.episodeSequence} because it is linked to an active Backblaze B2 archive (${existing.archiveRecord.archiveStatus}).`,
+      );
+    }
+
+    const siblingCount = await this.prisma.admissionEpisode.count({
+      where: {
+        patientAccountId: existing.patientAccountId,
+        id: { not: existing.id },
+      },
+    });
+    if (siblingCount === 0) {
+      throw new ConflictException(
+        `Cannot delete the only remaining episode for "${existing.patientName}".`,
+      );
+    }
+
+    const remainingEpisodesCount = await this.prisma.$transaction(async (tx) => {
+      await tx.admissionEpisode.delete({
+        where: { id: existing.id },
+      });
+
+      await resequencePatientEpisodes(tx, existing.patientAccountId);
+
+      const remaining = await tx.admissionEpisode.findMany({
+        where: { patientAccountId: existing.patientAccountId },
+        select: {
+          id: true,
+          admissionDate: true,
+          dischargeDate: true,
+          isHistorical: true,
+          totalTreatmentDays: true,
+          reasonForDischarge: true,
+        },
+      });
+
+      if (activeAdmission) {
+        const periods = buildPreviousTreatmentPeriodsFromEpisodes(
+          remaining,
+          activeAdmission.currentEpisodeId,
+        );
+        await tx.patientAdmission.update({
+          where: { patientName: activeAdmission.patientName },
+          data: {
+            previousTreatmentPeriods:
+              periods as unknown as Prisma.InputJsonValue,
+            updatedById: actor.id,
+          },
+        });
+      }
+
+      return remaining.length;
+    });
+
+    if (!activeAdmission) {
+      await this.replaceArchivedPatientB2Object(
+        existing.patientAccountId,
+        actor,
+        clientInfo,
+      );
+    }
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'ADMISSION_EPISODE_DELETED',
+      resourceType: 'ADMISSION_EPISODE',
+      resourceId: existing.id,
+      metadata: {
+        patientId: existing.patientId,
+        patientName: existing.patientName,
+        deletedEpisodeSequence: existing.episodeSequence,
+        admissionDate: existing.admissionDate.toISOString().slice(0, 10),
+        dischargeDate: existing.dischargeDate
+          ? existing.dischargeDate.toISOString().slice(0, 10)
+          : null,
+        remainingEpisodesCount,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      deleted: true,
+      id: existing.id,
+      patientId: existing.patientId,
+      patientName: existing.patientName,
+      deletedEpisodeSequence: existing.episodeSequence,
+      remainingEpisodesCount,
+    };
   }
 
   async syncPatientEpisodes(

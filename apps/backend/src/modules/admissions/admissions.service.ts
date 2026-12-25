@@ -725,6 +725,9 @@ export class AdmissionsService {
     }
 
     await this.assertUniquePatientNameCaseInsensitive(trimmedPatientName);
+    if (manualPatientId) {
+      await this.assertUniquePatientId(manualPatientId);
+    }
 
     let created: PatientAdmission | null = null;
     for (let attempt = 0; attempt < MAX_ID_RETRIES; attempt++) {
@@ -995,18 +998,25 @@ export class AdmissionsService {
 
     if (
       input.patientId !== undefined &&
-      input.patientId.trim() !== existing.patientId &&
-      existing.patientAccountId &&
-      typeof this.prisma.patientArchiveIndex?.findFirst === 'function'
+      input.patientId.trim() !== existing.patientId
     ) {
-      const existingArchive = await this.prisma.patientArchiveIndex.findFirst({
-        where: { patientAccountId: existing.patientAccountId },
-        select: { id: true },
+      await this.assertUniquePatientId(input.patientId.trim(), {
+        excludePatientName: existing.patientName,
+        excludePatientId: existing.patientId,
       });
-      if (existingArchive) {
-        throw new ConflictException(
-          'Cannot change Patient ID while admission archive records exist for this patient, as legacy archive discovery relies on the original Patient ID.',
-        );
+      if (
+        existing.patientAccountId &&
+        typeof this.prisma.patientArchiveIndex?.findFirst === 'function'
+      ) {
+        const existingArchive = await this.prisma.patientArchiveIndex.findFirst({
+          where: { patientAccountId: existing.patientAccountId },
+          select: { id: true },
+        });
+        if (existingArchive) {
+          throw new ConflictException(
+            'Cannot change Patient ID while admission archive records exist for this patient, as legacy archive discovery relies on the original Patient ID.',
+          );
+        }
       }
     }
 
@@ -1075,7 +1085,10 @@ export class AdmissionsService {
         return saved;
       });
 
-      await this.syncAdmissionEpisodeRecords(updated);
+      await this.syncAdmissionEpisodeRecords(updated, {
+        pruneRemovedPreviousPeriods:
+          input.previousTreatmentPeriods !== undefined,
+      });
 
       await this.auditLogs.record({
         actorId: actor.id,
@@ -1508,6 +1521,7 @@ export class AdmissionsService {
 
   private async syncAdmissionEpisodeRecords(
     record: PatientAdmission,
+    options?: { pruneRemovedPreviousPeriods?: boolean },
   ): Promise<void> {
     if (
       typeof this.prisma.admissionEpisode?.findMany !== 'function' ||
@@ -1581,6 +1595,46 @@ export class AdmissionsService {
         });
       }
 
+      if (
+        options?.pruneRemovedPreviousPeriods &&
+        typeof tx.admissionEpisode?.delete === 'function'
+      ) {
+        const keptPeriods = normalizePreviousTreatmentPeriods(
+          previousTreatmentPeriods,
+        );
+        const keptKeys = new Set(
+          keptPeriods.map((p) => `${p.admissionDate}|${p.dischargeDate}`),
+        );
+        const allEpisodes = await tx.admissionEpisode.findMany({
+          where: { patientAccountId },
+          include: {
+            archiveRecord: {
+              select: { id: true, archiveStatus: true },
+            },
+          },
+        });
+        const lockedStatuses = new Set<string>([
+          'ARCHIVING',
+          'ARCHIVED',
+          'RESTORE_PENDING',
+        ]);
+        for (const ep of allEpisodes) {
+          if (currentEpisodeId && ep.id === currentEpisodeId) continue;
+          if (!ep.isHistorical) continue;
+          if (
+            ep.archiveRecord &&
+            lockedStatuses.has(ep.archiveRecord.archiveStatus)
+          ) {
+            continue;
+          }
+          const adm = ep.admissionDate.toISOString().slice(0, 10);
+          const dis = ep.dischargeDate?.toISOString().slice(0, 10) ?? null;
+          if (!dis || !keptKeys.has(`${adm}|${dis}`)) {
+            await tx.admissionEpisode.delete({ where: { id: ep.id } });
+          }
+        }
+      }
+
       const periodSync = await syncPreviousPeriodsToEpisodes(tx, {
         patientAccountId,
         patientId: record.patientId,
@@ -1612,17 +1666,158 @@ export class AdmissionsService {
     return record;
   }
 
+  private async assertUniquePatientId(
+    patientId: string,
+    exclude?: { excludePatientName?: string; excludePatientId?: string },
+  ): Promise<void> {
+    const trimmedId = patientId.trim();
+    if (!trimmedId) return;
+
+    const notExcludedId = exclude?.excludePatientId
+      ? { NOT: { patientId: exclude.excludePatientId } }
+      : undefined;
+
+    if (typeof this.prisma.patientAdmission?.findFirst === 'function') {
+      const activeHit = await this.prisma.patientAdmission.findFirst({
+        where: {
+          patientId: trimmedId,
+          ...(exclude?.excludePatientName
+            ? { NOT: { patientName: exclude.excludePatientName } }
+            : {}),
+        },
+        select: { patientName: true, patientId: true },
+      });
+      if (activeHit) {
+        throw new ConflictException(
+          `Patient ID "${trimmedId}" is already assigned to active patient "${activeHit.patientName}".`,
+        );
+      }
+    }
+
+    if (typeof this.prisma.patientFinanceProfile?.findFirst === 'function') {
+      const profileHit = await this.prisma.patientFinanceProfile.findFirst({
+        where: { patientId: trimmedId, ...notExcludedId },
+        select: { patientName: true, patientId: true },
+      });
+      if (profileHit) {
+        throw new ConflictException(
+          `Patient ID "${trimmedId}" already belongs to existing patient profile "${profileHit.patientName}" (possibly archived). If this is the same person returning, restore/readmit them from /admin/admissions/archives. Otherwise leave Patient ID blank to auto-generate a new unique ID.`,
+        );
+      }
+    }
+
+    if (typeof this.prisma.admissionEpisode?.findFirst === 'function') {
+      const epHit = await this.prisma.admissionEpisode.findFirst({
+        where: { patientId: trimmedId, ...notExcludedId },
+        select: { patientName: true, patientId: true },
+      });
+      if (epHit) {
+        throw new ConflictException(
+          `Patient ID "${trimmedId}" already belongs to historical episode records for "${epHit.patientName}". Choose a new unique Patient ID or leave blank to auto-generate.`,
+        );
+      }
+    }
+
+    if (typeof this.prisma.patientArchiveIndex?.findFirst === 'function') {
+      const archiveHit = await this.prisma.patientArchiveIndex.findFirst({
+        where: { patientId: trimmedId, ...notExcludedId },
+        select: { patientName: true, patientId: true },
+      });
+      if (archiveHit) {
+        throw new ConflictException(
+          `Patient ID "${trimmedId}" already belongs to archived patient "${archiveHit.patientName}". Restore/readmit them from /admin/admissions/archives or leave Patient ID blank to auto-generate a new unique ID.`,
+        );
+      }
+    }
+  }
+
   private async generateNextPatientId(
     year: number,
     offset: number,
   ): Promise<string> {
     const prefix = `BSF-PAT-${year}-`;
-    const latest = await this.prisma.patientAdmission.findFirst({
-      where: { patientId: { startsWith: prefix } },
-      orderBy: { patientId: 'desc' },
-      select: { patientId: true },
-    });
-    const nextSeq = (latest ? extractPatientSequence(latest.patientId) : 0) + 1 + offset;
-    return formatPatientId(year, nextSeq);
+    const candidates: string[] = [];
+
+    const collectFrom = async (
+      queryFn:
+        | (() => Promise<Array<{ patientId: string }>>)
+        | undefined,
+    ) => {
+      if (!queryFn) return;
+      const rows = await queryFn();
+      for (const row of rows) {
+        candidates.push(row.patientId);
+      }
+    };
+
+    await Promise.all([
+      collectFrom(
+        typeof this.prisma.patientAdmission?.findMany === 'function'
+          ? () =>
+              this.prisma.patientAdmission.findMany({
+                where: { patientId: { startsWith: prefix } },
+                select: { patientId: true },
+              })
+          : undefined,
+      ),
+      collectFrom(
+        typeof this.prisma.patientFinanceProfile?.findMany === 'function'
+          ? () =>
+              this.prisma.patientFinanceProfile.findMany({
+                where: { patientId: { startsWith: prefix } },
+                select: { patientId: true },
+              })
+          : undefined,
+      ),
+      collectFrom(
+        typeof this.prisma.admissionEpisode?.findMany === 'function'
+          ? () =>
+              this.prisma.admissionEpisode.findMany({
+                where: { patientId: { startsWith: prefix } },
+                select: { patientId: true },
+              })
+          : undefined,
+      ),
+      collectFrom(
+        typeof this.prisma.patientArchiveIndex?.findMany === 'function'
+          ? () =>
+              this.prisma.patientArchiveIndex.findMany({
+                where: { patientId: { startsWith: prefix } },
+                select: { patientId: true },
+              })
+          : undefined,
+      ),
+      collectFrom(
+        typeof this.prisma.admissionArchiveOperation?.findMany === 'function'
+          ? () =>
+              this.prisma.admissionArchiveOperation.findMany({
+                where: { patientId: { startsWith: prefix } },
+                select: { patientId: true },
+              })
+          : undefined,
+      ),
+    ]);
+
+    let maxSeq = 0;
+    for (const id of candidates) {
+      const seq = extractPatientSequence(id);
+      if (seq > maxSeq) maxSeq = seq;
+    }
+
+    // Backwards-compatible fallback for lightweight unit test mocks that only stub findFirst.
+    if (
+      candidates.length === 0 &&
+      typeof this.prisma.patientAdmission?.findFirst === 'function' &&
+      typeof this.prisma.patientAdmission?.findMany !== 'function'
+    ) {
+      const latest = await this.prisma.patientAdmission.findFirst({
+        where: { patientId: { startsWith: prefix } },
+        orderBy: { patientId: 'desc' },
+        select: { patientId: true },
+      });
+      if (latest) maxSeq = extractPatientSequence(latest.patientId);
+    }
+
+    return formatPatientId(year, maxSeq + 1 + offset);
   }
 }
