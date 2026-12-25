@@ -74,4 +74,51 @@ test.describe("Responsive Layout & Mobile Navigation", () => {
     await page.getByRole("button", { name: /close navigation menu/i }).click();
     await expect(drawer).toHaveCount(0);
   });
+
+  test("contact and footer map iframes fill their containers at desktop and mobile viewports", async ({
+    page,
+  }) => {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 375, height: 812 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto("/contact");
+
+      const contactMap = page.locator(
+        'iframe[title="Bolpur Shanti Foundation Campus Map"]',
+      );
+      const footerMap = page.locator('footer iframe[title*="map"]');
+
+      await expect(contactMap).toBeVisible();
+      await expect(footerMap).toBeVisible();
+
+      for (const mapFrame of [contactMap, footerMap]) {
+        await expect(mapFrame).toHaveAttribute(
+          "src",
+          /^https:\/\/www\.google\.com\/maps\/embed/,
+        );
+        await expect(mapFrame).toHaveAttribute(
+          "referrerpolicy",
+          "strict-origin-when-cross-origin",
+        );
+
+        const dims = await mapFrame.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const parentRect = el.parentElement?.getBoundingClientRect();
+          return {
+            width: rect.width,
+            height: rect.height,
+            parentWidth: parentRect?.width ?? 0,
+            parentHeight: parentRect?.height ?? 0,
+          };
+        });
+
+        expect(dims.width).toBeGreaterThan(200);
+        expect(dims.height).toBeGreaterThan(100);
+        expect(Math.abs(dims.width - dims.parentWidth)).toBeLessThanOrEqual(2);
+        expect(Math.abs(dims.height - dims.parentHeight)).toBeLessThanOrEqual(2);
+      }
+    }
+  });
 });

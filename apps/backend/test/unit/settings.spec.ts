@@ -119,6 +119,40 @@ describe('SettingsService', () => {
         CLIENT_INFO,
       ),
     ).rejects.toThrow(ZodValidationException);
+
+    await expect(
+      service.updateSetting(
+        'contact_info',
+        {
+          googleMapsEmbedUrl:
+            '<iframe src="https://www.google.com/maps/embed?pb=test"></iframe>',
+        },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ZodValidationException);
+  });
+
+  it('exposes the default Google Maps embed URL and link when contact_info is not yet saved', async () => {
+    const prisma = {
+      websiteSetting: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const pub = await service.getPublicSettings();
+    expect(pub.contact_info.googleMapsEmbedUrl).toBe(
+      'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3654.310120557326!2d87.71118007518461!3d23.66486517872858!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39f9c3334eabb141%3A0x456045241e5031f1!2sBolpur%20Shanti%20Foundation!5e0!3m2!1sen!2sin!4v1798196181078!5m2!1sen!2sin',
+    );
+    expect(pub.contact_info.googleMapsLink).toBe(
+      'https://maps.app.goo.gl/Hx8QxezjzisvRviJ6',
+    );
   });
 
   it('rejects missing mediaAsset references on site_identity updates', async () => {

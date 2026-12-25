@@ -25,14 +25,17 @@ export function FooterCampusMap({
   return (
     <div className="overflow-hidden rounded-lg border border-[#D8E3E1] bg-white shadow-2xs">
       {!embedFailed ? (
-        <iframe
-          title={`${siteName} — ${locationLabel} map`}
-          src={embedUrl}
-          className="block h-28 w-full border-0 sm:h-32"
-          loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
-          onError={() => setEmbedFailed(true)}
-        />
+        <div className="relative isolate h-28 w-full sm:h-32">
+          <iframe
+            title={`${siteName} — ${locationLabel} map`}
+            src={embedUrl}
+            className="absolute inset-0 block h-full w-full border-0"
+            allowFullScreen
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            onError={() => setEmbedFailed(true)}
+          />
+        </div>
       ) : (
         <div className="flex h-28 flex-col items-center justify-center gap-1 bg-[#F8FAF9] px-3 text-center text-xs text-[#4A5D5B] sm:h-32">
           <MapPin className="h-4 w-4 text-[#1E5F5B]" aria-hidden="true" />

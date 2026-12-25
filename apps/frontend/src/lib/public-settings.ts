@@ -30,8 +30,8 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     email: "",
     officeHours: "",
     googleMapsEmbedUrl:
-      "https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s23.6648652,87.713755!6i16!3m1!1sen!5m1!1sen",
-    googleMapsLink: "https://maps.app.goo.gl/hhPA67xL7ezK3w8j6",
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3654.310120557326!2d87.71118007518461!3d23.66486517872858!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39f9c3334eabb141%3A0x456045241e5031f1!2sBolpur%20Shanti%20Foundation!5e0!3m2!1sen!2sin!4v1798196181078!5m2!1sen!2sin",
+    googleMapsLink: "https://maps.app.goo.gl/Hx8QxezjzisvRviJ6",
   },
   social_links: {
     facebook: "https://tinyurl.com/bsf-facebook",
@@ -91,6 +91,35 @@ export function toWhatsappHref(value: string | null | undefined): string | null 
 }
 
 /**
+ * Removes Google Maps' optional `!4v<timestamp>` generation marker from `pb=`
+ * embed URLs while preserving the raw encoding of all other parameters.
+ */
+export function normalizeGoogleMapsEmbedUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const isGoogleMapsHost =
+      /^(?:(?:www|maps)\.)?google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/i.test(
+        parsed.hostname,
+      );
+    if (
+      !isGoogleMapsHost ||
+      !parsed.pathname.startsWith("/maps/embed") ||
+      !parsed.searchParams.has("pb")
+    ) {
+      return url;
+    }
+
+    return url.replace(
+      /([?&]pb=)([^&#]*)/,
+      (_match, prefix: string, pbValue: string) =>
+        `${prefix}${pbValue.replace(/!4v\d+/g, "")}`,
+    );
+  } catch {
+    return url;
+  }
+}
+
+/**
  * Resolves verified campus address and Google Maps URLs consistently across
  * the footer, home Contact Summary, and /contact page.
  */
@@ -116,9 +145,10 @@ export function resolveCampusContact(
   const rawMapEmbed = isVerifiedValue(contactInfo.googleMapsEmbedUrl)
     ? contactInfo.googleMapsEmbedUrl.trim()
     : "";
-  const googleMapsEmbedUrl = rawMapEmbed.startsWith("https://")
+  const candidateMapEmbed = rawMapEmbed.startsWith("https://")
     ? rawMapEmbed
     : FALLBACK_PUBLIC_SETTINGS.contact_info.googleMapsEmbedUrl;
+  const googleMapsEmbedUrl = normalizeGoogleMapsEmbedUrl(candidateMapEmbed);
 
   return {
     address,

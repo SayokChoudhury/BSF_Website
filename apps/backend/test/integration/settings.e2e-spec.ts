@@ -189,25 +189,55 @@ describe('Website Settings API Integration (e2e)', () => {
       })
       .expect(422);
 
+    // Raw iframe HTML in googleMapsEmbedUrl -> 422 (URL only)
+    await request(app.getHttpServer())
+      .patch('/api/v1/admin/settings/contact_info')
+      .set('User-Agent', 'supertest-settings-e2e')
+      .set('Cookie', adminCookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        googleMapsEmbedUrl:
+          '<iframe src="https://www.google.com/maps/embed?pb=test"></iframe>',
+      })
+      .expect(422);
+
     // Valid partial update to contact_info -> 200 & reflects on /settings/public
     const updatedHours = 'Mon–Sat, 9:30 AM – 5:30 PM (E2E Verified)';
+    const updatedMapEmbed =
+      'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3654.310120557326!2d87.71118007518461!3d23.66486517872858!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39f9c3334eabb141%3A0x456045241e5031f1!2sBolpur%20Shanti%20Foundation!5e0!3m2!1sen!2sin!4v1798196181078!5m2!1sen!2sin';
+    const updatedMapLink = 'https://maps.app.goo.gl/Hx8QxezjzisvRviJ6';
     const patchRes = await request(app.getHttpServer())
       .patch('/api/v1/admin/settings/contact_info')
       .set('User-Agent', 'supertest-settings-e2e')
       .set('Cookie', adminCookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', adminCsrf)
-      .send({ officeHours: updatedHours })
+      .send({
+        officeHours: updatedHours,
+        googleMapsEmbedUrl: updatedMapEmbed,
+        googleMapsLink: updatedMapLink,
+      })
       .expect(200);
 
     expect(patchRes.body.data.key).toBe('contact_info');
     expect(patchRes.body.data.valueJson.officeHours).toBe(updatedHours);
+    expect(patchRes.body.data.valueJson.googleMapsEmbedUrl).toBe(
+      updatedMapEmbed,
+    );
+    expect(patchRes.body.data.valueJson.googleMapsLink).toBe(updatedMapLink);
 
     const publicAfterRes = await request(app.getHttpServer())
       .get('/api/v1/settings/public')
       .expect(200);
     expect(publicAfterRes.body.data.contact_info.officeHours).toBe(
       updatedHours,
+    );
+    expect(publicAfterRes.body.data.contact_info.googleMapsEmbedUrl).toBe(
+      updatedMapEmbed,
+    );
+    expect(publicAfterRes.body.data.contact_info.googleMapsLink).toBe(
+      updatedMapLink,
     );
 
     const auditEntry = await prisma.auditLog.findFirst({

@@ -262,13 +262,13 @@ async function ContactContent() {
             </div>
 
             {verifiedMapEmbed ? (
-              <div className="overflow-hidden rounded-xl border border-[#D8E3E1] bg-white">
+              <div className="relative isolate h-64 w-full overflow-hidden rounded-xl border border-[#D8E3E1] bg-white">
                 <iframe
                   title="Bolpur Shanti Foundation Campus Map"
                   src={verifiedMapEmbed}
-                  className="h-64 w-full border-0"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
+                  className="absolute inset-0 block h-full w-full border-0"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
             ) : null}

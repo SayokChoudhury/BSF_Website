@@ -1,9 +1,27 @@
 import {
   FALLBACK_PUBLIC_SETTINGS,
+  normalizeGoogleMapsEmbedUrl,
   resolveCampusContact,
   resolveContactDetails,
   resolveContactSummaryTiles,
 } from "@/lib/public-settings";
+
+describe("normalizeGoogleMapsEmbedUrl", () => {
+  it("strips !4v<timestamp> from Google Maps embed pb parameters without altering encoding", () => {
+    const raw =
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3654.310120557326!2d87.71118007518461!3d23.66486517872858!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39f9c3334eabb141%3A0x456045241e5031f1!2sBolpur%20Shanti%20Foundation!5e0!3m2!1sen!2sin!4v1798196181078!5m2!1sen!2sin";
+    expect(normalizeGoogleMapsEmbedUrl(raw)).toBe(
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3654.310120557326!2d87.71118007518461!3d23.66486517872858!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39f9c3334eabb141%3A0x456045241e5031f1!2sBolpur%20Shanti%20Foundation!5e0!3m2!1sen!2sin!5m2!1sen!2sin",
+    );
+  });
+
+  it("leaves non-Google or non-embed URLs unchanged", () => {
+    const other = "https://example.com/maps/embed?pb=!1m1!4v123456!5m1";
+    expect(normalizeGoogleMapsEmbedUrl(other)).toBe(other);
+    const spoofed = "https://google.evil.com/maps/embed?pb=!1m1!4v123456!5m1";
+    expect(normalizeGoogleMapsEmbedUrl(spoofed)).toBe(spoofed);
+  });
+});
 
 describe("resolveCampusContact", () => {
   it("falls back to canonical campus address and Google Maps links when values are empty or placeholders", () => {
@@ -18,9 +36,25 @@ describe("resolveCampusContact", () => {
       "Kalikapur Bus Stand, Bolpur Palitpur Road, Kalikapur, West Bengal 731204",
     );
     expect(resolved.googleMapsLink).toBe(
-      "https://maps.app.goo.gl/hhPA67xL7ezK3w8j6",
+      "https://maps.app.goo.gl/Hx8QxezjzisvRviJ6",
     );
-    expect(resolved.googleMapsEmbedUrl).toContain("google.com/maps/embed");
+    expect(resolved.googleMapsEmbedUrl).toBe(
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3654.310120557326!2d87.71118007518461!3d23.66486517872858!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39f9c3334eabb141%3A0x456045241e5031f1!2sBolpur%20Shanti%20Foundation!5e0!3m2!1sen!2sin!5m2!1sen!2sin",
+    );
+  });
+
+  it("rejects raw iframe HTML in googleMapsEmbedUrl and falls back to the default embed URL", () => {
+    const resolved = resolveCampusContact({
+      ...FALLBACK_PUBLIC_SETTINGS.contact_info,
+      googleMapsEmbedUrl:
+        '<iframe src="https://www.google.com/maps/embed?pb=custom"></iframe>',
+    });
+
+    expect(resolved.googleMapsEmbedUrl).toBe(
+      normalizeGoogleMapsEmbedUrl(
+        FALLBACK_PUBLIC_SETTINGS.contact_info.googleMapsEmbedUrl,
+      ),
+    );
   });
 
   it("uses admin-verified contact address and Google Maps URLs when present", () => {
@@ -90,7 +124,7 @@ describe("resolveContactSummaryTiles", () => {
         whatsappNumber: "+91 86375 28332",
         email: "contact@bolpurshantifoundation.org",
         officeHours: "Mon-Sat, 9:00 AM - 6:00 PM",
-        googleMapsLink: "https://maps.app.goo.gl/hhPA67xL7ezK3w8j6",
+        googleMapsLink: "https://maps.app.goo.gl/Hx8QxezjzisvRviJ6",
       },
       {
         locationLabel: "Location",
@@ -118,7 +152,7 @@ describe("resolveContactSummaryTiles", () => {
     expect(tiles.whatsappHref).toBe("https://wa.me/918637528332");
     expect(tiles.email).toBe("contact@bolpurshantifoundation.org");
     expect(tiles.officeHours).toBe("Mon-Sat, 9:00 AM - 6:00 PM");
-    expect(tiles.mapHref).toBe("https://maps.app.goo.gl/hhPA67xL7ezK3w8j6");
+    expect(tiles.mapHref).toBe("https://maps.app.goo.gl/Hx8QxezjzisvRviJ6");
   });
 
   it("supports verified custom labels and values from contact_summary while rejecting invalid email/map URLs", () => {
@@ -157,6 +191,6 @@ describe("resolveContactSummaryTiles", () => {
     expect(tiles.email).toBe("fallback@bolpurshantifoundation.org");
     expect(tiles.officeHoursLabel).toBe("Visiting Hours");
     expect(tiles.officeHours).toBe("Daily, 10:00 AM - 5:00 PM");
-    expect(tiles.mapHref).toBe("https://maps.app.goo.gl/hhPA67xL7ezK3w8j6");
+    expect(tiles.mapHref).toBe("https://maps.app.goo.gl/Hx8QxezjzisvRviJ6");
   });
 });
