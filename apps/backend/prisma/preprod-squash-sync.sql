@@ -1,8 +1,8 @@
 -- One-time, non-destructive Pre-Prod / existing DB transition script when squashing
 -- historical migrations into `20261222000000_init_schema`.
 -- Run this SQL once in Supabase SQL Editor (or psql), then run:
---   npx prisma migrate resolve --applied 20261222000000_init_schema
---   npx prisma migrate status
+--   npx --no-install prisma migrate resolve --applied 20261222000000_init_schema
+--   npx --no-install prisma migrate status
 
 DO $$
 BEGIN

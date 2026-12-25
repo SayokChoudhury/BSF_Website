@@ -68,7 +68,7 @@ jobs:
         if: steps.check-secrets.outputs.ready == 'true'
         env:
           DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
-        run: npm ci --no-audit --no-fund && npx prisma generate
+        run: npm ci --no-audit --no-fund && npx --no-install prisma generate
 
       - name: Run 3-calendar-month invoice retention purge (Zero-PII summary)
         if: steps.check-secrets.outputs.ready == 'true'

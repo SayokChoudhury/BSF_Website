@@ -36,7 +36,7 @@ jobs:
       - name: Install backend dependencies and generate Prisma Client
         env:
           DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
-        run: npm ci --no-audit --no-fund && npx prisma generate
+        run: npm ci --no-audit --no-fund && npx --no-install prisma generate
 
       - name: Run synthetic application-level archive recovery drill (zero real data)
         run: npx tsx -e "import { runSyntheticArchiveRecoveryDrill } from './src/workers/archive-recovery-drill.util.ts'; const res = runSyntheticArchiveRecoveryDrill(); console.log(JSON.stringify(res, null, 2)); if (!res.passed) process.exit(1);"

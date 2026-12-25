@@ -185,10 +185,10 @@
 - **Depends On:** Step 05, Step 07, Step 08.
 - **Files Touched:** `apps/backend/prisma/schema.prisma`
 - **Instructions:**
-  1. Inside `apps/backend`, run `npm install prisma @prisma/client` and `npx prisma init`.
+  1. Inside `apps/backend`, run `npm install prisma@7.10.1 @prisma/client@7.10.1` and `npx --no-install prisma init`.
   2. In `prisma/schema.prisma`, set `provider = "postgresql"` using `DATABASE_URL`.
   3. Add all 7 enums from Section 4.1 of [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md): `ContentStatus`, `EnquiryCategory`, `EnquiryStatus`, `ContactMethod`, `GalleryCategory`, `GalleryMediaType`, and `AnnouncementType`.
-- **How to Check It Worked:** Run `npx prisma validate` inside `apps/backend`. It prints `The schema is valid`.
+- **How to Check It Worked:** Run `npx --no-install prisma validate` inside `apps/backend`. It prints `The schema is valid`.
 
 ---
 
@@ -200,7 +200,7 @@
   1. Add models: `AdminUser`, `Role`, `Permission`, `RolePermission`, `UserRoleAssignment`, `AuthSession`, and `PasswordResetToken` matching Section 4.3A of `architecturePlan.md`.
   2. Ensure `AdminUser` includes `failedLoginAttempts`, `lockedUntil`, `lastLoginAt`, and `deletedAt`.
   3. Ensure `AuthSession` and `PasswordResetToken` store hashed tokens (`tokenHash`), expiry timestamps, and revocation/used timestamps.
-- **How to Check It Worked:** `npx prisma validate` passes with zero errors.
+- **How to Check It Worked:** `npx --no-install prisma validate` passes with zero errors.
 
 ---
 
@@ -212,7 +212,7 @@
   1. Add `Enquiry` and `EnquiryFollowUp` models matching Section 4.3B of `architecturePlan.md`.
   2. Include `referenceCode` (unique), `consentGiven`, `consentAt`, `retentionExpiresAt`, `assignedToId`, and indexes on `(status, createdAt)` and `(category, status)`.
   3. Note in a schema comment that a SQL `CHECK (consent_given = TRUE)` constraint will be added in the migration file in Step 14.
-- **How to Check It Worked:** `npx prisma validate` passes.
+- **How to Check It Worked:** `npx --no-install prisma validate` passes.
 
 ---
 
@@ -223,7 +223,7 @@
 - **Instructions:**
   1. Add `WebsitePage`, `PageSection`, `Service`, `StaffMember`, `GalleryItem`, `Testimonial`, `Announcement`, `BlogArticle`, `FaqCategory`, and `Faq` matching Section 4.3C of `architecturePlan.md`.
   2. Include `consentVerified` on `GalleryItem`, `consentDocumented` on `Testimonial`, `isClinical`/`clinicalReviewed` on `Service`, and `isMedicalTopic`/`medicallyReviewed` on `BlogArticle`.
-- **How to Check It Worked:** `npx prisma validate` passes.
+- **How to Check It Worked:** `npx --no-install prisma validate` passes.
 
 ---
 
@@ -234,7 +234,7 @@
 - **Instructions:**
   1. Add `MediaAsset`, `WebsiteSetting`, and `AuditLog` matching Section 4.3D of `architecturePlan.md`.
   2. Ensure `MediaAsset.altText` is required (`String`, not nullable) so every uploaded image has a description for screen readers.
-- **How to Check It Worked:** `npx prisma validate` passes across the complete `schema.prisma`.
+- **How to Check It Worked:** `npx --no-install prisma validate` passes across the complete `schema.prisma`.
 
 ---
 
@@ -243,7 +243,7 @@
 - **Depends On:** Steps 09–13.
 - **Files Touched:** `apps/backend/prisma/migrations/.../migration.sql`
 - **Instructions:**
-  1. Inside `apps/backend`, run `npx prisma migrate dev --name init_schema --create-only`.
+  1. Inside `apps/backend`, run `npx --no-install prisma migrate dev --name init_schema --create-only`.
   2. Open the generated `migration.sql` file and append:
      - `ALTER TABLE enquiries ADD CONSTRAINT chk_enquiry_consent CHECK (consent_given = TRUE);`
      - `ALTER TABLE gallery_items ADD CONSTRAINT chk_gallery_consent CHECK (status <> 'PUBLISHED' OR consent_verified = TRUE);`
@@ -251,7 +251,7 @@
      - `ALTER TABLE services ADD CONSTRAINT chk_service_clinical CHECK (is_clinical = FALSE OR status <> 'PUBLISHED' OR clinical_reviewed = TRUE);`
      - `ALTER TABLE blog_articles ADD CONSTRAINT chk_blog_medical CHECK (is_medical_topic = FALSE OR status <> 'PUBLISHED' OR medically_reviewed = TRUE);`
      - Partial unique indexes on `slug` / `LOWER(email)` `WHERE deleted_at IS NULL`.
-  3. Apply the migration: `npx prisma migrate dev` and run `npx prisma generate`.
+  3. Apply the migration: `npx --no-install prisma migrate dev` and run `npx --no-install prisma generate`.
 - **How to Check It Worked:** Run `npm run prisma:studio` inside `apps/backend`, open `http://localhost:51212` (Prisma 7's default port), and verify all 22 application tables exist.
 
 ---

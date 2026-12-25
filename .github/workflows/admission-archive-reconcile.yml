@@ -73,7 +73,7 @@ jobs:
         if: steps.check-secrets.outputs.ready == 'true'
         env:
           DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/postgres
-        run: npm ci --no-audit --no-fund && npx prisma generate
+        run: npm ci --no-audit --no-fund && npx --no-install prisma generate
 
       - name: Reconcile admission archive index state (Zero-PII output)
         if: steps.check-secrets.outputs.ready == 'true'

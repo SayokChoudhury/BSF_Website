@@ -32,7 +32,7 @@
 2. Take a fresh Step 63 encrypted `pg_dump` backup first.
 3. Inspect the generated Prisma migration SQL cleanly (verify additive tables, FKs, `ON UPDATE CASCADE`, and partial unique indexes).
 4. Validate migration & rollback cleanly against local disposable `bsf_test_db`.
-5. Run `npx prisma migrate deploy` and `npx prisma db seed` (to seed new RBAC permissions idempotently onto `SUPER_ADMIN` and `ADMIN`).
+5. Run `npx --no-install prisma migrate deploy` and `npx --no-install prisma db seed` (to seed new RBAC permissions idempotently onto `SUPER_ADMIN` and `ADMIN`).
 6. Verify `/admin/finance/statements` loads cleanly in Pre-Production Admin UI.
 
 ### 2.3 GitHub Environments & Secrets Configuration (`CURRENTLY IMPLEMENTED`)
@@ -59,7 +59,7 @@ And on **Backend VPS / Railway `.env`**:
 ---
 
 ## 4. Rollout & Rollback Safeguards (`Phases B–L`)
-1. **Expand-and-Contract DB Rule (`20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, `20261225000000_patient_name_case_insensitive_guard`):** Run encrypted Pre-Prod backup before migration -> run `npx prisma migrate deploy` (creates `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED`, `previous_treatment_periods JSONB`, case-insensitive unique `patient_name` indexes, strict `patient_id` trigger lookup, and non-unique `archive_key` index while keeping `patient_mobile_number` / `guardian_phone_number` intact per `#11`) -> run `npm run migrate:patient-photos` -> run `npx prisma db seed` (only if not yet seeded) -> deploy backend + Admin UI.
+1. **Expand-and-Contract DB Rule (`20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, `20261225000000_patient_name_case_insensitive_guard`):** Run encrypted Pre-Prod backup before migration -> run `npx --no-install prisma migrate deploy` (creates `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED`, `previous_treatment_periods JSONB`, case-insensitive unique `patient_name` indexes, strict `patient_id` trigger lookup, and non-unique `archive_key` index while keeping `patient_mobile_number` / `guardian_phone_number` intact per `#11`) -> run `npm run migrate:patient-photos` -> run `npx --no-install prisma db seed` (only if not yet seeded) -> deploy backend + Admin UI.
 2. **Storage Key Migration Rollback:** Legacy `{statementId}` S3 objects remain readable alongside `<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` (`Phase E`) because presigned URLs read DB `storageKey` verbatim.
 3. **`DRY_RUN=true` Gate:** Always execute `invoice-retention-purge.yml`, `finance-retention-cleanup.yml`, and `admission-archive-reconcile.yml` with `DRY_RUN=true` and verify `target_environment` (`preprod` vs `production`) before enabling live cleanup.
 4. **Archive & Backup Recovery:** If admission restore or schema migration fails cleanly, PostgreSQL keeps un-archived rows untouched and B2 retains `.sql.zst.enc` / `.dump.enc` intact until explicit verified restoration completes.

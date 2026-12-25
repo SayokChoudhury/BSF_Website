@@ -44,8 +44,8 @@ This project is split into **two independent applications** inside one folder (`
 ## 2. QUICK GLOSSARY OF DEPLOYMENT TERMS
 
 - **Environment Variables (`.env`):** Private settings (passwords, database links, website addresses) stored in hosting dashboards or private `.env` files on the server. **Never upload `.env` files to GitHub.**
-- **Migration (`npx prisma migrate deploy`):** A safe command that creates or updates database tables in PostgreSQL without erasing existing data.
-- **Seed Script (`npx prisma db seed`):** A **one-time** setup command run on a brand-new database to create the 4 admin roles, 15 permissions, initial Super Admin account, and starter placeholder pages.
+- **Migration (`npx --no-install prisma migrate deploy`):** A safe command that creates or updates database tables in PostgreSQL without erasing existing data.
+- **Seed Script (`npx --no-install prisma db seed`):** A **one-time** setup command run on a brand-new database to create the 4 admin roles, 15 permissions, initial Super Admin account, and starter placeholder pages.
 - **CORS (`FRONTEND_ORIGIN`):** A security lock on the Backend ensuring only your exact Public Website address can talk to the Backend API from a browser.
 - **ISR Revalidation (`REVALIDATE_SECRET`):** A private "refresh now" signal sent from the Backend to the Public Website whenever an admin clicks **Publish** or **Unpublish**, updating public pages within seconds.
 - **Draft Preview (`PREVIEW_SECRET`):** A shared secret that lets an admin click **Preview** in the Admin Portal to view unpublished drafts safely without normal visitors seeing them.
@@ -69,7 +69,7 @@ Before deploying to either Vercel/Railway or Hostinger KVM 1 VPS, verify every i
 ### 3.2 Pre-Deploy Application Readiness Notes (Verify in Code Before Deploying)
 1. **Reverse Proxy IP Forwarding (`trust proxy`):** Both Railway (Phase 1) and Nginx on Hostinger KVM 1 VPS (Phase 2) act as reverse proxies in front of NestJS (`apps/backend/src/main.ts`). `main.ts` enables Express `trust proxy` (`TRUST_PROXY_HOPS=1` by default) so IP rate-limiting and audit log IPs record the visitor's real IP rather than `127.0.0.1`.
 2. **Single-vCPU VPS Tuning Built Into the Codebase:** `apps/backend` caps `PrismaPg` pool size (`PG_POOL_MAX=5`) and `sharp` libvips memory/threads (`SHARP_MEMORY_CACHE_MB=20`, `SHARP_CONCURRENCY=1`), `ecosystem.config.cjs` caps both PM2 Node heaps (`--max-old-space-size=384`, `max_memory_restart: '420M'`), and `apps/frontend/next.config.ts` supports `NEXT_IMAGE_UNOPTIMIZED=true` to avoid CPU/RAM spikes on `1 vCPU / 4 GB RAM` hosts.
-3. **`INITIAL_SUPER_ADMIN_PASSWORD` Startup Check:** `apps/backend/src/config/env.schema.ts` requires `INITIAL_SUPER_ADMIN_PASSWORD` (minimum 12 characters) on server boot. After you run `npx prisma db seed` once and change the Super Admin password inside `/admin`, keep a non-functional placeholder value (never used after seeding) in that env var unless you also make it optional in `env.schema.ts` — deleting it would trigger `[Startup Blocked]` on restart.
+3. **`INITIAL_SUPER_ADMIN_PASSWORD` Startup Check:** `apps/backend/src/config/env.schema.ts` requires `INITIAL_SUPER_ADMIN_PASSWORD` (minimum 12 characters) on server boot. After you run `npx --no-install prisma db seed` once and change the Super Admin password inside `/admin`, keep a non-functional placeholder value (never used after seeding) in that env var unless you also make it optional in `env.schema.ts` — deleting it would trigger `[Startup Blocked]` on restart.
 4. **Custom Storage Domain in Next.js (`next.config.ts`):** `apps/frontend/next.config.ts` already allows `*.r2.dev` and `*.supabase.co` public image URLs. If you connect a custom media CDN domain (e.g., `https://media.bolpurshantifoundation.org`), set `NEXT_PUBLIC_STORAGE_BASE_URL` in the frontend environment so Next.js `<Image>` displays and optimises images from that domain.
 
 ### 3.3 How to Generate Strong Random Secrets
@@ -192,11 +192,11 @@ flowchart LR
    - **Watch Paths:** `apps/backend/**` (prevents frontend-only commits from rebuilding the backend)
    - **Custom Build Command:**
      ```bash
-     npm ci && npm --prefix admin-ui ci && npx prisma generate && npm run build
+     npm ci && npm --prefix admin-ui ci && npx --no-install prisma generate && npm run build
      ```
    - **Custom Start Command:**
      ```bash
-     npx prisma migrate deploy && npm run start:prod
+     npx --no-install prisma migrate deploy && npm run start:prod
      ```
    - **Node.js Runtime Version (`zstd` Requirement for Phases H–I Archiving):** Patient admission archiving calls Node's built-in `zlib.zstdCompressSync` / `zstdDecompressSync` (**requires Node `22.15+` or `24 LTS`**). `apps/backend/package.json` declares `"engines": { "node": ">=22.15.0" }`, and for production parity we still recommend setting `NIXPACKS_NODE_VERSION=24` in Railway Variables (or confirming Railway's build/runtime logs report Node `>= 22.15` / `24.x`) before testing **Archive Dossier to B2** or **Restore**.
    - **Healthcheck Path:** `/api/v1/health`
@@ -264,9 +264,9 @@ flowchart LR
 7. **Apply Migrations (If Needed) & Run One-Time Database Seed:**
    - Using the Railway CLI (`railway login`, `railway link` inside `apps/backend`; on Windows PowerShell use `railway.cmd` if `railway.ps1` is blocked by execution policy), first confirm all migrations have been applied to the active `DATABASE_URL` (especially after switching `DATABASE_URL` to a brand-new Supabase database before Railway finishes redeploying):
      ```bash
-     railway.cmd run npx prisma migrate status
-     railway.cmd run npx prisma migrate deploy
-     railway.cmd run npx prisma db seed
+     railway.cmd run npx --no-install prisma migrate status
+     railway.cmd run npx --no-install prisma migrate deploy
+     railway.cmd run npx --no-install prisma db seed
      ```
    - *(Running `prisma db seed` before `prisma migrate deploy` on an empty database fails with `P2021: The table public.permissions does not exist in the current database`.)*
    - *(Upgrading an existing Pre-Prod DB with legacy `admissions/patients/*` photos `#5`)* Run a one-time dry-run first, then execute to copy existing patient portraits into private `bsf-preprod-invoices/patient-photos/`:
@@ -610,12 +610,12 @@ Log in as the `deploy` user on the VPS:
    cd /var/www/bsf-website/apps/backend
    npm ci --no-audit --no-fund
    npm --prefix admin-ui ci --no-audit --no-fund
-   npx prisma generate
+   npx --no-install prisma generate
    NODE_OPTIONS="--max-old-space-size=1024" npm run build
-   npx prisma migrate deploy
-   npx prisma db seed
+   npx --no-install prisma migrate deploy
+   npx --no-install prisma db seed
    ```
-   *(Run `npx prisma db seed` **ONLY this one time** on first setup!)*
+   *(Run `npx --no-install prisma db seed` **ONLY this one time** on first setup!)*
 4. **Create Production `apps/frontend/.env.local` & Build Frontend:**
    - Copy template: `cp /var/www/bsf-website/apps/frontend/.env.example /var/www/bsf-website/apps/frontend/.env.local`
    - Edit with `nano /var/www/bsf-website/apps/frontend/.env.local`:
@@ -760,7 +760,7 @@ Log in as the `deploy` user on the VPS:
    - [ ] Confirm `BSF_ACTIVE_TARGET_ENVIRONMENT=production` in GitHub Repository Variables and manually run both schedulers via GitHub **Actions** → **Run workflow** (`target_environment=production`): first **`Financial Statement Monthly Scheduler (IST)`** (`financial-statement-scheduler.yml`) and, once `COMPLETED`, **`Financial Email Monthly Dispatcher (IST)`** (`financial-email-scheduler.yml`) per **§6.2.7 F**; confirm auto-chaining cleanly executes or skips with `pendingInvoiceJobs=0` / `pendingDueEmailJobs=0`, and delete any synthetic test batch/campaign afterwards.
    - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload ecosystem.config.cjs --update-env`; note: keep database migrations forward-compatible / non-destructive).
 5. **Documentation & Schema Migration Verification:**
-   - [ ] Confirm all migrations (`20261222000000_init_schema`, `20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, `20261225000000_patient_name_case_insensitive_guard`, `20261226000000_archive_operations_and_name_ws_guard`, and `20261227000000_admission_episode_history_details`, including `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, and `email_delivery_jobs`) are applied via `npx prisma migrate deploy` and all `33` RBAC permissions (`npx prisma db seed`) work for `SUPER_ADMIN` and `ADMIN`.
+   - [ ] Confirm all migrations (`20261222000000_init_schema`, `20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, `20261225000000_patient_name_case_insensitive_guard`, `20261226000000_archive_operations_and_name_ws_guard`, and `20261227000000_admission_episode_history_details`, including `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, and `email_delivery_jobs`) are applied via `npx --no-install prisma migrate deploy` and all `33` RBAC permissions (`npx --no-install prisma db seed`) work for `SUPER_ADMIN` and `ADMIN`.
 
 #### Phase 2 Production Go-Live Sign-Off Record
 
@@ -786,9 +786,9 @@ pm2 stop all
 # Update Backend + Admin UI
 cd /var/www/bsf-website/apps/backend
 npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund
-npx prisma generate
+npx --no-install prisma generate
 NODE_OPTIONS="--max-old-space-size=1024" npm run build
-npx prisma migrate deploy
+npx --no-install prisma migrate deploy
 
 # Update Public Frontend
 cd /var/www/bsf-website/apps/frontend
@@ -806,7 +806,7 @@ free -h
 ### 6.2 Step 42B Modules (`patient_admissions` & `patient_financial_transactions`) — Backend-Only Updates
 **Step 42B** (`patient_admissions` Admission Details Portal + `patient_financial_transactions` INR Finance Ledger for `SUPER_ADMIN` & `ADMIN` with `PATIENT_NAME` PK/FK, dashboard query/edit, Simple Text `.txt` / Word `.docx` export, S3-optimized `patient_photo_url` outside the public Media Library, and `.xlsx` financial history export) is **already implemented** inside `apps/backend` + `/admin` using additive database tables:
 - **Public Website (`apps/frontend`) stays isolated** — changes to `/admin/admissions` or `/admin/finance` do not require rebuilding or touching `apps/frontend` (`bsf-frontend`).
-- **Existing Database Data stays safe** — incremental `npx prisma migrate deploy` updates `patient_admissions` and `patient_financial_transactions` without overwriting live CMS or user records, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are seeded idempotently for `SUPER_ADMIN` and `ADMIN`.
+- **Existing Database Data stays safe** — incremental `npx --no-install prisma migrate deploy` updates `patient_admissions` and `patient_financial_transactions` without overwriting live CMS or user records, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are seeded idempotently for `SUPER_ADMIN` and `ADMIN`.
 - **Backend-Only Update:** Subsequent Step 42B enhancements deploy solely via `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on Hostinger KVM 1 VPS) after running full backend regression tests.
 
 ### 6.2.1 Repeat Runbook: Every Time You Make a Database Schema Change (Pre-Prod & Production)
@@ -815,11 +815,13 @@ Use this checklist whenever you edit `apps/backend/prisma/schema.prisma`, add a 
 
 #### Quick Decision Table
 
-| What Changed | `npx prisma generate` | `npx prisma migrate deploy` | `npx prisma db seed` |
+| What Changed | `npx --no-install prisma generate` | `npx --no-install prisma migrate deploy` | `npx --no-install prisma db seed` |
 | :--- | :--- | :--- | :--- |
 | Schema change (`schema.prisma` + new `migrations/*/migration.sql`) | **Yes** (local + commit generated client) | **Yes** (Pre-Prod **and** Prod) | No |
 | New/updated roles, permissions, or seeded reference data (`prisma/seed.ts`) | Only if schema also changed | Only if schema also changed | **Yes** (Pre-Prod **and** Prod — safe & idempotent) |
 | Backend/UI code only (no Prisma changes) | No | No | No |
+
+> **Prisma 7 Version Pin Rule (Never Install Prisma 8):** This repository is pinned to **Prisma `7.10.1`** (`prisma`, `@prisma/client`, `@prisma/adapter-pg`, and `@prisma/prisma7` in `apps/backend/package.json`) with `prisma.config.ts`. Always run Prisma commands from **`apps/backend`** using **`npx --no-install prisma ...`** (or `npm run prisma:*` / `./node_modules/.bin/prisma`). If `npx` ever prompts `Need to install the following packages: prisma@8.x`, **cancel (`n`)** — that means you are outside `apps/backend` or `node_modules` is missing. If you must run against a host/container without `node_modules`, pin the exact version: `npx prisma@7.10.1 ...`.
 
 > **Connection String Rule:** `prisma migrate deploy` must run against a **Session Pooler (`:5432`)** or **Direct (`:5432`)** PostgreSQL URL — never Transaction Pooler (`:6543`). If `DATABASE_URL` uses a pooled URL (e.g., Prisma Postgres `pooled.db.prisma.io`), ensure `DIRECT_URL` is configured on the host.
 
@@ -830,19 +832,19 @@ Run from **`D:\BSF Website\apps\backend`** in Windows PowerShell:
 cd "D:\BSF Website\apps\backend"
 
 # 1. Validate schema and regenerate Prisma Client types
-npx prisma validate
-npx prisma generate
+npx --no-install prisma validate
+npx --no-install prisma generate
 
 # 2. Apply pending migrations to your local dev database (bsf_db)
-npx prisma migrate deploy
+npx --no-install prisma migrate deploy
 
 # 3. Apply pending migrations to your local E2E test database (bsf_test_db)
 $env:DATABASE_URL="postgresql://bsf:bsf_dev_pass@localhost:5432/bsf_test_db"
-npx prisma migrate deploy
+npx --no-install prisma migrate deploy
 Remove-Item Env:DATABASE_URL
 
 # 4. Run ONLY if prisma/seed.ts changed
-npx prisma db seed
+npx --no-install prisma db seed
 
 # 5. Verify before committing & pushing to master
 npm.cmd run lint
@@ -863,19 +865,19 @@ railway.cmd login
 railway.cmd link
 
 # 1. Check which migrations are pending on Pre-Prod Supabase
-railway.cmd run npx prisma migrate status
+railway.cmd run npx --no-install prisma migrate status
 
 # 2. Apply pending migrations safely (does not erase existing data)
-railway.cmd run npx prisma migrate deploy
+railway.cmd run npx --no-install prisma migrate deploy
 
 # 3. Run ONLY if prisma/seed.ts changed (e.g., new permissions or roles)
-railway.cmd run npx prisma db seed
+railway.cmd run npx --no-install prisma db seed
 
 # 4. Confirm everything is applied
-railway.cmd run npx prisma migrate status
+railway.cmd run npx --no-install prisma migrate status
 ```
 - **Where it runs:** Against the **Pre-Production** `DATABASE_URL` configured in your linked Railway Backend service.
-- **Automatic option:** If your Railway service's **Start Command** is already `npx prisma migrate deploy && npm run start:prod` (§4.3), Railway runs step 2 automatically on every deploy — still verify with `railway.cmd run npx prisma migrate status` afterward if a migration is critical.
+- **Automatic option:** If your Railway service's **Start Command** is already `npx --no-install prisma migrate deploy && npm run start:prod` (§4.3), Railway runs step 2 automatically on every deploy — still verify with `railway.cmd run npx --no-install prisma migrate status` afterward if a migration is critical.
 - **Tip:** Before a risky migration, trigger **Encrypted Database Backup** (`db-backup.yml`) manually in GitHub Actions first.
 
 #### C. Phase 2: Production (Hostinger KVM 1 VPS over SSH)
@@ -893,20 +895,20 @@ pm2 stop all
 
 cd /var/www/bsf-website/apps/backend
 npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund
-npx prisma generate
+npx --no-install prisma generate
 NODE_OPTIONS="--max-old-space-size=1024" npm run build
 
 # 1. Inspect pending migrations on Production DB
-npx prisma migrate status
+npx --no-install prisma migrate status
 
 # 2. Apply pending migrations safely (never deletes existing data)
-npx prisma migrate deploy
+npx --no-install prisma migrate deploy
 
 # 3. Run ONLY if prisma/seed.ts changed
-npx prisma db seed
+npx --no-install prisma db seed
 
 # 4. Confirm all migrations are applied
-npx prisma migrate status
+npx --no-install prisma migrate status
 
 # Start both apps back up and verify health
 cd /var/www/bsf-website
@@ -915,7 +917,7 @@ pm2 status
 curl -s http://127.0.0.1:4000/api/v1/health
 ```
 - **Where it runs:** Directly inside `/var/www/bsf-website/apps/backend` on the Hostinger KVM 1 VPS, reading the **Production** `DATABASE_URL` (and `DIRECT_URL`, if set) from `apps/backend/.env`.
-- **Never** run `npx prisma migrate dev` or `npx prisma migrate reset` on Pre-Production or Production — those can drop data or prompt interactively. Always use **`npx prisma migrate deploy`**.
+- **Never** run `npx --no-install prisma migrate dev` or `npx --no-install prisma migrate reset` on Pre-Production or Production — those can drop data or prompt interactively. Always use **`npx --no-install prisma migrate deploy`**.
 
 ### 6.2.5 Free-Cost Database Keepalive Polling (Preventing Free-Tier Inactivity Pauses)
 Free managed PostgreSQL tiers (such as **Supabase Free Tier**, which pauses after 7 days of inactivity) can suspend when Next.js ISR caching serves traffic without hitting PostgreSQL:
@@ -940,7 +942,7 @@ Because the database stores enquiries, admin accounts, and Step 42B patient/fina
   - *(Isolation Reminder: `bsf-db-backups-*` holds **database backups only**. Patient admission & finance archives live in the separate `bsf-patient-admission-archive-*` bucket — see **§4.2**, **§5.4**, and **§6.2.9 C**.)*
 - **Restore & Monthly Free Verification Drill:**
   - Restore CLI (`npm run db:restore -- --key <objectKey> --confirm-target <dbName>`) verifies SHA-256 + AES-256-GCM auth tag before piping to `pg_restore --clean --if-exists --no-owner --no-acl`.
-  - `.github/workflows/db-restore-drill.yml` (monthly + manual `workflow_dispatch`) restores the latest encrypted backup into an ephemeral `postgres:17-alpine` container inside GitHub Actions (`$0`, no card) and verifies `npx prisma migrate status` succeeds.
+  - `.github/workflows/db-restore-drill.yml` (monthly + manual `workflow_dispatch`) restores the latest encrypted backup into an ephemeral `postgres:17-alpine` container inside GitHub Actions (`$0`, no card) and verifies `npx --no-install prisma migrate status` succeeds.
 - **Setup Reference (Quick Summary — Full Click-by-Click Steps Live in Deployment Phases):**
   - **Phase 1 Pre-Production (`bsf-db-backups-preprod`):** See **§4.2 item 3a** (create bucket, Lifecycle/Object Lock settings, scoped Read/Write key, `BACKUP_ENCRYPTION_KEY`) and **§4.4 Step 1.3b** (add to GitHub **Repository secrets**).
   - **Phase 2 Production (`bsf-db-backups-prod`):** See **§5.4** (create isolated prod bucket + dedicated key + fresh `BACKUP_ENCRYPTION_KEY`, cut over GitHub **Repository secrets**).
@@ -964,7 +966,7 @@ Because the database stores enquiries, admin accounts, and Step 42B patient/fina
      ```powershell
      npm.cmd run db:restore -- --key "backups/postgres/<YYYY>/<MM>/bsf_db_<TIMESTAMP>.dump.enc" --confirm-target "postgres"
      ```
-  4. Verify schema health (`npx.cmd prisma migrate status`), start the backend (`pm2 start bsf-backend`), and log into `/admin` to verify records.
+  4. Verify schema health (`npx.cmd --no-install prisma migrate status`), start the backend (`pm2 start bsf-backend`), and log into `/admin` to verify records.
 
 ---
 
@@ -1067,7 +1069,7 @@ You do **not** need Linux or DevOps experience to keep the platform healthy. Fol
 #### A. Safe 10-Step Rollout Sequence (Pre-Prod `Phase K` & Production `Phase L`)
 Execute strictly in order whenever rolling out `Phases B–J` onto **Pre-Production** (`Vercel + Railway + ap-northeast-1 Supabase`) or **Production** (`Hostinger KVM 1 VPS + Supabase Prod`):
 1. **Pre-Migration Backup:** Trigger `.github/workflows/db-backup.yml` (`workflow_dispatch`) and confirm a fresh verified `.dump.enc` + `.meta.json` lands in `bsf-db-backups-preprod` (or `bsf-db-backups-prod`).
-2. **Additive Expand Migration & Seed:** Deploy `20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, and `20261225000000_patient_name_case_insensitive_guard` via `npx prisma migrate deploy` (adds `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED` enum, `previous_treatment_periods JSONB`, case-insensitive unique `patient_name` indexes, strict `patient_id` trigger lookup, and non-unique `archive_key` index; preserves `patient_mobile_number` / `guardian_phone_number` `#11`) and run `npx prisma db seed` (only if not yet seeded) to register permissions `admission:archive:read` and `admission:archive:restore` (`33` total).
+2. **Additive Expand Migration & Seed:** Deploy `20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, and `20261225000000_patient_name_case_insensitive_guard` via `npx --no-install prisma migrate deploy` (adds `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED` enum, `previous_treatment_periods JSONB`, case-insensitive unique `patient_name` indexes, strict `patient_id` trigger lookup, and non-unique `archive_key` index; preserves `patient_mobile_number` / `guardian_phone_number` `#11`) and run `npx --no-install prisma db seed` (only if not yet seeded) to register permissions `admission:archive:read` and `admission:archive:restore` (`33` total).
 3. **Backend API & Admin Portal Deploy:** Deploy `apps/backend` (confirm Node **24 / 22.15+** on Hostinger KVM 1 VPS for `zlib.zstdCompressSync`) and verify `/api/v1/health` returns `200 OK` (`db: "up"`).
 4. **Public Website Deploy:** Verify `apps/frontend` (`AnnouncementBanner` right-aligned thumbnail) builds cleanly on Vercel / Hostinger KVM 1 VPS.
 5. **Migrate Legacy Patient Photos (`#5`):** Run `npm run migrate:patient-photos -- --dry-run` and `--execute` (inside `apps/backend`) to copy any existing `admissions/patients/*` portraits from `STORAGE_BUCKET` into private `STORAGE_INVOICE_BUCKET` (`patient-photos/`).
@@ -1126,7 +1128,7 @@ All batch CPU/memory-heavy tasks stay **strictly off the Hostinger KVM 1 VPS**:
 | **1st-of-month `10:30 AM` / `12:00 PM IST` cron skipped or delayed** | GitHub Actions occasionally delays or drops free scheduled crons at peak hours. | Go to Admin Portal `/admin/finance/statements` and click **Run Previous Month Batch** (then **Create Campaign** / **Send Campaign** in `/admin/finance/campaigns`), or trigger `workflow_dispatch` in GitHub **Actions**. |
 | **Statement batch/campaign stuck in `PENDING` or `FAILED`** | Worker ran before secrets were fixed, S3 credentials mismatched, or a runner timed out (`lock_expires_at` auto-recovers after 5 min). | Open `/admin/finance/batches` → inspect **View Batch** `Last Error`; fix secret if needed and click **Retry Failed**, or click **Delete**/**Remove** on unstarted `PENDING` queues to start clean. |
 | **Supabase S3 media images return `403`/broken OR private invoice downloads fail** | Media bucket (`bsf-*-media`) has Public OFF, invoice bucket (`bsf-*-invoices`) shares name with media bucket, or `STORAGE_PUBLIC_BASE_URL` doesn't match Supabase public path. | In Supabase **Storage**, verify `bsf-*-media` has **Public bucket = ON** and `bsf-*-invoices` has **Public bucket = OFF** with distinct names; ensure `STORAGE_ENDPOINT` uses your S3 endpoint (`https://<ref>.storage.supabase.co/storage/v1/s3`) and `STORAGE_PUBLIC_BASE_URL` uses `https://<ref>.supabase.co/storage/v1/object/public/<media-bucket>`. |
-| **`prisma db seed` fails with `P2021: The table public.permissions does not exist in the current database`** | Target PostgreSQL database (e.g., a brand-new Supabase database after updating `DATABASE_URL`) has unapplied Prisma migrations (`prisma migrate deploy` was not run first, or Railway hasn't redeployed with the `npx prisma migrate deploy && npm run start:prod` start command). | From `apps/backend`, verify with `railway.cmd run npx prisma migrate status` (or `npx prisma migrate status` on VPS), run `railway.cmd run npx prisma migrate deploy` **first** to create all tables, and **then** run `railway.cmd run npx prisma db seed`. On Windows PowerShell, use `railway.cmd` instead of `railway` if `railway.ps1` is blocked by execution policy. |
+| **`prisma db seed` fails with `P2021: The table public.permissions does not exist in the current database`** | Target PostgreSQL database (e.g., a brand-new Supabase database after updating `DATABASE_URL`) has unapplied Prisma migrations (`prisma migrate deploy` was not run first, or Railway hasn't redeployed with the `npx --no-install prisma migrate deploy && npm run start:prod` start command). | From `apps/backend`, verify with `railway.cmd run npx --no-install prisma migrate status` (or `npx --no-install prisma migrate status` on VPS), run `railway.cmd run npx --no-install prisma migrate deploy` **first** to create all tables, and **then** run `railway.cmd run npx --no-install prisma db seed`. On Windows PowerShell, use `railway.cmd` instead of `railway` if `railway.ps1` is blocked by execution policy. |
 | **Resend API returns `401`/`403` (`validation_error` / restricted recipient)** | Invalid `RESEND_API_KEY`, expired key, or `onboarding@resend.dev` used to email someone other than your Resend account owner email. | Pre-Prod: test only to your Resend owner email; Prod: verify your custom domain (`SPF`/`DKIM`/`DMARC`) in Resend and use `Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`. |
 | **Guardian did not receive monthly PDF statement or shows `Excluded`** | Guardian email is unverified, opted out (`Excluded`), PDF still rendering, Resend hit `90/day` UTC quota (`RETRY` next day), or DNS missing DMARC. | Open `/admin/admissions/:patientName` and click **Verify Guardian Email**; wait for batch `COMPLETED` before creating campaign; inspect `/admin/finance/delivery-logs` (`ACCEPTED` vs `BOUNCED` vs `PENDING`) and the live UTC quota banner. |
 | **Build stops suddenly with `Killed` or `exit code 137` on Hostinger KVM 1** | The server hit memory pressure during `npm run build`, or another process consumed available resources. | Check `free -h`, `swapon --show`, and `dmesg -T | tail -50`; run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. Swap is optional and does not replace capacity planning. |
@@ -1136,6 +1138,8 @@ All batch CPU/memory-heavy tasks stay **strictly off the Hostinger KVM 1 VPS**:
 | **Archive Dossier to B2 / Restore fails with `[Admission Archive Config Blocked]` or `zstdCompressSync` error** | Missing `ADMISSION_ARCHIVE_ENCRYPTION_KEY` / B2 keys on backend host, wrong key on restore, or VPS is running Node older than `22.15` (pre-Zstd). | Add `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (64 hex chars) + `ADMISSION_ARCHIVE_S3_*` to Railway/VPS `.env` and GitHub Environment; upgrade VPS to Node **24 LTS** (§5.3). |
 | **Statement shows `PDF Purged (Snapshot Kept)` and PDF download fails (`400`)** | Physical PDF was pruned when a newer version replaced it or purged after the 3-calendar-month retention policy. | Click **Preview** to view/print the preserved immutable snapshot in browser, or click **Regenerate** to issue a fresh downloadable PDF. |
 | **Patient portrait missing after Phase D privacy move (`#5`)** | Legacy photos in `bsf-*-media/admissions/patients/*` haven't been moved to private `bsf-*-invoices/patient-photos/`, or user lacks `admission:read`. | Run `npm run migrate:patient-photos -- --dry-run` then `--execute` inside `apps/backend` (or Railway CLI) so legacy photos copy cleanly into the private bucket. |
+| **`npx prisma ...` prompts `Need to install prisma@8.x`** | Command was run outside `apps/backend` or in a container without `apps/backend/node_modules/.bin/prisma`. | Press **`n`** to cancel immediately — this repo is pinned to **Prisma `7.10.1`**. `cd apps/backend` and use `npx --no-install prisma ...` (or `npm run prisma:*` / `./node_modules/.bin/prisma`); only if `node_modules` isn't installed in that container, run `npx prisma@7.10.1 ...`. |
+| **`prisma migrate deploy` fails with `P3018` (`relation already exists`) or `P3009` (`failed migrations`)** | A table was created earlier (e.g. via `db push` or manual SQL) without a matching row in `_prisma_migrations`, leaving a failed migration entry. | Verify the migration SQL is idempotent (`IF NOT EXISTS`) and matches `schema.prisma`, then run from `apps/backend`: `npx --no-install prisma migrate resolve --rolled-back <migration_name>` followed by `npx --no-install prisma migrate deploy` and `npx --no-install prisma migrate status` (or `--applied` if you verified the schema already matches and don't want to re-run SQL). |
 | **Received `Storage Usage Monitor` `WARNING`/`HIGH`/`CRITICAL` email** | Supabase Database approached `70/80/90%` of `500 MB` or Object Storage approached `60/70/80%` of `1000 MB`. | Inspect category MBs in the email; run `invoice-retention-purge.yml` or `finance-retention-cleanup.yml` with `dry_run=true` first to check reclaimable space before executing, or upgrade Supabase tier (`system_storage_alert_states` automatically emails `RESOLVED` when back under thresholds). |
 
 ---
@@ -1151,7 +1155,7 @@ All batch CPU/memory-heavy tasks stay **strictly off the Hostinger KVM 1 VPS**:
 | `1.4` | `2026-12-15` | Sayok | Updated **§6.2.7** to align with the **Phase 0 Discovery & 12-Milestone Financial Automation Architecture** (`docs/financial-automation/`): off-VPS Playwright `SF-REP-04` HTML-to-PDF on GitHub Actions (`CONCURRENCY=1`), private Supabase S3 invoice buckets (`bsf-preprod-invoices` / `bsf-prod-invoices`) with short-lived presigned URLs, PostgreSQL `FOR UPDATE SKIP LOCKED` queue, explicit guardian verification, and Resend free-tier daily quota deferral. |
 | `1.5` | `2026-12-15` | Sayok | Locked all 7 **Step 64** decisions in **§4.2–§4.3 & §6.2.7** (`ap-northeast-1` Pre-Prod Supabase, Admin-only guardian verification, direct `< 5 MB` PDF attachments, Public repo zero-PII logs, hybrid S3 archival/preview, removed stale `CRON_SECRET`), and added novice Backblaze B2 click-by-click setup & exact GitHub Secret names for **Step 63** in **§6.2.6**. |
 | `1.6` | `2026-12-16` | Sayok | Made [`deploymentPlan.md`](file:///d:/BSF%20Website/docs/deploymentPlan.md) a complete beginner-ready Pre-Prod, Production, Maintenance & Debugging handbook: added click-by-click Supabase S3 bucket/key setup (§4.2, §5.4), fine-grained GitHub PAT & Environment/Repository secret split (§4.4 Step 1.3b), Pre-Prod & Prod verification items (§4.5, §5.7), `GITHUB_TARGET_ENVIRONMENT` & `RESEND_WEBHOOK_SECRET` vars, emergency Backblaze B2 `db:restore` guide (§6.2.6), Supabase keepalive/`cron-job.org` & unpause steps (§6.2.5), **§6.2.8 Routine Maintenance Calendar**, and expanded **§6.3 Common Issues & Plain-English Debugging Guide**. |
-| `1.7` | `2026-12-16` | Sayok | Documented running `npx prisma migrate deploy` before `npx prisma db seed` (fixing `P2021: The table public.permissions does not exist` on fresh Supabase DBs), added Windows `railway.cmd` guidance in **§4.3** & **§6.3**, and clarified Supabase `.storage.supabase.co/storage/v1/s3` (`STORAGE_ENDPOINT`) vs `.supabase.co/storage/v1/object/public/...` (`STORAGE_PUBLIC_BASE_URL`) in **§4.2** & **§6.3**. |
+| `1.7` | `2026-12-16` | Sayok | Documented running `npx --no-install prisma migrate deploy` before `npx --no-install prisma db seed` (fixing `P2021: The table public.permissions does not exist` on fresh Supabase DBs), added Windows `railway.cmd` guidance in **§4.3** & **§6.3**, and clarified Supabase `.storage.supabase.co/storage/v1/s3` (`STORAGE_ENDPOINT`) vs `.supabase.co/storage/v1/object/public/...` (`STORAGE_PUBLIC_BASE_URL`) in **§4.2** & **§6.3**. |
 | `1.8` | `2026-12-16` | Sayok | Separated Backblaze B2 private backup buckets into **`bsf-db-backups-preprod`** (Phase 1 Pre-Production) and **`bsf-db-backups-prod`** (Phase 2 Production, isolated bucket + Application Key) across **§4.4–§4.5**, **§5.4**, **§5.7**, **§6.2.6**, **§6.2.8**, and **§6.3**. |
 | `1.9` | `2026-12-17` | Sayok | Added step-by-step manual testing instructions for **Financial Statement Monthly Scheduler (`financial-statement-scheduler.yml`)** and **Financial Email Monthly Dispatcher (`financial-email-scheduler.yml`)** in **§4.5** (Pre-Production checklist), **§5.7** (Production checklist), and **§6.2.7 F** (detailed non-expert `workflow_dispatch` guide), and noted `<PATIENT_NAME>_<PATIENT_ID>_<YYYY-MM>_v1.pdf` naming and UI guardian verification visibility. |
 | `1.10` | `2026-12-17` | Sayok | Aligned **Phase 1** vs **Phase 2** hosting descriptions across [`deploymentPlan.md`](file:///d:/BSF%20Website/docs/deploymentPlan.md) and [`architecturePlan.md`](file:///d:/BSF%20Website/docs/architecturePlan.md): **Vercel** (Frontend) + **Railway** (Backend) apply strictly to **Phase 1 Pre-Production**, while **Phase 2 Production** hosts both Public Frontend (`Next.js`) and Backend + Admin UI (`NestJS`) on the **GoDaddy 1 vCPU / 2 GB RAM VPS** with external Free Asia Managed PostgreSQL and GitHub Actions workers/backups. |
@@ -1204,7 +1208,7 @@ All batch CPU/memory-heavy tasks stay **strictly off the Hostinger KVM 1 VPS**:
 
 #### A. Backblaze B2 Real-API Versioned Deletion & Integrity
 - [ ] **Local PostgreSQL concurrency integration run:** Against a running local `bsf_test_db`, run `npm --prefix apps/backend run test:e2e -- test/integration/admission-archive-concurrency.e2e-spec.ts` and confirm all 6 tests pass (3 HTTP E2E + 3 live `pg.Client` advisory-lock tests that were skipped without Postgres in the sandbox).
-- [ ] **Apply additive webhook migration:** Run `prisma migrate deploy` to apply `20261228000000_add_webhook_events` (`webhook_events` table) in Pre-Production first, then Production during release cutover.
+- [ ] **Apply additive webhook migration:** Run `npx --no-install prisma migrate deploy` to apply `20261228000000_add_webhook_events` (`webhook_events` table) in Pre-Production first, then Production during release cutover.
 - [ ] **Synthetic recovery drill & backup workflows:** Manually trigger `.github/workflows/archive-recovery-drill.yml`, `db-backup.yml`, and `db-restore-drill.yml` against `preprod` (and again against `production` at cutover) with `ALLOW_UNCONFIGURED_WORKFLOW_SKIP` unset/`false`, confirming green completion.
 - [ ] **Key permissions check:** Confirm the dedicated archive B2 application key supports `ListObjectVersions`, `PutObject`, `GetObject`, `HeadObject`, and versioned `DeleteObject` on the target archive bucket **only**.
 - [ ] **Permanent deletion proof:** Archive and then restore one synthetic patient. Inspect the Backblaze B2 bucket with **Show Hidden / Versions** enabled and confirm **0 versions and 0 delete markers** remain for both `.sql.zst.enc` and `.json.enc`. Confirm operation history shows `COMPLETED` / `DELETED_VERIFIED`.

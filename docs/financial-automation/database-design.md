@@ -201,9 +201,9 @@ Separates the logical billing statement (per patient + period + type) from immut
 
 ## 4. Safe Migration & Rollback Strategy (Prisma 7)
 
-1. Generate SQL draft (`npx prisma migrate dev --create-only --name add_financial_automation_pipeline`) and inspect generated SQL + hand-written partial unique indexes & `CHECK` constraints (`currency = 'INR'`, `version_number >= 1`).
+1. Generate SQL draft (`npx --no-install prisma migrate dev --create-only --name add_financial_automation_pipeline`) and inspect generated SQL + hand-written partial unique indexes & `CHECK` constraints (`currency = 'INR'`, `version_number >= 1`).
 2. Validate against disposable local PostgreSQL (`bsf_test_db`), verify existing `apps/backend` test suites pass with zero regressions.
-3. Take an encrypted Step 63 `pg_dump` snapshot of Pre-Production before running `npx prisma migrate deploy`.
+3. Take an encrypted Step 63 `pg_dump` snapshot of Pre-Production before running `npx --no-install prisma migrate deploy`.
 4. Production migration remains strictly **gated behind explicit stakeholder sign-off** (`Phase L`). All new tables/columns are purely additive, so down-migration rollback (if needed prior to cutover) can drop the new tables cleanly without touching `patient_admissions` or `patient_financial_transactions` ledger rows.
 
 ---

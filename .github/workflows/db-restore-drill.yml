@@ -92,7 +92,7 @@ jobs:
         if: steps.check-secrets.outputs.ready == 'true'
         env:
           DATABASE_URL: postgresql://bsf:bsf_drill_password@localhost:5432/bsf_restore_drill
-        run: npm ci --no-audit --no-fund && npx prisma generate
+        run: npm ci --no-audit --no-fund && npx --no-install prisma generate
 
       - name: Verify checksum, decrypt latest backup, restore into ephemeral Postgres and check migrations
         if: steps.check-secrets.outputs.ready == 'true'
@@ -109,4 +109,4 @@ jobs:
           BACKUP_KEY_PREFIX: ${{ vars.BACKUP_KEY_PREFIX || 'backups/postgres' }}
         run: |
           npm run db:restore -- --latest --confirm-target bsf_restore_drill
-          npx prisma migrate status
+          npx --no-install prisma migrate status
