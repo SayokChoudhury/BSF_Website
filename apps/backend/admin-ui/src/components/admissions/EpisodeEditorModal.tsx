@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { ChevronDown, ChevronUp, Save, X } from 'lucide-react';
+import { ArchiveOperationBusyModal } from '@/components/admissions/ArchiveOperationBusyModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,10 @@ import {
   ADMISSION_SECTIONS,
   calculateTotalTreatmentDays,
 } from '@/pages/admissions/AdmissionFieldConfig';
-import type { AdmissionEpisodeView } from '@/types/step42b';
+import type {
+  ActiveArchiveOperationView,
+  AdmissionEpisodeView,
+} from '@/types/step42b';
 
 const TEXTAREA_CLASSES =
   'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15 disabled:cursor-not-allowed disabled:bg-[#F1F5F4]';
@@ -153,6 +157,11 @@ export function EpisodeEditorModal({
   const [snapshotExpanded, setSnapshotExpanded] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [busyState, setBusyState] = React.useState<{
+    open: boolean;
+    retryAfterSeconds: number;
+    activeOperation: ActiveArchiveOperationView | null;
+  }>({ open: false, retryAfterSeconds: 30, activeOperation: null });
 
   React.useEffect(() => {
     if (!open) return;
@@ -307,6 +316,10 @@ export function EpisodeEditorModal({
         : {}),
     };
 
+    await submitPayload(payload);
+  }
+
+  async function submitPayload(payload: Record<string, unknown>) {
     setSaving(true);
     setError(null);
     try {
@@ -324,6 +337,18 @@ export function EpisodeEditorModal({
         );
       }
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        err.status === 409 &&
+        err.code === 'ARCHIVE_OPERATION_BUSY'
+      ) {
+        setBusyState({
+          open: true,
+          retryAfterSeconds: err.retryAfterSeconds ?? 30,
+          activeOperation: err.activeOperation ?? null,
+        });
+        return;
+      }
       setError(
         err instanceof ApiClientError
           ? err.message
@@ -396,7 +421,11 @@ export function EpisodeEditorModal({
           </Button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5 p-5">
+        <form
+          id="episode-editor-form"
+          onSubmit={(e) => void handleSubmit(e)}
+          className="space-y-5 p-5"
+        >
           {error ? <Alert variant="destructive">{error}</Alert> : null}
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -735,6 +764,26 @@ export function EpisodeEditorModal({
           </div>
         </form>
       </div>
+
+      <ArchiveOperationBusyModal
+        open={busyState.open}
+        initialRetryAfterSeconds={busyState.retryAfterSeconds}
+        initialActiveOperation={busyState.activeOperation}
+        onClose={() =>
+          setBusyState({
+            open: false,
+            retryAfterSeconds: 30,
+            activeOperation: null,
+          })
+        }
+        onRetry={async () => {
+          setBusyState((prev) => ({ ...prev, open: false }));
+          const formEl = document.getElementById(
+            'episode-editor-form',
+          ) as HTMLFormElement | null;
+          formEl?.requestSubmit();
+        }}
+      />
     </div>
   );
 }

@@ -942,8 +942,9 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .expect(200);
     expect(afterResyncRes.body.data.episodes).toHaveLength(1);
 
-    // Archived patient: deleting primary ARCHIVED episode is blocked (409),
-    // while deleting a non-archived historical episode succeeds and rebuilds B2 sidecar.
+    // Archived patient: deleting a non-archived historical episode succeeds & rebuilds B2,
+    // AND deleting the primary ARCHIVED episode (when other episodes remain) also succeeds,
+    // promotes the next newest episode as primary, replaces the B2 object pair, and removes the old B2 objects.
     const archEpList = await request(app.getHttpServer())
       .get(`/api/v1/admin/admissions/patients/${archivedPatientId}/episodes`)
       .set('Cookie', sessions.ADMIN.cookies)
@@ -953,18 +954,12 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       hasArchiveRecord: boolean;
       archiveStatus: string | null;
       isHistorical: boolean;
+      admissionDate: string;
     }>;
     const lockedArchEp = archEps.find((e) => e.archiveStatus === 'ARCHIVED');
     const deletableArchHistEp = archEps.find((e) => e.isHistorical && !e.hasArchiveRecord);
     expect(lockedArchEp).toBeDefined();
     expect(deletableArchHistEp).toBeDefined();
-
-    await request(app.getHttpServer())
-      .delete(`/api/v1/admin/admissions/episodes/${lockedArchEp!.id}`)
-      .set('Origin', trustedOrigin)
-      .set('Cookie', sessions.ADMIN.cookies)
-      .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .expect(409);
 
     const beforeCount = archEps.length;
     await request(app.getHttpServer())
@@ -984,5 +979,40 @@ describe('Admission Episodes & Prior History (e2e)', () => {
     expect(rebuiltDossier.body.data.patient.previousTreatmentPeriods).toHaveLength(
       beforeCount - 2,
     );
+
+    // Delete the primary newer ARCHIVED episode -> promotes the remaining episode & replaces B2 pair
+    const keyBeforePrimaryDelete = activeArch.archiveKey;
+    const sidecarBeforePrimaryDelete = activeArch.sidecarKey!;
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${lockedArchEp!.id}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(200);
+
+    const promotedArch = await prisma.patientArchiveIndex.findFirstOrThrow({
+      where: { patientId: archivedPatientId, archiveStatus: AdmissionArchiveStatus.ARCHIVED },
+    });
+    expect(promotedArch.episodeId).not.toBe(lockedArchEp!.id);
+    expect(promotedArch.archiveKey).not.toBe(keyBeforePrimaryDelete);
+    expect(inMemoryB2.has(keyBeforePrimaryDelete)).toBe(false);
+    expect(inMemoryB2.has(sidecarBeforePrimaryDelete)).toBe(false);
+    expect(inMemoryB2.has(promotedArch.archiveKey)).toBe(true);
+
+    const finalArchList = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${archivedPatientId}/episodes`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    expect(finalArchList.body.data.episodes).toHaveLength(1);
+    expect(finalArchList.body.data.episodes[0].episodeSequence).toBe(1);
+    expect(finalArchList.body.data.episodes[0].isHistorical).toBe(false);
+
+    // Deleting the sole remaining episode of an archived patient is blocked (409)
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${String(finalArchList.body.data.episodes[0].id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .expect(409);
   });
 });

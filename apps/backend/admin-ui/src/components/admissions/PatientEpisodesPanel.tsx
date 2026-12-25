@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
+import { ArchiveOperationBusyModal } from '@/components/admissions/ArchiveOperationBusyModal';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -18,25 +19,33 @@ import {
   fetchPatientEpisodes,
   syncPatientEpisodes,
 } from '@/lib/api-client';
-import type { AdmissionEpisodeView } from '@/types/step42b';
+import type {
+  ActiveArchiveOperationView,
+  AdmissionEpisodeView,
+} from '@/types/step42b';
 import { EpisodeEditorModal } from './EpisodeEditorModal';
 
 function canDeleteEpisode(
   ep: AdmissionEpisodeView,
   totalEpisodes: number,
+  isPatientArchived: boolean,
 ): boolean {
-  if (!ep.isHistorical || ep.isCurrentActive || totalEpisodes <= 1) {
+  if (ep.isCurrentActive || totalEpisodes <= 1) {
     return false;
   }
   if (
-    ep.hasArchiveRecord &&
-    (ep.archiveStatus === 'ARCHIVING' ||
-      ep.archiveStatus === 'ARCHIVED' ||
-      ep.archiveStatus === 'RESTORE_PENDING')
+    ep.archiveStatus === 'ARCHIVING' ||
+    ep.archiveStatus === 'RESTORE_PENDING'
   ) {
     return false;
   }
-  return true;
+  if (isPatientArchived) {
+    return true;
+  }
+  if (!ep.isHistorical) {
+    return false;
+  }
+  return !(ep.hasArchiveRecord && ep.archiveStatus === 'ARCHIVED');
 }
 
 interface PatientEpisodesPanelProps {
@@ -70,6 +79,17 @@ export function PatientEpisodesPanel({
   const [deleteTarget, setDeleteTarget] =
     React.useState<AdmissionEpisodeView | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+  const [busyState, setBusyState] = React.useState<{
+    open: boolean;
+    retryAfterSeconds: number;
+    activeOperation: ActiveArchiveOperationView | null;
+    retryTarget: AdmissionEpisodeView | null;
+  }>({
+    open: false,
+    retryAfterSeconds: 30,
+    activeOperation: null,
+    retryTarget: null,
+  });
 
   const loadEpisodes = React.useCallback(async () => {
     setLoading(true);
@@ -115,13 +135,12 @@ export function PatientEpisodesPanel({
     }
   }
 
-  async function handleConfirmDelete() {
-    if (!deleteTarget) return;
+  async function executeDelete(target: AdmissionEpisodeView) {
     setDeleting(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await deleteAdmissionEpisode(deleteTarget.id);
+      const res = await deleteAdmissionEpisode(target.id);
       setDeleteTarget(null);
       await loadEpisodes();
       onEpisodesChanged?.();
@@ -129,6 +148,19 @@ export function PatientEpisodesPanel({
         `Deleted Episode #${res.deletedEpisodeSequence} for "${patientName}" and synchronized all related admission history.`,
       );
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        err.status === 409 &&
+        err.code === 'ARCHIVE_OPERATION_BUSY'
+      ) {
+        setBusyState({
+          open: true,
+          retryAfterSeconds: err.retryAfterSeconds ?? 30,
+          activeOperation: err.activeOperation ?? null,
+          retryTarget: target,
+        });
+        return;
+      }
       setError(
         err instanceof ApiClientError
           ? err.message
@@ -138,6 +170,11 @@ export function PatientEpisodesPanel({
     } finally {
       setDeleting(false);
     }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    await executeDelete(deleteTarget);
   }
 
   return (
@@ -294,7 +331,8 @@ export function PatientEpisodesPanel({
                       </>
                     )}
                   </Button>
-                  {canWrite && canDeleteEpisode(ep, episodes.length) ? (
+                  {canWrite &&
+                  canDeleteEpisode(ep, episodes.length, isPatientArchived) ? (
                     <Button
                       type="button"
                       size="sm"
@@ -360,6 +398,27 @@ export function PatientEpisodesPanel({
           </div>
         ) : null}
       </ExpensiveActionConfirmModal>
+
+      <ArchiveOperationBusyModal
+        open={busyState.open}
+        initialRetryAfterSeconds={busyState.retryAfterSeconds}
+        initialActiveOperation={busyState.activeOperation}
+        onClose={() =>
+          setBusyState({
+            open: false,
+            retryAfterSeconds: 30,
+            activeOperation: null,
+            retryTarget: null,
+          })
+        }
+        onRetry={async () => {
+          const retryEp = busyState.retryTarget;
+          setBusyState((prev) => ({ ...prev, open: false }));
+          if (retryEp) {
+            await executeDelete(retryEp);
+          }
+        }}
+      />
     </Card>
   );
 }
