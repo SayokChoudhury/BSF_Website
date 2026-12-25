@@ -9,8 +9,8 @@
 
 | Layer | Local Dev | Pre-Production (Phase 1) | Production (Phase 2) |
 | :--- | :--- | :--- | :--- |
-| **Frontend** | Next.js `:3000` | Vercel Free | GoDaddy `1 vCPU / 2 GB` VPS (PM2 + Nginx) |
-| **Backend API** | NestJS `:4000` | Railway Free | GoDaddy `1 vCPU / 2 GB` VPS (PM2 + Nginx) |
+| **Frontend** | Next.js `:3000` | Vercel Free | Hostinger KVM 1 `1 vCPU / 4 GB` VPS (PM2 + Nginx) |
+| **Backend API** | NestJS `:4000` | Railway Free | Hostinger KVM 1 `1 vCPU / 4 GB` VPS (PM2 + Nginx) |
 | **Database** | Docker Postgres (`bsf_db`) | Supabase Free Tier (`ap-northeast-1`, `bsf-preprod`) | Separate Free Asia DB (`bsf-prod`, `ap-south-1`/`ap-southeast-1`) |
 | **Media Bucket** | RustFS `bsf-media` | `bsf-preprod-media` (`ap-northeast-1`, Milestone 11) | `bsf-prod-media` (Public CDN media + photos) |
 | **Invoice Bucket (NEW)** | RustFS `bsf-invoices` *(private)* | **`bsf-preprod-invoices` (`ap-northeast-1`, STRICTLY PRIVATE)** | **`bsf-prod-invoices` (STRICTLY PRIVATE)** |

@@ -1,8 +1,9 @@
 /**
- * PM2 Process Profile — Dedicated 1 vCPU / 2 GB RAM Low-Memory VPS Deployment
+ * PM2 Process Profile — Hostinger KVM 1 (1 vCPU / 4 GB RAM) Single-vCPU Production Deployment
  *
  * Uses direct Node entrypoints instead of `npm run start` wrappers to save
- * ~100-140 MB RAM, caps V8 heap size to prevent Linux OOM kills, and binds
+ * ~100-140 MB RAM. Retains conservative V8 heap caps, uses one fork-mode process
+ * per app for the single CPU core, and binds
  * strictly to 127.0.0.1 behind Nginx.
  */
 module.exports = {

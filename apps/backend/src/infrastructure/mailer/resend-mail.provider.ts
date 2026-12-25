@@ -9,7 +9,7 @@ import type {
 
 /**
  * Sends transactional email over HTTPS using the official Resend Node.js SDK.
- * Does not depend on SMTP ports (compatible with Railway Free/Hobby and GoDaddy VPS).
+ * Does not depend on SMTP ports (compatible with Railway Free/Hobby and self-managed VPS hosts, including Hostinger).
  */
 @Injectable()
 export class ResendMailProvider implements MailTransportProvider {
@@ -31,10 +31,10 @@ export class ResendMailProvider implements MailTransportProvider {
     const attachments =
       message.attachments && message.attachments.length > 0
         ? message.attachments.map((att) => ({
-            filename: att.filename,
-            content: att.content,
-            contentType: att.contentType,
-          }))
+          filename: att.filename,
+          content: att.content,
+          contentType: att.contentType,
+        }))
         : undefined;
 
     const payload = {
@@ -49,8 +49,8 @@ export class ResendMailProvider implements MailTransportProvider {
 
     const { data, error } = message.idempotencyKey
       ? await this.client.emails.send(payload, {
-          idempotencyKey: message.idempotencyKey,
-        })
+        idempotencyKey: message.idempotencyKey,
+      })
       : await this.client.emails.send(payload);
 
     if (error) {

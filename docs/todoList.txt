@@ -369,7 +369,7 @@ Summary of the 2 Gated Deployment Phases:
     Railway + Separate Free Asia Managed PostgreSQL (`bsf-preprod` on Supabase /
     Prisma Postgres, No Card) + Pre-Prod S3 Object Storage & Resend HTTPS Email API.
     (Requires Phase 1 Checklist & Stakeholder Sign-Off before Phase 2.)
-  - Phase 2 (Production): GoDaddy Virtual Private Server (Ubuntu LTS + Nginx +
+  - Phase 2 (Production): Hostinger KVM 1 VPS (1 vCPU / 4 GB RAM / 50 GB NVMe; Ubuntu LTS + Nginx +
     Let's Encrypt SSL + PM2 for Apps Only) + Separate Production Free Asia
     Managed PostgreSQL (`bsf-prod` on Supabase / Prisma Postgres, No Card) +
     Prod Media Storage + GitHub Actions Backups to Private Backblaze B2.
@@ -394,11 +394,10 @@ Summary of the 2 Gated Deployment Phases:
     Gate in docs/deploymentPlan.md Section 4.5 before starting Phase 2.
 
 --------------------------------------------------------------------------------
-3.2 PHASE 2 — PRODUCTION DEPLOYMENT (GODADDY VPS — AFTER PHASE 1 SIGN-OFF)
+3.2 PHASE 2 — PRODUCTION DEPLOYMENT (HOSTINGER KVM 1 VPS — AFTER PHASE 1 SIGN-OFF)
 --------------------------------------------------------------------------------
-[ ] Step 2.1: Configure GoDaddy DNS A/TXT records (@, www, admin, SPF/DKIM/DMARC).
-[ ] Step 2.2: Harden GoDaddy Ubuntu VPS (deploy user, UFW 22/80/443 only,
-    Node.js LTS, Nginx, Certbot, PM2).
+[ ] Step 2.1: Point authoritative DNS A/CNAME records (@, www, admin) to Hostinger; update SPF/DKIM/DMARC at the authoritative DNS provider (GoDaddy only if its nameservers remain active).
+[ ] Step 2.2: Provision and harden Hostinger KVM 1 (1 vCPU / 4 GB RAM / 50 GB NVMe; India location if available), Ubuntu LTS, deploy user, UFW 22/80/443 only, Node.js LTS, Nginx, Certbot, and PM2; optionally configure 2 GB emergency swap.
 [ ] Step 2.3: Provision dedicated Production Free Asia Managed PostgreSQL (`bsf-prod`
     on Supabase Free Tier IPv4 Session Pooler `:5432` or Prisma Postgres, No Card —
     never on VPS) + Production media bucket (`bsf-prod-media`).

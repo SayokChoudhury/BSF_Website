@@ -160,7 +160,7 @@ const envBaseSchema = z.object({
     .string()
     .min(12, 'INITIAL_SUPER_ADMIN_PASSWORD must be at least 12 characters long'),
 
-  // Low-Memory / Reverse-Proxy Runtime Tuning (safe defaults for 1 vCPU / 2 GB VPS)
+  // Single-vCPU / Reverse-Proxy Runtime Tuning (conservative defaults for Hostinger KVM 1: 1 vCPU / 4 GB RAM)
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   PG_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
   SHARP_MEMORY_CACHE_MB: z.coerce.number().int().min(0).max(256).default(20),

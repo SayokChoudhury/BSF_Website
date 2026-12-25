@@ -1,5 +1,7 @@
 # Phase 0 Discovery Report — Financial Statement Generation, Background Processing & Automated Email Delivery
 
+> **Current production hosting amendment (2026-12-24):** This discovery report records the original Phase 0 baseline and preserves its historical findings. The production VPS target has since been changed from GoDaddy 1 vCPU / 2 GB RAM to **Hostinger KVM 1 (1 vCPU / 4 GB RAM / 50 GB NVMe)**. This does not change the report's off-VPS worker architecture: Playwright/Chromium PDF rendering and bulk email dispatch remain on GitHub Actions; PostgreSQL and object storage remain external.
+
 **Status:** Historical Phase 0 Baseline (`2026-12-15`) — **Milestones 1–10 Subsequently Implemented (`commit f0f0861`); See Section 7 for `2026-12-22` Reconciliation Sync**  
 **Target Repository:** `d:\BSF Website` (`BSF Website`)  
 **Discovery Date:** 2026-12-15 (Synchronised 2026-12-22)  
@@ -27,7 +29,7 @@
 ## 2. Existing Architecture & Relevant Modules
 
 ### 2.1 Verified Technology Stack (`apps/backend/package.json` & Repo)
-- **Monorepo Layout:** `apps/frontend` (Next.js 16 + React 19, Vercel / VPS) and `apps/backend` (NestJS `12.0.1`, TypeScript `6.0.2` ESM `.js` relative imports, bundled React/Vite Admin SPA at `/admin`, Railway / GoDaddy `1 vCPU / 2 GB RAM` VPS).
+- **Monorepo Layout:** `apps/frontend` (Next.js 16 + React 19, Vercel / VPS) and `apps/backend` (NestJS `12.0.1`, TypeScript `6.0.2` ESM `.js` relative imports, bundled React/Vite Admin SPA at `/admin`, Railway / Hostinger KVM 1 (current production target: 1 vCPU / 4 GB RAM / 50 GB NVMe; prior GoDaddy baseline superseded).
 - **ORM & DB:** Prisma `7.10.1` (`prisma`, `@prisma/client`, `@prisma/adapter-pg`, `pg@^8.23.1`), `prisma.config.ts` using `process.env.DIRECT_URL?.trim() || env('DATABASE_URL')`.
 - **Storage & Image:** `@aws-sdk/client-s3@^3.1182.0`, `sharp@^0.35.6`, `file-type@^22.3.0`.
 - **Email:** `resend@^6.43.0`, `nodemailer@^10.6.2`.

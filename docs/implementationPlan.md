@@ -3,7 +3,7 @@
 
 | Document Info | Details |
 | :--- | :--- |
-| **Version** | 1.12 |
+| **Version** | 1.13 |
 | **Based On** | [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md), [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt) |
 | **Total Steps** | 64 Core Steps (`Stages 0–9` + `Steps 62–64`) + **Step 42B** (`Implemented`) + **Expansion Roadmap (`Phases B–J` Implemented & Locally Verified; `Phase K` Active; `Phase L` Pending Pre-Prod Sign-Off)** |
 | **Audience** | Written in plain English so someone new to coding can understand, track, or execute one small step at a time |
@@ -785,11 +785,11 @@
 
 # STAGE 9: CI/CD, DEPLOYMENT & PRODUCTION GO-LIVE
 
-> **Note on Step 42B:** [Step 42B](#step-42b--internal-admin-portal-admissions-and-patient-finance--implemented) is already implemented inside `apps/backend` using additive database tables (`patient_admissions`, `patient_financial_transactions`) and deploys cleanly alongside `apps/backend` in Phase 1 (Vercel + Railway) and Phase 2 (GoDaddy VPS) without touching `apps/frontend`.
+> **Note on Step 42B:** [Step 42B](#step-42b--internal-admin-portal-admissions-and-patient-finance--implemented) is already implemented inside `apps/backend` using additive database tables (`patient_admissions`, `patient_financial_transactions`) and deploys cleanly alongside `apps/backend` in Phase 1 (Vercel + Railway) and Phase 2 (Hostinger KVM 1 VPS) without touching `apps/frontend`.
 
 > **ISOLATED DEPLOYMENT SPECIFICATION:** All detailed, step-by-step deployment instructions have been isolated into the living document **[deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md)**, structured into two gated phases:
 > 1. **Phase 1 — Pre-Production:** Frontend on **Vercel** + Backend/Admin UI/PostgreSQL on **Railway** (ending in stakeholder verification & sign-off).
-> 2. **Phase 2 — Production:** Full production rollout on **GoDaddy Virtual Private Server (VPS)** after Phase 1 sign-off.
+> 2. **Phase 2 — Production:** Full production rollout on **Hostinger KVM 1 Virtual Private Server (VPS)** after Phase 1 sign-off.
 
 ### Step 57 — Create Independent CI Workflows for Frontend & Backend
 - **Goal:** Automatically check code quality and run tests whenever code changes in either `apps/frontend` or `apps/backend`, without forcing the other app to rebuild.
@@ -803,14 +803,14 @@
 ---
 
 ### Steps 58–61 — Execute the Two-Phase Deployment Plan (`docs/deploymentPlan.md`)
-- **Goal:** Safely launch and verify the platform in Pre-Production first, obtain stakeholder sign-off, and then deploy to Production on GoDaddy VPS.
+- **Goal:** Safely launch and verify the platform in Pre-Production first, obtain stakeholder sign-off, and then deploy to Production on Hostinger KVM 1 VPS.
 - **Depends On:** Step 57 and Stage 8 verification.
 - **Files Touched:** [deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md), [context.md](file:///d:/BSF%20Website/docs/context.md)
 - **Milestones (follow full instructions in [deploymentPlan.md](file:///d:/BSF%20Website/docs/deploymentPlan.md)):**
   - **Step 58 (Pre-Prod Infra):** Provision Pre-Production Object Storage (`bsf-preprod-media` + private `bsf-preprod-invoices` in `ap-northeast-1`), **Resend HTTPS Email API** (`MAIL_PROVIDER=resend` + `RESEND_API_KEY` + `onboarding@resend.dev`), and an isolated **Pre-Production** Free Managed PostgreSQL project (`bsf-preprod` on Supabase Free Tier **`ap-northeast-1`** via IPv4 Session Pooler `:5432`, or Prisma Postgres `ap-southeast-1` — no credit card required; `deploymentPlan.md` §4.2–§4.3).
   - **Step 59 (Pre-Prod Backend):** Deploy `apps/backend` (API + Admin UI) to **Railway** connected to the separate Phase 1 Managed PostgreSQL (`DATABASE_URL` + optional `DIRECT_URL`), run `prisma migrate deploy` and one-time `prisma db seed`, and rotate Super Admin credentials (`deploymentPlan.md` §4.3).
   - **Step 60 (Pre-Prod Frontend + Sign-Off):** Deploy `apps/frontend` to **Vercel**, cross-link CORS/revalidation URLs, complete the Phase 1 Verification Checklist, and record Stakeholder Sign-Off (`deploymentPlan.md` §4.4–§4.5).
-  - **Step 61 (Production VPS Go-Live & Handover):** Provision & harden the **GoDaddy VPS** (apps only — zero local Postgres), provision a separate **Production** Free Asia Managed PostgreSQL project (`bsf-prod`, no card), configure DNS, PM2, Nginx, Let's Encrypt SSL, Production Storage, replace `[PLACEHOLDER]` copy (`INF-01`–`INF-05`), verify backup/rollback drills, and update [context.md](file:///d:/BSF%20Website/docs/context.md) (`deploymentPlan.md` §5).
+  - **Step 61 (Production VPS Go-Live & Handover):** Provision & harden **Hostinger KVM 1 (1 vCPU / 4 GB RAM / 50 GB NVMe; India location if available)** for the apps only (zero local PostgreSQL; sequential builds and controlled archive batches because CPU remains 1 vCPU), provision a separate **Production** Free Asia Managed PostgreSQL project (`bsf-prod`, no card), configure DNS, PM2, Nginx, Let's Encrypt SSL, Production Storage, replace `[PLACEHOLDER]` copy (`INF-01`–`INF-05`), verify backup/rollback drills, and update [context.md](file:///d:/BSF%20Website/docs/context.md) (`deploymentPlan.md` §5).
 
 ---
 
@@ -831,7 +831,7 @@
 ---
 
 ### Step 63 — Free-Cost, No-Credit-Card Encrypted Database Backup & Restore Service (Implemented — Pending Live B2 Secrets & Test Run)
-- **Goal:** Provide automated, PII-safe, encrypted PostgreSQL backups and tested restore tooling on **100% free, no-credit-card infrastructure** (GitHub Actions running `pg_dump` against the separate Asia Managed PostgreSQL DB -> private **Backblaze B2** bucket `10 GB` always-free, no credit card required; with private Supabase Storage `1 GB` free or GitHub Actions artifacts `500 MB` free as zero-card alternatives), keeping zero backup CPU/RAM load on the GoDaddy VPS while protecting CMS, enquiries, and Step 42B `patient_admissions` / `patient_financial_transactions` records.
+- **Goal:** Provide automated, PII-safe, encrypted PostgreSQL backups and tested restore tooling on **100% free, no-credit-card infrastructure** (GitHub Actions running `pg_dump` against the separate Asia Managed PostgreSQL DB -> private **Backblaze B2** bucket `10 GB` always-free, no credit card required; with private Supabase Storage `1 GB` free or GitHub Actions artifacts `500 MB` free as zero-card alternatives), keeping zero backup CPU/RAM load on the Hostinger KVM 1 VPS while protecting CMS, enquiries, and Step 42B `patient_admissions` / `patient_financial_transactions` records.
 - **Depends On:** Step 25 (S3 SDK setup), Step 58–61 (for live cloud secrets).
 - **Implemented Files:**
   - `apps/backend/src/config/backup-env.ts` & `apps/backend/.env.example` (Zod validation for `BACKUP_DATABASE_URL` / `DIRECT_URL` / `DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_*`, `BACKUP_RETENTION_*`, `PG_DUMP_BIN`, `PG_RESTORE_BIN`)
@@ -844,7 +844,7 @@
   - `.github/workflows/db-backup.yml` & `.github/workflows/db-restore-drill.yml`
 - **Security & Low-Memory Safeguards:**
   - Zero unencrypted `.sql`/`.dump` files leave the host or enter object storage.
-  - Streaming cipher/decipher prevents V8 heap spikes on `1 vCPU / 2 GB RAM` VPS.
+  - Streaming cipher/decipher prevents V8 heap spikes on `1 vCPU / 4 GB RAM` VPS.
   - Destructive `db:restore` remains CLI/CI-only (no public or web-exposed restore endpoint).
 - **How to Check It Works:** Run `npm run db:backup`, inspect `.dump.enc` + `.meta.json` in the private Backblaze B2 bucket, and run `.github/workflows/db-restore-drill.yml` to verify decryption, `pg_restore`, and `prisma migrate status` pass cleanly.
 
@@ -951,7 +951,7 @@
 
 ### Phase L — Production Release Readiness & Sign-Off
 - **Depends On:** Phase K green on Pre-Production + signed checklist.
-- **Scope:** Verify isolated Prod secrets, Supabase `bsf-prod` plan quotas (`#9`), encryption keys (`BACKUP_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`), `bsf-db-backups-prod` (max 5) & `bsf-patient-admission-archive-prod`, monitoring alerts, GoDaddy `1 vCPU / 2 GB` VPS off-VPS worker isolation, and final stakeholder go-live sign-off.
+- **Scope:** Verify isolated Prod secrets, Supabase `bsf-prod` plan quotas (`#9`), encryption keys (`BACKUP_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_ENCRYPTION_KEY`), `bsf-db-backups-prod` (max 5) & `bsf-patient-admission-archive-prod`, monitoring alerts, Hostinger KVM 1 `1 vCPU / 4 GB` VPS off-VPS worker isolation; single-vCPU builds and archive operations must be controlled/sequential, and final stakeholder go-live sign-off.
 
 ---
 

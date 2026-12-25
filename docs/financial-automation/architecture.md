@@ -7,7 +7,7 @@
 
 ## 1. Architectural Principles
 
-1. **VPS Protection (`1 vCPU / 2 GB RAM`):** The GoDaddy Production VPS (and Railway Phase 1 host) **never** launches headless Chromium, generates multi-page PDFs for batch runs, or processes bulk outbound email loops.
+1. **VPS Protection (`1 vCPU / 4 GB RAM`, single vCPU):** The Hostinger KVM 1 Production VPS (and Railway Phase 1 host) **never** launches headless Chromium, generates multi-page PDFs for batch runs, or processes bulk outbound email loops.
 2. **Off-VPS Execution (`GitHub Actions` Free Linux Runners):** Heavy Playwright/Chromium HTML-to-PDF rendering and sequential batch dispatches run cleanly inside GitHub-hosted Ubuntu runners (`~2 CPU / 7–8 GB RAM`, `CONCURRENCY=1`).
 3. **Single Source of Truth in PostgreSQL:** Durable job state (`FOR UPDATE SKIP LOCKED`), financial transaction ledger (`patient_financial_transactions`), statement versions (`patient_statements` / `patient_statement_versions`), guardian verification, and email campaign logs all live in PostgreSQL. No Redis/RabbitMQ is introduced.
 4. **Extend Existing NestJS Modules:** All worker logic reuses NestJS DI services (`PrismaService`, `FinanceService`, `StorageModule`, `MailerModule`, `AuditLogsService`) via an isolated CLI worker entrypoint (`apps/backend/src/workers/worker-main.ts` using `NestFactory.createApplicationContext`), **without** starting the Express HTTP server.
@@ -20,7 +20,7 @@
 ```mermaid
 flowchart TB
     Admin["Authorised Admin (/admin Finance Section)"]
-    BE["NestJS API (GoDaddy 2GB VPS / Railway Pre-Prod)"]
+    BE["NestJS API (Hostinger KVM 1: 1 vCPU / 4 GB RAM / Railway Pre-Prod)"]
     PG[("Managed PostgreSQL (Supabase Asia / Pre-Prod & Prod)")]
     GHA_Sched["GitHub Actions 1st-of-Month Scheduler (10:30 AM / 12:00 PM IST)"]
     GHA_Work["GitHub Actions Worker Runner (2 vCPU / 8 GB RAM, CONCURRENCY=1)"]
@@ -53,7 +53,7 @@ flowchart TB
 
 | Component | Host | Responsibilities | Explicitly Prohibited |
 | :--- | :--- | :--- | :--- |
-| **`apps/backend` HTTP API** | GoDaddy VPS / Railway | Auth/RBAC, Finance ledger CRUD, Guardian verification API, Batch/Campaign creation, GitHub `workflow_dispatch` trigger, Presigned URL minting, Delivery & Audit log queries | Running Chromium PDF renders, writing PDFs to VPS disk, exposing `GITHUB_TOKEN` or S3 keys |
+| **`apps/backend` HTTP API** | Hostinger KVM 1 VPS / Railway | Auth/RBAC, Finance ledger CRUD, Guardian verification API, Batch/Campaign creation, GitHub `workflow_dispatch` trigger, Presigned URL minting, Delivery & Audit log queries | Running Chromium PDF renders, writing PDFs to VPS disk, exposing `GITHUB_TOKEN` or S3 keys |
 | **`apps/backend/src/workers/`** | GitHub Actions (`ubuntu-latest`) | Standalone NestJS DI application context (`worker-main.ts`): claim `StatementJob` / `EmailDeliveryJob` via `SKIP LOCKED`, compute billing snapshot, render `SF-REP-04` PDF (`CONCURRENCY=1`), SHA-256 checksum, upload to private Supabase S3, `HeadObject` verify, cleanup `/tmp`, execute email sends & reconcile locks | Starting HTTP listener, logging patient names/amounts/emails to console, uploading PDFs as GitHub Artifacts |
 | **`apps/backend/admin-ui`** | `/admin` SPA | Financial Records + sub-navigation: Monthly Statements, Invoice Batches, Email Campaigns, Delivery Logs, Guardian Email Verification & Statement Settings | Storing S3 keys, generating authoritative official statements client-side, trusting UI-only permission checks |
 | **PostgreSQL** | Managed Asia DB | Ledger, immutable statement snapshots & versions, durable job queue, email campaign/recipient audit snapshots | Keeping transactions open during Playwright or HTTP calls |

@@ -96,7 +96,7 @@ flowchart LR
 | **Media & Email** | Sharp, file-type, AWS S3 SDK, Resend SDK, Nodemailer (optional SMTP) | Image sanitisation/optimisation, object storage adapter, HTTPS & SMTP transactional email |
 | **Security & Logging** | Argon2id, Helmet, Pino | Password hashing, DB-backed sessions, CSRF guards, PII-redacting JSON logs |
 | **Testing & QA** | Vitest, Supertest, Playwright, Axe | Unit, API/RBAC integration, end-to-end journeys, WCAG accessibility checks |
-| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), GoDaddy VPS (Prod Frontend + Backend + Admin UI), Separate Free Asia Managed PostgreSQL (Supabase / Prisma Postgres, No Card), Backblaze B2 (`bsf-db-backups-*` Encrypted Backups), Supabase Storage / R2 (Media & Private `bsf-*-invoices`), GitHub Actions (CI, Keepalive, Off-VPS Playwright PDF & Email Workers), Docker Compose | Two-phase rollout (Pre-Production sign-off before Production VPS) with separate off-VPS Asia PostgreSQL & zero-cost GitHub Actions workers/backups |
+| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), Hostinger KVM 1 VPS (Prod Frontend + Backend + Admin UI; 1 vCPU / 4 GB RAM / 50 GB NVMe), Separate Free Asia Managed PostgreSQL (Supabase / Prisma Postgres, No Card), Backblaze B2 (`bsf-db-backups-*` Encrypted Backups), Supabase Storage / R2 (Media & Private `bsf-*-invoices`), GitHub Actions (CI, Keepalive, Off-VPS Playwright PDF & Email Workers), Docker Compose | Two-phase rollout (Pre-Production sign-off before Production Hostinger KVM 1 VPS) with separate off-VPS Asia PostgreSQL & zero-cost GitHub Actions workers/backups |
 
 ---
 
@@ -158,7 +158,7 @@ BSF Website/
 ├── .github/workflows/     # CI (frontend/backend), DB keepalive/backup(5+1)/restore-drill, financial schedulers & workers, storage monitor, retention & archive workflows
 ├── .gitattributes         # Cross-platform LF normalization (Windows/Linux/macOS consistent Git diffs)
 ├── .editorconfig          # Consistent editor indentation & LF defaults
-├── ecosystem.config.cjs   # GoDaddy VPS PM2 process definitions (bsf-frontend + bsf-backend)
+├── ecosystem.config.cjs   # Hostinger KVM 1 VPS PM2 process definitions (bsf-frontend + bsf-backend)
 └── docker-compose.dev.yml # Local PostgreSQL, S3-compatible object storage (RustFS), and Mailpit SMTP stack
 ```
 
@@ -177,7 +177,7 @@ The platform follows a staged, phase-gated engineering roadmap:
   - **Ops Resilience & Local QA Suites (`Steps 54–57`, `62–63`, `Phase K` Local):** Automated unit (`36/36` backend, `7/7` frontend), integration E2E (`26/26` backend, `111` tests), Playwright/Axe accessibility baseline, path-filtered CI pipelines, DB keepalive workflow, and AES-256-GCM Backblaze B2 encrypted backup (`5 daily + 1 monthly` retention) & ephemeral restore drill workflows (`bsf-db-backups-preprod` / `bsf-db-backups-prod`).
 - **Next / Launch & Rollout Track (`Steps 58–61`, `Step 64 Milestones 11–12`, `Phases K–L`):**
   - **Phase 1 Pre-Production Verification (`Phase K` Active):** `apps/frontend` (`https://bsf-website-woad.vercel.app/`) + `apps/backend` (`https://bsf-api-preprod.up.railway.app/`) + Pre-Prod Supabase Postgres (`ap-northeast-1`) + Backblaze B2 (`bsf-db-backups-preprod` & `bsf-patient-admission-archive-preprod`) + GitHub `preprod` environment workflows (apply `20261223000000` migration, run `migrate:patient-photos`, execute `DRY_RUN=true` checks, and run `apps/frontend` Playwright checks).
-  - **Phase 2 Production Go-Live (`Phase L`, Sign-Off Gated):** Provision & harden the GoDaddy VPS (`apps/frontend` + `apps/backend` via PM2 & Nginx SSL), switch to Production Supabase Postgres & `bsf-*-prod` buckets, verify live Supabase usage thresholds (`#9`), replace `[PLACEHOLDER]` copy with verified foundation records, and run production launch checks (`Milestone 12`).
+  - **Phase 2 Production Go-Live (`Phase L`, Sign-Off Gated):** Provision & harden the Hostinger KVM 1 VPS (`apps/frontend` + `apps/backend` via PM2 & Nginx SSL), switch to Production Supabase Postgres & `bsf-*-prod` buckets, verify live Supabase usage thresholds (`#9`), replace `[PLACEHOLDER]` copy with verified foundation records, and run production launch checks (`Milestone 12`).
 - **Future Expansion Hooks (Phase 2+):**
   - Designed to cleanly accommodate bilingual (Bengali/English) CMS content, WhatsApp Business API notifications, volunteer/appointment workflows, and verified donation payment integration.
 
@@ -191,7 +191,7 @@ Detailed specifications and planning records are maintained in the `docs/` direc
 - [Project Context](docs/context.md) — Living record of confirmed architectural decisions (`DEC-01`–`DEC-09`), locked expansion decisions (`#1–#11`), placeholder rules (`INF-01`–`INF-05`), and progress log (`v1.73`).
 - [Architecture Plan](docs/architecturePlan.md) — Detailed system design, database architecture, API conventions, security matrix, and testing/operations blueprint.
 - [Implementation Plan](docs/implementationPlan.md) — Staged, step-by-step build tracker across all 10 stages (including Step 42B).
-- [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production Frontend + Backend on GoDaddy VPS + external Free Asia PostgreSQL + Backblaze B2 backups).
+- [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production Frontend + Backend on Hostinger KVM 1 VPS + external Free Asia PostgreSQL + Backblaze B2 backups).
 - [Financial Automation Specification Pack](docs/financial-automation/discovery-report.md) — 12-document architecture, DB schema, calculation rules (`Option A`), PDF rendering, worker queue, GitHub Actions, Resend email, security, testing, and runbook pack (`Step 64`).
 - [Edge Cases & Fixes Log](docs/edgeCases.md) — Catalogued edge-case hardening and UI/API resolution history.
 - [Project To-Do List](docs/todoList.txt) — Admin portal expansion requirements (`PART 0`) and QA, CI/CD, deployment, and handover checklist.

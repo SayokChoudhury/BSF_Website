@@ -10,13 +10,15 @@
 | :--- | :--- |
 | **Project Name** | Bolpur Shanti Foundation Digital Platform |
 | **Organisation** | Bolpur Shanti Foundation (Estd. 2018 — Bolpur, Birbhum, West Bengal, India) |
-| **Deployment Strategy** | **2-Phase Rollout:** Phase 1 Pre-Production (Vercel + Railway) → Sign-Off → Phase 2 Production (GoDaddy VPS) |
+| **Deployment Strategy** | **2-Phase Rollout:** Phase 1 Pre-Production (Vercel + Railway) → Sign-Off → Phase 2 Production (Hostinger KVM 1 VPS) |
 | **Phase 1 Status** | `[~] Pre-Production Deployed & Phase K Verification Active` (`https://bsf-website-woad.vercel.app/` Frontend, `https://bsf-api-preprod.up.railway.app/` Backend + Admin UI, Supabase `ap-northeast-1`, Backblaze B2 `bsf-db-backups-preprod` + `bsf-patient-admission-archive-preprod`; Phases B–J implemented & local E2E passed `26/26`) |
 | **Phase 1 Sign-Off** | `[ ] Pending Live Pre-Prod Migration, DRY_RUN Workflows & Stakeholder Approval` |
-| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: GoDaddy 1 vCPU / 2 GB RAM VPS for Frontend + Backend + Admin UI + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups, Quotas & Archives) |
-| **Document Version** | `1.21` |
-| **Last Updated** | `2026-12-23` |
+| **Phase 2 Status** | `[ ] Locked Until Phase 1 Sign-Off` (Production: Hostinger KVM 1 VPS (1 vCPU / 4 GB RAM / 50 GB NVMe / 4 TB bandwidth) for Frontend + Backend + Admin UI + Separate Free Asia Managed PostgreSQL + GitHub Actions Backups, Quotas & Archives) |
+| **Document Version** | `1.22` |
+| **Last Updated** | `2026-12-24` |
 | **Source Specifications** | [problemStatement.txt](file:///d:/BSF%20Website/docs/problemStatement.txt), [context.md](file:///d:/BSF%20Website/docs/context.md), [architecturePlan.md](file:///d:/BSF%20Website/docs/architecturePlan.md), [implementationPlan.md](file:///d:/BSF%20Website/docs/implementationPlan.md), [todoList.txt](file:///d:/BSF%20Website/docs/todoList.txt) |
+
+> **Production hosting decision (2026-12-24):** Production is targeted at **Hostinger KVM 1 (1 vCPU / 4 GB RAM / 50 GB NVMe)**, not GoDaddy VPS. GoDaddy may remain the domain registrar/DNS provider only if its nameservers remain authoritative. The application architecture, managed PostgreSQL, Supabase Storage, Backblaze B2, Resend, and GitHub Actions workers remain provider-independent.
 
 ---
 
@@ -34,8 +36,8 @@ This project is split into **two independent applications** inside one folder (`
 
 - **Phase 1 — Pre-Production (Vercel + Railway):**
   We deploy first to cloud platforms (**Vercel** for the Public Website, **Railway** for the Backend + Admin Portal, and a **separate free Asia Managed PostgreSQL** service for the database). These platforms handle HTTPS certificates, Node.js runtime, and deployments automatically in minutes so the foundation team can review the live site, test enquiry workflows, upload media, and replace `[PLACEHOLDER]` text safely before public launch.
-- **Phase 2 — Production (GoDaddy Virtual Private Server):**
-  Only **after Phase 1 is verified and signed off**, we deploy the final production system onto a **GoDaddy VPS** using the foundation's official domain (`https://<foundation-domain>`) and admin subdomain (`https://admin.<foundation-domain>`), with automated HTTPS (Let's Encrypt SSL), firewall rules, process monitoring, and tested backups.
+- **Phase 2 — Production (Hostinger KVM 1 Virtual Private Server):**
+  Only **after Phase 1 is verified and signed off**, we deploy the final production system onto a **Hostinger KVM 1 VPS** using the foundation's official domain (`https://<foundation-domain>`) and admin subdomain (`https://admin.<foundation-domain>`), with automated HTTPS (Let's Encrypt SSL), firewall rules, process monitoring, and tested backups.
 
 ---
 
@@ -54,7 +56,7 @@ This project is split into **two independent applications** inside one folder (`
 
 ## 3. SHARED PRE-DEPLOYMENT GATES (COMPLETE BEFORE PHASE 1 & PHASE 2)
 
-Before deploying to either Vercel/Railway or GoDaddy VPS, verify every item below:
+Before deploying to either Vercel/Railway or Hostinger KVM 1 VPS, verify every item below:
 
 ### 3.1 Code, Testing & Security Gate (Stage 8)
 - [ ] All backend unit and PostgreSQL integration tests pass (`npm test` and `npm run test:e2e` inside `apps/backend`).
@@ -65,8 +67,8 @@ Before deploying to either Vercel/Railway or GoDaddy VPS, verify every item belo
 - [ ] **Core Platform & Step 42B Scope Confirmed:** Core public website + Admin CMS/Enquiries + Step 42B Admissions & Patient Finance modules ([todoList.txt PART 0](file:///d:/BSF%20Website/docs/todoList.txt)) are implemented in `apps/backend` and deploy cleanly across Phase 1 and Phase 2.
 
 ### 3.2 Pre-Deploy Application Readiness Notes (Verify in Code Before Deploying)
-1. **Reverse Proxy IP Forwarding (`trust proxy`):** Both Railway (Phase 1) and Nginx on GoDaddy VPS (Phase 2) act as reverse proxies in front of NestJS (`apps/backend/src/main.ts`). `main.ts` enables Express `trust proxy` (`TRUST_PROXY_HOPS=1` by default) so IP rate-limiting and audit log IPs record the visitor's real IP rather than `127.0.0.1`.
-2. **Low-Memory VPS Tuning Built Into the Codebase:** `apps/backend` caps `PrismaPg` pool size (`PG_POOL_MAX=5`) and `sharp` libvips memory/threads (`SHARP_MEMORY_CACHE_MB=20`, `SHARP_CONCURRENCY=1`), `ecosystem.config.cjs` caps both PM2 Node heaps (`--max-old-space-size=384`, `max_memory_restart: '420M'`), and `apps/frontend/next.config.ts` supports `NEXT_IMAGE_UNOPTIMIZED=true` to avoid CPU/RAM spikes on `1 vCPU / 2 GB RAM` hosts.
+1. **Reverse Proxy IP Forwarding (`trust proxy`):** Both Railway (Phase 1) and Nginx on Hostinger KVM 1 VPS (Phase 2) act as reverse proxies in front of NestJS (`apps/backend/src/main.ts`). `main.ts` enables Express `trust proxy` (`TRUST_PROXY_HOPS=1` by default) so IP rate-limiting and audit log IPs record the visitor's real IP rather than `127.0.0.1`.
+2. **Low-Memory VPS Tuning Built Into the Codebase:** `apps/backend` caps `PrismaPg` pool size (`PG_POOL_MAX=5`) and `sharp` libvips memory/threads (`SHARP_MEMORY_CACHE_MB=20`, `SHARP_CONCURRENCY=1`), `ecosystem.config.cjs` caps both PM2 Node heaps (`--max-old-space-size=384`, `max_memory_restart: '420M'`), and `apps/frontend/next.config.ts` supports `NEXT_IMAGE_UNOPTIMIZED=true` to avoid CPU/RAM spikes on `1 vCPU / 4 GB RAM` hosts.
 3. **`INITIAL_SUPER_ADMIN_PASSWORD` Startup Check:** `apps/backend/src/config/env.schema.ts` requires `INITIAL_SUPER_ADMIN_PASSWORD` (minimum 12 characters) on server boot. After you run `npx prisma db seed` once and change the Super Admin password inside `/admin`, keep a non-functional placeholder value (never used after seeding) in that env var unless you also make it optional in `env.schema.ts` — deleting it would trigger `[Startup Blocked]` on restart.
 4. **Custom Storage Domain in Next.js (`next.config.ts`):** `apps/frontend/next.config.ts` already allows `*.r2.dev` and `*.supabase.co` public image URLs. If you connect a custom media CDN domain (e.g., `https://media.bolpurshantifoundation.org`), set `NEXT_PUBLIC_STORAGE_BASE_URL` in the frontend environment so Next.js `<Image>` displays and optimises images from that domain.
 
@@ -83,7 +85,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ## 4. PHASE 1: PRE-PRODUCTION DEPLOYMENT (VERCEL + RAILWAY)
 
-> **Goal:** Run a real, HTTPS-secured pre-production environment in the cloud so stakeholders can test every public page, submit test enquiries, review CMS workflows, and replace placeholders before paying for or cutting over to the GoDaddy production server.
+> **Goal:** Run a real, HTTPS-secured pre-production environment in the cloud so stakeholders can test every public page, submit test enquiries, review CMS workflows, and replace placeholders before paying for or cutting over to the Hostinger KVM 1 production server.
 
 ### 4.1 Phase 1 Architecture Diagram
 
@@ -329,7 +331,7 @@ flowchart LR
 
 ### 4.5 Step 1.4 — Phase 1 Verification Checklist & Sign-Off Gate
 
-> **Rule:** Do **not** move to Phase 2 (GoDaddy VPS) until every checkbox below passes and stakeholders sign off.
+> **Rule:** Do **not** move to Phase 2 (Hostinger KVM 1 VPS) until every checkbox below passes and stakeholders sign off.
 
 #### Automated & Live Pre-Production Checks
 - [ ] **Backend Health & Security:**
@@ -379,40 +381,41 @@ flowchart LR
 
 ---
 
-## 5. PHASE 2: PRODUCTION DEPLOYMENT (GODADDY VIRTUAL PRIVATE SERVER)
+## 5. PHASE 2: PRODUCTION DEPLOYMENT (HOSTINGER KVM 1 VIRTUAL PRIVATE SERVER)
 
 > **Entry Gate:** Start Phase 2 **only after Phase 1 Sign-Off is marked `Approved`** and verified foundation content/policies (`INF-01`–`INF-05`) are ready or approved for CMS entry.
 
-### 5.1 Dedicated 1 vCPU / 2 GB RAM Low-Memory GoDaddy VPS Deployment Profile
+### 5.1 Hostinger KVM 1 Production Deployment Profile (1 vCPU / 4 GB RAM)
 
-In Phase 1, Vercel and Railway managed Node.js, routing, and SSL automatically. On a **GoDaddy VPS**, you manage one Linux virtual server directly. The entire platform is aligned to run reliably on the entry-level **1 vCPU / 2 GB RAM** plan:
+In Phase 1, Vercel and Railway managed Node.js, routing, and SSL automatically. In Phase 2, **Hostinger KVM 1** provides one Ubuntu virtual server for the public frontend, backend API, and Admin Portal. The selected target is **1 vCPU, 4 GB RAM, 50 GB NVMe storage, and 4 TB monthly bandwidth**. Select the **India** server location during Hostinger checkout/hPanel provisioning if it is available for the selected KVM 1 offer. Confirm the final plan specifications and location in checkout before payment; provider offers can change.
 
-- **Target Host Specification:** **Ubuntu 24.04 LTS** (64-bit) on GoDaddy VPS — **1 vCPU, 2 GB RAM, 25–50+ GB SSD/NVMe** *(plus a mandatory **3 GB Linux swap file** created in Step 2.2 so builds and memory spikes never crash)*. *(2 vCPU / 4 GB RAM is optional later if traffic grows or you prefer faster unswapped local builds.)*
-- **Why 1 vCPU / 2 GB RAM Works (Expected Live RAM Budget):**
+- **Target Host Specification:** Ubuntu 24.04 LTS (64-bit) on Hostinger KVM 1 — **1 vCPU, 4 GB RAM, 50 GB NVMe, 4 TB bandwidth**. Hostinger advertises automatic weekly VPS backups; treat those as supplementary convenience copies only, not a replacement for the encrypted PostgreSQL backups and object-storage recovery procedures in this runbook. See the [official Hostinger India VPS plan](https://www.hostinger.com/in/vps/linux-hosting) for the current KVM 1 offer and confirm specifications, location, and billing at checkout.
+- **Expected Live RAM Budget (documented estimate, not a live measurement):**
 
   | Component | Estimated Steady RAM | How We Keep It Small |
   | :--- | :--- | :--- |
   | **Ubuntu OS + Nginx + Certbot** | ~220–300 MB | Single Nginx worker (`worker_processes 1;`) + gzip enabled |
   | **`bsf-backend` (NestJS + `/admin`)** | ~160–240 MB | Direct `node dist/main.js`, `--max-old-space-size=384`, `PG_POOL_MAX=5`, `SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20` |
   | **`bsf-frontend` (Next.js SSR/ISR)** | ~150–250 MB | Direct `next start` binary, `--max-old-space-size=384`, optional `NEXT_IMAGE_UNOPTIMIZED=true` |
-  | **Database (Managed PostgreSQL)** | **0 MB on VPS** | Hosted externally on Free Asia Managed Postgres (Supabase / Prisma Postgres — No Card); zero local Postgres RAM/CPU or backup load on VPS |
-  | **Total Running Footprint** | **~530–790 MB** | Leaves **~1+ GB free RAM** plus **3 GB Swap** for bursts |
+  | **Database (Managed PostgreSQL)** | **0 MB on VPS** | Hosted externally on Free Asia Managed Postgres; no local PostgreSQL or backup load on VPS |
+  | **Total Running Footprint** | **~530–790 MB** | Leaves roughly **3 GB physical RAM headroom** before transient spikes and OS cache |
 
-- **Critical Rule for 2 GB RAM:** Always build **one app at a time** (never backend and frontend at the same time), stop running PM2 apps briefly during repeat builds (`pm2 stop all`), and set `NODE_OPTIONS="--max-old-space-size=1024"` during `npm run build` (or optionally build off-server in GitHub Actions).
+- **Critical CPU Rule for 1 vCPU:** RAM is improved over the former GoDaddy 2 GB target, but the VPS still has only one vCPU. Keep PM2 at one fork-mode instance per app, keep Sharp concurrency at 1, run builds and maintenance jobs sequentially, and do not run large archive/restore batches concurrently with peak traffic. A 1–2 GB swap file is optional emergency protection, not additional usable RAM and not a substitute for capacity planning.
+
 - **Web Front Door (Nginx + Certbot):** Nginx listens on HTTPS (`443`) and HTTP (`80`), automatically renews free **Let's Encrypt SSL** certificates, and routes traffic cleanly by domain name:
   - `https://<foundation-domain>` and `https://www.<foundation-domain>` → Public Frontend (`127.0.0.1:3000`)
   - `https://admin.<foundation-domain>` → Backend API + Admin Portal (`127.0.0.1:4000`)
 - **24/7 App Manager (PM2):** Runs both Node.js apps directly (without extra `npm` wrapper processes) using the root [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) file and auto-starts them on reboot.
 - **Database & Media Safety:**
   - **Media** stays in a dedicated **Production Object Storage bucket** (`bsf-prod-media` on **Supabase Storage** in Mumbai/Singapore — `$0`, **no credit card required** — or Cloudflare R2 if a card is used later) so images are CDN-cached and safe even if the VPS disk is rebuilt.
-  - **PostgreSQL Database (External Free Asia Service — Mandatory for Low-Spec 2 GB VPS):** Use a dedicated **Production** database project (separate from Phase 1) on **Supabase Free Tier** (Mumbai `ap-south-1` or Singapore `ap-southeast-1`, **no credit card**) or **Prisma Postgres Free Tier** (Singapore `ap-southeast-1`, **no credit card**). Local PostgreSQL is **not** installed on the VPS — saving ~200–300 MB RAM/CPU and offloading automated backups to GitHub Actions (§6.2.6).
+  - **PostgreSQL Database (External Managed Asia Service — Retain This Architecture):** Use a dedicated **Production** database project (separate from Phase 1) on **Supabase Free Tier** (Mumbai `ap-south-1` or Singapore `ap-southeast-1`, **no credit card**) or **Prisma Postgres Free Tier** (Singapore `ap-southeast-1`, **no credit card**). Local PostgreSQL is **not** installed on the VPS — saving ~200–300 MB RAM/CPU and offloading automated backups to GitHub Actions (§6.2.6).
 
 ```mermaid
 flowchart LR
     Visitors["Public Visitors (HTTPS)"] -->|"https://foundation-domain"| Nginx["Nginx Reverse Proxy + SSL (Ports 80/443)"]
     Staff["Foundation Admins (HTTPS)"] -->|"https://admin.foundation-domain"| Nginx
 
-    subgraph VPS["GoDaddy Ubuntu 24.04 VPS (UFW Firewall: 22, 80, 443 only — App Host Only)"]
+    subgraph VPS["Hostinger KVM 1 Ubuntu 24.04 VPS (UFW Firewall: 22, 80, 443 only — App Host Only)"]
         Nginx -->|"127.0.0.1:3000"| FE["PM2: bsf-frontend (Next.js)"]
         Nginx -->|"127.0.0.1:4000"| BE["PM2: bsf-backend (NestJS + /admin)"]
         FE <-->|"API & Revalidate"| BE
@@ -427,24 +430,24 @@ flowchart LR
 
 ---
 
-### 5.2 Step 2.1 — Domain DNS Setup in GoDaddy DNS Manager
+### 5.2 Step 2.1 — Point the Authoritative DNS Zone to Hostinger
 
-Log into your GoDaddy **Domain Control Center → DNS Management** for `<foundation-domain>` (for example, `bolpurshantifoundation.org`) and add/update these records pointing to your GoDaddy VPS public IPv4 address (`<VPS_PUBLIC_IP>`):
+Point the authoritative DNS records for `<foundation-domain>` (for example, `bolpurshantifoundation.org`) to the **Hostinger KVM 1 public IPv4 address** (`<VPS_PUBLIC_IP>`). Edit the DNS zone wherever the domain's **current nameservers** are hosted. If the domain still uses GoDaddy nameservers, make the changes in GoDaddy **Domain Control Center → DNS Management**; otherwise use the authoritative DNS provider's dashboard. **The domain does not need to be transferred to Hostinger.**
 
 | Record Type | Name / Host | Value | Purpose |
 | :--- | :--- | :--- | :--- |
 | `A` | `@` | `<VPS_PUBLIC_IP>` | Main public website (`https://<foundation-domain>`) |
-| `A` *(or `CNAME`)* | `www` | `<VPS_PUBLIC_IP>` *(or `@`)* | Redirects `www` cleanly to main site |
+| `CNAME` *(preferred where supported)* | `www` | `@` | `www` host follows the apex domain; alternatively use an `A` record to `<VPS_PUBLIC_IP>` |
 | `A` | `admin` | `<VPS_PUBLIC_IP>` | Backend API & Admin Portal (`https://admin.<foundation-domain>`) |
-| `TXT` / `CNAME` / `MX` | Per Resend domain verification instructions | SPF, DKIM, and DMARC records so Resend can send from `@<foundation-domain>` to external recipients |
+| `TXT` / `CNAME` / `MX` | Per Resend domain verification instructions | SPF, DKIM, and DMARC records for transactional email; manage these at the same authoritative DNS provider |
 
-*(Wait 5–30 minutes for DNS propagation before running SSL setup in Step 2.5.)*
+Wait for DNS propagation before running SSL setup in Step 2.5. Keep GoDaddy as the registrar if desired; only the A/CNAME records need to point to Hostinger.
 
 ---
 
-### 5.3 Step 2.2 — Prepare, Add Swap & Secure the GoDaddy VPS (Beginner One-Time Setup)
+### 5.3 Step 2.2 — Prepare & Secure Hostinger KVM 1 (Optional Emergency Swap)
 
-Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer and type `ssh root@<VPS_PUBLIC_IP>`, replacing `<VPS_PUBLIC_IP>` with your server's IP from GoDaddy, or click **Console** inside GoDaddy VPS dashboard). Run these steps in order:
+In Hostinger hPanel, open the KVM 1 VPS details and copy its public IPv4 address. Connect from Windows PowerShell with `ssh root@<VPS_PUBLIC_IP>` or use the VPS browser terminal/console if provided. Run these steps in order:
 
 1. **Update Ubuntu & Create a Non-Root `deploy` User (Safer than using `root`):**
    ```bash
@@ -461,10 +464,10 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
      ```
    *(From this point onward, stay logged in as `deploy` and prefix admin commands with `sudo`.)*
 
-2. **Create a 3 GB Swap File (Essential on 2 GB RAM — Do Not Skip):**
-   > **Plain-English Why:** A swap file acts as an emergency overflow memory area on your SSD disk. Live website traffic uses RAM (~600–800 MB), while one-time commands like `npm run build` briefly spike over 2 GB. Swap stops Ubuntu from killing your build or server.
+2. **Optional: Create a 2 GB Emergency Swap File (Not Required; Configure Only as a Safety Buffer):**
+   > **Plain-English Why:** Hostinger KVM 1 includes 4 GB physical RAM. Swap is disk-backed emergency breathing room for unusual memory spikes; it is much slower than RAM and does not add CPU capacity. Keep builds sequential even when swap is enabled.
    ```bash
-   sudo fallocate -l 3G /swapfile
+   sudo fallocate -l 2G /swapfile
    sudo chmod 600 /swapfile
    sudo mkswap /swapfile
    sudo swapon /swapfile
@@ -474,7 +477,7 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
    sudo sysctl -p
    free -h
    ```
-   *(Confirm `free -h` shows ~`1.9Gi` under `Mem` and `3.0Gi` under `Swap`.)*
+   *(Confirm `free -h` reports approximately 4 GB of physical memory. If swap was configured, `swapon --show` should list the 2 GB swap file.)*
 
 3. **Turn On the Firewall (UFW) — Allow Only SSH, HTTP & HTTPS:**
    ```bash
@@ -507,7 +510,7 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
    - **Option B — Prisma Postgres Free Tier (Singapore `ap-southeast-1`, No Card):**
      - Create a dedicated `bsf-prod` database in `ap-southeast-1`.
      - Set `DATABASE_URL` to the pooled string (`pooled.db.prisma.io`) and `DIRECT_URL` (plus GitHub `BACKUP_DATABASE_URL`) to the direct string (`db.prisma.io?sslmode=require`).
-   - *(Local PostgreSQL on the GoDaddy VPS is intentionally omitted so all VPS RAM stays dedicated to `bsf-backend` + `bsf-frontend` and backups run off-VPS in GitHub Actions.)*
+   - *(Local PostgreSQL on the Hostinger KVM 1 VPS is intentionally omitted: keep database operations isolated on managed PostgreSQL and reserve the single CPU core and 4 GB RAM for the application processes; backups continue to run off-VPS in GitHub Actions.)*
 2. **Dedicated Production Object Storage Buckets & GitHub `production` Environment:**
    - **Public Media Bucket (`bsf-prod-media`):** Inside your **Production** Supabase project → **Storage → Files → New bucket** → Name = `bsf-prod-media` → turn **Public bucket = ON** (**do not** share Phase 1 `bsf-preprod-media`).
    - **Strictly Private Invoice Bucket (`bsf-prod-invoices`):** In the same Production Supabase project → **New bucket** → Name = `bsf-prod-invoices` → keep **Public bucket = OFF** *(strictly private — served only via `60–300s` presigned URLs)*.
@@ -515,14 +518,14 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
    - **GitHub `production` Environment (`Settings → Environments → New environment → production`):** Add the 10 Production Supabase/Resend secrets (`BSF_DATABASE_URL` via IPv4 Session Pooler `:5432` or Prisma Direct `:5432`, `BSF_SUPABASE_S3_ENDPOINT`, `BSF_SUPABASE_S3_REGION`, `BSF_SUPABASE_S3_ACCESS_KEY_ID`, `BSF_SUPABASE_S3_SECRET_ACCESS_KEY`, `BSF_SUPABASE_INVOICE_BUCKET=bsf-prod-invoices`, `BSF_SUPABASE_MEDIA_BUCKET=bsf-prod-media`, `BSF_EMAIL_PROVIDER=resend`, `BSF_RESEND_API_KEY`, `BSF_MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`), **plus** the 6 Production Admission/Finance Archive B2 secrets (`ADMISSION_ARCHIVE_ENCRYPTION_KEY`, `ADMISSION_ARCHIVE_S3_ENDPOINT`, `ADMISSION_ARCHIVE_S3_REGION`, `ADMISSION_ARCHIVE_S3_BUCKET=bsf-patient-admission-archive-prod`, `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `ADMISSION_ARCHIVE_S3_SECRET_KEY`), and Environment Variables `RESEND_DAILY_SEND_LIMIT=90`, `DATABASE_STORAGE_LIMIT_MB=500`, `OBJECT_STORAGE_LIMIT_MB=1000`, `STORAGE_MONITOR_COOLDOWN_HOURS=24`, `FINANCE_B2_ARCHIVE_RETENTION_MONTHS=24` *(set `72`/`84` for 6–7 yr statutory accounting retention; optional `BSF_MAIL_REPLY_TO` Secret or Variable for guardian statement replies; `FINANCE_CLEANUP_DRY_RUN=true` until ready for live scheduled finance cleanup)*.
    - **Dedicated Production Backblaze B2 Buckets (`bsf-db-backups-prod` & `bsf-patient-admission-archive-prod`) & Repository Cutover:**
      1. In Backblaze B2 → **Create a Bucket** → Name = **`bsf-db-backups-prod`** → **Files in Bucket are:** select **Private** → leave **Object Lock** **Disabled** *(required so `db-backup.yml` can prune expired snapshots)* → under **Lifecycle Settings**, set **Keep only the last version of the file** (**do not** reuse Phase 1 `bsf-db-backups-preprod`). Copy the **Endpoint** (`https://s3.<region>.backblazeb2.com` — **no bucket name in hostname, no trailing `/`**; code uses `forcePathStyle: true`) and **Region**, generate a dedicated B2 App Key scoped strictly to `bsf-db-backups-prod` (**Read and Write**; `keyID` → `BACKUP_S3_ACCESS_KEY`, `applicationKey` → `BACKUP_S3_SECRET_KEY`), and update GitHub **Repository secrets** (`BACKUP_DATABASE_URL` → Prod DB, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET=bsf-db-backups-prod`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `BACKUP_ENCRYPTION_KEY` fresh 64-hex key #4), `BACKEND_HEALTH_URL` (`https://admin.<foundation-domain>/api/v1/health`), and Repository variable `BSF_ACTIVE_TARGET_ENVIRONMENT=production`. *(Optional Repository variables `BACKUP_KEY_PREFIX=backups/postgres`, `BACKUP_RETENTION_DAYS=5`, `BACKUP_RETENTION_WEEKS=0`, `BACKUP_RETENTION_MONTHS=1` already match `db-backup.yml` defaults.)*
-     2. In Backblaze B2 → **Create a Bucket** → Name = **`bsf-patient-admission-archive-prod`** → **Files in Bucket are:** select **Private** → leave **Object Lock** **Disabled** *(required so **Restore** can delete B2 archive objects post-verify)* → under **Lifecycle Settings**, set **Keep only the last version of the file** (**do not** mix with `bsf-db-backups-prod` or reuse Phase 1 `bsf-patient-admission-archive-preprod`). Copy its **Endpoint** (`https://s3.<region>.backblazeb2.com` — **no bucket name in hostname, no trailing `/`**; code uses `forcePathStyle: true`) and **Region**, generate a dedicated B2 App Key scoped strictly to `bsf-patient-admission-archive-prod` (**Read and Write**; `keyID` → `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `applicationKey` → `ADMISSION_ARCHIVE_S3_SECRET_KEY`), generate a fresh `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`, secret #5 — never reuse `BACKUP_ENCRYPTION_KEY`), save both in your password manager, and paste all 6 `ADMISSION_ARCHIVE_*` values explicitly into **both** GitHub `production` Environment AND GoDaddy VPS `apps/backend/.env`! *(Do **not** omit any of the 6 or the code silently falls back to `BACKUP_*` / `STORAGE_*`.)*
+     2. In Backblaze B2 → **Create a Bucket** → Name = **`bsf-patient-admission-archive-prod`** → **Files in Bucket are:** select **Private** → leave **Object Lock** **Disabled** *(required so **Restore** can delete B2 archive objects post-verify)* → under **Lifecycle Settings**, set **Keep only the last version of the file** (**do not** mix with `bsf-db-backups-prod` or reuse Phase 1 `bsf-patient-admission-archive-preprod`). Copy its **Endpoint** (`https://s3.<region>.backblazeb2.com` — **no bucket name in hostname, no trailing `/`**; code uses `forcePathStyle: true`) and **Region**, generate a dedicated B2 App Key scoped strictly to `bsf-patient-admission-archive-prod` (**Read and Write**; `keyID` → `ADMISSION_ARCHIVE_S3_ACCESS_KEY`, `applicationKey` → `ADMISSION_ARCHIVE_S3_SECRET_KEY`), generate a fresh `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`, secret #5 — never reuse `BACKUP_ENCRYPTION_KEY`), save both in your password manager, and paste all 6 `ADMISSION_ARCHIVE_*` values explicitly into **both** GitHub `production` Environment AND Hostinger KVM 1 VPS `apps/backend/.env`! *(Do **not** omit any of the 6 or the code silently falls back to `BACKUP_*` / `STORAGE_*`.)*
 3. **Production Transactional Email (Resend HTTPS API with Verified Custom Domain) & Error Monitoring (Sentry):**
-   - The **exact same Resend HTTPS integration (`MAIL_PROVIDER=resend`)** used on Railway runs on GoDaddy VPS with zero code changes and **zero reliance on GoDaddy SMTP relays**.
+   - The **exact same Resend HTTPS integration (`MAIL_PROVIDER=resend`)** used on Railway runs on Hostinger KVM 1 VPS with zero code changes and no dependency on the VPS provider's outbound SMTP relays.
    - **Step-by-Step Production Domain Migration in Resend:**
      1. Purchase and register your institutional domain (represented below as `YOUR_VERIFIED_DOMAIN`).
      2. In **Resend Dashboard → Domains → Add Domain**, enter your domain (or a dedicated subdomain such as `mail.YOUR_VERIFIED_DOMAIN`).
-     3. Copy the DNS records shown by Resend (**DKIM** `TXT` records, **SPF** `TXT`/`MX` records on the sending subdomain) into **GoDaddy DNS Management**.
-     4. Add a **DMARC** `TXT` record (`_dmarc.YOUR_VERIFIED_DOMAIN`, e.g. `v=DMARC1; p=quarantine; rua=mailto:YOUR_GMAIL_ADDRESS`) in GoDaddy DNS.
+     3. Copy the DNS records shown by Resend (**DKIM** `TXT` records, **SPF** `TXT`/`MX` records on the sending subdomain) into your domain's authoritative DNS provider (GoDaddy DNS Management only if the domain still uses GoDaddy nameservers).
+     4. Add a **DMARC** `TXT` record (`_dmarc.YOUR_VERIFIED_DOMAIN`, e.g. `v=DMARC1; p=quarantine; rua=mailto:YOUR_GMAIL_ADDRESS`) in that same authoritative DNS zone.
      5. Click **Verify DNS Records** in Resend and wait until DKIM + SPF status show **Verified**.
      6. Create a dedicated **Production Sending API Key** (`YOUR_PRODUCTION_RESEND_API_KEY`) scoped to your verified domain.
      7. Replace `onboarding@resend.dev` in `apps/backend/.env` (and GitHub `production` Environment **Secret** `BSF_MAIL_FROM`) with your verified domain sender:
@@ -540,7 +543,7 @@ Connect to the GoDaddy VPS via SSH (open **Windows PowerShell** on your computer
 
 ---
 
-### 5.5 Step 2.4 — Download Code, Configure `.env` & Build Safely on 1 vCPU / 2 GB RAM
+### 5.5 Step 2.4 — Download Code, Configure `.env` & Build Safely on 1 vCPU / 4 GB RAM
 
 Log in as the `deploy` user on the VPS:
 
@@ -570,7 +573,7 @@ Log in as the `deploy` user on the VPS:
      - `OBSERVE_APP_KEY` / `OBSERVE_APP_SECRET` *(Optional — only if enabling `@nestjs/observe` telemetry in `app.module.ts`)*
      - `MAIL_PROVIDER=resend`, `RESEND_API_KEY=YOUR_PRODUCTION_RESEND_API_KEY`, `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`, `ADMIN_NOTIFICATION_EMAIL=YOUR_GMAIL_ADDRESS`, `MAIL_REPLY_TO=YOUR_GMAIL_ADDRESS` *(optional)*, `RESEND_WEBHOOK_SECRET=whsec_...` *(optional — required if Resend delivery webhooks point to `/api/v1/webhooks/resend` for `DELIVERED` / `BOUNCED` tracking)*
      - `INITIAL_SUPER_ADMIN_EMAIL` & temporary `INITIAL_SUPER_ADMIN_PASSWORD` *(min 12 chars)*
-     - **Low-Memory VPS settings (uncomment or leave defaults):**
+     - **Conservative single-vCPU VPS settings (retain defaults unless profiling justifies a change):**
        - `TRUST_PROXY_HOPS=1`
        - `PG_POOL_MAX=5`
        - `SHARP_MEMORY_CACHE_MB=20`
@@ -578,7 +581,7 @@ Log in as the `deploy` user on the VPS:
        - `DB_KEEPALIVE_INTERVAL_MINUTES=0` *(recommended `0` so GitHub Actions `db-keepalive.yml` handles polling externally)*
    - Lock file permissions: `chmod 600 /var/www/bsf-website/apps/backend/.env`
 3. **Install, Build, Migrate & Seed the Backend (One App at a Time + Heap Cap):**
-   > **Beginner Tip:** On 2 GB RAM, `NODE_OPTIONS="--max-old-space-size=1024"` tells Node not to exceed 1 GB during compilation so it finishes cleanly using RAM + Swap. Expect builds to take 2–4 minutes on 1 vCPU — wait patiently for each prompt to return.
+   > **Beginner Tip:** On a 4 GB VPS, `NODE_OPTIONS="--max-old-space-size=1024"` caps the Node heap for each build process. Because KVM 1 has only 1 vCPU, build the frontend and backend sequentially and do not run both builds at once. Stop PM2 apps during a production rebuild to avoid competing for CPU and memory.
    ```bash
    cd /var/www/bsf-website/apps/backend
    npm ci --no-audit --no-fund
@@ -598,7 +601,7 @@ Log in as the `deploy` user on the VPS:
      - `REVALIDATE_SECRET=<exact match with backend REVALIDATE_SECRET>`
      - `PREVIEW_SECRET=<exact match with backend PREVIEW_SECRET>`
      - `NEXT_PUBLIC_STORAGE_BASE_URL=<same as STORAGE_PUBLIC_BASE_URL if custom CDN domain>`
-     - `NEXT_IMAGE_UNOPTIMIZED=true` *(Recommended on 1 vCPU / 2 GB VPS: your backend already optimizes every uploaded image to compressed WebP, so skipping redundant browser-request image resizing saves significant CPU and RAM on Next.js!)*
+     - `NEXT_IMAGE_UNOPTIMIZED=true` *(Optional on the single-vCPU VPS; enable only if measured image-optimisation CPU use warrants it. Your backend already optimises uploaded images to WebP, but benchmark the effect on public image delivery before enabling.)*
    - Lock permissions and build sequentially:
      ```bash
      chmod 600 /var/www/bsf-website/apps/frontend/.env.local
@@ -610,10 +613,10 @@ Log in as the `deploy` user on the VPS:
 
 ---
 
-### 5.6 Step 2.5 — Start Apps with Low-Memory PM2 Profile & Configure Nginx + HTTPS SSL
+### 5.6 Step 2.5 — Start Apps with the Single-vCPU PM2 Profile & Configure Nginx + HTTPS SSL
 
 1. **Start Both Apps Using the Pre-Configured Root `ecosystem.config.cjs`:**
-   The repository already includes [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) tuned specifically for **1 vCPU / 2 GB RAM** (direct Node entrypoints with `--max-old-space-size=384`, `max_memory_restart: '420M'`, `instances: 1`, `exec_mode: 'fork'`, `TRUST_PROXY_HOPS: '1'`, `PG_POOL_MAX: '5'`, `SHARP_CONCURRENCY: '1'`, `SHARP_MEMORY_CACHE_MB: '20'`).
+   The repository already includes [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) tuned conservatively for a **single-vCPU VPS**; retain one fork-mode instance per application (direct Node entrypoints with `--max-old-space-size=384`, `max_memory_restart: '420M'`, `instances: 1`, `exec_mode: 'fork'`, `TRUST_PROXY_HOPS: '1'`, `PG_POOL_MAX: '5'`, `SHARP_CONCURRENCY: '1'`, `SHARP_MEMORY_CACHE_MB: '20'`).
    ```bash
    cd /var/www/bsf-website
    pm2 start ecosystem.config.cjs
@@ -628,7 +631,7 @@ Log in as the `deploy` user on the VPS:
    pm2 status
    free -h
    ```
-2. **Tune Nginx for 1 vCPU / 2 GB RAM & Add Reverse Proxy Config:**
+2. **Tune Nginx for a single-vCPU VPS & Add Reverse Proxy Config:**
    - Set Nginx to 1 worker process (matches 1 vCPU cleanly) and confirm gzip is enabled in `/etc/nginx/nginx.conf`:
      ```bash
      sudo sed -i 's/^worker_processes .*/worker_processes 1;/' /etc/nginx/nginx.conf
@@ -739,9 +742,9 @@ Log in as the `deploy` user on the VPS:
 
 ## 6. ROUTINE UPDATES, BACKUPS & TROUBLESHOOTING
 
-### 6.1 How to Deploy Future Updates on 1 vCPU / 2 GB GoDaddy VPS (OOM-Safe Repeat Procedure)
+### 6.1 How to Deploy Future Updates on 1 vCPU / 4 GB Hostinger KVM 1 VPS (OOM-Safe Repeat Procedure)
 
-> **Important on 2 GB RAM:** Stop the live PM2 apps during `npm run build` (~1–3 minutes maintenance window) so builds get the full ~1.7 GB free RAM + Swap instead of fighting live Node processes.
+> **Important on 4 GB RAM:** Stop the live PM2 apps during `npm run build` (~1–3 minutes maintenance window) so builds get the available memory and the single CPU core instead of fighting live Node processes.
 ```bash
 cd /var/www/bsf-website
 git pull origin master
@@ -773,7 +776,7 @@ free -h
 **Step 42B** (`patient_admissions` Admission Details Portal + `patient_financial_transactions` INR Finance Ledger for `SUPER_ADMIN` & `ADMIN` with `PATIENT_NAME` PK/FK, dashboard query/edit, Simple Text `.txt` / Word `.docx` export, S3-optimized `patient_photo_url` outside the public Media Library, and `.xlsx` financial history export) is **already implemented** inside `apps/backend` + `/admin` using additive database tables:
 - **Public Website (`apps/frontend`) stays isolated** — changes to `/admin/admissions` or `/admin/finance` do not require rebuilding or touching `apps/frontend` (`bsf-frontend`).
 - **Existing Database Data stays safe** — incremental `npx prisma migrate deploy` updates `patient_admissions` and `patient_financial_transactions` without overwriting live CMS or user records, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are seeded idempotently for `SUPER_ADMIN` and `ADMIN`.
-- **Backend-Only Update:** Subsequent Step 42B enhancements deploy solely via `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on GoDaddy VPS) after running full backend regression tests.
+- **Backend-Only Update:** Subsequent Step 42B enhancements deploy solely via `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on Hostinger KVM 1 VPS) after running full backend regression tests.
 
 ### 6.2.1 Repeat Runbook: Every Time You Make a Database Schema Change (Pre-Prod & Production)
 
@@ -844,9 +847,9 @@ railway.cmd run npx prisma migrate status
 - **Automatic option:** If your Railway service's **Start Command** is already `npx prisma migrate deploy && npm run start:prod` (§4.3), Railway runs step 2 automatically on every deploy — still verify with `railway.cmd run npx prisma migrate status` afterward if a migration is critical.
 - **Tip:** Before a risky migration, trigger **Encrypted Database Backup** (`db-backup.yml`) manually in GitHub Actions first.
 
-#### C. Phase 2: Production (GoDaddy VPS over SSH)
+#### C. Phase 2: Production (Hostinger KVM 1 VPS over SSH)
 1. **Before running migrations:** Open GitHub → **Actions** → **Encrypted Database Backup** (`db-backup.yml`) → **Run workflow** and confirm a fresh verified backup lands in `bsf-db-backups-prod`.
-2. **SSH into the GoDaddy VPS** and run:
+2. **SSH into the Hostinger KVM 1 VPS** and run:
 
 ```bash
 ssh deploy@<VPS_PUBLIC_IP>
@@ -854,7 +857,7 @@ ssh deploy@<VPS_PUBLIC_IP>
 cd /var/www/bsf-website
 git pull origin master
 
-# Pause backend briefly so build has full RAM on 1 vCPU / 2 GB VPS
+# Pause the application processes briefly so the build has memory and the single CPU core to itself
 pm2 stop bsf-backend
 
 cd /var/www/bsf-website/apps/backend
@@ -879,7 +882,7 @@ pm2 start bsf-backend
 pm2 status
 curl -s http://localhost:4000/api/v1/health
 ```
-- **Where it runs:** Directly inside `/var/www/bsf-website/apps/backend` on the GoDaddy VPS, reading the **Production** `DATABASE_URL` (and `DIRECT_URL`, if set) from `apps/backend/.env`.
+- **Where it runs:** Directly inside `/var/www/bsf-website/apps/backend` on the Hostinger KVM 1 VPS, reading the **Production** `DATABASE_URL` (and `DIRECT_URL`, if set) from `apps/backend/.env`.
 - **Never** run `npx prisma migrate dev` or `npx prisma migrate reset` on Pre-Production or Production — those can drop data or prompt interactively. Always use **`npx prisma migrate deploy`**.
 
 ### 6.2.5 Free-Cost Database Keepalive Polling (Preventing Free-Tier Inactivity Pauses)
@@ -898,7 +901,7 @@ Because the database stores enquiries, admin accounts, and Step 42B patient/fina
      - **Supabase Free Tier:** Must use **IPv4 Session Pooler (`:5432`)** (`aws-0-<region>.pooler.supabase.com:5432`, user `postgres.<ref>`, `?sslmode=require&uselibpqcompat=true`) — direct `db.<ref>.supabase.co` is IPv6-only on free tier (unreachable from GitHub runners), and Transaction Pooler `:6543` breaks `pg_dump`.
      - **Prisma Postgres Free Tier:** Must use the **Direct** connection string (`db.prisma.io:5432` with `?sslmode=require`).
      - *(Always URL-encode special characters like `@`, `#`, `$`, `%` in passwords.)*
-  2. Runs `pg_dump --format=custom --no-owner --no-acl` against `BACKUP_DATABASE_URL` (zero CPU/RAM load on the GoDaddy VPS).
+  2. Runs `pg_dump --format=custom --no-owner --no-acl` against `BACKUP_DATABASE_URL` (zero VPS CPU/RAM load).
   3. Streams through **AES-256-GCM** encryption (`BACKUP_ENCRYPTION_KEY`, kept only in GitHub Secrets / password manager) and computes SHA-256 checksum without buffering the whole file in RAM.
   4. Uploads `<prefix>/bsf_db_<timestamp>.dump.enc` + non-PII `.meta.json` to the configured private Backblaze B2 bucket (`bsf-db-backups-preprod` in Phase 1; `bsf-db-backups-prod` in Phase 2).
   5. Prunes expired backups using GFS retention (`.github/workflows/db-backup.yml` already defaults to **`BACKUP_RETENTION_DAYS=5`**, **`BACKUP_RETENTION_WEEKS=0`**, **`BACKUP_RETENTION_MONTHS=1`** — retaining the **5 latest verified daily backups plus 1 monthly snapshot (`6` objects max)** alongside paired `.meta.json` deletion; optional `BACKUP_KEY_PREFIX` defaults to `backups/postgres`).
@@ -937,7 +940,7 @@ Because the database stores enquiries, admin accounts, and Step 42B patient/fina
 
 > **Full Technical Runbook & Architecture:** See [`docs/financial-automation/deployment-runbook.md`](file:///d:/BSF%20Website/docs/financial-automation/deployment-runbook.md), [`github-actions-setup.md`](file:///d:/BSF%20Website/docs/financial-automation/github-actions-setup.md), and [`troubleshooting.md`](file:///d:/BSF%20Website/docs/financial-automation/troubleshooting.md).
 >
-> **How Your `1 vCPU / 2 GB RAM` GoDaddy VPS Stays Safe (All 7 Decisions Locked):**
+> **How Your `1 vCPU / 4 GB RAM` Hostinger KVM 1 VPS Stays Safe (All 7 Decisions Locked):**
 > - Headless Chromium/Playwright **never** runs on the VPS. All `SF-REP-04` HTML-to-PDF rendering runs on **GitHub Actions Public Repo Runners (`unlimited` free min, `~2 CPU / 7–8 GB RAM`, `CONCURRENCY=1`, zero-PII stdout logs, immediate `/tmp` cleanup)**.
 > - Official monthly & discharge PDFs archive in **strictly private Supabase S3 (`bsf-preprod-invoices` in `ap-northeast-1` / `bsf-prod-invoices`)**; Admin downloads use `60–300s` presigned URLs, while ad-hoc Custom/Overall Finance previews stay **unstored** (`HTML Preview + Save as PDF`).
 > - Guardian emails are verified **manually by Authorised Admins only** (`admission:guardian:verify` — zero public confirmation links) and receive the **`< 5 MB` PDF attached directly** via your existing **Resend** account (`RESEND_DAILY_SEND_LIMIT=90` auto-rollover across days).
@@ -956,12 +959,12 @@ Because the database stores enquiries, admin accounts, and Step 42B patient/fina
 Since your backend already uses **Resend (`MAIL_PROVIDER=resend`)**, check the environment you are configuring:
 
 - **Pre-Production (No Custom Domain Needed Yet):** Set `MAIL_FROM=Bolpur Shanti Foundation <onboarding@resend.dev>` in Railway and `BSF_MAIL_FROM=Bolpur Shanti Foundation <onboarding@resend.dev>` in the GitHub `preprod` Environment, and set your test patient's verified `guardianEmail` to the email address registered on your Resend account.
-- **Production (Verify Your Domain in Resend + GoDaddy DNS — Required for External Gmail / Rediffmail / Yahoo Delivery):**
+- **Production (Verify Your Domain in Resend + Authoritative DNS — Required for External Gmail / Rediffmail / Yahoo Delivery):**
    1. Sign in to [Resend](https://resend.com) (using your existing Resend account — no card asked).
    2. In the left sidebar, click **Domains** → **Add Domain** → enter your domain (example: `bolpurshantifoundation.org`) and choose the closest region (e.g. Tokyo `ap-northeast-1` or Singapore/default).
    3. Resend displays 3 DNS records (`TXT` for SPF, `TXT`/`CNAME` for DKIM, and `MX` for bounces).
-   4. Open [GoDaddy My Domains](https://dcc.godaddy.com/) → click your domain → **DNS** → **Add New Record** and copy-paste each record **verbatim** from Resend. *(Beginner tip: if GoDaddy asks for **Host / Name**, enter only the part before your domain, or `@` if Resend shows the bare domain.)*
-   5. Add one DMARC record in GoDaddy DNS so Gmail/Yahoo/Rediffmail do not put invoices in Spam:
+   4. Open the dashboard for your domain's authoritative DNS provider and add each record **verbatim** from Resend. If the domain still uses GoDaddy nameservers, use [GoDaddy My Domains](https://dcc.godaddy.com/) → **DNS**. *(For a Host/Name field, enter only the host label shown by Resend, or `@` for the apex record.)*
+   5. Add one DMARC record in the same authoritative DNS zone so Gmail/Yahoo/Rediffmail can authenticate your mail:
       - **Type:** `TXT` | **Name:** `_dmarc` | **Value:** `v=DMARC1; p=none; rua=mailto:admin@YOUR_VERIFIED_DOMAIN` | **TTL:** `1 Hour`
    6. Return to Resend → click **Verify DNS Records** (usually verifies in 2–15 minutes). Once green (`Verified`), your existing `ResendMailProvider` integration can send PDF invoice attachments to **any Gmail, Rediffmail, Yahoo, Outlook, or corporate address**.
    7. Make sure your `RESEND_API_KEY` and `MAIL_FROM=Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>` are active in `apps/backend/.env`.
@@ -1021,7 +1024,7 @@ You do **not** need Linux or DevOps experience to keep the platform healthy. Fol
 | **Daily / Weekly (1 min)** | GitHub repo → **Actions** tab (plus `SUPER_ADMIN` inbox) | Green checkmarks on **`Database Keepalive Poll`** (12h), **`Encrypted Database Backup`** (nightly `02:00 AM IST`, max 6 objects), and **`Daily Supabase DB & Storage Usage Monitor`** (`08:07 AM IST`, `OK` status — alert email arrives only on `70/80/90%` DB or `60/70/80%` S3 thresholds). | Click the red failed workflow → expand failing step → check **§6.3**. If a Storage alert email arrives, open **Supabase Usage** and check **`DRY_RUN=true`** purge logs first. |
 | **1st–3rd of Every Month (2 min)** | Admin Portal → `/admin/finance/batches`, `/admin/finance/campaigns`, `/admin/admissions/archives`, & GitHub **Actions** | `MONTHLY:YYYY-MM` batch (`10:30 AM IST`) `COMPLETED`; `12:00 PM IST` emails `ACCEPTED`/`DELIVERED`; `invoice-retention-purge.yml`, `finance-retention-cleanup.yml`, and weekly `admission-archive-reconcile.yml` green (`DRY_RUN=true` until switched live). | If GitHub delayed a 1st-of-month cron, click **Run Previous Month Batch** in `/admin/finance/statements` (or **Retry Failed**). Note: `COMPLETED` campaigns >6 months prune automatically; archived admissions live safely in `/admin/admissions/archives`. |
 | **Monthly Free-Tier Quota Check (2 min)** | 1. **Supabase** → *Project Settings* → *Usage*<br>2. **Backblaze B2** → *Buckets*<br>3. **Resend** → *Overview* | • Supabase DB **`< 500 MB`** & Storage **`< 1 GB`**<br>• Backblaze B2 (all 4 buckets combined: `bsf-db-backups-preprod`, `bsf-db-backups-prod`, `bsf-patient-admission-archive-preprod`, `bsf-patient-admission-archive-prod`) **`< 10 GB` combined**<br>• Resend bounce rate low, domain green (`Verified`)<br>• GitHub **Encrypted Database Restore Drill** monthly green tick | Delete unused test media/statements via Admin UI; check `db-backup.yml` GFS pruning if B2 grows; renew `GITHUB_ACTIONS_DISPATCH_TOKEN` before expiration! |
-| **Monthly VPS Health Check (Production Phase 2 only)** | SSH (`ssh deploy@<VPS_PUBLIC_IP>`) | `pm2 status` shows `bsf-backend` & `bsf-frontend` **`online`**; `df -h` shows **`< 80%`** disk used; `free -h` shows **`3.0Gi`** Swap active. | Run `pm2 flush` if logs grow large, `pm2 install pm2-logrotate` once to auto-cap log size, and `sudo apt update && sudo apt upgrade -y` for Ubuntu security patches. |
+| **Monthly VPS Health Check (Production Phase 2 only)** | SSH (`ssh deploy@<VPS_PUBLIC_IP>`) | `pm2 status` shows `bsf-backend` & `bsf-frontend` **`online`**; `df -h` shows **`< 80%`** disk used; `free -h` shows available physical memory and `swapon --show` confirms optional swap if configured. | Run `pm2 flush` if logs grow large, `pm2 install pm2-logrotate` once to auto-cap log size, and `sudo apt update && sudo apt upgrade -y` for Ubuntu security patches. |
 
 ---
 
@@ -1030,11 +1033,11 @@ You do **not** need Linux or DevOps experience to keep the platform healthy. Fol
 > **Operational Status (`2026-12-22`):** All backend services, Admin UI pages (`Admission Archive`, `Outstanding Dues` cooldown), private patient photo proxies (`#5`), `qpdf` PDF optimisation, `5 daily + 1 monthly` backups (`#8`), daily monitoring (`Phase F`), encrypted B2 admission archival/restore (`Phases H–I`), and retention workflows (`Phases E & J`) are **implemented in the codebase and verified locally (`26/26` E2E specs)**. Note (`DEC-08`): **Supabase Storage remains permanent for public media (`bsf-preprod-media` / `bsf-prod-media`)**; VPS media migration is deferred. Always test with **`DRY_RUN=true`** on Pre-Prod (`Phase K`) before switching destructive retention runs to live (`--execute` / `dry_run=false`) in Production (`Phase L`).
 
 #### A. Safe 10-Step Rollout Sequence (Pre-Prod `Phase K` & Production `Phase L`)
-Execute strictly in order whenever rolling out `Phases B–J` onto **Pre-Production** (`Vercel + Railway + ap-northeast-1 Supabase`) or **Production** (`GoDaddy VPS + Supabase Prod`):
+Execute strictly in order whenever rolling out `Phases B–J` onto **Pre-Production** (`Vercel + Railway + ap-northeast-1 Supabase`) or **Production** (`Hostinger KVM 1 VPS + Supabase Prod`):
 1. **Pre-Migration Backup:** Trigger `.github/workflows/db-backup.yml` (`workflow_dispatch`) and confirm a fresh verified `.dump.enc` + `.meta.json` lands in `bsf-db-backups-preprod` (or `bsf-db-backups-prod`).
 2. **Additive Expand Migration & Seed:** Deploy `20261223000000_phase_b_finance_profile_and_archive_schema`, `20261224000000_previous_treatment_periods`, and `20261225000000_patient_name_case_insensitive_guard` via `npx prisma migrate deploy` (adds `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `system_storage_alert_states`, `PURGED` enum, `previous_treatment_periods JSONB`, case-insensitive unique `patient_name` indexes, strict `patient_id` trigger lookup, and non-unique `archive_key` index; preserves `patient_mobile_number` / `guardian_phone_number` `#11`) and run `npx prisma db seed` (only if not yet seeded) to register permissions `admission:archive:read` and `admission:archive:restore` (`33` total).
-3. **Backend API & Admin Portal Deploy:** Deploy `apps/backend` (confirm Node **24 / 22.15+** on GoDaddy VPS for `zlib.zstdCompressSync`) and verify `/api/v1/health` returns `200 OK` (`db: "up"`).
-4. **Public Website Deploy:** Verify `apps/frontend` (`AnnouncementBanner` right-aligned thumbnail) builds cleanly on Vercel / GoDaddy VPS.
+3. **Backend API & Admin Portal Deploy:** Deploy `apps/backend` (confirm Node **24 / 22.15+** on Hostinger KVM 1 VPS for `zlib.zstdCompressSync`) and verify `/api/v1/health` returns `200 OK` (`db: "up"`).
+4. **Public Website Deploy:** Verify `apps/frontend` (`AnnouncementBanner` right-aligned thumbnail) builds cleanly on Vercel / Hostinger KVM 1 VPS.
 5. **Migrate Legacy Patient Photos (`#5`):** Run `npm run migrate:patient-photos -- --dry-run` and `--execute` (inside `apps/backend`) to copy any existing `admissions/patients/*` portraits from `STORAGE_BUCKET` into private `STORAGE_INVOICE_BUCKET` (`patient-photos/`).
 6. **Backward Compatibility & Security Check:** Verify `/admin/finance/overview` (`Total Outstanding > ₹0`), private `GET /api/v1/admin/admissions/<name>/photo` (`401`/`403` when unauthorized), and `#7` Discharged date/dues validation.
 7. **Financial & `qpdf` Pipeline Smoke Test:** Trigger off-VPS `SF-REP-04` generation (`financial-statement-worker.yml` installs `qpdf` + Playwright) -> verify upload to `invoices/<env>/<YYYY>/<MM>/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` and Resend dispatch.
@@ -1042,9 +1045,9 @@ Execute strictly in order whenever rolling out `Phases B–J` onto **Pre-Product
 9. **B2 Archive Round-Trip Drill (`Phases H–I`):** Archive 1 synthetic `Discharged` test patient to private Backblaze B2 (`bsf-patient-admission-archive-*`), inspect read-only inside `/admin/admissions/archives`, and restore cleanly back to `/admin/admissions`.
 10. **Rollback Readiness:** Verify release-tag revert + pre-migration `db-restore-drill.yml` succeed before signing off **Phase L**.
 
-#### B. Low-Memory (`1 vCPU / 2 GB RAM`) Production Workload Placement
-All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
-- **GoDaddy VPS Handles Only:** `bsf-frontend` (Next.js SSR/ISR) + `bsf-backend` (REST API, RBAC, lightweight `/admin` SPA, `1-concurrency` Sharp upload compression <= `5 MB`, and read-only `.json.enc` sidecar decryption in `/admin/admissions/archives`).
+#### B. Single-vCPU (`1 vCPU / 4 GB RAM`) Production Workload Placement
+All batch CPU/memory-heavy tasks stay **strictly off the Hostinger KVM 1 VPS**:
+- **Hostinger KVM 1 VPS Handles Only:** `bsf-frontend` (Next.js SSR/ISR) + `bsf-backend` (REST API, RBAC, lightweight `/admin` SPA, `1-concurrency` Sharp upload compression <= `5 MB`, and read-only `.json.enc` sidecar decryption in `/admin/admissions/archives`).
 - **GitHub Actions Off-VPS Runners (`ubuntu-latest`, Public Repo Unlimited Free Minutes) Handle:** Headless Chromium Playwright PDF rendering (`CONCURRENCY=1`), `qpdf` PDF stream/object-stream optimisation, nightly `pg_dump` AES-256-GCM backups, Zstandard `.sql.zst.enc` archive reconciliation, daily DB/S3 quota monitoring, monthly 3-month invoice PDF purge, and monthly 3-month post-discharge finance cleanup.
 
 #### C. Environment Buckets, Implemented Variables & Destructive Safety Guards
@@ -1094,7 +1097,7 @@ All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
 | **`prisma db seed` fails with `P2021: The table public.permissions does not exist in the current database`** | Target PostgreSQL database (e.g., a brand-new Supabase database after updating `DATABASE_URL`) has unapplied Prisma migrations (`prisma migrate deploy` was not run first, or Railway hasn't redeployed with the `npx prisma migrate deploy && npm run start:prod` start command). | From `apps/backend`, verify with `railway.cmd run npx prisma migrate status` (or `npx prisma migrate status` on VPS), run `railway.cmd run npx prisma migrate deploy` **first** to create all tables, and **then** run `railway.cmd run npx prisma db seed`. On Windows PowerShell, use `railway.cmd` instead of `railway` if `railway.ps1` is blocked by execution policy. |
 | **Resend API returns `401`/`403` (`validation_error` / restricted recipient)** | Invalid `RESEND_API_KEY`, expired key, or `onboarding@resend.dev` used to email someone other than your Resend account owner email. | Pre-Prod: test only to your Resend owner email; Prod: verify your custom domain (`SPF`/`DKIM`/`DMARC`) in Resend and use `Bolpur Shanti Foundation <notifications@YOUR_VERIFIED_DOMAIN>`. |
 | **Guardian did not receive monthly PDF statement or shows `Excluded`** | Guardian email is unverified, opted out (`Excluded`), PDF still rendering, Resend hit `90/day` UTC quota (`RETRY` next day), or DNS missing DMARC. | Open `/admin/admissions/:patientName` and click **Verify Guardian Email**; wait for batch `COMPLETED` before creating campaign; inspect `/admin/finance/delivery-logs` (`ACCEPTED` vs `BOUNCED` vs `PENDING`) and the live UTC quota banner. |
-| **Build stops suddenly with `Killed` or `exit code 137` on 2 GB VPS** | Server ran out of RAM during `npm run build`. | Confirm `free -h` shows `3.0Gi` Swap active, run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. |
+| **Build stops suddenly with `Killed` or `exit code 137` on Hostinger KVM 1** | The server hit memory pressure during `npm run build`, or another process consumed available resources. | Check `free -h`, `swapon --show`, and `dmesg -T | tail -50`; run `pm2 stop all` before building, build one app at a time, and keep `NODE_OPTIONS="--max-old-space-size=1024"`. Swap is optional and does not replace capacity planning. |
 | **VPS disk fills up (`df -h` > 85%) or HTTPS certificate expires** | PM2 log files grew large over months or Certbot timer/Nginx port 80 was blocked. | Run `pm2 flush` and `pm2 install pm2-logrotate`; run `sudo certbot renew --dry-run` and check `sudo ufw status` allows `Nginx Full` (`80/443`). |
 | **`NEEDS_REVIEW` banner shown on Admission Dossier** | Pre-existing legacy record had missing `Discharge Date` on `Discharged` status or `Discharge Date < Admission Date` (`#7`). | Click **Edit Dossier** → enter valid `Admission Date` and `Discharge Date` (`>= Admission Date`) → save. The `NEEDS_REVIEW` flag clears automatically. |
 | **Cannot save Admission as `Discharged` (pending dues or missing date error)** | Patient still has unpaid pending balance (`> ₹0`) or `Discharge Date` field was left empty / set earlier than `Admission Date`. | Settle pending transactions under **Open Patient Finance** first (advance credit is allowed) and enter a valid `Discharge Date` before marking `Discharged`. |
@@ -1131,3 +1134,5 @@ All CPU/memory-heavy tasks stay **strictly off the GoDaddy VPS**:
 | `1.19` | `2026-12-22` | Sayok | Completed env var documentation parity across Preprod (§4.3–§4.4), Production (§5.4–§5.5), §6.2.9 C, `.env.example` files, and `docs/financial-automation/*`: added `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` to Phase 1/2 checklists, aligned `STORAGE_INVOICE_PRESIGN_TTL_SECONDS`/runtime tuning/`NIXPACKS_NODE_VERSION` in Phase 1, documented `BSF_ACTIVE_TARGET_ENVIRONMENT` backend fallback behavior, `OBSERVE_APP_*`, `PG_DUMP_BIN`/`PG_RESTORE_BIN`, and worker override vars, wired optional `BSF_MAIL_REPLY_TO` in `financial-email-worker.yml`, and replaced realistic-looking commented B2 keys in `apps/backend/.env.example` with clear placeholders. |
 | `1.20` | `2026-12-22` | Sayok | Hardened finance retention archiving & per-patient archive index (zero schema migration / zero active patient impact): enforced 1 `patient_archive_index` entry per `patientId` on re-archive cycles (`admission-archive.service.ts`), merged subsequent settled updates into `finance-ledger.json.enc`, skipped active `PENDING`/`RETRY`/`PROCESSING` invoice & email jobs, synced opt-out/cutoff/photo fields on `patientFinanceProfile` upsert during admission archive, logged audit write failures, added read-only `GET /api/v1/admin/admissions/archives/:archiveId/finance-ledger` viewer + UI badges (`AdmissionArchivesPage` & `PatientFinancePage`), and added explicit `FINANCE_CLEANUP_DRY_RUN` toggle for scheduled `finance-retention-cleanup.yml` runs. |
 | `1.21` | `2026-12-23` | Sayok | Added rollout notes for migrations **`20261226000000_archive_operations_and_name_ws_guard`** (requires zero case/whitespace duplicate `patient_name` rows before `migrate deploy`) and **`20261227000000_admission_episode_history_details`** (plus one-time `/admin/admissions/episodes` → **Sync All History & Archives** backfill for encrypted B2 sidecars). Fixed GitHub Actions workflows: `invoice-retention-purge.yml` scheduled execution (`vars.INVOICE_RETENTION_DRY_RUN` pause switch), `finance-retention-cleanup.yml` required `BSF_SUPABASE_S3_*` invoice creds & full B2 check, `admission-archive-reconcile.yml` & `storage-usage-monitor.yml` `BSF_ACTIVE_TARGET_ENVIRONMENT`, `financial-email-worker.yml` `vars.BSF_MAIL_FROM` fallback, scheduler bash arrays + `YYYY-MM` validation, and `db-keepalive.yml` `permissions: contents: read`. Updated global website background scrim/opacity (`5%–60%`) docs. |
+| `1.22` | `2026-12-24` | Sayok | Changed the Phase 2 production target from GoDaddy 1 vCPU / 2 GB RAM to **Hostinger KVM 1 (1 vCPU / 4 GB RAM / 50 GB NVMe / 4 TB bandwidth)**; rewrote host provisioning, optional swap, DNS-to-authoritative-provider, build/resource, PM2, troubleshooting, and workload-placement guidance. Kept PostgreSQL, Supabase Storage, Backblaze B2, Resend, and GitHub Actions external/off-VPS; preserved earlier entries as historical change records. |
+
