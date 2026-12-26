@@ -293,9 +293,12 @@ async function main(): Promise<void> {
         );
       }
 
+      const invoicePurgeLock = new AdmissionArchiveLockService();
       const purgeSummary = await runInvoiceRetentionPurge(prisma, storage, {
         dryRun: args.dryRun,
         environment: runtimeEnv,
+        withArchiveLock: (fn) =>
+          invoicePurgeLock.withLockOrThrow('FINANCE_PURGE', () => fn(), 'CLEANUP'),
       });
 
       console.log(
@@ -590,6 +593,7 @@ async function main(): Promise<void> {
         },
       });
 
+      const archiveLock = new AdmissionArchiveLockService();
       const statementStorage = app.get(STATEMENT_ARTIFACT_STORAGE);
       const cleanupSummary = await runFinanceRetentionCleanup(
         prisma,
@@ -656,6 +660,8 @@ async function main(): Promise<void> {
         {
           dryRun: args.dryRun,
           environment: runtimeEnv,
+          withArchiveLock: (fn) =>
+            archiveLock.withLockOrThrow('FINANCE_PURGE', () => fn(), 'CLEANUP'),
         },
       );
 
@@ -672,7 +678,6 @@ async function main(): Promise<void> {
         secretAccessKey: b2SecretKey,
         encryptionKey: parseAdmissionArchiveEncryptionKey(rawEncKey),
       };
-      const archiveLock = new AdmissionArchiveLockService();
       const b2ArchivePurge = await purgeExpiredFinanceB2Archives(
         prisma,
         {
@@ -710,7 +715,13 @@ async function main(): Promise<void> {
             scannedProfilesCount: cleanupSummary.scannedProfilesCount,
             eligibleCount: cleanupSummary.eligibleCount,
             cleanedCount: cleanupSummary.cleanedCount,
+            cleanupPendingCount: cleanupSummary.cleanupPendingCount,
             clearedPdfObjectsCount: cleanupSummary.clearedPdfObjectsCount,
+            retriedPendingPdfsCleanedCount:
+              cleanupSummary.retriedPendingPdfsCleanedCount,
+            retriedPendingPdfsFailedCount:
+              cleanupSummary.retriedPendingPdfsFailedCount,
+            pdfCleanupFailedCount: cleanupSummary.pdfCleanupFailedCount,
             skippedActiveOrRecentCount:
               cleanupSummary.skippedActiveOrRecentCount,
             skippedUnsettledOrAdvanceCount:
@@ -722,7 +733,12 @@ async function main(): Promise<void> {
           b2ArchivePurge,
         }),
       );
-      if (cleanupSummary.failedCount > 0 || b2ArchivePurge.failedCount > 0) {
+      if (
+        cleanupSummary.failedCount > 0 ||
+        cleanupSummary.cleanupPendingCount > 0 ||
+        cleanupSummary.retriedPendingPdfsFailedCount > 0 ||
+        b2ArchivePurge.failedCount > 0
+      ) {
         process.exitCode = 1;
       }
       return;

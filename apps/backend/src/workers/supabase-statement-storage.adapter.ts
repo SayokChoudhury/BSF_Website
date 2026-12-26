@@ -47,10 +47,13 @@ export class SupabaseStatementArtifactStorage
   buildStatementObjectKey(input: {
     environment: string;
     billingYearMonth: string | null;
+    periodStart?: Date | string | null;
     periodEnd?: Date | string | null;
+    periodType?: string | null;
     statementId: string;
     patientName?: string | null;
     patientId?: string | null;
+    episodeSequence?: number | null;
     versionNumber: number;
     isFinalSettlement?: boolean;
   }): string {

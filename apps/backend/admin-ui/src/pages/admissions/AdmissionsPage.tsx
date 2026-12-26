@@ -82,6 +82,7 @@ interface PreviousTreatmentPeriodDraft {
   dischargeDate: string;
   totalTreatmentDays: string;
   reasonForDischarge: string;
+  isExisting?: boolean;
 }
 
 const TEXTAREA_CLASSES =
@@ -401,6 +402,7 @@ export function AdmissionsPage() {
             ? ''
             : String(p.totalTreatmentDays),
         reasonForDischarge: p.reasonForDischarge ?? '',
+        isExisting: true,
       })),
     );
     clearPendingPhotoSelection();
@@ -610,6 +612,18 @@ export function AdmissionsPage() {
         }
       }
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        err.status === 409 &&
+        err.code === 'ARCHIVE_OPERATION_BUSY'
+      ) {
+        setArchiveBusyState({
+          open: true,
+          retryAfterSeconds: err.retryAfterSeconds ?? 30,
+          activeOperation: err.activeOperation ?? null,
+        });
+        return;
+      }
       setError(
         err instanceof ApiClientError
           ? err.message
@@ -1024,6 +1038,9 @@ export function AdmissionsPage() {
                             type={field.inputType}
                             value={val}
                             required={field.requiredOnCreate}
+                            disabled={
+                              editingFromDossier && field.key === 'patientId'
+                            }
                             placeholder={field.placeholder}
                             className="tabular-nums"
                             onChange={(e) =>
@@ -1031,7 +1048,11 @@ export function AdmissionsPage() {
                             }
                           />
                         )}
-                        {field.helperText ? (
+                        {editingFromDossier && field.key === 'patientId' ? (
+                          <p className="text-[11px] font-medium text-[#4A5D5B]">
+                            Permanent once assigned — Patient ID cannot be changed or reused.
+                          </p>
+                        ) : field.helperText ? (
                           <p className="text-[11px] text-[#4A5D5B]">
                             {field.helperText}
                           </p>
@@ -1045,7 +1066,7 @@ export function AdmissionsPage() {
                         <div>
                           <Label>Previous Treatment Periods</Label>
                           <p className="mt-0.5 text-xs text-[#4A5D5B]">
-                            Prior admission &amp; discharge date pairs. Automatically appended when a discharged patient is restored for readmission, and fully editable.
+                            Prior admission &amp; discharge date pairs. To edit dates or delete an existing historical episode (and confirm removal of its linked financial transactions), use the <strong>Admission Episodes &amp; Prior History</strong> panel on the dossier.
                           </p>
                         </div>
                         <Button
@@ -1082,20 +1103,27 @@ export function AdmissionsPage() {
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-mono text-xs font-semibold text-[#1E5F5B] tabular-nums">
                                   Previous Period #{idx + 1}
+                                  {period.isExisting ? ' (Saved Episode)' : ''}
                                 </span>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-label={`Remove previous treatment period ${idx + 1}`}
-                                  onClick={() =>
-                                    setPreviousTreatmentPeriods((prev) =>
-                                      prev.filter((_, rowIdx) => rowIdx !== idx),
-                                    )
-                                  }
-                                >
-                                  <Trash2 className="h-4 w-4 text-[#BA1A1A]" />
-                                </Button>
+                                {period.isExisting ? (
+                                  <span className="text-[11px] text-[#6B7E7C]">
+                                    Manage via Admission Episodes
+                                  </span>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label={`Remove previous treatment period ${idx + 1}`}
+                                    onClick={() =>
+                                      setPreviousTreatmentPeriods((prev) =>
+                                        prev.filter((_, rowIdx) => rowIdx !== idx),
+                                      )
+                                    }
+                                  >
+                                    <Trash2 className="h-4 w-4 text-[#BA1A1A]" />
+                                  </Button>
+                                )}
                               </div>
                               <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
                                 <div className="space-y-1">
@@ -1105,6 +1133,7 @@ export function AdmissionsPage() {
                                   <Input
                                     id={`adm-prev-adm-${idx}`}
                                     type="date"
+                                    disabled={Boolean(period.isExisting)}
                                     className="tabular-nums"
                                     value={period.admissionDate}
                                     onChange={(e) => {
@@ -1139,6 +1168,7 @@ export function AdmissionsPage() {
                                   <Input
                                     id={`adm-prev-dis-${idx}`}
                                     type="date"
+                                    disabled={Boolean(period.isExisting)}
                                     className="tabular-nums"
                                     value={period.dischargeDate}
                                     onChange={(e) => {

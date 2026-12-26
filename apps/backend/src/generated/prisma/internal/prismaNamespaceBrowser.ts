@@ -86,7 +86,8 @@ export const ModelName = {
   InvoiceJob: 'InvoiceJob',
   EmailCampaign: 'EmailCampaign',
   EmailDeliveryJob: 'EmailDeliveryJob',
-  WebhookEvent: 'WebhookEvent'
+  WebhookEvent: 'WebhookEvent',
+  RetiredPatientId: 'RetiredPatientId'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -741,6 +742,7 @@ export const PatientStatementScalarFieldEnum = {
   statementNumber: 'statementNumber',
   patientName: 'patientName',
   patientAccountId: 'patientAccountId',
+  episodeId: 'episodeId',
   periodType: 'periodType',
   billingYearMonth: 'billingYearMonth',
   periodStart: 'periodStart',
@@ -889,6 +891,17 @@ export const WebhookEventScalarFieldEnum = {
 } as const
 
 export type WebhookEventScalarFieldEnum = (typeof WebhookEventScalarFieldEnum)[keyof typeof WebhookEventScalarFieldEnum]
+
+
+export const RetiredPatientIdScalarFieldEnum = {
+  id: 'id',
+  patientIdHash: 'patientIdHash',
+  idYear: 'idYear',
+  idSeq: 'idSeq',
+  retiredAt: 'retiredAt'
+} as const
+
+export type RetiredPatientIdScalarFieldEnum = (typeof RetiredPatientIdScalarFieldEnum)[keyof typeof RetiredPatientIdScalarFieldEnum]
 
 
 export const SortOrder = {

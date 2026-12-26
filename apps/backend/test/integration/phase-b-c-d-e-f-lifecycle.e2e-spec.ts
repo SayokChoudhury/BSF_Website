@@ -252,10 +252,18 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
     expect(profile1?.guardianPhoneNumber).toBe('9876500111');
     expect(profile2?.admissionStatus).toBe('Discharged');
 
+    const activeEp = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientAccountId: profile1!.id },
+    });
+    const dischargedEp = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientAccountId: profile2!.id },
+    });
+
     await prisma.patientFinancialTransaction.createMany({
       data: [
         {
           patientName: activeDueName,
+          episodeId: activeEp.id,
           transactionType: FinanceTransactionType.BILL,
           category: FinanceCategory.TREATMENT_FEE,
           transactionAmountInr: '7500.00',
@@ -266,6 +274,7 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
         },
         {
           patientName: dischargedSettledName,
+          episodeId: dischargedEp.id,
           transactionType: FinanceTransactionType.BILL,
           category: FinanceCategory.TREATMENT_FEE,
           transactionAmountInr: '4000.00',
@@ -395,9 +404,14 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
   });
 
   it('Phase E: writes invoices under <PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf and executes 3-calendar-month dry-run + live S3 retention purge', async () => {
+    const activeEp = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientName: activeDueName },
+    });
     await prisma.patientFinancialTransaction.create({
       data: {
         patientName: activeDueName,
+        patientAccountId: activeEp.patientAccountId,
+        episodeId: activeEp.id,
         transactionType: 'BILL',
         category: 'TREATMENT_FEE',
         currency: 'INR',
@@ -431,7 +445,7 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
     });
     expect(ver.artifactStatus).toBe(StatementArtifactStatus.READY);
     expect(ver.storageKey).toMatch(
-      /^invoices\/preprod\/2026\/08\/E2E_PK1_Active_Due_Patient_BSF-PK1-001\/monthly-statement\.pdf$/,
+      /^invoices\/preprod\/2026\/08\/E2E_PK1_Active_Due_Patient_BSF-PK1-001\/ep1\/custom-2026-08-01_2026-08-31\.pdf$/,
     );
     uploadedS3KeysToCleanup.push({
       bucket: ver.storageBucket!,

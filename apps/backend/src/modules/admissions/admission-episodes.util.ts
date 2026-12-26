@@ -15,6 +15,7 @@ const SNAPSHOT_EXCLUDED_KEYS = new Set([
   'patientPhotoUrl',
   'previousTreatmentPeriods',
   'patientAccountId',
+  'patientId',
   'currentEpisodeId',
   'needsDateReview',
   'dateReviewNote',
@@ -640,22 +641,37 @@ export function toIstDateSlice(value: Date | string): string {
   return ist.toISOString().slice(0, 10);
 }
 
+export function getTodayIstDateSlice(referenceDate: Date = new Date()): string {
+  return toIstDateSlice(referenceDate);
+}
+
 /**
  * Resolves which admission episode a financial transaction belongs to:
- *   Rule 1 (stay window): exact match where `admissionDate <= txDayIst <= (dischargeDate ?? ∞)`
- *          (prefers latest `episodeSequence` if multiple overlap).
- *   Rule 2 (pre-admission / inter-episode advance): earliest episode whose
- *          `admissionDate >= txDayIst`.
- *   Rule 3 (post-discharge with no subsequent episode yet): returns `null` so a
- *          later readmission automatically claims that advance payment.
+ *   - Closed / discharged episode (`dischargeDate !== null`):
+ *       valid iff `admissionDate <= txDayIst <= dischargeDate` (inclusive).
+ *   - Ongoing / active episode (`dischargeDate === null`):
+ *       valid iff `admissionDate <= txDayIst <= todayIst` when `enforceTodayCap`
+ *       is enabled (default `true` for transaction create/update), or
+ *       `admissionDate <= txDayIst` when validating/relinking existing DB rows.
+ *   - Returns `null` when the transaction date does not fall within any valid
+ *     episode range (pre-admission, inter-episode, post-discharge, or future date).
  */
 export function resolveEpisodeIdForTransactionDate(
   transactionDate: Date | string,
   episodes: readonly EpisodeDateRangeRef[],
+  options?: {
+    enforceTodayCap?: boolean;
+    referenceDate?: Date;
+  },
 ): string | null {
   if (episodes.length === 0) return null;
   const txDay = toIstDateSlice(transactionDate);
   if (!txDay) return null;
+
+  const enforceTodayCap = options?.enforceTodayCap ?? true;
+  const todayIst = enforceTodayCap
+    ? getTodayIstDateSlice(options?.referenceDate)
+    : null;
 
   const normalized = episodes
     .map((ep) => ({
@@ -668,33 +684,124 @@ export function resolveEpisodeIdForTransactionDate(
 
   if (normalized.length === 0) return null;
 
-  // Rule 1: Exact stay window match (prefer newest episodeSequence on overlap)
+  // Exact stay window match (prefer newest episodeSequence on overlap)
   const stayMatches = normalized
-    .filter((ep) => ep.adm <= txDay && (ep.dis === null || txDay <= ep.dis))
+    .filter((ep) => {
+      if (txDay < ep.adm) return false;
+      if (ep.dis !== null) return txDay <= ep.dis;
+      return todayIst === null || txDay <= todayIst;
+    })
     .sort((a, b) => b.seq - a.seq || b.adm.localeCompare(a.adm));
   if (stayMatches.length > 0) {
     return stayMatches[0].id;
   }
 
-  // Rule 2: Pre-admission / inter-episode advance -> earliest upcoming episode
-  const upcomingMatches = normalized
-    .filter((ep) => ep.adm >= txDay)
-    .sort((a, b) => a.adm.localeCompare(b.adm) || a.seq - b.seq);
-  if (upcomingMatches.length > 0) {
-    return upcomingMatches[0].id;
-  }
-
-  // Rule 3: Post-discharge with no subsequent episode yet -> leave unassigned
   return null;
 }
 
+export function formatEpisodeRangesSummary(
+  episodes: readonly EpisodeDateRangeRef[],
+  options?: { todayIst?: string },
+): string {
+  const sorted = [...episodes]
+    .map((ep) => ({
+      adm: toIsoDateSlice(ep.admissionDate) ?? '',
+      dis: ep.dischargeDate ? toIsoDateSlice(ep.dischargeDate) : null,
+      seq: ep.episodeSequence,
+    }))
+    .filter((ep) => ep.adm.length === 10)
+    .sort((a, b) => a.adm.localeCompare(b.adm) || a.seq - b.seq);
+
+  if (sorted.length === 0) {
+    return 'none';
+  }
+
+  return sorted
+    .map((ep) => {
+      const endLabel =
+        ep.dis !== null
+          ? ep.dis
+          : options?.todayIst
+            ? `ongoing (up to ${options.todayIst})`
+            : 'ongoing';
+      return `Episode #${ep.seq}: ${ep.adm} to ${endLabel}`;
+    })
+    .join('; ');
+}
+
+export function describeTransactionDateRejection(
+  transactionDate: Date | string,
+  episodes: readonly EpisodeDateRangeRef[],
+  referenceDate: Date = new Date(),
+): string {
+  const txDay = toIstDateSlice(transactionDate);
+  const todayIst = getTodayIstDateSlice(referenceDate);
+  if (episodes.length === 0) {
+    return `Transaction date ${txDay} cannot be recorded because this patient has no admission episodes.`;
+  }
+
+  const hasOngoingEpisode = episodes.some((ep) => ep.dischargeDate === null);
+  const rangesText = formatEpisodeRangesSummary(episodes, {
+    todayIst: hasOngoingEpisode ? todayIst : undefined,
+  });
+
+  if (hasOngoingEpisode && txDay > todayIst) {
+    return `Transaction date ${txDay} is in the future (after today ${todayIst} IST). For active patients, transactions must be on or after the admission date and no later than today (${todayIst} IST). Valid range(s): ${rangesText}.`;
+  }
+
+  return `Transaction date ${txDay} is outside all valid admission episode date ranges for this patient. Transactions must fall within a discharged episode's [admission date, discharge date] or an active episode's [admission date, ${todayIst} IST]. Valid range(s): ${rangesText}.`;
+}
+
 /**
- * Links unassigned (`episodeId === null`) and Rule-2 pre-admission transactions
- * for a patient to their matching episodes whenever an episode is created,
- * readmitted, or has its dates updated.
+ * Returns existing transactions that previously belonged to an episode window
+ * (either via `episodeId` or matching `previousEpisodes` dates) but would fall
+ * outside every episode window under `nextEpisodes`.
  *
- * Transactions already strictly inside their episode's `[admissionDate, dischargeDate]`
- * window are never moved.
+ * Pre-existing legacy rows that were already outside all episodes before the
+ * change are intentionally ignored so unrelated edits remain possible.
+ */
+export function findTransactionsOrphanedByEpisodeChange(
+  transactions: ReadonlyArray<{
+    id: string;
+    transactionDate: Date | string;
+    episodeId: string | null;
+  }>,
+  previousEpisodes: readonly EpisodeDateRangeRef[],
+  nextEpisodes: readonly EpisodeDateRangeRef[],
+): Array<{ id: string; txDayIst: string }> {
+  const orphaned: Array<{ id: string; txDayIst: string }> = [];
+  for (const row of transactions) {
+    const matchedBefore =
+      row.episodeId !== null &&
+      resolveEpisodeIdForTransactionDate(row.transactionDate, previousEpisodes, {
+        enforceTodayCap: false,
+      }) !== null;
+    if (!matchedBefore) {
+      continue;
+    }
+    const matchedAfter = resolveEpisodeIdForTransactionDate(
+      row.transactionDate,
+      nextEpisodes,
+      { enforceTodayCap: false },
+    );
+    if (!matchedAfter) {
+      orphaned.push({
+        id: row.id,
+        txDayIst: toIstDateSlice(row.transactionDate),
+      });
+    }
+  }
+  return orphaned;
+}
+
+/**
+ * Links unassigned (`episodeId === null`) or mislinked transactions for a
+ * patient ONLY when their IST calendar date falls strictly inside a matching
+ * episode's window (`[admissionDate, dischargeDate]` for discharged, or
+ * `>= admissionDate` for ongoing).
+ *
+ * Pre-existing out-of-range DB rows are preserved untouched (never cleared or
+ * reassigned to an unrelated upcoming episode).
  */
 export async function relinkPatientTransactionsToEpisodes(
   tx: {
@@ -787,8 +894,10 @@ export async function relinkPatientTransactionsToEpisodes(
     const nextEpisodeId = resolveEpisodeIdForTransactionDate(
       row.transactionDate,
       episodes,
+      { enforceTodayCap: false },
     );
-    if (nextEpisodeId !== row.episodeId) {
+    // Only link when strictly inside a valid episode window; never clear legacy rows
+    if (nextEpisodeId && nextEpisodeId !== row.episodeId) {
       await tx.patientFinancialTransaction.update({
         where: { id: row.id },
         data: { episodeId: nextEpisodeId },

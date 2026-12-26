@@ -365,6 +365,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       prisma,
       archiveStorage,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
 
     const archived = await service.archivePatientByName(
@@ -846,6 +847,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       prisma,
       archiveStorage,
       { record: auditRecord } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
 
     await service.archivePatientByName('Synced Patient', {}, ACTOR, {
@@ -1044,6 +1046,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       prisma,
       storage,
       { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
 
     // 1. Persistent failure retries 3x then reverts back to ARCHIVED (never stuck in RESTORE_PENDING)
@@ -1355,6 +1358,20 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       prisma,
       storage,
       { record: auditRecord } as unknown as AuditLogsService,
+      {
+        isLocked: vi.fn().mockResolvedValue(false),
+        withLockOrThrow: vi.fn((_op, fn) =>
+          fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() }),
+        ),
+        tryWithLock: vi.fn(async (_op, fn) => ({
+          status: 'ACQUIRED',
+          value: await fn({
+            abortSignal: undefined,
+            assertOwned: vi.fn(),
+            setStage: vi.fn(),
+          }),
+        })),
+      } as never,
     );
 
     const summary = await service.reconcilePendingArchives({ dryRun: false });
@@ -1458,6 +1475,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       prismaExact,
       storage,
       { record: auditRecord } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
     const exactRes = await svcExact.viewArchiveDossier('arc-restored-1', ACTOR, {
       ipAddress: '127.0.0.1',
@@ -1502,6 +1520,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       prismaReadmitted,
       storage,
       { record: auditRecord } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
     const snapRes = await svcReadmitted.viewArchiveDossier(
       'arc-restored-1',
@@ -1532,6 +1551,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       prismaGone,
       storage,
       { record: auditRecord } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
     await expect(
       svcGone.viewArchiveDossier('arc-restored-1', ACTOR, {

@@ -840,6 +840,7 @@ model AdmissionEpisode {
   archiveRecord  PatientArchiveIndex?
   archiveOps     AdmissionArchiveOperation[]
   transactions   PatientFinancialTransaction[]
+  statements     PatientStatement[]
 
   @@unique([patientAccountId, episodeSequence])
   @@index([patientId, admissionDate(sort: Desc)])
@@ -968,7 +969,7 @@ model PatientFinancialTransaction {
   updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
 
   patient   PatientFinanceProfile @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
-  episode   AdmissionEpisode?     @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  episode   AdmissionEpisode?     @relation(fields: [episodeId], references: [id], onDelete: Restrict)
   createdBy AdminUser?            @relation("CreatedFinanceTx", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy AdminUser?            @relation("UpdatedFinanceTx", fields: [updatedById], references: [id], onDelete: SetNull)
 
@@ -1017,6 +1018,7 @@ model PatientStatement {
   statementNumber      String              @unique @map("statement_number") @db.VarChar(40)
   patientName          String              @map("patient_name") @db.VarChar(160)
   patientAccountId     String?             @map("patient_account_id") @db.Uuid
+  episodeId            String?             @map("episode_id") @db.Uuid
   periodType           StatementPeriodType @map("period_type")
   billingYearMonth     String?             @map("billing_year_month") @db.VarChar(7)
   periodStart          DateTime            @map("period_start") @db.Timestamptz
@@ -1029,12 +1031,14 @@ model PatientStatement {
   updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz
 
   patient         PatientFinanceProfile     @relation(fields: [patientName], references: [patientName], onUpdate: Cascade, onDelete: Restrict)
+  episode         AdmissionEpisode?         @relation(fields: [episodeId], references: [id], onDelete: SetNull)
   versions        PatientStatementVersion[]
   invoiceJobs     InvoiceJob[]
   emailDeliveries EmailDeliveryJob[]
 
   @@index([patientName, periodStart(sort: Desc)])
   @@index([patientAccountId])
+  @@index([episodeId, periodStart(sort: Desc)])
   @@index([billingYearMonth, isFinalSettlement])
   @@map("patient_statements")
 }
@@ -1205,4 +1209,22 @@ model WebhookEvent {
   @@index([providerMessageId])
   @@index([receivedAt(sort: Desc)])
   @@map("webhook_events")
+}
+
+// ============================================================================
+// RETIRED PATIENT IDS REGISTRY (ZERO-PII PERMANENT REUSE GUARD)
+// ============================================================================
+
+model RetiredPatientId {
+  id            String   @id @default(uuid()) @db.Uuid
+  // Lowercase trimmed SHA-256 hex digest of a permanently deleted patient_id (zero raw ID / zero PII).
+  patientIdHash String   @unique @map("patient_id_hash") @db.Char(64)
+  // Parsed only when the retired ID follows the auto-generated BSF-PAT-YYYY-NNNN format,
+  // so future auto-generated IDs never reuse the highest sequence number.
+  idYear        Int?     @map("id_year")
+  idSeq         Int?     @map("id_seq")
+  retiredAt     DateTime @default(now()) @map("retired_at") @db.Timestamptz
+
+  @@index([idYear, idSeq(sort: Desc)])
+  @@map("retired_patient_ids")
 }

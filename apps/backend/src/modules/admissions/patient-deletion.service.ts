@@ -1,13 +1,14 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   Logger,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import {
+  AdmissionArchiveStatus,
   EmailDeliveryStatus,
   JobQueueStatus,
   type Prisma,
@@ -29,6 +30,10 @@ import {
   AdmissionArchiveLockService,
   type ArchiveLockHandle,
 } from './admission-archive-lock.service.js';
+import {
+  hashPatientId,
+  parsePatientIdYearSeq,
+} from './patient-id.util.js';
 import type {
   PermanentDeletePatientInput,
   PermanentDeletePatientResponse,
@@ -95,8 +100,7 @@ export class PatientDeletionService {
     private readonly storage: ObjectStorageService,
     private readonly archiveStorage: AdmissionArchiveStorageService,
     private readonly auditLogs: AuditLogsService,
-    @Optional()
-    private readonly archiveLock?: AdmissionArchiveLockService,
+    private readonly archiveLock: AdmissionArchiveLockService,
   ) {}
 
   /**
@@ -120,11 +124,37 @@ export class PatientDeletionService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<PermanentDeletePatientResponse> {
+    return this.archiveLock.withLockOrThrow(
+      'PATIENT_PURGE',
+      (lock) =>
+        this.permanentlyDeletePatientUnlocked(
+          rawPatientId,
+          input,
+          actor,
+          clientInfo,
+          lock,
+        ),
+      'PREPARING',
+    );
+  }
+
+  /**
+   * Executes zero-trace permanent patient deletion under an already-owned global
+   * advisory lock (used directly by `permanentlyDeletePatient` and single-episode
+   * delegation from `AdmissionEpisodesService.deleteEpisodeById`).
+   */
+  async permanentlyDeletePatientUnlocked(
+    rawPatientId: string,
+    input: PermanentDeletePatientInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+    lock: ArchiveLockHandle | null,
+  ): Promise<PermanentDeletePatientResponse> {
     const patientId = rawPatientId.trim();
     const run = async (
-      lock: ArchiveLockHandle | null,
+      activeLock: ArchiveLockHandle | null,
     ): Promise<PermanentDeletePatientResponse> => {
-      await lock?.setStage('PREPARING');
+      await activeLock?.setStage('PREPARING');
 
       const eqPatientIdInsensitive = {
         equals: patientId,
@@ -174,6 +204,7 @@ export class PatientDeletionService {
             patientId: true,
             patientAccountId: true,
             patientName: true,
+            archiveStatus: true,
             archiveBucket: true,
             archiveKey: true,
             sidecarKey: true,
@@ -201,6 +232,17 @@ export class PatientDeletionService {
       ) {
         throw new NotFoundException(
           `No patient record was found for Patient ID "${patientId}".`,
+        );
+      }
+
+      const inFlightArchive = archiveIndexes.find(
+        (row) =>
+          row.archiveStatus === AdmissionArchiveStatus.ARCHIVING ||
+          row.archiveStatus === AdmissionArchiveStatus.RESTORE_PENDING,
+      );
+      if (inFlightArchive) {
+        throw new ConflictException(
+          `Cannot permanently delete patient "${patientId}" while an archive or restore operation is in progress or awaiting reconciliation (${inFlightArchive.archiveStatus}). Wait for it to finish or reconcile before retrying.`,
         );
       }
 
@@ -647,6 +689,36 @@ export class PatientDeletionService {
           },
         });
 
+        // Permanently retire every Patient ID hash (zero raw ID / zero PII) so deleted
+        // IDs can never be reused manually or via auto-generation.
+        if (typeof tx.retiredPatientId?.createMany === 'function') {
+          const retirementRows = Array.from(
+            new Map(
+              Array.from(patientIdsSet)
+                .map((id) => id.trim())
+                .filter(Boolean)
+                .map((id) => {
+                  const patientIdHash = hashPatientId(id);
+                  const parsed = parsePatientIdYearSeq(id);
+                  return [
+                    patientIdHash,
+                    {
+                      patientIdHash,
+                      idYear: parsed?.year ?? null,
+                      idSeq: parsed?.seq ?? null,
+                    },
+                  ] as const;
+                }),
+            ).values(),
+          );
+          if (retirementRows.length > 0) {
+            await tx.retiredPatientId.createMany({
+              data: retirementRows,
+              skipDuplicates: true,
+            });
+          }
+        }
+
         // Prune empty invoice_batches or recalculate counts on shared ones
         for (const batchId of affectedBatchIds) {
           const remainingJobs = await tx.invoiceJob.findMany({
@@ -736,31 +808,66 @@ export class PatientDeletionService {
       ] = await Promise.all([
         this.prisma.patientAdmission.count({
           where: {
-            OR: [{ patientId }, { patientName: { in: patientNames } }],
+            OR: [
+              { patientId },
+              { patientName: { in: patientNames } },
+              ...(accountIds.length > 0
+                ? [{ patientAccountId: { in: accountIds } }]
+                : []),
+            ],
           },
         }),
         this.prisma.patientFinanceProfile.count({
           where: {
-            OR: [{ patientId }, { patientName: { in: patientNames } }],
+            OR: [
+              { patientId },
+              { patientName: { in: patientNames } },
+              ...(accountIds.length > 0 ? [{ id: { in: accountIds } }] : []),
+            ],
           },
         }),
         this.prisma.admissionEpisode.count({
           where: {
-            OR: [{ patientId }, { patientName: { in: patientNames } }],
+            OR: [
+              { patientId },
+              { patientName: { in: patientNames } },
+              ...(accountIds.length > 0
+                ? [{ patientAccountId: { in: accountIds } }]
+                : []),
+            ],
           },
         }),
         this.prisma.patientArchiveIndex.count({
           where: {
-            OR: [{ patientId }, { patientName: { in: patientNames } }],
+            OR: [
+              { patientId },
+              { patientName: { in: patientNames } },
+              ...(accountIds.length > 0
+                ? [{ patientAccountId: { in: accountIds } }]
+                : []),
+            ],
           },
         }),
         this.prisma.admissionArchiveOperation.count({
           where: {
-            OR: [{ patientId }, { patientName: { in: patientNames } }],
+            OR: [
+              { patientId },
+              { patientName: { in: patientNames } },
+              ...(accountIds.length > 0
+                ? [{ patientAccountId: { in: accountIds } }]
+                : []),
+            ],
           },
         }),
         this.prisma.patientFinancialTransaction.count({
-          where: { patientName: { in: patientNames } },
+          where: {
+            OR: [
+              { patientName: { in: patientNames } },
+              ...(accountIds.length > 0
+                ? [{ patientAccountId: { in: accountIds } }]
+                : []),
+            ],
+          },
         }),
         this.prisma.patientStatement.count({
           where: statementWhere,
@@ -847,9 +954,6 @@ export class PatientDeletionService {
       };
     };
 
-    if (this.archiveLock) {
-      return this.archiveLock.withLockOrThrow('PATIENT_PURGE', run, 'PREPARING');
-    }
-    return run(null);
+    return run(lock);
   }
 }

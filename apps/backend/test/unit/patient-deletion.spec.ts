@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ConflictException,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
@@ -629,5 +630,36 @@ describe('PatientDeletionService', () => {
       ),
     ).rejects.toThrow(BadGatewayException);
     expect(archived.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects permanent deletion with 409 ConflictException while patient_archive_index has ARCHIVING or RESTORE_PENDING', async () => {
+    for (const status of ['ARCHIVING', 'RESTORE_PENDING'] as const) {
+      const ctx = createBaseMocks({});
+      ctx.prisma.patientArchiveIndex.findMany.mockResolvedValue([
+        {
+          id: 'arch-inflight',
+          patientId: 'BSF-PAT-2025-0200',
+          patientAccountId: 'acc-inflight',
+          patientName: 'Inflight Patient',
+          archiveStatus: status,
+          archiveBucket: 'bsf-archive-preprod',
+          archiveKey: 'archives/preprod/2025/05/x/a.sql.zst.enc',
+          sidecarKey: null,
+        },
+      ]);
+
+      await expect(
+        ctx.service.permanentlyDeletePatient(
+          'BSF-PAT-2025-0200',
+          { confirmPatientName: 'Inflight Patient', acknowledged: true },
+          SUPER_ADMIN_ACTOR,
+          CLIENT_INFO,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      expect(ctx.archiveStorage.deleteAndVerifyExactKeys).not.toHaveBeenCalled();
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+      expect(ctx.auditLogs.record).not.toHaveBeenCalled();
+    }
   });
 });

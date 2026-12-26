@@ -35,6 +35,7 @@ import {
 } from '@/lib/api-client';
 import { formatIstDate } from '@/lib/ist-date';
 import type {
+  AdHocPreviewItem,
   AdmissionSuggestionView,
   PatientStatementListItemView,
   StatementArtifactStatus,
@@ -85,6 +86,7 @@ export function FinanceStatementsPage() {
     title: string;
     subtitle?: string;
     html: string;
+    previews?: AdHocPreviewItem[];
   } | null>(null);
 
   const [error, setError] = React.useState<string | null>(null);
@@ -179,6 +181,7 @@ export function FinanceStatementsPage() {
         title: `Instant Statement Preview — ${preview.statementNumber}`,
         subtitle: preview.periodLabel,
         html: preview.html,
+        previews: preview.previews,
       });
     } catch (err) {
       setError(
@@ -247,8 +250,11 @@ export function FinanceStatementsPage() {
             'A pending batch job already exists for this patient and period. Duplicate request was ignored.',
         );
       } else {
+        const splitCount = res.splitCount ?? res.statements?.length ?? 1;
         setNotice(
-          `Queued statement ${res.statementNumber} (Batch ${res.batchId.slice(0, 8)}…).${res.dispatch?.dispatched ? ` GitHub worker (${res.dispatch.targetEnvironment}) triggered.` : ''}`,
+          splitCount > 1
+            ? `Queued ${String(splitCount)} separate per-episode statements (${(res.statements ?? []).map((s) => `${s.episodeSequence ? `Ep #${s.episodeSequence}: ` : ''}${s.statementNumber}`).join(', ')}).${res.dispatch?.dispatched ? ` GitHub worker (${res.dispatch.targetEnvironment}) triggered.` : ''}`
+            : `Queued statement ${res.statementNumber} (Batch ${res.batchId.slice(0, 8)}…).${res.dispatch?.dispatched ? ` GitHub worker (${res.dispatch.targetEnvironment}) triggered.` : ''}`,
         );
         if (res.dispatch && !res.dispatch.configured) {
           setInfoNotice(res.dispatch.message);
@@ -386,9 +392,15 @@ export function FinanceStatementsPage() {
       if (expandedHistoryId === stmt.id) {
         setExpandedHistoryId(null);
       }
-      setNotice(
-        `Removed statement ledger entry ${res.statementNumber} (${stmt.patientName}).`,
-      );
+      if (res.cleanupPending) {
+        setInfoNotice(
+          `Removed statement ledger entry ${res.statementNumber} (${stmt.patientName}) from database. ${res.cleanupWarning ?? 'PDF cleanup is pending retry.'}`,
+        );
+      } else {
+        setNotice(
+          `Removed statement ledger entry ${res.statementNumber} (${stmt.patientName}).`,
+        );
+      }
       setQuotaRefreshKey((k) => k + 1);
       if (items.length === 1 && page > 1) {
         setPage((p) => p - 1);
@@ -521,7 +533,7 @@ export function FinanceStatementsPage() {
             >
               <option value="previous_month">Previous Calendar Month</option>
               <option value="current_month">Current Calendar Month</option>
-              <option value="overall">Overall Admission History</option>
+              <option value="overall">Overall Admission History (Current Episode)</option>
               <option value="custom">Custom Date Range</option>
               <option value="discharge_final">Final Discharge Cut-Off</option>
             </select>
@@ -692,6 +704,11 @@ export function FinanceStatementsPage() {
                         <tr className="hover:bg-[#F8FAF9]">
                           <td className="px-4 py-3 font-mono font-semibold text-[#1A2423] tabular-nums">
                             {stmt.statementNumber}
+                            {stmt.episodeSequence ? (
+                              <Badge variant="neutral" className="ml-2">
+                                Ep #{stmt.episodeSequence}
+                              </Badge>
+                            ) : null}
                             {stmt.isFinalSettlement ? (
                               <Badge variant="brand" className="ml-2">
                                 Final Settlement
@@ -902,6 +919,7 @@ export function FinanceStatementsPage() {
         title={previewModal?.title ?? ''}
         subtitle={previewModal?.subtitle}
         html={previewModal?.html ?? null}
+        previews={previewModal?.previews}
         onClose={() => setPreviewModal(null)}
       />
 

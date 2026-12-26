@@ -1719,6 +1719,16 @@ export async function generateArchivedStatement(payload: {
     statementNumber: string;
     created: boolean;
     alreadyPending?: boolean;
+    splitCount?: number;
+    statements?: Array<{
+      batchId: string;
+      statementId: string;
+      statementNumber: string;
+      episodeId?: string | null;
+      episodeSequence?: number | null;
+      created: boolean;
+      alreadyPending?: boolean;
+    }>;
     message?: string;
     dispatch: GithubDispatchFeedback | null;
   }>('/api/v1/admin/finance/statements/generate', {
@@ -1769,8 +1779,13 @@ export async function mintStatementDownloadUrl(
 export async function deleteFinanceStatement(statementId: string) {
   const res = await apiFetch<{
     deleted: boolean;
+    completed?: boolean;
+    cleanupPending?: boolean;
     statementId: string;
     statementNumber: string;
+    deletedPdfObjectsCount?: number;
+    failedPdfDeletesCount?: number;
+    cleanupWarning?: string;
   }>(`/api/v1/admin/finance/statements/${encodeURIComponent(statementId)}`, {
     method: 'DELETE',
   });
@@ -2157,12 +2172,19 @@ export async function updateAdmissionEpisode(
 export async function deleteAdmissionEpisode(episodeId: string) {
   const res = await apiFetch<{
     deleted: true;
+    completed?: boolean;
+    cleanupPending?: boolean;
+    cleanupWarnings?: string[];
+    deletedEntirePatient?: boolean;
     id: string;
     patientId: string;
     patientName: string;
     deletedEpisodeSequence: number;
     remainingEpisodesCount: number;
     deletedTransactionsCount: number;
+    deletedStatementsCount?: number;
+    deletedPdfObjectsCount?: number;
+    prunedFinanceArchivesCount?: number;
     promotedEpisodeId?: string | null;
   }>(`/api/v1/admin/admissions/episodes/${encodeURIComponent(episodeId)}`, {
     method: 'DELETE',

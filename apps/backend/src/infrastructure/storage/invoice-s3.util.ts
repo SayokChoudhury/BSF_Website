@@ -139,24 +139,41 @@ export function sanitizeKeySegment(
 export function buildInvoiceStatementPdfFilename(input: {
   patientName?: string | null;
   patientId?: string | null;
+  episodeSequence?: number | null;
   billingYearMonth: string | null;
   periodEnd?: Date | string | null;
+  periodType?: string | null;
+  isFinalSettlement?: boolean;
   versionNumber: number;
 }): string {
   const { year, month } = resolveIstYearMonthParts(input);
   const safeName = sanitizeKeySegment(input.patientName ?? '', 'Patient', 60);
   const safeId = sanitizeKeySegment(input.patientId ?? '', 'ID', 40);
-  const raw = `${safeName}_${safeId}_${year}-${month}_v${String(input.versionNumber)}.pdf`;
+  const epPart =
+    typeof input.episodeSequence === 'number' && input.episodeSequence > 0
+      ? `_ep${String(input.episodeSequence)}`
+      : '';
+  const kindPart = input.isFinalSettlement
+    ? '_discharge'
+    : input.periodType === 'CUSTOM'
+      ? '_custom'
+      : input.periodType === 'OVERALL'
+        ? '_overall'
+        : '';
+  const raw = `${safeName}_${safeId}${epPart}_${year}-${month}${kindPart}_v${String(input.versionNumber)}.pdf`;
   return sanitizeDownloadFilename(raw);
 }
 
 export interface BuildInvoiceStatementObjectKeyInput {
   environment: string;
   billingYearMonth: string | null;
+  periodStart?: Date | string | null;
   periodEnd?: Date | string | null;
+  periodType?: string | null;
   statementId: string;
   patientName?: string | null;
   patientId?: string | null;
+  episodeSequence?: number | null;
   versionNumber: number;
   isFinalSettlement?: boolean;
 }
@@ -170,10 +187,38 @@ export function buildInvoiceStatementObjectKey(
   if (input.patientName && input.patientId) {
     const safeName = sanitizeKeySegment(input.patientName, 'Patient', 60);
     const safeId = sanitizeKeySegment(input.patientId, 'ID', 40);
-    const leaf = input.isFinalSettlement
-      ? 'discharge-settlement.pdf'
-      : 'monthly-statement.pdf';
-    return `invoices/${envSegment}/${year}/${month}/${safeName}_${safeId}/${leaf}`;
+    const epSegment =
+      typeof input.episodeSequence === 'number' && input.episodeSequence > 0
+        ? `/ep${String(input.episodeSequence)}`
+        : '';
+    let leaf: string;
+    if (input.isFinalSettlement) {
+      leaf = 'discharge-settlement.pdf';
+    } else if (
+      (input.periodType === 'CUSTOM' || input.periodType === 'OVERALL') &&
+      input.periodStart &&
+      input.periodEnd
+    ) {
+      const startIso = (
+        input.periodStart instanceof Date
+          ? new Date(input.periodStart.getTime() + 330 * 60 * 1000)
+          : new Date(new Date(input.periodStart).getTime() + 330 * 60 * 1000)
+      )
+        .toISOString()
+        .slice(0, 10);
+      const endIso = (
+        input.periodEnd instanceof Date
+          ? new Date(input.periodEnd.getTime() + 330 * 60 * 1000)
+          : new Date(new Date(input.periodEnd).getTime() + 330 * 60 * 1000)
+      )
+        .toISOString()
+        .slice(0, 10);
+      const rangePrefix = input.periodType === 'OVERALL' ? 'overall' : 'custom';
+      leaf = `${rangePrefix}-${startIso}_${endIso}.pdf`;
+    } else {
+      leaf = 'monthly-statement.pdf';
+    }
+    return `invoices/${envSegment}/${year}/${month}/${safeName}_${safeId}${epSegment}/${leaf}`;
   }
 
   const stmtSegment = input.statementId.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -190,6 +235,7 @@ export async function listPrivateObjects(
   client: S3Client,
   bucket: string,
   prefix: string,
+  options?: { abortSignal?: AbortSignal },
 ): Promise<ListedS3Object[]> {
   const results: ListedS3Object[] = [];
   let continuationToken: string | undefined;
@@ -201,6 +247,7 @@ export async function listPrivateObjects(
         Prefix: normalizeObjectKey(prefix),
         ContinuationToken: continuationToken,
       }),
+      options?.abortSignal ? { abortSignal: options.abortSignal } : undefined,
     );
     for (const item of resp.Contents ?? []) {
       if (item.Key) {

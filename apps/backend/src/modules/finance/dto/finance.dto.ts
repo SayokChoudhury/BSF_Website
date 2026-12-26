@@ -138,11 +138,23 @@ export type EmailFinanceOverviewInput = z.infer<
   typeof emailFinanceOverviewSchema
 >;
 
+export interface PatientEpisodeRangeView {
+  id: string;
+  episodeSequence: number;
+  admissionDate: string;
+  dischargeDate: string | null;
+  admissionStatus: string;
+  isCurrentActive: boolean;
+}
+
 export interface FinanceTransactionView {
   id: string;
   patientName: string;
   patientId?: string;
   episodeId?: string | null;
+  episodeSequence?: number | null;
+  episodeAdmissionDate?: string | null;
+  episodeDischargeDate?: string | null;
   transactionType: FinanceTransactionType;
   category: FinanceCategory;
   currency: 'INR';

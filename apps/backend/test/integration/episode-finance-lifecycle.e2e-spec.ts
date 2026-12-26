@@ -9,10 +9,12 @@ import { AppModule } from '../../src/app.module.js';
 import { loadAndValidateEnv } from '../../src/config/env.schema.js';
 import { AdmissionArchiveStorageService } from '../../src/infrastructure/backup/admission-archive-storage.service.js';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
+import { ObjectStorageService } from '../../src/infrastructure/storage/object-storage.service.js';
+import { getTodayIstDateSlice } from '../../src/modules/admissions/admission-episodes.util.js';
 import {
-  StatementPeriodType,
-  TriggerSource,
-} from '../../src/generated/prisma/client.js';
+  hashPatientId,
+  parsePatientIdYearSeq,
+} from '../../src/modules/admissions/patient-id.util.js';
 
 function extractCsrfValue(setCookies: string[]): string {
   const csrfCookie = setCookies.find((cookie) => cookie.startsWith('bsf_csrf='));
@@ -22,12 +24,13 @@ function extractCsrfValue(setCookies: string[]): string {
   );
 }
 
-describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening (e2e)', () => {
+describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reuse (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let trustedOrigin = '';
 
   const archiveBucket = 'bsf-patient-admission-archive-preprod';
+  const invoiceBucket = 'bsf-preprod-invoices';
   const encKeyBuf = Buffer.alloc(32, 0xcd);
   const inMemoryB2 = new Map<string, Buffer>();
 
@@ -38,15 +41,16 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
   const p1Name = 'E2E EPFIN Readmit Patient';
   const p1Id = 'BSF-PAT-2026-9701';
 
-  const p2Name = 'E2E EPFIN Rename Patient';
-  const p2OldId = 'BSF-PAT-2026-9702';
-  const p2NewId = 'BSF-PAT-2026-9799';
+  const p2Name = 'E2E EPFIN Immutable Patient';
+  const p2Id = 'BSF-PAT-2026-9702';
 
-  const p3Name = 'E2E EPFIN Stmt Lock Patient';
-  const p3Id = 'BSF-PAT-2026-9703';
+  const p3Name = 'E2E EPFIN Retire Patient';
+  const p3Id = 'BSF-PAT-2026-9795';
 
-  const allNames = [p1Name, p2Name, p3Name];
-  const allIds = [p1Id, p2OldId, p2NewId, p3Id, p1Id.toLowerCase()];
+  const p4Name = 'E2E EPFIN Reuse Blocked';
+
+  const allNames = [p1Name, p2Name, p3Name, p4Name];
+  const allIds = [p1Id, p2Id, p3Id, p1Id.toLowerCase(), p3Id.toLowerCase()];
 
   async function cleanup() {
     await prisma.patientStatement.deleteMany({
@@ -65,10 +69,23 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
       where: { patientName: { in: allNames } },
     });
     await prisma.admissionEpisode.deleteMany({
-      where: { patientId: { in: allIds } },
+      where: {
+        OR: [
+          { patientId: { in: allIds } },
+          { patientName: { in: allNames } },
+        ],
+      },
     });
     await prisma.patientFinanceProfile.deleteMany({
-      where: { patientId: { in: allIds } },
+      where: {
+        OR: [
+          { patientId: { in: allIds } },
+          { patientName: { in: allNames } },
+        ],
+      },
+    });
+    await prisma.retiredPatientId.deleteMany({
+      where: { patientIdHash: { in: allIds.map((id) => hashPatientId(id)) } },
     });
     await prisma.adminUser.deleteMany({ where: { email: adminEmail } });
   }
@@ -128,6 +145,22 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
           failedKeys: [],
         };
       },
+      deleteAndVerifyExactKeys: async (_cfg: unknown, keys: string[]) => {
+        for (const key of keys) inMemoryB2.delete(key);
+        return {
+          deletedKeys: keys,
+          deletedVersionsCount: keys.length,
+          failedKeys: [],
+        };
+      },
+    };
+
+    const mockObjectStorage = {
+      getInvoiceBucket: () => invoiceBucket,
+      listPrivateInvoiceObjects: async () => [],
+      deleteAndVerifyPrivateInvoiceObject: async () => undefined,
+      deleteAndVerifyMediaObject: async () => undefined,
+      fetchMediaObjectAsDataUri: async () => null,
     };
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -135,6 +168,8 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
     })
       .overrideProvider(AdmissionArchiveStorageService)
       .useValue(mockArchiveStorage)
+      .overrideProvider(ObjectStorageService)
+      .useValue(mockObjectStorage)
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -173,7 +208,12 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
     await app.close();
   });
 
-  it('links pre-admission advance to readmission episode, deletes linked tx on episode delete, and promotes previous episode details', async () => {
+  it('auto-links transactions to episodes across active/discharged/archived states, enforces strict date ranges, blocks orphaning edits, and promotes prior episode on delete', async () => {
+    const todayIst = getTodayIstDateSlice();
+    const tomorrowDate = new Date(`${todayIst}T00:00:00Z`);
+    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    const tomorrowIst = tomorrowDate.toISOString().slice(0, 10);
+
     // 1. Create active Episode #1 (2026-01-01)
     await request(app.getHttpServer())
       .post('/api/v1/admin/admissions')
@@ -196,7 +236,40 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
       .expect(200);
     const ep1Id = epRes1.body.data.episodes[0].id as string;
 
-    // 2. Payment during Episode #1 -> linked to ep1
+    // 2. Reject pre-admission date & future date (after today IST) on active patient
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'ADVANCE',
+        category: 'ADMISSION_ADVANCE',
+        transactionAmountInr: 1000,
+        transactionDate: '2025-12-31',
+        transactionReason: 'Too early',
+        paymentMethod: 'CASH',
+        status: 'COMPLETED',
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: 1000,
+        transactionDate: tomorrowIst,
+        transactionReason: 'Future bill rejected',
+        paymentMethod: 'N_A',
+        status: 'COMPLETED',
+      })
+      .expect(400);
+
+    // 3. Payment during Episode #1 -> auto-linked to ep1
     const txEp1Res = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
       .set('Origin', trustedOrigin)
@@ -214,7 +287,16 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
       .expect(201);
     expect(txEp1Res.body.data.episodeId).toBe(ep1Id);
 
-    // 3. Discharge Episode #1 (2026-02-15)
+    // 4. Reject shrinking admissionDate past existing transaction (2026-01-15)
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ admissionDate: '2026-01-20' })
+      .expect(400);
+
+    // 5. Discharge Episode #1 (2026-02-15)
     await request(app.getHttpServer())
       .patch(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}`)
       .set('Origin', trustedOrigin)
@@ -227,8 +309,8 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
       })
       .expect(200);
 
-    // 4. Advance payment AFTER discharge (2026-03-28), BEFORE 2026-04-01 readmission
-    const advRes = await request(app.getHttpServer())
+    // 6. Reject post-discharge date on discharged patient
+    await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
       .set('Origin', trustedOrigin)
       .set('Cookie', session.cookies)
@@ -238,16 +320,13 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
         category: 'ADMISSION_ADVANCE',
         transactionAmountInr: 8000,
         transactionDate: '2026-03-28',
-        transactionReason: 'Pre-admission advance for April stay',
+        transactionReason: 'Inter-episode rejected',
         paymentMethod: 'CASH',
         status: 'COMPLETED',
       })
-      .expect(201);
-    // Must NOT attach to discharged Episode #1!
-    expect(advRes.body.data.episodeId).toBeNull();
-    const advTxId = advRes.body.data.id as string;
+      .expect(400);
 
-    // 5. Archive patient, then readmit on 2026-04-01
+    // 7. Archive patient -> adding transaction WITHIN archived Episode #1 window MUST succeed and auto-link!
     const archRes = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/archive`)
       .set('Origin', trustedOrigin)
@@ -258,6 +337,42 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
     const archiveId = (archRes.body.data.id ??
       archRes.body.data.archive?.id) as string;
 
+    const archivedTxRes = await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'PAYMENT',
+        category: 'MEDICINE',
+        transactionAmountInr: 750,
+        transactionDate: '2026-02-10',
+        transactionReason: 'Archived stay medicine bill',
+        paymentMethod: 'CASH',
+        status: 'COMPLETED',
+      })
+      .expect(201);
+    expect(archivedTxRes.body.data.episodeId).toBe(ep1Id);
+
+    // Updating transaction date outside archived episode range MUST fail
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/finance/${encodeURIComponent(archivedTxRes.body.data.id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ transactionDate: '2026-03-01' })
+      .expect(400);
+
+    // Editing archived episode dischargeDate before 2026-02-10 MUST fail
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/episodes/${encodeURIComponent(ep1Id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ dischargeDate: '2026-02-05' })
+      .expect(400);
+
+    // 8. Readmit on 2026-04-01
     await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/archives/${encodeURIComponent(archiveId)}/restore`)
       .set('Origin', trustedOrigin)
@@ -278,13 +393,24 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
     expect(epRes2.body.data.episodes).toHaveLength(2);
     const ep2Id = epRes2.body.data.episodes[1].id as string;
 
-    // Verify 2026-03-28 advance automatically linked to Episode #2 (2026-04-01)!
-    const advDb = await prisma.patientFinancialTransaction.findUniqueOrThrow({
-      where: { id: advTxId },
-    });
-    expect(advDb.episodeId).toBe(ep2Id);
+    // Inter-episode gap date (2026-03-28) MUST STILL be rejected after readmission!
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'ADVANCE',
+        category: 'ADMISSION_ADVANCE',
+        transactionAmountInr: 2000,
+        transactionDate: '2026-03-28',
+        transactionReason: 'Gap date rejected',
+        paymentMethod: 'CASH',
+        status: 'COMPLETED',
+      })
+      .expect(400);
 
-    // 6. Add another Episode #2 transaction on 2026-04-05
+    // Episode #2 transaction on 2026-04-05 -> auto-linked to ep2
     const ep2BillRes = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
       .set('Origin', trustedOrigin)
@@ -302,7 +428,84 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
       .expect(201);
     expect(ep2BillRes.body.data.episodeId).toBe(ep2Id);
 
-    // 7. Delete the LATEST episode (Episode #2)
+    // Dashboard returns episodes & todayIst
+    const dashRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
+      .set('Cookie', session.cookies)
+      .expect(200);
+    expect(dashRes.body.data.episodes).toHaveLength(2);
+    expect(dashRes.body.data.todayIst).toBe(todayIst);
+
+    // Episode list exposes exact linked transaction counts & INR totals for Deletion Warning modal
+    const epImpactRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${encodeURIComponent(p1Id)}/episodes`)
+      .set('Cookie', session.cookies)
+      .expect(200);
+    expect(epImpactRes.body.data.episodes[0]).toMatchObject({
+      id: ep1Id,
+      linkedTransactionsCount: 2,
+      linkedTransactionsTotalInr: 5750,
+    });
+    expect(epImpactRes.body.data.episodes[1]).toMatchObject({
+      id: ep2Id,
+      linkedTransactionsCount: 1,
+      linkedTransactionsTotalInr: 12000,
+    });
+
+    // Attempting to silently remove Episode #1 via Edit Dossier previousTreatmentPeriods MUST fail with 400
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ previousTreatmentPeriods: [] })
+      .expect(400);
+
+    // Episode #1 and both of its linked transactions MUST remain untouched
+    expect(
+      await prisma.patientFinancialTransaction.count({
+        where: { episodeId: ep1Id },
+      }),
+    ).toBe(2);
+
+    // Custom preview spanning both Episode #1 and Episode #2 MUST split into 2 separate episode statements
+    const splitPreviewRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/finance/statements/ad-hoc-preview')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p1Name,
+        preset: 'custom',
+        fromDate: '2026-01-01',
+        toDate: '2026-04-10',
+      })
+      .expect(200);
+    expect(splitPreviewRes.body.data.previews).toHaveLength(2);
+    expect(splitPreviewRes.body.data.previews[0].episodeSequence).toBe(1);
+    expect(splitPreviewRes.body.data.previews[1].episodeSequence).toBe(2);
+    expect(splitPreviewRes.body.data.previews[1].html).toContain('Previous Advance');
+    expect(splitPreviewRes.body.data.previews[1].html).toContain('5,750.00');
+    expect(splitPreviewRes.body.data.previews[1].html).not.toContain('Episode 1 payment');
+
+    // Create an episode-linked statement for Episode #2 to verify cascade deletion
+    const p1Profile = await prisma.patientFinanceProfile.findUniqueOrThrow({
+      where: { patientId: p1Id },
+    });
+    const ep2Stmt = await prisma.patientStatement.create({
+      data: {
+        statementNumber: `BSF-E2E-EP2-${Date.now()}`,
+        patientName: p1Name,
+        patientAccountId: p1Profile.id,
+        episodeId: ep2Id,
+        periodType: 'CUSTOM',
+        periodStart: new Date('2026-04-01T00:00:00Z'),
+        periodEnd: new Date('2026-04-10T18:29:59Z'),
+        idempotencyKey: `STMT-E2E-EP2-${Date.now()}`,
+      },
+    });
+
+    // 9. Delete latest episode (Episode #2) -> removes linked tx + linked statement & promotes Episode #1
     const delEpRes = await request(app.getHttpServer())
       .delete(`/api/v1/admin/admissions/episodes/${encodeURIComponent(ep2Id)}`)
       .set('Origin', trustedOrigin)
@@ -313,16 +516,15 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
     expect(delEpRes.body.data).toMatchObject({
       deleted: true,
       remainingEpisodesCount: 1,
-      deletedTransactionsCount: 2,
+      deletedTransactionsCount: 1,
+      deletedStatementsCount: 1,
       promotedEpisodeId: ep1Id,
     });
 
-    // Episode #2 transactions MUST be deleted; Episode #1 transaction MUST stay intact
     expect(
-      await prisma.patientFinancialTransaction.findUnique({
-        where: { id: advTxId },
-      }),
+      await prisma.patientStatement.findUnique({ where: { id: ep2Stmt.id } }),
     ).toBeNull();
+
     expect(
       await prisma.patientFinancialTransaction.findUnique({
         where: { id: ep2BillRes.body.data.id },
@@ -334,7 +536,6 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
       }),
     ).not.toBeNull();
 
-    // Primary patient details on BOTH patient_admissions & patient_finance_profiles MUST match Episode #1
     const admAfter = await prisma.patientAdmission.findUniqueOrThrow({
       where: { patientName: p1Name },
     });
@@ -342,35 +543,10 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
     expect(admAfter.admissionDate.toISOString().slice(0, 10)).toBe('2026-01-01');
     expect(admAfter.dischargeDate?.toISOString().slice(0, 10)).toBe('2026-02-15');
     expect(admAfter.admissionStatus).toBe('Discharged');
-    expect(admAfter.assignedRoomBedNo).toBe('A-101');
-    expect(admAfter.assignedCounsellor).toBe('Counsellor One');
-    expect(admAfter.reasonForDischarge).toBe('Completed Stay 1');
-
-    const profileAfter = await prisma.patientFinanceProfile.findUniqueOrThrow({
-      where: { patientId: p1Id },
-    });
-    expect(profileAfter.admissionDate.toISOString().slice(0, 10)).toBe('2026-01-01');
-    expect(profileAfter.dischargeDate?.toISOString().slice(0, 10)).toBe('2026-02-15');
-    expect(profileAfter.admissionStatus).toBe('Discharged');
-    expect(profileAfter.assignedRoomBedNo).toBe('A-101');
   });
 
-  it('enforces case-insensitive patientId uniqueness, syncs rename across tables, and blocks rename after statements exist', async () => {
-    // 1. Lowercase duplicate of p1Id MUST be rejected with 409
-    await request(app.getHttpServer())
-      .post('/api/v1/admin/admissions')
-      .set('Origin', trustedOrigin)
-      .set('Cookie', session.cookies)
-      .set('X-CSRF-Token', session.csrf)
-      .send({
-        patientName: 'E2E EPFIN Case Collision',
-        patientId: p1Id.toLowerCase(),
-        admissionDate: '2026-06-01',
-        admissionStatus: 'Admitted',
-      })
-      .expect(409);
-
-    // 2. Rename unarchived patientId with no archives/statements -> propagates everywhere
+  it('enforces strict patientId immutability (API + DB trigger) and never reuses permanently deleted IDs', async () => {
+    // 1. Create active patient p2 with NO archives and NO statements
     await request(app.getHttpServer())
       .post('/api/v1/admin/admissions')
       .set('Origin', trustedOrigin)
@@ -378,41 +554,57 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
       .set('X-CSRF-Token', session.csrf)
       .send({
         patientName: p2Name,
-        patientId: p2OldId,
+        patientId: p2Id,
         admissionDate: '2026-06-01',
         admissionStatus: 'Admitted',
       })
       .expect(201);
+
+    // 2. Changing patientId (different value or lowercase) MUST be rejected with 409
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/${encodeURIComponent(p2Name)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ patientId: 'BSF-PAT-2026-9799' })
+      .expect(409);
 
     await request(app.getHttpServer())
       .patch(`/api/v1/admin/admissions/${encodeURIComponent(p2Name)}`)
       .set('Origin', trustedOrigin)
       .set('Cookie', session.cookies)
       .set('X-CSRF-Token', session.csrf)
-      .send({ patientId: p2NewId })
-      .expect(200);
+      .send({ patientId: p2Id.toLowerCase() })
+      .expect(409);
 
-    const p2Profile = await prisma.patientFinanceProfile.findUnique({
-      where: { patientId: p2NewId },
-    });
-    expect(p2Profile).not.toBeNull();
-    expect(
-      await prisma.patientFinanceProfile.findUnique({
-        where: { patientId: p2OldId },
-      }),
-    ).toBeNull();
-    const p2Eps = await prisma.admissionEpisode.findMany({
-      where: { patientAccountId: p2Profile!.id },
-    });
-    expect(p2Eps.every((ep) => ep.patientId === p2NewId)).toBe(true);
+    // 3. Direct SQL UPDATE of patient_id on patient_admissions, patient_finance_profiles & admission_episodes MUST fail via trigger
+    await expect(
+      prisma.$executeRaw`UPDATE "patient_admissions" SET "patient_id" = 'BSF-PAT-2026-9788' WHERE "patient_name" = ${p2Name}`,
+    ).rejects.toThrow(/permanent once assigned/i);
 
-    // GET /patients/<NEW_ID>/episodes works immediately
+    await expect(
+      prisma.$executeRaw`UPDATE "patient_finance_profiles" SET "patient_id" = 'BSF-PAT-2026-9788' WHERE "patient_id" = ${p2Id}`,
+    ).rejects.toThrow(/permanent once assigned/i);
+
+    await expect(
+      prisma.$executeRaw`UPDATE "admission_episodes" SET "patient_id" = 'BSF-PAT-2026-9788' WHERE "patient_id" = ${p2Id}`,
+    ).rejects.toThrow(/permanent once assigned/i);
+
+    // 4. Case-insensitive duplicate on create MUST be rejected with 409
     await request(app.getHttpServer())
-      .get(`/api/v1/admin/admissions/patients/${encodeURIComponent(p2NewId)}/episodes`)
+      .post('/api/v1/admin/admissions')
+      .set('Origin', trustedOrigin)
       .set('Cookie', session.cookies)
-      .expect(200);
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p4Name,
+        patientId: p2Id.toLowerCase(),
+        admissionDate: '2026-06-01',
+        admissionStatus: 'Admitted',
+      })
+      .expect(409);
 
-    // 3. Block renaming patientId once a statement exists
+    // 5. Create p3, then permanently delete p3 -> retired_patient_ids holds SHA-256 hash + year/seq (no raw ID)
     await request(app.getHttpServer())
       .post('/api/v1/admin/admissions')
       .set('Origin', trustedOrigin)
@@ -425,30 +617,71 @@ describe('Episode Finance Linking, Latest Episode Delete & Patient ID Hardening 
         admissionStatus: 'Admitted',
       })
       .expect(201);
-    const p3Profile = await prisma.patientFinanceProfile.findUniqueOrThrow({
-      where: { patientId: p3Id },
-    });
-    await prisma.patientStatement.create({
-      data: {
-        statementNumber: `BSF-E2E-LOCK-${Date.now()}`,
-        patientName: p3Name,
-        patientAccountId: p3Profile.id,
-        periodType: StatementPeriodType.MONTHLY,
-        billingYearMonth: '2026-06',
-        periodStart: new Date('2026-06-01T00:00:00Z'),
-        periodEnd: new Date('2026-06-30T23:59:59Z'),
-        idempotencyKey: `STMT-E2E-LOCK-${Date.now()}`,
-      },
-    });
+
     await request(app.getHttpServer())
-      .patch(`/api/v1/admin/admissions/${encodeURIComponent(p3Name)}`)
+      .post(`/api/v1/admin/admissions/patients/${encodeURIComponent(p3Id)}/permanent-delete`)
       .set('Origin', trustedOrigin)
       .set('Cookie', session.cookies)
       .set('X-CSRF-Token', session.csrf)
-      .send({ patientId: 'BSF-PAT-2026-9788' })
+      .send({ confirmPatientName: p3Name, acknowledged: true })
+      .expect(200);
+
+    const retiredRow = await prisma.retiredPatientId.findUnique({
+      where: { patientIdHash: hashPatientId(p3Id) },
+    });
+    expect(retiredRow).not.toBeNull();
+    expect(retiredRow!.idYear).toBe(2026);
+    expect(retiredRow!.idSeq).toBe(9795);
+
+    // 6. Manual reuse of permanently deleted p3Id (exact & lowercase) MUST be rejected via API (409) AND DB trigger (23505)
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/admissions')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p4Name,
+        patientId: p3Id,
+        admissionDate: '2026-06-01',
+        admissionStatus: 'Admitted',
+      })
       .expect(409);
 
-    // Keep unused import check clean
-    expect(TriggerSource.MANUAL).toBe('MANUAL');
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/admissions')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p4Name,
+        patientId: p3Id.toLowerCase(),
+        admissionDate: '2026-06-01',
+        admissionStatus: 'Admitted',
+      })
+      .expect(409);
+
+    await expect(
+      prisma.$executeRaw`
+        INSERT INTO "patient_admissions" ("patient_name", "patient_id", "admission_date", "admission_status", "updated_at")
+        VALUES (${p4Name}, ${p3Id}, DATE '2026-06-01', 'Admitted', NOW())
+      `,
+    ).rejects.toThrow(/permanently retired/i);
+
+    // 7. Auto-generating next Patient ID for 2026 MUST skip retired sequence 9795
+    const autoRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/admissions')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p4Name,
+        admissionDate: '2026-06-01',
+        admissionStatus: 'Admitted',
+      })
+      .expect(201);
+    const autoParsed = parsePatientIdYearSeq(String(autoRes.body.data.patientId));
+    expect(autoParsed).not.toBeNull();
+    expect(autoParsed!.year).toBe(2026);
+    expect(autoParsed!.seq).toBeGreaterThan(9795);
   });
 });

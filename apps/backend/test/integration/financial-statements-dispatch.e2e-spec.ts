@@ -156,10 +156,15 @@ describe('Step 64 Milestone 8 — Finance Statements, Regenerations, Discharge S
         guardianEmailVerifiedAt: new Date('2023-05-02T00:00:00.000Z'),
       },
     });
+    const ep = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId },
+    });
     await prisma.patientFinancialTransaction.createMany({
       data: [
         {
           patientName,
+          patientAccountId: ep.patientAccountId,
+          episodeId: ep.id,
           transactionType: 'BILL',
           category: 'TREATMENT_FEE',
           transactionAmountInr: '18500.00',
@@ -170,6 +175,8 @@ describe('Step 64 Milestone 8 — Finance Statements, Regenerations, Discharge S
         },
         {
           patientName,
+          patientAccountId: ep.patientAccountId,
+          episodeId: ep.id,
           transactionType: 'ADVANCE',
           category: 'ADMISSION_ADVANCE',
           transactionAmountInr: '5000.00',

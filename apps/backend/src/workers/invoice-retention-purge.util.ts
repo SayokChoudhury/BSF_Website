@@ -62,6 +62,7 @@ export interface InvoiceRetentionPurgeOptions {
   environment: 'preprod' | 'production';
   referenceDate?: Date;
   logger?: Logger;
+  withArchiveLock?: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
 export interface InvoiceRetentionPurgeSummary {
@@ -260,7 +261,7 @@ export async function runInvoiceRetentionPurge(
       continue;
     }
 
-    try {
+    const runPurgeOne = async () => {
       const physicalInUseByNewerReady = sharedActiveKeySet.has(key);
       if (physicalInUseByNewerReady) {
         summary.dbOnlySupersededKeysCount += 1;
@@ -291,6 +292,14 @@ export async function runInvoiceRetentionPurge(
 
       summary.purgedCount += 1;
       summary.purgedVersionIds.push(ver.id);
+    };
+
+    try {
+      if (options.withArchiveLock) {
+        await options.withArchiveLock(runPurgeOne);
+      } else {
+        await runPurgeOne();
+      }
     } catch (error) {
       summary.failedCount += 1;
       const msg = error instanceof Error ? error.message : String(error);

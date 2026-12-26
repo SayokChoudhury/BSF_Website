@@ -39,6 +39,7 @@ export type PatientStatementMinAggregateOutputType = {
   statementNumber: string | null
   patientName: string | null
   patientAccountId: string | null
+  episodeId: string | null
   periodType: $Enums.StatementPeriodType | null
   billingYearMonth: string | null
   periodStart: Date | null
@@ -56,6 +57,7 @@ export type PatientStatementMaxAggregateOutputType = {
   statementNumber: string | null
   patientName: string | null
   patientAccountId: string | null
+  episodeId: string | null
   periodType: $Enums.StatementPeriodType | null
   billingYearMonth: string | null
   periodStart: Date | null
@@ -73,6 +75,7 @@ export type PatientStatementCountAggregateOutputType = {
   statementNumber: number
   patientName: number
   patientAccountId: number
+  episodeId: number
   periodType: number
   billingYearMonth: number
   periodStart: number
@@ -100,6 +103,7 @@ export type PatientStatementMinAggregateInputType = {
   statementNumber?: true
   patientName?: true
   patientAccountId?: true
+  episodeId?: true
   periodType?: true
   billingYearMonth?: true
   periodStart?: true
@@ -117,6 +121,7 @@ export type PatientStatementMaxAggregateInputType = {
   statementNumber?: true
   patientName?: true
   patientAccountId?: true
+  episodeId?: true
   periodType?: true
   billingYearMonth?: true
   periodStart?: true
@@ -134,6 +139,7 @@ export type PatientStatementCountAggregateInputType = {
   statementNumber?: true
   patientName?: true
   patientAccountId?: true
+  episodeId?: true
   periodType?: true
   billingYearMonth?: true
   periodStart?: true
@@ -238,6 +244,7 @@ export type PatientStatementGroupByOutputType = {
   statementNumber: string
   patientName: string
   patientAccountId: string | null
+  episodeId: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth: string | null
   periodStart: Date
@@ -278,6 +285,7 @@ export type PatientStatementWhereInput = {
   statementNumber?: Prisma.StringFilter<"PatientStatement"> | string
   patientName?: Prisma.StringFilter<"PatientStatement"> | string
   patientAccountId?: Prisma.UuidNullableFilter<"PatientStatement"> | string | null
+  episodeId?: Prisma.UuidNullableFilter<"PatientStatement"> | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFilter<"PatientStatement"> | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.StringNullableFilter<"PatientStatement"> | string | null
   periodStart?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
@@ -289,6 +297,7 @@ export type PatientStatementWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
   patient?: Prisma.XOR<Prisma.PatientFinanceProfileScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput>
+  episode?: Prisma.XOR<Prisma.AdmissionEpisodeNullableScalarRelationFilter, Prisma.AdmissionEpisodeWhereInput> | null
   versions?: Prisma.PatientStatementVersionListRelationFilter
   invoiceJobs?: Prisma.InvoiceJobListRelationFilter
   emailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
@@ -299,6 +308,7 @@ export type PatientStatementOrderByWithRelationInput = {
   statementNumber?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
   patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
+  episodeId?: Prisma.SortOrderInput | Prisma.SortOrder
   periodType?: Prisma.SortOrder
   billingYearMonth?: Prisma.SortOrderInput | Prisma.SortOrder
   periodStart?: Prisma.SortOrder
@@ -310,6 +320,7 @@ export type PatientStatementOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   patient?: Prisma.PatientFinanceProfileOrderByWithRelationInput
+  episode?: Prisma.AdmissionEpisodeOrderByWithRelationInput
   versions?: Prisma.PatientStatementVersionOrderByRelationAggregateInput
   invoiceJobs?: Prisma.InvoiceJobOrderByRelationAggregateInput
   emailDeliveries?: Prisma.EmailDeliveryJobOrderByRelationAggregateInput
@@ -324,6 +335,7 @@ export type PatientStatementWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.PatientStatementWhereInput | Prisma.PatientStatementWhereInput[]
   patientName?: Prisma.StringFilter<"PatientStatement"> | string
   patientAccountId?: Prisma.UuidNullableFilter<"PatientStatement"> | string | null
+  episodeId?: Prisma.UuidNullableFilter<"PatientStatement"> | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFilter<"PatientStatement"> | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.StringNullableFilter<"PatientStatement"> | string | null
   periodStart?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
@@ -334,6 +346,7 @@ export type PatientStatementWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
   patient?: Prisma.XOR<Prisma.PatientFinanceProfileScalarRelationFilter, Prisma.PatientFinanceProfileWhereInput>
+  episode?: Prisma.XOR<Prisma.AdmissionEpisodeNullableScalarRelationFilter, Prisma.AdmissionEpisodeWhereInput> | null
   versions?: Prisma.PatientStatementVersionListRelationFilter
   invoiceJobs?: Prisma.InvoiceJobListRelationFilter
   emailDeliveries?: Prisma.EmailDeliveryJobListRelationFilter
@@ -344,6 +357,7 @@ export type PatientStatementOrderByWithAggregationInput = {
   statementNumber?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
   patientAccountId?: Prisma.SortOrderInput | Prisma.SortOrder
+  episodeId?: Prisma.SortOrderInput | Prisma.SortOrder
   periodType?: Prisma.SortOrder
   billingYearMonth?: Prisma.SortOrderInput | Prisma.SortOrder
   periodStart?: Prisma.SortOrder
@@ -369,6 +383,7 @@ export type PatientStatementScalarWhereWithAggregatesInput = {
   statementNumber?: Prisma.StringWithAggregatesFilter<"PatientStatement"> | string
   patientName?: Prisma.StringWithAggregatesFilter<"PatientStatement"> | string
   patientAccountId?: Prisma.UuidNullableWithAggregatesFilter<"PatientStatement"> | string | null
+  episodeId?: Prisma.UuidNullableWithAggregatesFilter<"PatientStatement"> | string | null
   periodType?: Prisma.EnumStatementPeriodTypeWithAggregatesFilter<"PatientStatement"> | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.StringNullableWithAggregatesFilter<"PatientStatement"> | string | null
   periodStart?: Prisma.DateTimeWithAggregatesFilter<"PatientStatement"> | Date | string
@@ -396,6 +411,7 @@ export type PatientStatementCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutStatementsInput
+  episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutStatementsInput
   versions?: Prisma.PatientStatementVersionCreateNestedManyWithoutStatementInput
   invoiceJobs?: Prisma.InvoiceJobCreateNestedManyWithoutStatementInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutStatementInput
@@ -406,6 +422,7 @@ export type PatientStatementUncheckedCreateInput = {
   statementNumber: string
   patientName: string
   patientAccountId?: string | null
+  episodeId?: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth?: string | null
   periodStart: Date | string
@@ -436,6 +453,7 @@ export type PatientStatementUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutStatementsNestedInput
+  episode?: Prisma.AdmissionEpisodeUpdateOneWithoutStatementsNestedInput
   versions?: Prisma.PatientStatementVersionUpdateManyWithoutStatementNestedInput
   invoiceJobs?: Prisma.InvoiceJobUpdateManyWithoutStatementNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutStatementNestedInput
@@ -446,6 +464,7 @@ export type PatientStatementUncheckedUpdateInput = {
   statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -466,6 +485,7 @@ export type PatientStatementCreateManyInput = {
   statementNumber: string
   patientName: string
   patientAccountId?: string | null
+  episodeId?: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth?: string | null
   periodStart: Date | string
@@ -499,6 +519,7 @@ export type PatientStatementUncheckedUpdateManyInput = {
   statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -526,6 +547,7 @@ export type PatientStatementCountOrderByAggregateInput = {
   statementNumber?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
   patientAccountId?: Prisma.SortOrder
+  episodeId?: Prisma.SortOrder
   periodType?: Prisma.SortOrder
   billingYearMonth?: Prisma.SortOrder
   periodStart?: Prisma.SortOrder
@@ -547,6 +569,7 @@ export type PatientStatementMaxOrderByAggregateInput = {
   statementNumber?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
   patientAccountId?: Prisma.SortOrder
+  episodeId?: Prisma.SortOrder
   periodType?: Prisma.SortOrder
   billingYearMonth?: Prisma.SortOrder
   periodStart?: Prisma.SortOrder
@@ -564,6 +587,7 @@ export type PatientStatementMinOrderByAggregateInput = {
   statementNumber?: Prisma.SortOrder
   patientName?: Prisma.SortOrder
   patientAccountId?: Prisma.SortOrder
+  episodeId?: Prisma.SortOrder
   periodType?: Prisma.SortOrder
   billingYearMonth?: Prisma.SortOrder
   periodStart?: Prisma.SortOrder
@@ -627,6 +651,48 @@ export type PatientStatementUncheckedUpdateManyWithoutPatientNestedInput = {
   deleteMany?: Prisma.PatientStatementScalarWhereInput | Prisma.PatientStatementScalarWhereInput[]
 }
 
+export type PatientStatementCreateNestedManyWithoutEpisodeInput = {
+  create?: Prisma.XOR<Prisma.PatientStatementCreateWithoutEpisodeInput, Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput> | Prisma.PatientStatementCreateWithoutEpisodeInput[] | Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput[]
+  connectOrCreate?: Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput | Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput[]
+  createMany?: Prisma.PatientStatementCreateManyEpisodeInputEnvelope
+  connect?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+}
+
+export type PatientStatementUncheckedCreateNestedManyWithoutEpisodeInput = {
+  create?: Prisma.XOR<Prisma.PatientStatementCreateWithoutEpisodeInput, Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput> | Prisma.PatientStatementCreateWithoutEpisodeInput[] | Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput[]
+  connectOrCreate?: Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput | Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput[]
+  createMany?: Prisma.PatientStatementCreateManyEpisodeInputEnvelope
+  connect?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+}
+
+export type PatientStatementUpdateManyWithoutEpisodeNestedInput = {
+  create?: Prisma.XOR<Prisma.PatientStatementCreateWithoutEpisodeInput, Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput> | Prisma.PatientStatementCreateWithoutEpisodeInput[] | Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput[]
+  connectOrCreate?: Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput | Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput[]
+  upsert?: Prisma.PatientStatementUpsertWithWhereUniqueWithoutEpisodeInput | Prisma.PatientStatementUpsertWithWhereUniqueWithoutEpisodeInput[]
+  createMany?: Prisma.PatientStatementCreateManyEpisodeInputEnvelope
+  set?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  disconnect?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  delete?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  connect?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  update?: Prisma.PatientStatementUpdateWithWhereUniqueWithoutEpisodeInput | Prisma.PatientStatementUpdateWithWhereUniqueWithoutEpisodeInput[]
+  updateMany?: Prisma.PatientStatementUpdateManyWithWhereWithoutEpisodeInput | Prisma.PatientStatementUpdateManyWithWhereWithoutEpisodeInput[]
+  deleteMany?: Prisma.PatientStatementScalarWhereInput | Prisma.PatientStatementScalarWhereInput[]
+}
+
+export type PatientStatementUncheckedUpdateManyWithoutEpisodeNestedInput = {
+  create?: Prisma.XOR<Prisma.PatientStatementCreateWithoutEpisodeInput, Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput> | Prisma.PatientStatementCreateWithoutEpisodeInput[] | Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput[]
+  connectOrCreate?: Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput | Prisma.PatientStatementCreateOrConnectWithoutEpisodeInput[]
+  upsert?: Prisma.PatientStatementUpsertWithWhereUniqueWithoutEpisodeInput | Prisma.PatientStatementUpsertWithWhereUniqueWithoutEpisodeInput[]
+  createMany?: Prisma.PatientStatementCreateManyEpisodeInputEnvelope
+  set?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  disconnect?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  delete?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  connect?: Prisma.PatientStatementWhereUniqueInput | Prisma.PatientStatementWhereUniqueInput[]
+  update?: Prisma.PatientStatementUpdateWithWhereUniqueWithoutEpisodeInput | Prisma.PatientStatementUpdateWithWhereUniqueWithoutEpisodeInput[]
+  updateMany?: Prisma.PatientStatementUpdateManyWithWhereWithoutEpisodeInput | Prisma.PatientStatementUpdateManyWithWhereWithoutEpisodeInput[]
+  deleteMany?: Prisma.PatientStatementScalarWhereInput | Prisma.PatientStatementScalarWhereInput[]
+}
+
 export type EnumStatementPeriodTypeFieldUpdateOperationsInput = {
   set?: $Enums.StatementPeriodType
 }
@@ -687,6 +753,7 @@ export type PatientStatementCreateWithoutPatientInput = {
   latestReadyVersionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutStatementsInput
   versions?: Prisma.PatientStatementVersionCreateNestedManyWithoutStatementInput
   invoiceJobs?: Prisma.InvoiceJobCreateNestedManyWithoutStatementInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutStatementInput
@@ -696,6 +763,7 @@ export type PatientStatementUncheckedCreateWithoutPatientInput = {
   id?: string
   statementNumber: string
   patientAccountId?: string | null
+  episodeId?: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth?: string | null
   periodStart: Date | string
@@ -745,6 +813,7 @@ export type PatientStatementScalarWhereInput = {
   statementNumber?: Prisma.StringFilter<"PatientStatement"> | string
   patientName?: Prisma.StringFilter<"PatientStatement"> | string
   patientAccountId?: Prisma.UuidNullableFilter<"PatientStatement"> | string | null
+  episodeId?: Prisma.UuidNullableFilter<"PatientStatement"> | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFilter<"PatientStatement"> | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.StringNullableFilter<"PatientStatement"> | string | null
   periodStart?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
@@ -755,6 +824,72 @@ export type PatientStatementScalarWhereInput = {
   latestReadyVersionId?: Prisma.UuidNullableFilter<"PatientStatement"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PatientStatement"> | Date | string
+}
+
+export type PatientStatementCreateWithoutEpisodeInput = {
+  id?: string
+  statementNumber: string
+  patientAccountId?: string | null
+  periodType: $Enums.StatementPeriodType
+  billingYearMonth?: string | null
+  periodStart: Date | string
+  periodEnd: Date | string
+  idempotencyKey: string
+  isFinalSettlement?: boolean
+  currentVersion?: number
+  latestReadyVersionId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutStatementsInput
+  versions?: Prisma.PatientStatementVersionCreateNestedManyWithoutStatementInput
+  invoiceJobs?: Prisma.InvoiceJobCreateNestedManyWithoutStatementInput
+  emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutStatementInput
+}
+
+export type PatientStatementUncheckedCreateWithoutEpisodeInput = {
+  id?: string
+  statementNumber: string
+  patientName: string
+  patientAccountId?: string | null
+  periodType: $Enums.StatementPeriodType
+  billingYearMonth?: string | null
+  periodStart: Date | string
+  periodEnd: Date | string
+  idempotencyKey: string
+  isFinalSettlement?: boolean
+  currentVersion?: number
+  latestReadyVersionId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  versions?: Prisma.PatientStatementVersionUncheckedCreateNestedManyWithoutStatementInput
+  invoiceJobs?: Prisma.InvoiceJobUncheckedCreateNestedManyWithoutStatementInput
+  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedCreateNestedManyWithoutStatementInput
+}
+
+export type PatientStatementCreateOrConnectWithoutEpisodeInput = {
+  where: Prisma.PatientStatementWhereUniqueInput
+  create: Prisma.XOR<Prisma.PatientStatementCreateWithoutEpisodeInput, Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput>
+}
+
+export type PatientStatementCreateManyEpisodeInputEnvelope = {
+  data: Prisma.PatientStatementCreateManyEpisodeInput | Prisma.PatientStatementCreateManyEpisodeInput[]
+  skipDuplicates?: boolean
+}
+
+export type PatientStatementUpsertWithWhereUniqueWithoutEpisodeInput = {
+  where: Prisma.PatientStatementWhereUniqueInput
+  update: Prisma.XOR<Prisma.PatientStatementUpdateWithoutEpisodeInput, Prisma.PatientStatementUncheckedUpdateWithoutEpisodeInput>
+  create: Prisma.XOR<Prisma.PatientStatementCreateWithoutEpisodeInput, Prisma.PatientStatementUncheckedCreateWithoutEpisodeInput>
+}
+
+export type PatientStatementUpdateWithWhereUniqueWithoutEpisodeInput = {
+  where: Prisma.PatientStatementWhereUniqueInput
+  data: Prisma.XOR<Prisma.PatientStatementUpdateWithoutEpisodeInput, Prisma.PatientStatementUncheckedUpdateWithoutEpisodeInput>
+}
+
+export type PatientStatementUpdateManyWithWhereWithoutEpisodeInput = {
+  where: Prisma.PatientStatementScalarWhereInput
+  data: Prisma.XOR<Prisma.PatientStatementUpdateManyMutationInput, Prisma.PatientStatementUncheckedUpdateManyWithoutEpisodeInput>
 }
 
 export type PatientStatementCreateWithoutVersionsInput = {
@@ -772,6 +907,7 @@ export type PatientStatementCreateWithoutVersionsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutStatementsInput
+  episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutStatementsInput
   invoiceJobs?: Prisma.InvoiceJobCreateNestedManyWithoutStatementInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutStatementInput
 }
@@ -781,6 +917,7 @@ export type PatientStatementUncheckedCreateWithoutVersionsInput = {
   statementNumber: string
   patientName: string
   patientAccountId?: string | null
+  episodeId?: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth?: string | null
   periodStart: Date | string
@@ -826,6 +963,7 @@ export type PatientStatementUpdateWithoutVersionsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutStatementsNestedInput
+  episode?: Prisma.AdmissionEpisodeUpdateOneWithoutStatementsNestedInput
   invoiceJobs?: Prisma.InvoiceJobUpdateManyWithoutStatementNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutStatementNestedInput
 }
@@ -835,6 +973,7 @@ export type PatientStatementUncheckedUpdateWithoutVersionsInput = {
   statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -864,6 +1003,7 @@ export type PatientStatementCreateWithoutInvoiceJobsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutStatementsInput
+  episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutStatementsInput
   versions?: Prisma.PatientStatementVersionCreateNestedManyWithoutStatementInput
   emailDeliveries?: Prisma.EmailDeliveryJobCreateNestedManyWithoutStatementInput
 }
@@ -873,6 +1013,7 @@ export type PatientStatementUncheckedCreateWithoutInvoiceJobsInput = {
   statementNumber: string
   patientName: string
   patientAccountId?: string | null
+  episodeId?: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth?: string | null
   periodStart: Date | string
@@ -918,6 +1059,7 @@ export type PatientStatementUpdateWithoutInvoiceJobsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutStatementsNestedInput
+  episode?: Prisma.AdmissionEpisodeUpdateOneWithoutStatementsNestedInput
   versions?: Prisma.PatientStatementVersionUpdateManyWithoutStatementNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutStatementNestedInput
 }
@@ -927,6 +1069,7 @@ export type PatientStatementUncheckedUpdateWithoutInvoiceJobsInput = {
   statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -956,6 +1099,7 @@ export type PatientStatementCreateWithoutEmailDeliveriesInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   patient: Prisma.PatientFinanceProfileCreateNestedOneWithoutStatementsInput
+  episode?: Prisma.AdmissionEpisodeCreateNestedOneWithoutStatementsInput
   versions?: Prisma.PatientStatementVersionCreateNestedManyWithoutStatementInput
   invoiceJobs?: Prisma.InvoiceJobCreateNestedManyWithoutStatementInput
 }
@@ -965,6 +1109,7 @@ export type PatientStatementUncheckedCreateWithoutEmailDeliveriesInput = {
   statementNumber: string
   patientName: string
   patientAccountId?: string | null
+  episodeId?: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth?: string | null
   periodStart: Date | string
@@ -1010,6 +1155,7 @@ export type PatientStatementUpdateWithoutEmailDeliveriesInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutStatementsNestedInput
+  episode?: Prisma.AdmissionEpisodeUpdateOneWithoutStatementsNestedInput
   versions?: Prisma.PatientStatementVersionUpdateManyWithoutStatementNestedInput
   invoiceJobs?: Prisma.InvoiceJobUpdateManyWithoutStatementNestedInput
 }
@@ -1019,6 +1165,7 @@ export type PatientStatementUncheckedUpdateWithoutEmailDeliveriesInput = {
   statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
   patientName?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1037,6 +1184,7 @@ export type PatientStatementCreateManyPatientInput = {
   id?: string
   statementNumber: string
   patientAccountId?: string | null
+  episodeId?: string | null
   periodType: $Enums.StatementPeriodType
   billingYearMonth?: string | null
   periodStart: Date | string
@@ -1063,6 +1211,7 @@ export type PatientStatementUpdateWithoutPatientInput = {
   latestReadyVersionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  episode?: Prisma.AdmissionEpisodeUpdateOneWithoutStatementsNestedInput
   versions?: Prisma.PatientStatementVersionUpdateManyWithoutStatementNestedInput
   invoiceJobs?: Prisma.InvoiceJobUpdateManyWithoutStatementNestedInput
   emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutStatementNestedInput
@@ -1072,6 +1221,7 @@ export type PatientStatementUncheckedUpdateWithoutPatientInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1090,6 +1240,81 @@ export type PatientStatementUncheckedUpdateWithoutPatientInput = {
 export type PatientStatementUncheckedUpdateManyWithoutPatientInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  episodeId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
+  billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  periodEnd?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
+  isFinalSettlement?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  currentVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  latestReadyVersionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type PatientStatementCreateManyEpisodeInput = {
+  id?: string
+  statementNumber: string
+  patientName: string
+  patientAccountId?: string | null
+  periodType: $Enums.StatementPeriodType
+  billingYearMonth?: string | null
+  periodStart: Date | string
+  periodEnd: Date | string
+  idempotencyKey: string
+  isFinalSettlement?: boolean
+  currentVersion?: number
+  latestReadyVersionId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type PatientStatementUpdateWithoutEpisodeInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
+  billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  periodEnd?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
+  isFinalSettlement?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  currentVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  latestReadyVersionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  patient?: Prisma.PatientFinanceProfileUpdateOneRequiredWithoutStatementsNestedInput
+  versions?: Prisma.PatientStatementVersionUpdateManyWithoutStatementNestedInput
+  invoiceJobs?: Prisma.InvoiceJobUpdateManyWithoutStatementNestedInput
+  emailDeliveries?: Prisma.EmailDeliveryJobUpdateManyWithoutStatementNestedInput
+}
+
+export type PatientStatementUncheckedUpdateWithoutEpisodeInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
+  patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
+  billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  periodStart?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  periodEnd?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
+  isFinalSettlement?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  currentVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  latestReadyVersionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  versions?: Prisma.PatientStatementVersionUncheckedUpdateManyWithoutStatementNestedInput
+  invoiceJobs?: Prisma.InvoiceJobUncheckedUpdateManyWithoutStatementNestedInput
+  emailDeliveries?: Prisma.EmailDeliveryJobUncheckedUpdateManyWithoutStatementNestedInput
+}
+
+export type PatientStatementUncheckedUpdateManyWithoutEpisodeInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  statementNumber?: Prisma.StringFieldUpdateOperationsInput | string
+  patientName?: Prisma.StringFieldUpdateOperationsInput | string
   patientAccountId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   periodType?: Prisma.EnumStatementPeriodTypeFieldUpdateOperationsInput | $Enums.StatementPeriodType
   billingYearMonth?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1157,6 +1382,7 @@ export type PatientStatementSelect<ExtArgs extends runtime.Types.Extensions.Inte
   statementNumber?: boolean
   patientName?: boolean
   patientAccountId?: boolean
+  episodeId?: boolean
   periodType?: boolean
   billingYearMonth?: boolean
   periodStart?: boolean
@@ -1168,6 +1394,7 @@ export type PatientStatementSelect<ExtArgs extends runtime.Types.Extensions.Inte
   createdAt?: boolean
   updatedAt?: boolean
   patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
+  episode?: boolean | Prisma.PatientStatement$episodeArgs<ExtArgs>
   versions?: boolean | Prisma.PatientStatement$versionsArgs<ExtArgs>
   invoiceJobs?: boolean | Prisma.PatientStatement$invoiceJobsArgs<ExtArgs>
   emailDeliveries?: boolean | Prisma.PatientStatement$emailDeliveriesArgs<ExtArgs>
@@ -1179,6 +1406,7 @@ export type PatientStatementSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   statementNumber?: boolean
   patientName?: boolean
   patientAccountId?: boolean
+  episodeId?: boolean
   periodType?: boolean
   billingYearMonth?: boolean
   periodStart?: boolean
@@ -1190,6 +1418,7 @@ export type PatientStatementSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   createdAt?: boolean
   updatedAt?: boolean
   patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
+  episode?: boolean | Prisma.PatientStatement$episodeArgs<ExtArgs>
 }, ExtArgs["result"]["patientStatement"]>
 
 export type PatientStatementSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1197,6 +1426,7 @@ export type PatientStatementSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   statementNumber?: boolean
   patientName?: boolean
   patientAccountId?: boolean
+  episodeId?: boolean
   periodType?: boolean
   billingYearMonth?: boolean
   periodStart?: boolean
@@ -1208,6 +1438,7 @@ export type PatientStatementSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   createdAt?: boolean
   updatedAt?: boolean
   patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
+  episode?: boolean | Prisma.PatientStatement$episodeArgs<ExtArgs>
 }, ExtArgs["result"]["patientStatement"]>
 
 export type PatientStatementSelectScalar = {
@@ -1215,6 +1446,7 @@ export type PatientStatementSelectScalar = {
   statementNumber?: boolean
   patientName?: boolean
   patientAccountId?: boolean
+  episodeId?: boolean
   periodType?: boolean
   billingYearMonth?: boolean
   periodStart?: boolean
@@ -1227,9 +1459,10 @@ export type PatientStatementSelectScalar = {
   updatedAt?: boolean
 }
 
-export type PatientStatementOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "statementNumber" | "patientName" | "patientAccountId" | "periodType" | "billingYearMonth" | "periodStart" | "periodEnd" | "idempotencyKey" | "isFinalSettlement" | "currentVersion" | "latestReadyVersionId" | "createdAt" | "updatedAt", ExtArgs["result"]["patientStatement"]>
+export type PatientStatementOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "statementNumber" | "patientName" | "patientAccountId" | "episodeId" | "periodType" | "billingYearMonth" | "periodStart" | "periodEnd" | "idempotencyKey" | "isFinalSettlement" | "currentVersion" | "latestReadyVersionId" | "createdAt" | "updatedAt", ExtArgs["result"]["patientStatement"]>
 export type PatientStatementInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
+  episode?: boolean | Prisma.PatientStatement$episodeArgs<ExtArgs>
   versions?: boolean | Prisma.PatientStatement$versionsArgs<ExtArgs>
   invoiceJobs?: boolean | Prisma.PatientStatement$invoiceJobsArgs<ExtArgs>
   emailDeliveries?: boolean | Prisma.PatientStatement$emailDeliveriesArgs<ExtArgs>
@@ -1237,15 +1470,18 @@ export type PatientStatementInclude<ExtArgs extends runtime.Types.Extensions.Int
 }
 export type PatientStatementIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
+  episode?: boolean | Prisma.PatientStatement$episodeArgs<ExtArgs>
 }
 export type PatientStatementIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   patient?: boolean | Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>
+  episode?: boolean | Prisma.PatientStatement$episodeArgs<ExtArgs>
 }
 
 export type $PatientStatementPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "PatientStatement"
   objects: {
     patient: Prisma.$PatientFinanceProfilePayload<ExtArgs>
+    episode: Prisma.$AdmissionEpisodePayload<ExtArgs> | null
     versions: Prisma.$PatientStatementVersionPayload<ExtArgs>[]
     invoiceJobs: Prisma.$InvoiceJobPayload<ExtArgs>[]
     emailDeliveries: Prisma.$EmailDeliveryJobPayload<ExtArgs>[]
@@ -1255,6 +1491,7 @@ export type $PatientStatementPayload<ExtArgs extends runtime.Types.Extensions.In
     statementNumber: string
     patientName: string
     patientAccountId: string | null
+    episodeId: string | null
     periodType: $Enums.StatementPeriodType
     billingYearMonth: string | null
     periodStart: Date
@@ -1660,6 +1897,7 @@ readonly fields: PatientStatementFieldRefs;
 export interface Prisma__PatientStatementClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   patient<T extends Prisma.PatientFinanceProfileDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientFinanceProfileDefaultArgs<ExtArgs>>): Prisma.Prisma__PatientFinanceProfileClient<runtime.Types.Result.GetResult<Prisma.$PatientFinanceProfilePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  episode<T extends Prisma.PatientStatement$episodeArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientStatement$episodeArgs<ExtArgs>>): Prisma.Prisma__AdmissionEpisodeClient<runtime.Types.Result.GetResult<Prisma.$AdmissionEpisodePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   versions<T extends Prisma.PatientStatement$versionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientStatement$versionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PatientStatementVersionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   invoiceJobs<T extends Prisma.PatientStatement$invoiceJobsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientStatement$invoiceJobsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InvoiceJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   emailDeliveries<T extends Prisma.PatientStatement$emailDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PatientStatement$emailDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EmailDeliveryJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -1696,6 +1934,7 @@ export interface PatientStatementFieldRefs {
   readonly statementNumber: Prisma.FieldRef<"PatientStatement", 'String'>
   readonly patientName: Prisma.FieldRef<"PatientStatement", 'String'>
   readonly patientAccountId: Prisma.FieldRef<"PatientStatement", 'String'>
+  readonly episodeId: Prisma.FieldRef<"PatientStatement", 'String'>
   readonly periodType: Prisma.FieldRef<"PatientStatement", 'StatementPeriodType'>
   readonly billingYearMonth: Prisma.FieldRef<"PatientStatement", 'String'>
   readonly periodStart: Prisma.FieldRef<"PatientStatement", 'DateTime'>
@@ -2104,6 +2343,25 @@ export type PatientStatementDeleteManyArgs<ExtArgs extends runtime.Types.Extensi
    * Limit how many PatientStatements to delete.
    */
   limit?: number
+}
+
+/**
+ * PatientStatement.episode
+ */
+export type PatientStatement$episodeArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AdmissionEpisode
+   */
+  select?: Prisma.AdmissionEpisodeSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AdmissionEpisode
+   */
+  omit?: Prisma.AdmissionEpisodeOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AdmissionEpisodeInclude<ExtArgs> | null
+  where?: Prisma.AdmissionEpisodeWhereInput
 }
 
 /**

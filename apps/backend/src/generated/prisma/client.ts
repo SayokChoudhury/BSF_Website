@@ -221,3 +221,8 @@ export type EmailDeliveryJob = Prisma.EmailDeliveryJobModel
  * 
  */
 export type WebhookEvent = Prisma.WebhookEventModel
+/**
+ * Model RetiredPatientId
+ * 
+ */
+export type RetiredPatientId = Prisma.RetiredPatientIdModel

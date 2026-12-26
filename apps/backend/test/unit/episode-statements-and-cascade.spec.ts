@@ -1,0 +1,576 @@
+import { BadGatewayException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  FinanceCategory,
+  FinancePaymentMethod,
+  FinanceTransactionStatus,
+  FinanceTransactionType,
+  StatementArtifactStatus,
+} from '../../src/generated/prisma/client.js';
+import {
+  computeSha256Hex,
+  decryptArchiveBuffer,
+  encryptArchiveBuffer,
+} from '../../src/infrastructure/backup/admission-archive-crypto.util.js';
+import {
+  buildInvoiceStatementObjectKey,
+  buildInvoiceStatementPdfFilename,
+} from '../../src/infrastructure/storage/invoice-s3.util.js';
+import { AdmissionEpisodesService } from '../../src/modules/admissions/admission-episodes.service.js';
+import {
+  calculatePatientStatementSnapshot,
+  computePriorEpisodeAdvancePaise,
+} from '../../src/modules/finance/financial-statement-calculator.util.js';
+import { resolveStatementPeriod } from '../../src/modules/finance/statement-period.util.js';
+import {
+  findEpisodesWithTransactionsInPeriod,
+  partitionTransactionsForEpisode,
+} from '../../src/modules/finance/statement-queue.util.js';
+import { compileStatementHtml } from '../../src/modules/finance/statement-template.util.js';
+import {
+  deserializeStatementSnapshotJson,
+  serializeStatementSnapshotJson,
+} from '../../src/workers/statement-snapshot-json.util.js';
+
+const ACTOR = {
+  id: '00000000-0000-4000-8000-000000000001',
+  email: 'admin@bsf.local',
+  fullName: 'Admin',
+  roles: ['SUPER_ADMIN'],
+  permissions: ['admission:write', 'finance:statements:generate'],
+  lastLoginAt: null,
+};
+const CLIENT = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+
+describe('episode-scoped S3 invoice keys & filenames', () => {
+  it('includes /ep{N}/ segment and distinguishes monthly, discharge, and custom ranges', () => {
+    const monthly = buildInvoiceStatementObjectKey({
+      environment: 'preprod',
+      billingYearMonth: '2026-12',
+      statementId: 'stmt-1',
+      patientName: 'Rohan Sen',
+      patientId: 'BSF-PAT-2026-0001',
+      episodeSequence: 2,
+      versionNumber: 1,
+      isFinalSettlement: false,
+    });
+    expect(monthly).toBe(
+      'invoices/preprod/2026/12/Rohan_Sen_BSF-PAT-2026-0001/ep2/monthly-statement.pdf',
+    );
+
+    const discharge = buildInvoiceStatementObjectKey({
+      environment: 'preprod',
+      billingYearMonth: '2026-12',
+      statementId: 'stmt-2',
+      patientName: 'Rohan Sen',
+      patientId: 'BSF-PAT-2026-0001',
+      episodeSequence: 1,
+      versionNumber: 1,
+      isFinalSettlement: true,
+    });
+    expect(discharge).toBe(
+      'invoices/preprod/2026/12/Rohan_Sen_BSF-PAT-2026-0001/ep1/discharge-settlement.pdf',
+    );
+
+    const custom = buildInvoiceStatementObjectKey({
+      environment: 'preprod',
+      billingYearMonth: null,
+      periodType: 'CUSTOM',
+      periodStart: new Date('2026-01-01T00:00:00Z'),
+      periodEnd: new Date('2026-01-15T00:00:00Z'),
+      statementId: 'stmt-3',
+      patientName: 'Rohan Sen',
+      patientId: 'BSF-PAT-2026-0001',
+      episodeSequence: 1,
+      versionNumber: 1,
+    });
+    expect(custom).toBe(
+      'invoices/preprod/2026/01/Rohan_Sen_BSF-PAT-2026-0001/ep1/custom-2026-01-01_2026-01-15.pdf',
+    );
+
+    expect(
+      buildInvoiceStatementPdfFilename({
+        patientName: 'Rohan Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        episodeSequence: 2,
+        billingYearMonth: '2026-12',
+        versionNumber: 3,
+      }),
+    ).toBe('Rohan_Sen_BSF-PAT-2026-0001_ep2_2026-12_v3.pdf');
+  });
+});
+
+describe('prior advance carry-forward & episode partitioning', () => {
+  const ep1 = {
+    id: 'ep-1',
+    episodeSequence: 1,
+    admissionDate: new Date('2026-12-01'),
+    dischargeDate: new Date('2026-12-10'),
+  };
+  const ep2 = {
+    id: 'ep-2',
+    episodeSequence: 2,
+    admissionDate: new Date('2026-12-20'),
+    dischargeDate: null,
+  };
+
+  const txs = [
+    {
+      id: 'tx-1-adv',
+      episodeId: 'ep-1',
+      transactionType: FinanceTransactionType.ADVANCE,
+      category: FinanceCategory.ADMISSION_ADVANCE,
+      transactionAmountInr: '15000.00',
+      transactionDate: new Date('2026-12-02T05:00:00Z'),
+      transactionReason: 'Ep1 Advance',
+      paymentMethod: FinancePaymentMethod.UPI,
+      referenceNo: null,
+      status: FinanceTransactionStatus.COMPLETED,
+    },
+    {
+      id: 'tx-1-bill',
+      episodeId: 'ep-1',
+      transactionType: FinanceTransactionType.BILL,
+      category: FinanceCategory.ROOM_BOARD,
+      transactionAmountInr: '10000.00',
+      transactionDate: new Date('2026-12-09T05:00:00Z'),
+      transactionReason: 'Ep1 Stay Bill',
+      paymentMethod: FinancePaymentMethod.N_A,
+      referenceNo: null,
+      status: FinanceTransactionStatus.COMPLETED,
+    },
+    {
+      id: 'tx-1-pending',
+      episodeId: 'ep-1',
+      transactionType: FinanceTransactionType.BILL,
+      category: FinanceCategory.MEDICINE,
+      transactionAmountInr: '2000.00',
+      transactionDate: new Date('2026-12-10T05:00:00Z'),
+      transactionReason: 'Ep1 Pending Meds',
+      paymentMethod: FinancePaymentMethod.N_A,
+      referenceNo: null,
+      status: FinanceTransactionStatus.PENDING,
+    },
+    {
+      id: 'tx-2-bill',
+      episodeId: 'ep-2',
+      transactionType: FinanceTransactionType.BILL,
+      category: FinanceCategory.TREATMENT_FEE,
+      transactionAmountInr: '8000.00',
+      transactionDate: new Date('2026-12-22T05:00:00Z'),
+      transactionReason: 'Ep2 Treatment',
+      paymentMethod: FinancePaymentMethod.N_A,
+      referenceNo: null,
+      status: FinanceTransactionStatus.COMPLETED,
+    },
+  ];
+
+  it('excludes ALL prior-episode transactions (pending + completed) and carries over completed net advance only', () => {
+    const partitioned = partitionTransactionsForEpisode(txs, ep2, [ep1, ep2]);
+    expect(partitioned.episodeTransactions.map((t) => t.id)).toEqual(['tx-2-bill']);
+    expect(partitioned.priorEpisodeTransactions.map((t) => t.id)).toEqual([
+      'tx-1-adv',
+      'tx-1-bill',
+      'tx-1-pending',
+    ]);
+
+    // Net completed advance = 15000 - 10000 = 5000 (pending 2000 ignored)
+    const priorAdv = computePriorEpisodeAdvancePaise(
+      partitioned.priorEpisodeTransactions,
+    );
+    expect(priorAdv).toBe(500000n);
+
+    // Negative prior balance must return 0n
+    expect(
+      computePriorEpisodeAdvancePaise([
+        {
+          ...txs[1],
+          transactionAmountInr: '20000.00',
+        },
+      ]),
+    ).toBe(0n);
+  });
+
+  it('renders Previous Advance summary section + Episode label only when > 0, never listing prior entries', () => {
+    const period = resolveStatementPeriod({
+      preset: 'custom',
+      fromDate: '2026-12-20',
+      toDate: '2026-12-26',
+      admissionDate: ep2.admissionDate,
+    });
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202612-0001',
+      episode: {
+        id: ep2.id,
+        episodeSequence: 2,
+        admissionDateIso: '2026-12-20',
+        dischargeDateIso: null,
+      },
+      priorEpisodeAdvancePaise: 500000n,
+      patient: {
+        patientName: 'Rohan Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: ep2.admissionDate,
+        admissionStatus: 'Admitted',
+        assignedRoomBedNo: 'B-202',
+        dischargeDate: null,
+      },
+      period,
+      transactions: [txs[3]],
+    });
+
+    // Closing = Opening (5000) + Received (0) - Charges (8000) = -3000 (3000 due)
+    expect(snapshot.totals.openingBalancePaise).toBe(500000n);
+    expect(snapshot.totals.outstandingAmountPaise).toBe(300000n);
+    expect(snapshot.receivedEntries).toHaveLength(0);
+    expect(snapshot.expenseEntries).toHaveLength(1);
+
+    // JSON round-trip preserves episode & priorEpisodeAdvancePaise
+    const roundTripped = deserializeStatementSnapshotJson(
+      serializeStatementSnapshotJson(snapshot),
+    );
+    expect(roundTripped.episode?.episodeSequence).toBe(2);
+    expect(roundTripped.totals.priorEpisodeAdvancePaise).toBe(500000n);
+
+    const { html } = compileStatementHtml({ snapshot: roundTripped });
+    expect(html).toContain('Episode #2 (2026-12-20 – Ongoing)');
+    expect(html).toContain('Previous Advance');
+    expect(html).toContain('5,000.00');
+    expect(html).not.toContain('Ep1 Advance');
+    expect(html).not.toContain('Ep1 Stay Bill');
+    expect(html).not.toContain('Ep1 Pending Meds');
+
+    // When priorEpisodeAdvancePaise is 0, Previous Advance section MUST NOT appear
+    const noAdvSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202612-0002',
+      patient: {
+        patientName: 'Rohan Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: ep2.admissionDate,
+        admissionStatus: 'Admitted',
+        assignedRoomBedNo: 'B-202',
+        dischargeDate: null,
+      },
+      period,
+      transactions: [txs[3]],
+    });
+    const { html: htmlNoAdv } = compileStatementHtml({ snapshot: noAdvSnap });
+    expect(htmlNoAdv).not.toContain('Advance Credit Carried Forward from Prior Episode(s)');
+  });
+
+  it('splits a multi-episode custom date range into one slice per episode with carried-over advance', () => {
+    const period = resolveStatementPeriod({
+      preset: 'custom',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-26',
+      admissionDate: ep2.admissionDate,
+    });
+    const slices = findEpisodesWithTransactionsInPeriod(txs, [ep1, ep2], period);
+    expect(slices).toHaveLength(2);
+    expect(slices[0].episode.id).toBe('ep-1');
+    expect(slices[0].priorEpisodeAdvancePaise).toBe(0n);
+    expect(slices[0].episodeTransactions.map((t) => t.id)).toEqual([
+      'tx-1-adv',
+      'tx-1-bill',
+      'tx-1-pending',
+    ]);
+    expect(slices[1].episode.id).toBe('ep-2');
+    expect(slices[1].priorEpisodeAdvancePaise).toBe(500000n);
+    expect(slices[1].episodeTransactions.map((t) => t.id)).toEqual(['tx-2-bill']);
+  });
+});
+
+describe('AdmissionEpisodesService full episode deletion cascade', () => {
+  const encKey = Buffer.alloc(32, 0x42);
+
+  it('deletes episode PDFs first, rewrites B2 finance-ledger.json.enc, deletes linked statements/tx, and recomputes lastSettledCutoffAt', async () => {
+    const financeKey =
+      'finance-archives/preprod/2026/02/Cascade_Patient_BSF-PAT-2026-0500/finance-ledger.json.enc';
+    const initialLedger = {
+      archiveFormatVersion: 'v1',
+      exportedAtIso: '2026-06-01T00:00:00Z',
+      environment: 'preprod',
+      profile: { id: 'acct-cas', patientId: 'BSF-PAT-2026-0500' },
+      transactions: [
+        { id: 'tx-ep1', episodeId: 'ep-1', transactionType: 'PAYMENT', transactionAmountInr: '1000', status: 'COMPLETED', transactionDate: '2026-01-10T05:00:00Z' },
+        { id: 'tx-ep2', episodeId: 'ep-2', transactionType: 'PAYMENT', transactionAmountInr: '2000', status: 'COMPLETED', transactionDate: '2026-04-05T05:00:00Z' },
+      ],
+      statements: [{ id: 'stmt-ep1', episodeId: 'ep-1' }, { id: 'stmt-ep2', episodeId: 'ep-2' }],
+      financeSummary: {},
+    };
+    const encryptedLedger = encryptArchiveBuffer(
+      Buffer.from(JSON.stringify(initialLedger), 'utf8'),
+      encKey,
+    );
+
+    const uploadSingleVerifiedObject = vi.fn().mockResolvedValue(undefined);
+    const deleteAndVerifyPrivateInvoiceObject = vi.fn().mockResolvedValue(undefined);
+    const deleteStatements = vi.fn().mockResolvedValue({ count: 1 });
+    const updateAdmission = vi.fn().mockResolvedValue({});
+    const updateProfile = vi.fn().mockResolvedValue({});
+    const deleteTx = vi.fn().mockResolvedValue({ count: 2 });
+
+    const txMock = {
+      webhookEvent: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      emailDeliveryJob: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      invoiceJob: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      patientStatementVersion: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      patientStatement: {
+        deleteMany: deleteStatements,
+        findFirst: vi.fn().mockResolvedValue({
+          periodEnd: new Date('2026-04-30T18:29:59Z'),
+        }),
+      },
+      patientFinancialTransaction: { deleteMany: deleteTx },
+      invoiceBatch: { delete: vi.fn().mockResolvedValue({}) },
+      emailCampaign: { delete: vi.fn().mockResolvedValue({}) },
+      admissionEpisode: {
+        delete: vi.fn().mockResolvedValue({}),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'ep-2',
+            admissionDate: new Date('2026-04-01'),
+            dischargeDate: null,
+            episodeSequence: 2,
+            isHistorical: false,
+            totalTreatmentDays: null,
+            reasonForDischarge: null,
+            createdAt: new Date('2026-04-01'),
+          },
+        ]),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      patientAdmission: { update: updateAdmission },
+      patientFinanceProfile: { update: updateProfile },
+    };
+
+    const prisma = {
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ep-1',
+          patientAccountId: 'acct-cas',
+          patientId: 'BSF-PAT-2026-0500',
+          patientName: 'Cascade Patient',
+          admissionDate: new Date('2026-01-01'),
+          dischargeDate: new Date('2026-02-15'),
+          episodeSequence: 1,
+          isHistorical: true,
+          isCurrentActive: false,
+          archiveRecord: null,
+        }),
+        count: vi.fn().mockResolvedValue(1),
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'ep-1', admissionDate: new Date('2026-01-01'), dischargeDate: new Date('2026-02-15'), episodeSequence: 1 },
+          { id: 'ep-2', admissionDate: new Date('2026-04-01'), dischargeDate: null, episodeSequence: 2 },
+        ]),
+      },
+      patientAdmission: {
+        findFirst: vi.fn().mockResolvedValue({
+          patientName: 'Cascade Patient',
+          currentEpisodeId: 'ep-2',
+        }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'tx-ep1', episodeId: 'ep-1', transactionDate: new Date('2026-01-10T05:00:00Z') },
+          { id: 'tx-legacy-null', episodeId: null, transactionDate: new Date('2026-01-20T05:00:00Z') },
+        ]),
+      },
+      patientStatement: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'stmt-ep1',
+            episodeId: 'ep-1',
+            periodStart: new Date('2026-01-01T00:00:00Z'),
+            periodEnd: new Date('2026-02-15T18:29:59Z'),
+            isFinalSettlement: true,
+            versions: [
+              {
+                artifactStatus: StatementArtifactStatus.READY,
+                storageBucket: 'bsf-preprod-invoices',
+                storageKey: 'invoices/preprod/2026/02/Cascade_Patient_BSF-PAT-2026-0500/ep1/discharge-settlement.pdf',
+              },
+            ],
+          },
+        ]),
+      },
+      invoiceJob: {
+        findMany: vi.fn().mockResolvedValue([{ batchId: 'batch-1' }]),
+      },
+      emailDeliveryJob: {
+        findMany: vi.fn().mockResolvedValue([
+          { campaignId: 'camp-1', providerMessageId: 'msg-1' },
+        ]),
+      },
+      $transaction: vi.fn().mockImplementation((fn: (tx: typeof txMock) => unknown) => fn(txMock)),
+    };
+
+    const archiveStorage = {
+      loadConfig: () => ({
+        environment: 'preprod' as const,
+        bucket: 'bsf-patient-admission-archive-preprod',
+        encryptionKey: encKey,
+      }),
+      listArchiveKeysByPrefix: vi.fn().mockResolvedValue([financeKey]),
+      downloadArchiveObject: vi.fn().mockResolvedValue(encryptedLedger),
+      uploadSingleVerifiedObject,
+      deleteAndVerifyExactKeys: vi.fn(),
+    };
+    const storage = {
+      getInvoiceBucket: () => 'bsf-preprod-invoices',
+      deleteAndVerifyPrivateInvoiceObject,
+    };
+
+    const service = new AdmissionEpisodesService(
+      prisma as never,
+      archiveStorage as never,
+      { record: vi.fn() } as never,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      storage as never,
+      {} as never,
+    );
+
+    const res = await service.deleteEpisodeById('ep-1', ACTOR, CLIENT);
+
+    expect(deleteAndVerifyPrivateInvoiceObject).toHaveBeenCalledWith(
+      'invoices/preprod/2026/02/Cascade_Patient_BSF-PAT-2026-0500/ep1/discharge-settlement.pdf',
+      'bsf-preprod-invoices',
+    );
+    expect(uploadSingleVerifiedObject).toHaveBeenCalledTimes(1);
+    const uploadedBuf = uploadSingleVerifiedObject.mock.calls[0][1].buffer as Buffer;
+    expect(uploadSingleVerifiedObject.mock.calls[0][1].sha256).toBe(
+      computeSha256Hex(uploadedBuf),
+    );
+    const rewritten = JSON.parse(
+      decryptArchiveBuffer(uploadedBuf, encKey).toString('utf8'),
+    ) as { transactions: Array<{ id: string }>; statements: Array<{ id: string }> };
+    expect(rewritten.transactions.map((t) => t.id)).toEqual(['tx-ep2']);
+    expect(rewritten.statements.map((s) => s.id)).toEqual(['stmt-ep2']);
+
+    expect(deleteStatements).toHaveBeenCalledWith({
+      where: { id: { in: ['stmt-ep1'] } },
+    });
+    expect(updateProfile).toHaveBeenCalledWith({
+      where: { id: 'acct-cas' },
+      data: { lastSettledCutoffAt: new Date('2026-04-30T18:29:59Z') },
+    });
+    expect(res).toMatchObject({
+      deleted: true,
+      completed: true,
+      cleanupPending: false,
+      deletedTransactionsCount: 2,
+      deletedStatementsCount: 1,
+      deletedPdfObjectsCount: 1,
+      prunedFinanceArchivesCount: 1,
+    });
+  });
+
+  it('commits DB deletion first and flags cleanupPending=true with audit record if post-commit PDF deletion fails', async () => {
+    const deleteTx = vi.fn().mockResolvedValue({ count: 1 });
+    const deleteEpisode = vi.fn().mockResolvedValue({});
+    const auditRecord = vi.fn();
+    const txSpy = vi.fn().mockImplementation((fn: (tx: unknown) => unknown) =>
+      fn({
+        webhookEvent: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+        emailDeliveryJob: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }), findMany: vi.fn().mockResolvedValue([]) },
+        invoiceJob: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }), findMany: vi.fn().mockResolvedValue([]) },
+        patientStatementVersion: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+        patientStatement: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }), findFirst: vi.fn().mockResolvedValue(null) },
+        patientFinancialTransaction: { deleteMany: deleteTx },
+        admissionEpisode: {
+          delete: deleteEpisode,
+          findMany: vi.fn().mockResolvedValue([]),
+          update: vi.fn(),
+          updateMany: vi.fn(),
+        },
+        patientAdmission: { update: vi.fn() },
+        patientFinanceProfile: { update: vi.fn() },
+      }),
+    );
+    const prisma = {
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ep-fail',
+          patientAccountId: 'acct-fail',
+          patientId: 'BSF-PAT-2026-0501',
+          patientName: 'Fail Closed Patient',
+          admissionDate: new Date('2026-01-01'),
+          dischargeDate: new Date('2026-02-01'),
+          episodeSequence: 1,
+          isHistorical: true,
+          archiveRecord: null,
+        }),
+        count: vi.fn().mockResolvedValue(1),
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'ep-fail', admissionDate: new Date('2026-01-01'), dischargeDate: new Date('2026-02-01'), episodeSequence: 1 },
+          { id: 'ep-keep', admissionDate: new Date('2026-04-01'), dischargeDate: null, episodeSequence: 2 },
+        ]),
+      },
+      patientAdmission: {
+        findFirst: vi.fn().mockResolvedValue({
+          patientName: 'Fail Closed Patient',
+          currentEpisodeId: 'ep-keep',
+        }),
+      },
+      patientFinancialTransaction: { findMany: vi.fn().mockResolvedValue([]) },
+      patientStatement: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'stmt-fail',
+            episodeId: 'ep-fail',
+            periodStart: new Date('2026-01-01'),
+            periodEnd: new Date('2026-02-01'),
+            isFinalSettlement: false,
+            versions: [
+              {
+                artifactStatus: StatementArtifactStatus.READY,
+                storageBucket: 'bsf-preprod-invoices',
+                storageKey: 'invoices/preprod/2026/02/Fail_Closed/ep1/monthly-statement.pdf',
+              },
+            ],
+          },
+        ]),
+      },
+      invoiceJob: { findMany: vi.fn().mockResolvedValue([]) },
+      emailDeliveryJob: { findMany: vi.fn().mockResolvedValue([]) },
+      $transaction: txSpy,
+    };
+
+    const storage = {
+      getInvoiceBucket: () => 'bsf-preprod-invoices',
+      deleteAndVerifyPrivateInvoiceObject: vi
+        .fn()
+        .mockRejectedValue(new Error('S3 AccessDenied')),
+    };
+
+    const service = new AdmissionEpisodesService(
+      prisma as never,
+      {} as never,
+      { record: auditRecord } as never,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      storage as never,
+      {} as never,
+    );
+
+    const res = await service.deleteEpisodeById('ep-fail', ACTOR, CLIENT);
+    expect(txSpy).toHaveBeenCalledTimes(1);
+    expect(deleteTx).toHaveBeenCalled();
+    expect(deleteEpisode).toHaveBeenCalled();
+    expect(res).toMatchObject({
+      deleted: true,
+      completed: false,
+      cleanupPending: true,
+      deletedPdfObjectsCount: 0,
+    });
+    expect(res.cleanupWarnings?.length).toBeGreaterThan(0);
+    expect(auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'EPISODE_DELETE_PDF_CLEANUP_PENDING' }),
+    );
+  });
+});

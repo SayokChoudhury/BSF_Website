@@ -213,6 +213,10 @@ export interface AdmissionEpisodeView {
   archiveStatus: string | null;
   isPatientArchived: boolean;
   totalPatientEpisodes: number;
+  linkedTransactionsCount: number;
+  linkedTransactionsTotalInr: number;
+  linkedStatementsCount: number;
+  overlappingStatementsCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -245,11 +249,28 @@ export interface EpisodeSyncSummaryResponse {
 
 export interface DeleteEpisodeResponse {
   deleted: true;
+  completed?: boolean;
+  cleanupPending?: boolean;
+  cleanupWarnings?: string[];
+  deletedEntirePatient?: boolean;
   id: string;
   patientId: string;
   patientName: string;
   deletedEpisodeSequence: number;
   remainingEpisodesCount: number;
   deletedTransactionsCount: number;
+  deletedStatementsCount?: number;
+  deletedPdfObjectsCount?: number;
+  prunedFinanceArchivesCount?: number;
   promotedEpisodeId?: string | null;
 }
+
+export const deleteEpisodeBodySchema = z
+  .object({
+    confirmPatientName: z.string().trim().min(1).max(160).optional(),
+    acknowledged: z.boolean().optional(),
+  })
+  .strict()
+  .optional();
+
+export type DeleteEpisodeBodyInput = z.infer<typeof deleteEpisodeBodySchema>;

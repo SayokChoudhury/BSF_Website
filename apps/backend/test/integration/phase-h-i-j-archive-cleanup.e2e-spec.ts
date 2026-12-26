@@ -226,9 +226,14 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
       .expect(201);
     expect(createdRes.body.data.patientId).toBe('BSF-PK2-001');
 
+    const ep1 = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: 'BSF-PK2-001' },
+    });
     await prisma.patientFinancialTransaction.create({
       data: {
         patientName,
+        patientAccountId: ep1.patientAccountId,
+        episodeId: ep1.id,
         transactionType: FinanceTransactionType.BILL,
         category: FinanceCategory.TREATMENT_FEE,
         transactionAmountInr: '6200.00',
@@ -498,9 +503,14 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
         admissionStatus: 'Discharged',
       },
     });
+    const ep2 = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: 'BSF-PK2-002' },
+    });
     await prisma.patientFinancialTransaction.create({
       data: {
         patientName: oldSettledPatient,
+        patientAccountId: ep2.patientAccountId,
+        episodeId: ep2.id,
         transactionType: FinanceTransactionType.BILL,
         category: FinanceCategory.TREATMENT_FEE,
         transactionAmountInr: '9000.00',

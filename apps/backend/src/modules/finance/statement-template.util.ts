@@ -184,6 +184,14 @@ export function compileStatementHtml(input: {
 
   const hasAdvance = totals.advanceCreditPaise > 0n;
   const hasOutstanding = totals.outstandingAmountPaise > 0n;
+  const priorEpisodeAdvancePaise =
+    totals.priorEpisodeAdvancePaise && totals.priorEpisodeAdvancePaise > 0n
+      ? totals.priorEpisodeAdvancePaise
+      : 0n;
+  const hasPriorEpisodeAdvance = priorEpisodeAdvancePaise > 0n;
+  const episodeLabel = snapshot.episode
+    ? `Episode #${snapshot.episode.episodeSequence} (${snapshot.episode.admissionDateIso} – ${snapshot.episode.dischargeDateIso ?? 'Ongoing'})`
+    : null;
   const closingLabel = hasAdvance
     ? 'Closing Balance (Advance Credit ₹)'
     : hasOutstanding
@@ -552,7 +560,17 @@ export function compileStatementHtml(input: {
               <span class="field-label">Admission Status</span>
               <span class="field-value">${escapeHtml(patient.admissionStatus)}</span>
             </td>
-          </tr>
+          </tr>${
+            episodeLabel
+              ? `
+          <tr>
+            <td colspan="4" style="background-color:#f0fdfa;">
+              <span class="field-label">Treatment Episode</span>
+              <span class="field-value" style="color:#0f766e;">${escapeHtml(episodeLabel)}</span>
+            </td>
+          </tr>`
+              : ''
+          }
         </tbody>
       </table>
       <table class="info-table-sub">
@@ -577,7 +595,30 @@ export function compileStatementHtml(input: {
           </tr>
         </tbody>
       </table>
-    </section>
+    </section>${
+      hasPriorEpisodeAdvance
+        ? `
+
+    <section class="section-block section-keep">
+      <div class="section-bar bar-teal">Previous Advance</div>
+      <table class="entries-table">
+        <tbody>
+          <tr>
+            <td class="col-details" style="font-weight:600;color:#0f766e;">
+              Advance Credit Carried Forward from Prior Episode(s)
+              <div style="font-size:10px;font-weight:400;color:#475569;margin-top:2px;">
+                Summary carry-forward balance only. Individual transactions from earlier episodes are excluded from this statement.
+              </div>
+            </td>
+            <td class="col-amount num-col" style="font-weight:700;color:#047857;background:#ecfdf5;">
+              ${escapeHtml(formatInrWithSymbol(priorEpisodeAdvancePaise))}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>`
+        : ''
+    }
 
     <section class="section-block">
       <div class="section-bar bar-emerald">Received Transaction Entries</div>

@@ -8,6 +8,7 @@ interface ExpensiveActionConfirmModalProps {
   description?: string;
   confirmLabel?: string;
   confirmDisabled?: boolean;
+  closeOnConfirm?: boolean;
   actionLabel?: string;
   children?: React.ReactNode;
   onConfirm: () => void;
@@ -20,6 +21,7 @@ export function ExpensiveActionConfirmModal({
   description = 'This is an expensive task. Are you sure you want to continue?',
   confirmLabel = 'Yes',
   confirmDisabled = false,
+  closeOnConfirm = true,
   actionLabel,
   children,
   onConfirm,
@@ -76,7 +78,9 @@ export function ExpensiveActionConfirmModal({
             disabled={confirmDisabled}
             onClick={() => {
               if (confirmDisabled) return;
-              onCancel();
+              if (closeOnConfirm) {
+                onCancel();
+              }
               onConfirm();
             }}
           >

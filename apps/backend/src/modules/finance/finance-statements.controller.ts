@@ -9,11 +9,12 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
@@ -236,17 +237,22 @@ export class FinanceStatementsController {
   @RequirePermissions('finance:statements:generate')
   @ApiOperation({
     summary:
-      'Remove an issued or pending statement ledger entry cleanly (blocks only while worker jobs are actively processing)',
+      'Remove an issued or pending statement ledger entry and its stored PDFs cleanly (returns 202 if PDF cleanup is pending)',
   })
   async deleteStatement(
     @Param('id', new ZodValidationPipe(uuidParamSchema)) id: string,
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.statementsService.deleteStatement(
+    const result = await this.statementsService.deleteStatement(
       id,
       actor,
       extractRequestClientInfo(request),
     );
+    if ('cleanupPending' in result && result.cleanupPending) {
+      response.status(HttpStatus.ACCEPTED);
+    }
+    return result;
   }
 }

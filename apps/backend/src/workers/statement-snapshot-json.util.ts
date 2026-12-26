@@ -3,6 +3,7 @@ import type { CalculatedStatementSnapshot } from '../modules/finance/financial-s
 export interface SerializedStatementTotalsJson {
   currency: 'INR';
   openingBalancePaise: string;
+  priorEpisodeAdvancePaise?: string;
   previousOutstandingPaise: string;
   paymentsReceivedPaise: string;
   advancesPaise: string;
@@ -23,6 +24,7 @@ export interface SerializedStatementSnapshotJson {
   versionNumber: number;
   generatedAtIso: string;
   isFinalSettlement: boolean;
+  episode?: CalculatedStatementSnapshot['episode'];
   patient: CalculatedStatementSnapshot['patient'];
   period: CalculatedStatementSnapshot['period'];
   totals: SerializedStatementTotalsJson;
@@ -39,11 +41,19 @@ export function serializeStatementSnapshotJson(
     versionNumber: snapshot.versionNumber,
     generatedAtIso: snapshot.generatedAtIso,
     isFinalSettlement: snapshot.isFinalSettlement,
+    ...(snapshot.episode ? { episode: snapshot.episode } : {}),
     patient: snapshot.patient,
     period: snapshot.period,
     totals: {
       currency: 'INR',
       openingBalancePaise: snapshot.totals.openingBalancePaise.toString(),
+      ...(snapshot.totals.priorEpisodeAdvancePaise &&
+      snapshot.totals.priorEpisodeAdvancePaise > 0n
+        ? {
+            priorEpisodeAdvancePaise:
+              snapshot.totals.priorEpisodeAdvancePaise.toString(),
+          }
+        : {}),
       previousOutstandingPaise:
         snapshot.totals.previousOutstandingPaise.toString(),
       paymentsReceivedPaise: snapshot.totals.paymentsReceivedPaise.toString(),
@@ -74,11 +84,20 @@ export function deserializeStatementSnapshotJson(
     versionNumber: payload.versionNumber,
     generatedAtIso: payload.generatedAtIso,
     isFinalSettlement: payload.isFinalSettlement,
+    ...(payload.episode ? { episode: payload.episode } : {}),
     patient: payload.patient,
     period: payload.period,
     totals: {
       currency: 'INR',
       openingBalancePaise: BigInt(payload.totals.openingBalancePaise),
+      ...(payload.totals.priorEpisodeAdvancePaise &&
+      BigInt(payload.totals.priorEpisodeAdvancePaise) > 0n
+        ? {
+            priorEpisodeAdvancePaise: BigInt(
+              payload.totals.priorEpisodeAdvancePaise,
+            ),
+          }
+        : {}),
       previousOutstandingPaise: BigInt(payload.totals.previousOutstandingPaise),
       paymentsReceivedPaise: BigInt(payload.totals.paymentsReceivedPaise),
       advancesPaise: BigInt(payload.totals.advancesPaise),

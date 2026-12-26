@@ -376,6 +376,7 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
       prismaMock,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn(null)) } as never,
     );
 
     // 1. Pending due = 3000 -> MUST throw BadRequestException
@@ -441,6 +442,7 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
       },
       patientFinancialTransaction: {
         count: vi.fn().mockResolvedValue(0),
+        findMany: vi.fn().mockResolvedValue([]),
       },
     };
 
@@ -550,7 +552,7 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     );
     expect(serviceRes.created).toBe(true);
     expect(serviceRes.statementId).toBe('stmt-readmit-1');
-    expect(countTxMock).toHaveBeenCalledTimes(3);
+    expect(prismaMock.patientFinancialTransaction.findMany).toHaveBeenCalled();
   });
 
   it('aggregates active balances and discharged outstanding settlements and emails SUPER_ADMIN tabular report', async () => {
@@ -802,6 +804,7 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
       },
       patientFinancialTransaction: {
         count: vi.fn().mockResolvedValue(0),
+        findMany: vi.fn().mockResolvedValue([]),
       },
     } as unknown as PrismaService;
 

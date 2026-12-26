@@ -432,7 +432,8 @@ export const ModelName = {
   InvoiceJob: 'InvoiceJob',
   EmailCampaign: 'EmailCampaign',
   EmailDeliveryJob: 'EmailDeliveryJob',
-  WebhookEvent: 'WebhookEvent'
+  WebhookEvent: 'WebhookEvent',
+  RetiredPatientId: 'RetiredPatientId'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -448,7 +449,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinanceProfile" | "admissionEpisode" | "patientArchiveIndex" | "admissionArchiveOperation" | "systemStorageAlertState" | "patientFinancialTransaction" | "invoiceBatch" | "patientStatement" | "patientStatementVersion" | "invoiceJob" | "emailCampaign" | "emailDeliveryJob" | "webhookEvent"
+    modelProps: "adminUser" | "role" | "permission" | "rolePermission" | "userRoleAssignment" | "authSession" | "passwordResetToken" | "enquiry" | "enquiryFollowUp" | "mediaAsset" | "websiteSetting" | "auditLog" | "websitePage" | "pageSection" | "service" | "staffMember" | "galleryItem" | "testimonial" | "announcement" | "blogArticle" | "faqCategory" | "faq" | "patientAdmission" | "patientFinanceProfile" | "admissionEpisode" | "patientArchiveIndex" | "admissionArchiveOperation" | "systemStorageAlertState" | "patientFinancialTransaction" | "invoiceBatch" | "patientStatement" | "patientStatementVersion" | "invoiceJob" | "emailCampaign" | "emailDeliveryJob" | "webhookEvent" | "retiredPatientId"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -3116,6 +3117,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    RetiredPatientId: {
+      payload: Prisma.$RetiredPatientIdPayload<ExtArgs>
+      fields: Prisma.RetiredPatientIdFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.RetiredPatientIdFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.RetiredPatientIdFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>
+        }
+        findFirst: {
+          args: Prisma.RetiredPatientIdFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.RetiredPatientIdFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>
+        }
+        findMany: {
+          args: Prisma.RetiredPatientIdFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>[]
+        }
+        create: {
+          args: Prisma.RetiredPatientIdCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>
+        }
+        createMany: {
+          args: Prisma.RetiredPatientIdCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.RetiredPatientIdCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>[]
+        }
+        delete: {
+          args: Prisma.RetiredPatientIdDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>
+        }
+        update: {
+          args: Prisma.RetiredPatientIdUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>
+        }
+        deleteMany: {
+          args: Prisma.RetiredPatientIdDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.RetiredPatientIdUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.RetiredPatientIdUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>[]
+        }
+        upsert: {
+          args: Prisma.RetiredPatientIdUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RetiredPatientIdPayload>
+        }
+        aggregate: {
+          args: Prisma.RetiredPatientIdAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateRetiredPatientId>
+        }
+        groupBy: {
+          args: Prisma.RetiredPatientIdGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RetiredPatientIdGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.RetiredPatientIdCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RetiredPatientIdCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -3791,6 +3866,7 @@ export const PatientStatementScalarFieldEnum = {
   statementNumber: 'statementNumber',
   patientName: 'patientName',
   patientAccountId: 'patientAccountId',
+  episodeId: 'episodeId',
   periodType: 'periodType',
   billingYearMonth: 'billingYearMonth',
   periodStart: 'periodStart',
@@ -3939,6 +4015,17 @@ export const WebhookEventScalarFieldEnum = {
 } as const
 
 export type WebhookEventScalarFieldEnum = (typeof WebhookEventScalarFieldEnum)[keyof typeof WebhookEventScalarFieldEnum]
+
+
+export const RetiredPatientIdScalarFieldEnum = {
+  id: 'id',
+  patientIdHash: 'patientIdHash',
+  idYear: 'idYear',
+  idSeq: 'idSeq',
+  retiredAt: 'retiredAt'
+} as const
+
+export type RetiredPatientIdScalarFieldEnum = (typeof RetiredPatientIdScalarFieldEnum)[keyof typeof RetiredPatientIdScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -4594,6 +4681,7 @@ export type GlobalOmitConfig = {
   emailCampaign?: Prisma.EmailCampaignOmit
   emailDeliveryJob?: Prisma.EmailDeliveryJobOmit
   webhookEvent?: Prisma.WebhookEventOmit
+  retiredPatientId?: Prisma.RetiredPatientIdOmit
 }
 
 /* Types for Logging */

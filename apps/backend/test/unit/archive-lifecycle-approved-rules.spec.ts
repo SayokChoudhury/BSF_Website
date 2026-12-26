@@ -474,6 +474,14 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
       },
       admissionEpisode: {
         findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'ep-rahul-1',
+            episodeSequence: 1,
+            admissionDate: new Date('2025-01-01T00:00:00.000Z'),
+            dischargeDate: new Date('2025-03-01T00:00:00.000Z'),
+          },
+        ]),
         update: vi.fn().mockResolvedValue({}),
       },
       patientFinancialTransaction: {
@@ -550,6 +558,7 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
       prisma,
       storage,
       { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
 
     // Reject future readmission date
@@ -664,6 +673,7 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
       prisma,
       { loadConfig: vi.fn() } as unknown as AdmissionArchiveStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
 
     await expect(
@@ -717,6 +727,7 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
       prisma,
       storageMissing,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
     await expect(
       svcMissing.viewArchiveDossier('arc-view-err', ACTOR, {
@@ -740,6 +751,7 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
       prisma,
       storageCorrupt,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
     );
     await expect(
       svcCorrupt.viewArchiveDossier('arc-view-err', ACTOR, {

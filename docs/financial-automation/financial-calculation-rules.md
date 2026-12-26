@@ -80,7 +80,14 @@ For a given patient and `Asia/Kolkata` (`IST`) period `[T_start, T_end]`:
 ### 2.3 Implemented Type Creation, Timezone & `Outstanding Dues` Continuity (`2026-12-22`)
 1. `createFinanceTransactionSchema` currently permits `[BILL, PAYMENT, ADVANCE, ADJUSTMENT, REFUND]` (while historical `EXPENSE` rows remain supported by `FinanceTransactionType` enum and calculators cleanly).
 2. All `transaction_date` period filters resolve strictly in **`Asia/Kolkata` (`UTC+05:30`)**.
-3. **Planned `Outstanding Dues` & Profile Decoupling (`Phases B–C, J`):** Both consolidated **`Outstanding Dues` (`due > 0`)** reporting and **Phase J post-discharge eligibility** MUST reuse `computeFinanceSummary` / `BigInt` paise arithmetic verbatim (zero parallel formulas, zero double-counting of pending/cancelled/refunded rows) and survive active admission archival via `PatientFinanceProfile`.
+3. **Strict Episode Linking & Transaction Date Windows (`2026-12-26`):**
+   - Every newly created transaction (and any update modifying `transactionDate`) is automatically linked to the matching `admission_episodes` row using its IST calendar date (`Asia/Kolkata`).
+   - **Discharged / Old / Archived Episode (`dischargeDate !== null`):** transaction date must be within `[admissionDate, dischargeDate]` inclusive.
+   - **Ongoing / Active Episode (`dischargeDate === null`):** transaction date must be within `[admissionDate, today IST]` inclusive (future dates after today IST are rejected).
+   - Pre-admission, inter-episode gap, post-discharge, and future-dated transactions are rejected with `400 Bad Request` listing valid episode date range(s).
+   - Editing an episode's or admission's dates so previously linked transactions would fall outside all valid episode date ranges is rejected with `400 Bad Request`.
+   - Pre-existing legacy out-of-range database rows remain intact during migration and relinking.
+4. **Planned `Outstanding Dues` & Profile Decoupling (`Phases B–C, J`):** Both consolidated **`Outstanding Dues` (`due > 0`)** reporting and **Phase J post-discharge eligibility** MUST reuse `computeFinanceSummary` / `BigInt` paise arithmetic verbatim (zero parallel formulas, zero double-counting of pending/cancelled/refunded rows) and survive active admission archival via `PatientFinanceProfile`.
 
 ---
 
@@ -93,6 +100,11 @@ For a given patient and `Asia/Kolkata` (`IST`) period `[T_start, T_end]`:
 2. **Post-Discharge Monthly Cron Rule:**
    - Regular scheduled monthly batch excludes `Discharged` patients **UNLESS** they have `outstandingAmountInr > 0` OR new non-cancelled transactions with `transactionDate > last_settled_cutoff_at`!
    - Discharged patients with `0` balance and no new transactions after discharge **never** receive duplicate monthly statements.
+3. **Episode-Scoped Statements, Same-Month Readmission & Prior Advance Carry-Forward (`2026-12-26`):**
+   - **Discharge gate:** remains strictly `balanceDueInr > 0` only (advance credit permitted).
+   - **Same-month readmission monthly invoices & Final Discharge Settlements (incl. regeneration):** include **only** transactions belonging to the target/current episode (`episode_id` match or legacy IST date window) — **zero** individual prior-episode transactions (neither `PENDING` nor `COMPLETED`) ever appear.
+   - **Prior Advance Carry-Forward:** net unused advance credit (`> 0`) from **completed** prior-episode entries is carried forward into `openingBalancePaise` / `priorEpisodeAdvancePaise` and rendered as ONE summary row inside the **`Previous Advance`** section of `SF-REP-04` **only when `> 0`** (without listing individual prior entries).
+   - **Multi-Episode Custom/Overall Date Ranges:** when a selected range contains transactions from 2+ episodes, it automatically splits into **separate per-episode statements & HTML previews** (one per episode, each labeled `Episode #N` with its clamped period, its own `episode_id`, its own S3 path `ep<N>/...`, and its own email delivery job).
 
 ---
 

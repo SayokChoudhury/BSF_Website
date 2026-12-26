@@ -398,6 +398,9 @@ export function formValuesToApiPayload(
       if (field.key === 'patientId' && mode === 'create' && !raw) {
         continue;
       }
+      if (field.key === 'patientId' && mode === 'update') {
+        continue;
+      }
       if (field.inputType === 'number') {
         if (raw === '') {
           payload[field.key] = mode === 'create' ? null : null;

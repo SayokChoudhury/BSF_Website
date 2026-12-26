@@ -158,6 +158,12 @@ export class StatementJobProcessor {
           include: {
             statement: {
               include: {
+                episode: {
+                  select: {
+                    id: true,
+                    episodeSequence: true,
+                  },
+                },
                 patient: {
                   select: {
                     patientName: true,
@@ -176,15 +182,20 @@ export class StatementJobProcessor {
         version.storageBucket ??
         env.invoiceBucket ??
         this.storage.defaultInvoiceBucket;
+      const episodeSequence =
+        version.statement.episode?.episodeSequence ?? null;
       const targetKey =
         version.storageKey ??
         this.storage.buildStatementObjectKey({
           environment: env.nodeEnv === 'production' ? 'production' : 'preprod',
           billingYearMonth: version.statement.billingYearMonth,
+          periodStart: version.statement.periodStart,
           periodEnd: version.statement.periodEnd,
+          periodType: version.statement.periodType,
           statementId: version.statementId,
           patientName: version.statement.patient.patientName,
           patientId: version.statement.patient.patientId,
+          episodeSequence,
           versionNumber: version.versionNumber,
           isFinalSettlement: version.statement.isFinalSettlement,
         });
@@ -214,6 +225,8 @@ export class StatementJobProcessor {
           await this.finalizeReadyJob(job, {
             statementId: version.statementId,
             statementVersionId: version.id,
+            episodeId: version.statement.episodeId ?? null,
+            periodType: version.statement.periodType,
             isFinalSettlement: version.statement.isFinalSettlement,
             billingYearMonth: version.statement.billingYearMonth,
             patientName: version.statement.patient.patientName,
@@ -288,8 +301,11 @@ export class StatementJobProcessor {
           ? buildInvoiceStatementPdfFilename({
               patientName: version.statement.patient.patientName,
               patientId: version.statement.patient.patientId,
+              episodeSequence,
               billingYearMonth: version.statement.billingYearMonth,
               periodEnd: version.statement.periodEnd,
+              periodType: version.statement.periodType,
+              isFinalSettlement: version.statement.isFinalSettlement,
               versionNumber: version.versionNumber,
             })
           : `${version.statement.statementNumber}-v${String(version.versionNumber)}.pdf`;
@@ -318,6 +334,8 @@ export class StatementJobProcessor {
       await this.finalizeReadyJob(job, {
         statementId: version.statementId,
         statementVersionId: version.id,
+        episodeId: version.statement.episodeId ?? null,
+        periodType: version.statement.periodType,
         isFinalSettlement: version.statement.isFinalSettlement,
         billingYearMonth: version.statement.billingYearMonth,
         patientName: version.statement.patient.patientName,
@@ -478,6 +496,8 @@ export class StatementJobProcessor {
     meta: {
       statementId: string;
       statementVersionId: string;
+      episodeId?: string | null;
+      periodType?: string;
       isFinalSettlement: boolean;
       billingYearMonth?: string | null;
       patientName: string;
@@ -513,22 +533,33 @@ export class StatementJobProcessor {
         data: { latestReadyVersionId: meta.statementVersionId },
       });
 
-      // Prune prior READY PDFs for the same patient + period + statement kind (#1: never
-      // purge a valid discharge-settlement PDF when regenerating a monthly statement).
+      // Prune prior READY PDFs strictly matching statement kind + episode + period
+      // so CUSTOM/OVERALL statements never purge MONTHLY statements (or sibling episodes).
       if (typeof tx.patientStatementVersion.findMany === 'function') {
+        const episodeScope =
+          meta.episodeId !== undefined ? { episodeId: meta.episodeId } : {};
+        const periodTypeScope = meta.periodType
+          ? { periodType: meta.periodType as never }
+          : {};
+        const isMonthlyKind =
+          Boolean(meta.billingYearMonth) &&
+          (!meta.periodType || meta.periodType === 'MONTHLY') &&
+          !meta.isFinalSettlement;
         const priorReady = await tx.patientStatementVersion.findMany({
           where: {
             id: { not: meta.statementVersionId },
             artifactStatus: StatementArtifactStatus.READY,
             OR: [
               { statementId: meta.statementId },
-              ...(meta.billingYearMonth
+              ...(isMonthlyKind
                 ? [
                     {
                       statement: {
                         patientName: meta.patientName,
                         billingYearMonth: meta.billingYearMonth,
-                        isFinalSettlement: meta.isFinalSettlement,
+                        isFinalSettlement: false,
+                        ...periodTypeScope,
+                        ...episodeScope,
                       },
                     },
                   ]
@@ -537,8 +568,10 @@ export class StatementJobProcessor {
                       statement: {
                         patientName: meta.patientName,
                         isFinalSettlement: meta.isFinalSettlement,
+                        ...periodTypeScope,
                         periodStart: meta.periodStart,
                         periodEnd: meta.periodEnd,
+                        ...episodeScope,
                       },
                     },
                   ]),
@@ -657,6 +690,11 @@ export class StatementJobProcessor {
       supersededToDelete.length > 0 &&
       typeof this.storage.deleteStatementObject === 'function'
     ) {
+      const pendingPdfDeletes: Array<{
+        bucket: string;
+        key: string;
+        error: string;
+      }> = [];
       for (const obsolete of supersededToDelete) {
         let deleted = false;
         let lastErrMsg = '';
@@ -684,7 +722,32 @@ export class StatementJobProcessor {
           this.logger.warn(
             `Failed to prune superseded invoice object key=${obsolete.key} after 3 attempts: ${lastErrMsg}`,
           );
+          pendingPdfDeletes.push({
+            bucket: obsolete.bucket,
+            key: obsolete.key,
+            error: lastErrMsg.slice(0, 240),
+          });
         }
+      }
+      if (
+        pendingPdfDeletes.length > 0 &&
+        typeof this.prisma.auditLog?.create === 'function'
+      ) {
+        await this.prisma.auditLog
+          .create({
+            data: {
+              actorId: null,
+              actorEmail: 'system-worker@bsf.local',
+              action: 'FINANCE_STATEMENT_PDF_CLEANUP_PENDING',
+              resourceType: 'PATIENT_STATEMENT',
+              resourceId: meta.statementId,
+              metadataJson: {
+                statementVersionId: meta.statementVersionId,
+                pendingPdfDeletes,
+              },
+            },
+          })
+          .catch(() => undefined);
       }
     }
   }

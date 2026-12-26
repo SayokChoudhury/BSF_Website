@@ -446,6 +446,9 @@ export class AdmissionArchiveLockService {
           startedAt,
           generation,
         );
+        if (!/^ba\|[A-Z]{2}\|[A-Z]{2}\|\d+\|[0-9a-f]{8}$/.test(nextAppName)) {
+          return;
+        }
         try {
           await client.query(`SET application_name = '${nextAppName}'`);
         } catch {

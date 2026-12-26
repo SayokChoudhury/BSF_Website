@@ -83,9 +83,15 @@ describe('Step 64 Milestone 6 — Private S3 Invoice Bucket, Presigned URLs & UP
       },
     });
 
+    const ep = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: syntheticPatientId },
+    });
+
     await prisma.patientFinancialTransaction.create({
       data: {
         patientName: syntheticPatientName,
+        patientAccountId: ep.patientAccountId,
+        episodeId: ep.id,
         transactionType: 'BILL',
         category: 'TREATMENT_FEE',
         currency: 'INR',

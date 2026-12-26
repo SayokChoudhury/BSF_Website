@@ -381,6 +381,9 @@ describe('Admission Episodes Utility & Service', () => {
       prisma,
       { loadConfig: vi.fn() } as unknown as AdmissionArchiveStorageService,
       { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      {} as never,
+      {} as never,
     );
 
     const updated = await service.updateEpisodeById(
@@ -536,6 +539,9 @@ describe('Admission Episodes Utility & Service', () => {
       prisma,
       storage,
       { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      {} as never,
+      {} as never,
     );
 
     const summary = await service.syncAllEpisodes(ACTOR, {
@@ -988,6 +994,9 @@ describe('Admission Episodes Utility & Service', () => {
       prisma,
       storage,
       { record: auditRecordMock } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      {} as never,
+      {} as never,
     );
 
     // Reject overlapping episode first
@@ -1072,6 +1081,9 @@ describe('Admission Episodes Utility & Service', () => {
       prisma,
       storage,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      {} as never,
+      {} as never,
     );
 
     const summary = await service.syncAllEpisodes(ACTOR, {
@@ -1189,6 +1201,9 @@ describe('Admission Episodes Utility & Service', () => {
       prisma,
       { loadConfig: vi.fn() } as unknown as AdmissionArchiveStorageService,
       { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      {} as never,
+      {} as never,
     );
 
     await service.updateEpisodeById(
@@ -1342,6 +1357,9 @@ describe('Admission Episodes Utility & Service', () => {
       prisma,
       {} as AdmissionArchiveStorageService,
       { record: auditRecord } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() })) } as never,
+      {} as never,
+      {} as never,
     );
 
     const res = await service.deleteEpisodeById('ep-hist', ACTOR, {
@@ -1350,12 +1368,17 @@ describe('Admission Episodes Utility & Service', () => {
     });
     expect(res).toEqual({
       deleted: true,
+      completed: true,
+      cleanupPending: false,
       id: 'ep-hist',
       patientId: 'BSF-PAT-2025-0100',
       patientName: 'Test Del Patient',
       deletedEpisodeSequence: 1,
       remainingEpisodesCount: 1,
       deletedTransactionsCount: 0,
+      deletedStatementsCount: 0,
+      deletedPdfObjectsCount: 0,
+      prunedFinanceArchivesCount: 0,
       promotedEpisodeId: null,
     });
     expect(deleteMock).toHaveBeenCalledWith({ where: { id: 'ep-hist' } });

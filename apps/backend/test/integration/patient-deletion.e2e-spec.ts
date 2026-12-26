@@ -27,6 +27,7 @@ import {
 import { AdmissionArchiveStorageService } from '../../src/infrastructure/backup/admission-archive-storage.service.js';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 import { ObjectStorageService } from '../../src/infrastructure/storage/object-storage.service.js';
+import { hashPatientId } from '../../src/modules/admissions/patient-id.util.js';
 
 function extractCsrfValue(setCookies: string[]): string {
   const csrfCookie = setCookies.find((cookie) => cookie.startsWith('bsf_csrf='));
@@ -116,6 +117,9 @@ describe('Complete Permanent Patient Record Deletion (e2e)', () => {
     });
     await prisma.patientFinanceProfile.deleteMany({
       where: { patientId: { in: allIds } },
+    });
+    await prisma.retiredPatientId.deleteMany({
+      where: { patientIdHash: { in: allIds.map((id) => hashPatientId(id)) } },
     });
     if (createdCampaignIds.length > 0) {
       await prisma.emailCampaign.deleteMany({
@@ -284,10 +288,17 @@ describe('Complete Permanent Patient Record Deletion (e2e)', () => {
         source: 'MANUAL_HISTORY',
       },
     });
+    const activeEpisode = await prisma.admissionEpisode.findFirstOrThrow({
+      where: {
+        patientAccountId: activeProfile.id,
+        admissionDate: new Date('2026-04-01'),
+      },
+    });
     await prisma.patientFinancialTransaction.create({
       data: {
         patientName: activeName,
         patientAccountId: activeProfile.id,
+        episodeId: activeEpisode.id,
         transactionType: FinanceTransactionType.BILL,
         category: FinanceCategory.TREATMENT_FEE,
         transactionAmountInr: 15000,
@@ -764,6 +775,7 @@ describe('Complete Permanent Patient Record Deletion (e2e)', () => {
       data: {
         patientName: archivedName,
         patientAccountId: profile.id,
+        episodeId: episode.id,
         transactionType: FinanceTransactionType.PAYMENT,
         category: FinanceCategory.TREATMENT_FEE,
         transactionAmountInr: 5000,

@@ -15,7 +15,10 @@ import {
 import {
   type CalculatedStatementSnapshot,
   calculatePatientStatementSnapshot,
+  computePriorEpisodeAdvancePaise,
   paiseToInrDecimalString,
+  type StatementEpisodeMetadataSnapshot,
+  type StatementLedgerEntryInput,
 } from './financial-statement-calculator.util.js';
 import {
   formatIstDateMedium,
@@ -27,7 +30,212 @@ import {
   type ResolvedStatementPeriod,
   type StatementPeriodPreset,
 } from './statement-period.util.js';
+import { toIstDateSlice } from '../admissions/admission-episodes.util.js';
 import { normalizePreviousTreatmentPeriods } from '../admissions/dto/admissions.dto.js';
+
+export interface StatementEpisodeRef {
+  id: string;
+  episodeSequence: number;
+  admissionDate: Date;
+  dischargeDate: Date | null;
+}
+
+export function toStatementEpisodeSnapshot(
+  ep: StatementEpisodeRef,
+): StatementEpisodeMetadataSnapshot {
+  return {
+    id: ep.id,
+    episodeSequence: ep.episodeSequence,
+    admissionDateIso: ep.admissionDate.toISOString().slice(0, 10),
+    dischargeDateIso: ep.dischargeDate
+      ? ep.dischargeDate.toISOString().slice(0, 10)
+      : null,
+  };
+}
+
+/**
+ * Loads chronological episodes for a patient (gracefully returns [] on
+ * lightweight unit test mocks that do not stub `admissionEpisode.findMany`).
+ */
+export async function loadPatientEpisodesForStatements(
+  prisma: PrismaClient,
+  patient: { patientAccountId?: string | null; patientId: string },
+): Promise<StatementEpisodeRef[]> {
+  if (typeof prisma.admissionEpisode?.findMany !== 'function') {
+    return [];
+  }
+  const where = patient.patientAccountId
+    ? { patientAccountId: patient.patientAccountId }
+    : { patientId: patient.patientId };
+  return prisma.admissionEpisode.findMany({
+    where,
+    select: {
+      id: true,
+      episodeSequence: true,
+      admissionDate: true,
+      dischargeDate: true,
+    },
+    orderBy: [{ admissionDate: 'asc' }, { episodeSequence: 'asc' }],
+  });
+}
+
+/**
+ * Partitions all patient transactions strictly relative to `targetEpisode`.
+ * - Only `targetEpisode`'s own transactions appear in `episodeTransactions`
+ *   (no prior-episode pending OR completed transactions leak in).
+ * - Earlier episodes' transactions go into `priorEpisodeTransactions` solely
+ *   so `computePriorEpisodeAdvancePaise()` can carry over any unused net credit
+ *   as a single summary row.
+ */
+export function partitionTransactionsForEpisode<
+  T extends StatementLedgerEntryInput & { episodeId?: string | null },
+>(
+  allTransactions: readonly T[],
+  targetEpisode: StatementEpisodeRef,
+  allEpisodes: readonly StatementEpisodeRef[],
+): {
+  episodeTransactions: T[];
+  priorEpisodeTransactions: T[];
+} {
+  const episodeById = new Map(allEpisodes.map((ep) => [ep.id, ep]));
+  const targetAdm = targetEpisode.admissionDate.toISOString().slice(0, 10);
+  const targetDis = targetEpisode.dischargeDate
+    ? targetEpisode.dischargeDate.toISOString().slice(0, 10)
+    : '9999-12-31';
+
+  const episodeTransactions: T[] = [];
+  const priorEpisodeTransactions: T[] = [];
+
+  for (const tx of allTransactions) {
+    if (tx.episodeId) {
+      if (tx.episodeId === targetEpisode.id) {
+        episodeTransactions.push(tx);
+        continue;
+      }
+      const other = episodeById.get(tx.episodeId);
+      if (
+        other &&
+        (other.episodeSequence < targetEpisode.episodeSequence ||
+          other.admissionDate.getTime() < targetEpisode.admissionDate.getTime())
+      ) {
+        priorEpisodeTransactions.push(tx);
+      }
+      continue;
+    }
+
+    // Legacy row with episodeId = null -> classify by IST calendar date
+    const txDay = toIstDateSlice(tx.transactionDate);
+    if (txDay >= targetAdm && txDay <= targetDis) {
+      episodeTransactions.push(tx);
+    } else if (txDay < targetAdm) {
+      priorEpisodeTransactions.push(tx);
+    }
+  }
+
+  return { episodeTransactions, priorEpisodeTransactions };
+}
+
+/**
+ * Clamps a statement period strictly inside `episode`'s `[admissionDate, dischargeDate]` window.
+ */
+export function clampPeriodToEpisode(
+  period: ResolvedStatementPeriod,
+  episode: StatementEpisodeRef,
+): ResolvedStatementPeriod {
+  const epAdmIso = episode.admissionDate.toISOString().slice(0, 10);
+  const epStart = parseIstDateBoundary(epAdmIso, false);
+  const epEnd = episode.dischargeDate
+    ? parseIstDateBoundary(episode.dischargeDate.toISOString().slice(0, 10), true)
+    : null;
+
+  const clampedStart =
+    period.periodStart.getTime() < epStart.getTime()
+      ? epStart
+      : period.periodStart;
+  const clampedEnd =
+    epEnd && period.periodEnd.getTime() > epEnd.getTime()
+      ? epEnd
+      : period.periodEnd;
+
+  return {
+    ...period,
+    periodStart: clampedStart,
+    periodEnd: clampedEnd,
+    periodLabel: `${formatIstDateMedium(clampedStart)} – ${formatIstDateMedium(clampedEnd)}`,
+  };
+}
+
+/**
+ * Returns every episode intersecting `[period.periodStart, period.periodEnd]`
+ * that has at least 1 transaction in its clamped date window.
+ */
+export function findEpisodesWithTransactionsInPeriod<
+  T extends StatementLedgerEntryInput & { episodeId?: string | null },
+>(
+  allTransactions: readonly T[],
+  allEpisodes: readonly StatementEpisodeRef[],
+  period: ResolvedStatementPeriod,
+): Array<{
+  episode: StatementEpisodeRef;
+  clampedPeriod: ResolvedStatementPeriod;
+  episodeTransactions: T[];
+  priorEpisodeTransactions: T[];
+  priorEpisodeAdvancePaise: bigint;
+}> {
+  const periodStartDay = formatIstYyyyMmDd(period.periodStart);
+  const periodEndDay = formatIstYyyyMmDd(period.periodEnd);
+  const sorted = [...allEpisodes].sort(
+    (a, b) =>
+      a.admissionDate.getTime() - b.admissionDate.getTime() ||
+      a.episodeSequence - b.episodeSequence,
+  );
+
+  const slices: Array<{
+    episode: StatementEpisodeRef;
+    clampedPeriod: ResolvedStatementPeriod;
+    episodeTransactions: T[];
+    priorEpisodeTransactions: T[];
+    priorEpisodeAdvancePaise: bigint;
+  }> = [];
+
+  for (const ep of sorted) {
+    const epAdm = ep.admissionDate.toISOString().slice(0, 10);
+    const epDis = ep.dischargeDate
+      ? ep.dischargeDate.toISOString().slice(0, 10)
+      : '9999-12-31';
+    if (!(epAdm <= periodEndDay && periodStartDay <= epDis)) {
+      continue;
+    }
+
+    const clampedPeriod = clampPeriodToEpisode(period, ep);
+    if (clampedPeriod.periodStart.getTime() > clampedPeriod.periodEnd.getTime()) {
+      continue;
+    }
+
+    const { episodeTransactions, priorEpisodeTransactions } =
+      partitionTransactionsForEpisode(allTransactions, ep, sorted);
+    const hasTxInClampedRange = episodeTransactions.some(
+      (tx) =>
+        tx.transactionDate >= clampedPeriod.periodStart &&
+        tx.transactionDate <= clampedPeriod.periodEnd,
+    );
+    if (!hasTxInClampedRange) {
+      continue;
+    }
+
+    slices.push({
+      episode: ep,
+      clampedPeriod,
+      episodeTransactions,
+      priorEpisodeTransactions,
+      priorEpisodeAdvancePaise: computePriorEpisodeAdvancePaise(
+        priorEpisodeTransactions,
+      ),
+    });
+  }
+
+  return slices;
+}
 
 export interface MonthlyBatchEnsureResult {
   batchId: string;
@@ -54,8 +262,12 @@ export interface SingleStatementQueueResult {
   statementVersionId: string;
   jobId: string;
   statementNumber: string;
+  episodeId?: string | null;
+  episodeSequence?: number | null;
   created: boolean;
   alreadyPending?: boolean;
+  splitCount?: number;
+  statements?: SingleStatementQueueResult[];
 }
 
 export interface StatementBrandingData {
@@ -364,6 +576,8 @@ async function persistStatementAndJob(
     jobType: string;
     statementPeriodType: StatementPeriodType;
     stmtIdempotencyKey: string;
+    episodeId?: string | null;
+    patientAccountId?: string | null;
     snapshot: CalculatedStatementSnapshot;
     triggerSource: TriggerSource;
     generatedById: string | null;
@@ -379,6 +593,10 @@ async function persistStatementAndJob(
       data: {
         statementNumber: input.snapshot.statementNumber,
         patientName: input.snapshot.patient.patientName,
+        ...(input.patientAccountId
+          ? { patientAccountId: input.patientAccountId }
+          : {}),
+        ...(input.episodeId ? { episodeId: input.episodeId } : {}),
         periodType: input.statementPeriodType,
         billingYearMonth: input.snapshot.period.billingYearMonth,
         periodStart: new Date(input.snapshot.period.periodStartIso),
@@ -548,6 +766,8 @@ export async function ensureMonthlyBatchInDb(
     select: {
       patientName: true,
       patientId: true,
+      patientAccountId: true,
+      currentEpisodeId: true,
       admissionDate: true,
       admissionStatus: true,
       assignedRoomBedNo: true,
@@ -581,13 +801,62 @@ export async function ensureMonthlyBatchInDb(
       where: { patientName: patient.patientName },
       orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
     });
-    const transactions = filterTransactionsForStatement(
-      rawTransactions,
-      patient,
-      period,
-    );
+    const allEpisodes = await loadPatientEpisodesForStatements(prisma, patient);
+    const periodStartDateOnly = formatIstYyyyMmDd(period.periodStart);
+    const overlappingEpisodes = allEpisodes.filter((ep) => {
+      const epAdm = ep.admissionDate.toISOString().slice(0, 10);
+      const epDis = ep.dischargeDate
+        ? ep.dischargeDate.toISOString().slice(0, 10)
+        : '9999-12-31';
+      return epAdm <= periodEndDateOnly && periodStartDateOnly <= epDis;
+    });
+    const episodesToEvaluate: Array<StatementEpisodeRef | null> =
+      overlappingEpisodes.length > 0
+        ? overlappingEpisodes
+        : [
+            allEpisodes.find((ep) => ep.id === patient.currentEpisodeId) ??
+              allEpisodes[allEpisodes.length - 1] ??
+              null,
+          ];
 
-    const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
+    for (const targetEpisode of episodesToEvaluate) {
+    let transactions: typeof rawTransactions;
+    let priorEpisodeAdvancePaise = 0n;
+    if (targetEpisode) {
+      const partitioned = partitionTransactionsForEpisode(
+        rawTransactions,
+        targetEpisode,
+        allEpisodes,
+      );
+      transactions = partitioned.episodeTransactions;
+      priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
+        partitioned.priorEpisodeTransactions,
+      );
+    } else {
+      const cutoff = resolveSameMonthReadmissionCutoff(patient);
+      if (cutoff && periodEndDateOnly >= cutoff.currentAdmissionIso) {
+        const priorRows = rawTransactions.filter(
+          (tx) => tx.transactionDate.getTime() < cutoff.currentAdmissionStart.getTime(),
+        );
+        priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(priorRows);
+      }
+      transactions = filterTransactionsForStatement(
+        rawTransactions,
+        patient,
+        period,
+      );
+    }
+
+    const isCurrentEpisodeTarget =
+      !targetEpisode ||
+      (patient.currentEpisodeId
+        ? targetEpisode.id === patient.currentEpisodeId
+        : targetEpisode.id === allEpisodes[allEpisodes.length - 1]?.id);
+    const admissionDateOnly = (
+      targetEpisode ? targetEpisode.admissionDate : patient.admissionDate
+    )
+      .toISOString()
+      .slice(0, 10);
     if (admissionDateOnly > periodEndDateOnly) {
       const hasTxInPeriod = transactions.some(
         (tx) =>
@@ -595,28 +864,36 @@ export async function ensureMonthlyBatchInDb(
           tx.transactionDate <= period.periodEnd,
       );
       if (!hasTxInPeriod) {
-        skippedPostPeriodAdmission += 1;
+        if (isCurrentEpisodeTarget) skippedPostPeriodAdmission += 1;
         continue;
       }
     }
 
-    const isActiveCohort = isActiveEligibleStatus(patient.admissionStatus);
-    const hasAnyTransactionUpToPeriodEnd = transactions.some(
-      (tx) => tx.transactionDate <= period.periodEnd,
-    );
+    const isActiveCohort =
+      isCurrentEpisodeTarget && isActiveEligibleStatus(patient.admissionStatus);
+    const hasAnyTransactionUpToPeriodEnd =
+      transactions.some((tx) => tx.transactionDate <= period.periodEnd) ||
+      priorEpisodeAdvancePaise > 0n;
 
+    const hasTxInTargetMonth = transactions.some(
+      (tx) =>
+        tx.transactionDate >= period.periodStart &&
+        tx.transactionDate <= period.periodEnd,
+    );
     const hasPostDischargeActivity =
-      patient.lastSettledCutoffAt === null
-        ? transactions.some(
-            (tx) =>
-              tx.transactionDate >= period.periodStart &&
-              tx.transactionDate <= period.periodEnd,
-          )
-        : transactions.some(
-            (tx) =>
-              tx.transactionDate > patient.lastSettledCutoffAt! &&
-              tx.transactionDate <= period.periodEnd,
-          );
+      !isCurrentEpisodeTarget
+        ? hasTxInTargetMonth
+        : patient.lastSettledCutoffAt === null
+          ? hasTxInTargetMonth
+          : transactions.some(
+              (tx) =>
+                tx.transactionDate > patient.lastSettledCutoffAt! &&
+                tx.transactionDate <= period.periodEnd,
+            );
+
+    const effectiveMonthlyPeriod = targetEpisode
+      ? clampPeriodToEpisode(period, targetEpisode)
+      : period;
 
     const snapshot = calculatePatientStatementSnapshot({
       statementNumber: buildStatementNumber(
@@ -627,8 +904,10 @@ export async function ensureMonthlyBatchInDb(
       versionNumber: 1,
       generatedAt: referenceDate,
       isFinalSettlement: false,
+      episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
+      priorEpisodeAdvancePaise,
       patient,
-      period,
+      period: effectiveMonthlyPeriod,
       transactions,
     });
 
@@ -647,30 +926,61 @@ export async function ensureMonthlyBatchInDb(
 
     eligibleInPeriod += 1;
 
-    const stmtIdempotencyKey = `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}`;
-    const existingStatement = await prisma.patientStatement.findUnique({
-      where: { idempotencyKey: stmtIdempotencyKey },
-      include: {
-        versions: {
-          orderBy: { versionNumber: 'desc' },
-          take: 1,
-          select: { versionNumber: true, artifactStatus: true },
-        },
-        invoiceJobs: {
-          where: {
-            status: {
-              in: [
-                JobQueueStatus.PENDING,
-                JobQueueStatus.PROCESSING,
-                JobQueueStatus.RETRY,
-              ],
-            },
+    const epKeySuffix = targetEpisode
+      ? `:EP${String(targetEpisode.episodeSequence)}`
+      : '';
+    const stmtIdempotencyKey = `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}${epKeySuffix}`;
+    const existingStatement =
+      (await prisma.patientStatement.findUnique({
+        where: { idempotencyKey: stmtIdempotencyKey },
+        include: {
+          versions: {
+            orderBy: { versionNumber: 'desc' },
+            take: 1,
+            select: { versionNumber: true, artifactStatus: true },
           },
-          take: 1,
-          select: { id: true },
+          invoiceJobs: {
+            where: {
+              status: {
+                in: [
+                  JobQueueStatus.PENDING,
+                  JobQueueStatus.PROCESSING,
+                  JobQueueStatus.RETRY,
+                ],
+              },
+            },
+            take: 1,
+            select: { id: true },
+          },
         },
-      },
-    });
+      })) ??
+      (epKeySuffix && !input?.reissueExisting
+        ? await prisma.patientStatement.findUnique({
+            where: {
+              idempotencyKey: `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}`,
+            },
+            include: {
+              versions: {
+                orderBy: { versionNumber: 'desc' },
+                take: 1,
+                select: { versionNumber: true, artifactStatus: true },
+              },
+              invoiceJobs: {
+                where: {
+                  status: {
+                    in: [
+                      JobQueueStatus.PENDING,
+                      JobQueueStatus.PROCESSING,
+                      JobQueueStatus.RETRY,
+                    ],
+                  },
+                },
+                take: 1,
+                select: { id: true },
+              },
+            },
+          })
+        : null);
     if (existingStatement) {
       if (!input?.reissueExisting) {
         skippedAlreadyStatemented += 1;
@@ -698,8 +1008,10 @@ export async function ensureMonthlyBatchInDb(
         versionNumber: nextVersionNumber,
         generatedAt: referenceDate,
         isFinalSettlement: false,
+        episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
+        priorEpisodeAdvancePaise,
         patient,
-        period,
+        period: effectiveMonthlyPeriod,
         transactions,
       });
 
@@ -717,7 +1029,12 @@ export async function ensureMonthlyBatchInDb(
 
         await tx.patientStatement.update({
           where: { id: existingStatement.id },
-          data: { currentVersion: nextVersionNumber },
+          data: {
+            currentVersion: nextVersionNumber,
+            ...(targetEpisode && !existingStatement.episodeId
+              ? { episodeId: targetEpisode.id }
+              : {}),
+          },
         });
 
         await tx.invoiceJob.create({
@@ -742,6 +1059,8 @@ export async function ensureMonthlyBatchInDb(
         jobType: 'GENERATE_STATEMENT',
         statementPeriodType: StatementPeriodType.MONTHLY,
         stmtIdempotencyKey,
+        episodeId: targetEpisode?.id ?? null,
+        patientAccountId: patient.patientAccountId ?? null,
         snapshot,
         triggerSource,
         generatedById: triggeredById,
@@ -752,6 +1071,7 @@ export async function ensureMonthlyBatchInDb(
         throw err;
       }
       skippedAlreadyStatemented += 1;
+    }
     }
   }
 
@@ -831,6 +1151,8 @@ export async function createSinglePatientStatementJobInDb(
     select: {
       patientName: true,
       patientId: true,
+      patientAccountId: true,
+      currentEpisodeId: true,
       admissionDate: true,
       admissionStatus: true,
       assignedRoomBedNo: true,
@@ -851,13 +1173,191 @@ export async function createSinglePatientStatementJobInDb(
     referenceDate: now,
   });
 
+  const allEpisodes = await loadPatientEpisodesForStatements(prisma, patient);
+  const rawTransactions = await prisma.patientFinancialTransaction.findMany({
+    where: { patientName: patient.patientName },
+    orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
+  });
+
   const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
   const currentEpisodeStart = parseIstDateBoundary(admissionDateOnly, false);
   const previousPeriods = normalizePreviousTreatmentPeriods(
     patient.previousTreatmentPeriods,
   );
-  const isReadmittedPatient = previousPeriods.length > 0;
-  const effectivePeriod: ResolvedStatementPeriod =
+  const isReadmittedPatient =
+    previousPeriods.length > 0 || allEpisodes.length > 1;
+
+  // Multi-episode custom range split -> emit 1 statement per episode with tx in range.
+  // "overall" intentionally targets ONLY the current/latest episode (+ carried-over Previous Advance summary).
+  if (
+    !isFinalSettlement &&
+    input.preset === 'custom' &&
+    allEpisodes.length > 0
+  ) {
+    const slices = findEpisodesWithTransactionsInPeriod(
+      rawTransactions,
+      allEpisodes,
+      period,
+    );
+    if (slices.length === 0) {
+      const periodStartDateOnly = formatIstYyyyMmDd(period.periodStart);
+      const periodEndDateOnly = formatIstYyyyMmDd(period.periodEnd);
+      throw new Error(
+        `No financial transactions exist for patient "${patient.patientName}" in the selected period (${periodStartDateOnly} to ${periodEndDateOnly}). Queue PDF requires at least 1 transaction in the selected period.`,
+      );
+    }
+
+    const periodTypeMap: Record<StatementPeriodPreset, StatementPeriodType> = {
+      previous_month: StatementPeriodType.MONTHLY,
+      current_month: StatementPeriodType.CUSTOM,
+      custom: StatementPeriodType.CUSTOM,
+      overall: StatementPeriodType.OVERALL,
+      discharge_final: StatementPeriodType.DISCHARGE_FINAL,
+    };
+
+    const createdResults: SingleStatementQueueResult[] = [];
+    for (const slice of slices) {
+      const { episode, clampedPeriod, episodeTransactions, priorEpisodeAdvancePaise } = slice;
+      const existingPending = await prisma.invoiceJob.findFirst({
+        where: {
+          statement: {
+            patientName: patient.patientName,
+            episodeId: episode.id,
+            periodStart: clampedPeriod.periodStart,
+            periodEnd: clampedPeriod.periodEnd,
+          },
+          OR: [
+            {
+              status: {
+                in: [
+                  JobQueueStatus.PENDING,
+                  JobQueueStatus.PROCESSING,
+                  JobQueueStatus.RETRY,
+                ],
+              },
+            },
+            {
+              statementVersion: {
+                artifactStatus: {
+                  in: [
+                    StatementArtifactStatus.PENDING,
+                    StatementArtifactStatus.GENERATING,
+                    StatementArtifactStatus.UPLOADING,
+                  ],
+                },
+              },
+            },
+          ],
+        },
+        include: {
+          statement: { select: { statementNumber: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (existingPending) {
+        createdResults.push({
+          batchId: existingPending.batchId,
+          statementId: existingPending.statementId,
+          statementVersionId: existingPending.statementVersionId,
+          jobId: existingPending.id,
+          statementNumber: existingPending.statement.statementNumber,
+          episodeId: episode.id,
+          episodeSequence: episode.episodeSequence,
+          created: false,
+          alreadyPending: true,
+        });
+        continue;
+      }
+
+      const stmtIdempotencyKey = `STMT:INDIVIDUAL:${patient.patientId}:EP${String(episode.episodeSequence)}:${clampedPeriod.preset}:${formatIstYyyyMmDd(clampedPeriod.periodStart)}:${formatIstYyyyMmDd(clampedPeriod.periodEnd)}:${randomUUID().slice(0, 8)}`;
+      const snapshot = calculatePatientStatementSnapshot({
+        statementNumber: buildStatementNumber(
+          'STMT',
+          clampedPeriod.billingYearMonth,
+          patient.patientId,
+        ),
+        versionNumber: 1,
+        generatedAt: now,
+        isFinalSettlement: false,
+        episode: toStatementEpisodeSnapshot(episode),
+        priorEpisodeAdvancePaise,
+        patient,
+        period: clampedPeriod,
+        transactions: episodeTransactions,
+      });
+
+      const batch = await prisma.invoiceBatch.create({
+        data: {
+          idempotencyKey: `INDIVIDUAL:${patient.patientId}:EP${String(episode.episodeSequence)}:${randomUUID()}`,
+          batchType: StatementBatchType.INDIVIDUAL_MANUAL,
+          billingYearMonth: clampedPeriod.billingYearMonth,
+          periodStart: clampedPeriod.periodStart,
+          periodEnd: clampedPeriod.periodEnd,
+          triggerSource,
+          triggeredById,
+          status: StatementBatchStatus.PENDING,
+          totalPatients: 1,
+        },
+      });
+
+      const created = await persistStatementAndJob(prisma, {
+        batchId: batch.id,
+        jobType: 'GENERATE_STATEMENT',
+        statementPeriodType: periodTypeMap[clampedPeriod.preset],
+        stmtIdempotencyKey,
+        episodeId: episode.id,
+        patientAccountId: patient.patientAccountId ?? null,
+        snapshot,
+        triggerSource,
+        generatedById: triggeredById,
+      });
+
+      createdResults.push({
+        batchId: batch.id,
+        ...created,
+        episodeId: episode.id,
+        episodeSequence: episode.episodeSequence,
+        created: true,
+      });
+    }
+
+    const primary =
+      createdResults.find((r) => r.created) ?? createdResults[0];
+    return {
+      ...primary,
+      created: createdResults.some((r) => r.created),
+      alreadyPending: createdResults.every((r) => Boolean(r.alreadyPending)),
+      splitCount: createdResults.length,
+      statements: createdResults,
+    };
+  }
+
+  // Single-episode resolution (Final Discharge Settlement, overall, previous_month, current_month, or legacy mock without episodes)
+  const periodStartRawIso = formatIstYyyyMmDd(period.periodStart);
+  const periodEndRawIso = formatIstYyyyMmDd(period.periodEnd);
+  const isCurrentEpisodeOnlyPreset =
+    isFinalSettlement || input.preset === 'overall';
+  const targetEpisode = isCurrentEpisodeOnlyPreset
+    ? (allEpisodes.find((ep) => ep.id === patient.currentEpisodeId) ??
+      allEpisodes[allEpisodes.length - 1] ??
+      null)
+    : (() => {
+        const overlapping = allEpisodes.filter((ep) => {
+          const epAdm = ep.admissionDate.toISOString().slice(0, 10);
+          const epDis = ep.dischargeDate
+            ? ep.dischargeDate.toISOString().slice(0, 10)
+            : '9999-12-31';
+          return epAdm <= periodEndRawIso && periodStartRawIso <= epDis;
+        });
+        return (
+          overlapping.find((ep) => ep.id === patient.currentEpisodeId) ??
+          overlapping[overlapping.length - 1] ??
+          null
+        );
+      })();
+
+  const baseEffectivePeriod: ResolvedStatementPeriod =
     isFinalSettlement &&
     isReadmittedPatient &&
     period.periodStart.getTime() < currentEpisodeStart.getTime()
@@ -867,35 +1367,66 @@ export async function createSinglePatientStatementJobInDb(
           periodLabel: `${formatIstDateMedium(currentEpisodeStart)} – ${formatIstDateMedium(period.periodEnd)}`,
         }
       : period;
+  const effectivePeriod =
+    targetEpisode && !isFinalSettlement
+      ? clampPeriodToEpisode(baseEffectivePeriod, targetEpisode)
+      : targetEpisode && isFinalSettlement
+        ? {
+            ...baseEffectivePeriod,
+            periodStart: parseIstDateBoundary(
+              targetEpisode.admissionDate.toISOString().slice(0, 10),
+              false,
+            ),
+            periodLabel: `${formatIstDateMedium(parseIstDateBoundary(targetEpisode.admissionDate.toISOString().slice(0, 10), false))} – ${formatIstDateMedium(baseEffectivePeriod.periodEnd)}`,
+          }
+        : baseEffectivePeriod;
+
   const periodStartDateOnly = formatIstYyyyMmDd(effectivePeriod.periodStart);
   const periodEndDateOnly = formatIstYyyyMmDd(effectivePeriod.periodEnd);
+
+  let transactions: typeof rawTransactions;
+  let priorEpisodeAdvancePaise = 0n;
+  if (targetEpisode) {
+    const partitioned = partitionTransactionsForEpisode(
+      rawTransactions,
+      targetEpisode,
+      allEpisodes,
+    );
+    transactions = partitioned.episodeTransactions;
+    priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
+      partitioned.priorEpisodeTransactions,
+    );
+  } else if (isFinalSettlement && isReadmittedPatient) {
+    const priorRows = rawTransactions.filter(
+      (tx) => tx.transactionDate.getTime() < currentEpisodeStart.getTime(),
+    );
+    priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(priorRows);
+    transactions = rawTransactions.filter(
+      (tx) => tx.transactionDate.getTime() >= currentEpisodeStart.getTime(),
+    );
+  } else if (isFinalSettlement) {
+    transactions = rawTransactions;
+  } else {
+    const cutoff = resolveSameMonthReadmissionCutoff(patient);
+    if (cutoff && periodEndDateOnly >= cutoff.currentAdmissionIso) {
+      const priorRows = rawTransactions.filter(
+        (tx) => tx.transactionDate.getTime() < cutoff.currentAdmissionStart.getTime(),
+      );
+      priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(priorRows);
+    }
+    transactions = filterTransactionsForStatement(
+      rawTransactions,
+      patient,
+      effectivePeriod,
+    );
+  }
+
   if (!isFinalSettlement) {
-    const readmissionCutoff = resolveSameMonthReadmissionCutoff(patient);
-    const txCountInPeriod =
-      readmissionCutoff && periodEndDateOnly >= readmissionCutoff.currentAdmissionIso
-        ? filterTransactionsForStatement(
-            await prisma.patientFinancialTransaction.findMany({
-              where: {
-                patientName: patient.patientName,
-                transactionDate: {
-                  gte: effectivePeriod.periodStart,
-                  lte: effectivePeriod.periodEnd,
-                },
-              },
-              select: { transactionDate: true, createdAt: true },
-            }),
-            patient,
-            effectivePeriod,
-          ).length
-        : await prisma.patientFinancialTransaction.count({
-            where: {
-              patientName: patient.patientName,
-              transactionDate: {
-                gte: effectivePeriod.periodStart,
-                lte: effectivePeriod.periodEnd,
-              },
-            },
-          });
+    const txCountInPeriod = transactions.filter(
+      (tx) =>
+        tx.transactionDate >= effectivePeriod.periodStart &&
+        tx.transactionDate <= effectivePeriod.periodEnd,
+    ).length;
     if (txCountInPeriod === 0) {
       if (admissionDateOnly > periodEndDateOnly) {
         throw new Error(
@@ -908,15 +1439,19 @@ export async function createSinglePatientStatementJobInDb(
     }
   }
 
+  const epKeySuffix = targetEpisode
+    ? `:EP${String(targetEpisode.episodeSequence)}`
+    : '';
   const stmtIdempotencyKey = isFinalSettlement
-    ? `STMT:DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}`
-    : `STMT:INDIVIDUAL:${patient.patientId}:${effectivePeriod.preset}:${formatIstYyyyMmDd(effectivePeriod.periodStart)}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}:${randomUUID().slice(0, 8)}`;
+    ? `STMT:DISCHARGE:${patient.patientId}${epKeySuffix}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}`
+    : `STMT:INDIVIDUAL:${patient.patientId}${epKeySuffix}:${effectivePeriod.preset}:${formatIstYyyyMmDd(effectivePeriod.periodStart)}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}:${randomUUID().slice(0, 8)}`;
 
   if (!isFinalSettlement) {
     const existingPending = await prisma.invoiceJob.findFirst({
       where: {
         statement: {
           patientName: patient.patientName,
+          ...(targetEpisode ? { episodeId: targetEpisode.id } : {}),
           periodStart: effectivePeriod.periodStart,
           periodEnd: effectivePeriod.periodEnd,
         },
@@ -955,8 +1490,11 @@ export async function createSinglePatientStatementJobInDb(
         statementVersionId: existingPending.statementVersionId,
         jobId: existingPending.id,
         statementNumber: existingPending.statement.statementNumber,
+        episodeId: targetEpisode?.id ?? null,
+        episodeSequence: targetEpisode?.episodeSequence ?? null,
         created: false,
         alreadyPending: true,
+        splitCount: 1,
       };
     }
   }
@@ -976,24 +1514,15 @@ export async function createSinglePatientStatementJobInDb(
         statementVersionId: existing.versions[0].id,
         jobId: existing.invoiceJobs[0].id,
         statementNumber: existing.statementNumber,
+        episodeId: targetEpisode?.id ?? null,
+        episodeSequence: targetEpisode?.episodeSequence ?? null,
         created: false,
+        splitCount: 1,
       };
     }
   }
 
-  const rawTransactions = await prisma.patientFinancialTransaction.findMany({
-    where: { patientName: patient.patientName },
-    orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
-  });
-  const transactions = isFinalSettlement
-    ? isReadmittedPatient
-      ? rawTransactions.filter(
-          (tx) => tx.transactionDate.getTime() >= currentEpisodeStart.getTime(),
-        )
-      : rawTransactions
-    : filterTransactionsForStatement(rawTransactions, patient, effectivePeriod);
-
-  if (isFinalSettlement && transactions.length === 0) {
+  if (isFinalSettlement && transactions.length === 0 && priorEpisodeAdvancePaise === 0n) {
     throw new Error(
       isReadmittedPatient
         ? `No financial transactions exist for "${patient.patientName}" in the current treatment period (from ${admissionDateOnly}). Final Discharge Settlement requires at least 1 transaction in the current treatment episode.`
@@ -1010,14 +1539,16 @@ export async function createSinglePatientStatementJobInDb(
     versionNumber: 1,
     generatedAt: now,
     isFinalSettlement,
+    episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
+    priorEpisodeAdvancePaise,
     patient,
     period: effectivePeriod,
     transactions,
   });
 
   const batchIdempotencyKey = isFinalSettlement
-    ? `DISCHARGE:${patient.patientId}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}`
-    : `INDIVIDUAL:${patient.patientId}:${randomUUID()}`;
+    ? `DISCHARGE:${patient.patientId}${epKeySuffix}:${formatIstYyyyMmDd(effectivePeriod.periodEnd)}`
+    : `INDIVIDUAL:${patient.patientId}${epKeySuffix}:${randomUUID()}`;
 
   const batch = await prisma.invoiceBatch.create({
     data: {
@@ -1048,6 +1579,8 @@ export async function createSinglePatientStatementJobInDb(
     jobType: isFinalSettlement ? 'DISCHARGE_SETTLEMENT' : 'GENERATE_STATEMENT',
     statementPeriodType: periodTypeMap[effectivePeriod.preset],
     stmtIdempotencyKey,
+    episodeId: targetEpisode?.id ?? null,
+    patientAccountId: patient.patientAccountId ?? null,
     snapshot,
     triggerSource,
     generatedById: triggeredById,
@@ -1056,6 +1589,9 @@ export async function createSinglePatientStatementJobInDb(
   return {
     batchId: batch.id,
     ...created,
+    episodeId: targetEpisode?.id ?? null,
+    episodeSequence: targetEpisode?.episodeSequence ?? null,
     created: true,
+    splitCount: 1,
   };
 }

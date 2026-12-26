@@ -54,6 +54,7 @@ import type {
   FinanceTransactionType,
   FinanceTransactionView,
   PatientAdmissionDetailView,
+  PatientEpisodeRangeView,
   PatientFinanceDashboardResponse,
   PatientFinanceSummaryView,
   StatementPeriodPreset,
@@ -198,6 +199,30 @@ export function PatientFinancePage() {
     React.useState<PatientFinanceSummaryView | null>(null);
   const [linkedPatientTransactions, setLinkedPatientTransactions] =
     React.useState<FinanceTransactionView[]>([]);
+  const [linkedPatientEpisodes, setLinkedPatientEpisodes] =
+    React.useState<PatientEpisodeRangeView[]>([]);
+  const [linkedTodayIst, setLinkedTodayIst] = React.useState<string>(() =>
+    getTodayIstDateInput(),
+  );
+
+  const matchedDraftEpisode = React.useMemo(() => {
+    const txDay = draft.transactionDate.trim();
+    if (!txDay || linkedPatientEpisodes.length === 0) return null;
+    const today = linkedTodayIst || getTodayIstDateInput();
+    const matches = linkedPatientEpisodes
+      .filter((ep) => {
+        if (txDay < ep.admissionDate) return false;
+        return ep.dischargeDate !== null
+          ? txDay <= ep.dischargeDate
+          : txDay <= today;
+      })
+      .sort(
+        (a, b) =>
+          b.episodeSequence - a.episodeSequence ||
+          b.admissionDate.localeCompare(a.admissionDate),
+      );
+    return matches[0] ?? null;
+  }, [draft.transactionDate, linkedPatientEpisodes, linkedTodayIst]);
 
   const [saving, setSaving] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
@@ -322,12 +347,16 @@ export function PatientFinancePage() {
       setLinkedPatientInfo(null);
       setLinkedPatientSummary(null);
       setLinkedPatientTransactions([]);
+      setLinkedPatientEpisodes([]);
+      setLinkedTodayIst(getTodayIstDateInput());
       return;
     }
     try {
       const fin = await fetchPatientFinanceDashboard(trimmed);
       setLinkedPatientSummary(fin.summary);
       setLinkedPatientTransactions(fin.transactions);
+      setLinkedPatientEpisodes(fin.episodes ?? []);
+      setLinkedTodayIst(fin.todayIst ?? getTodayIstDateInput());
       if (canViewAdmissions) {
         try {
           const adm = await fetchAdminAdmissionByName(trimmed);
@@ -340,6 +369,8 @@ export function PatientFinancePage() {
       setLinkedPatientInfo(null);
       setLinkedPatientSummary(null);
       setLinkedPatientTransactions([]);
+      setLinkedPatientEpisodes([]);
+      setLinkedTodayIst(getTodayIstDateInput());
     }
   }, [canViewAdmissions]);
 
@@ -357,6 +388,8 @@ export function PatientFinancePage() {
         setLinkedPatientInfo(null);
         setLinkedPatientSummary(null);
         setLinkedPatientTransactions([]);
+        setLinkedPatientEpisodes([]);
+        setLinkedTodayIst(getTodayIstDateInput());
       }
     }
   }, [isCreateRoute, queryPatient, loadLinkedPatientContext]);
@@ -431,6 +464,20 @@ export function PatientFinancePage() {
     const numericAmount = Number(draft.transactionAmountInr);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setError('Enter a valid positive INR amount.');
+      return;
+    }
+
+    if (linkedPatientEpisodes.length > 0 && !matchedDraftEpisode) {
+      const today = linkedTodayIst || getTodayIstDateInput();
+      const rangesText = linkedPatientEpisodes
+        .map(
+          (ep) =>
+            `Ep #${ep.episodeSequence}: ${ep.admissionDate} to ${ep.dischargeDate ?? `ongoing (up to ${today})`}`,
+        )
+        .join('; ');
+      setError(
+        `Transaction Date (${draft.transactionDate}) is outside all valid episode date ranges. Valid range(s): ${rangesText}.`,
+      );
       return;
     }
 
@@ -831,7 +878,7 @@ export function PatientFinancePage() {
               >
                 <option value="previous_month">Previous Calendar Month</option>
                 <option value="current_month">Current Calendar Month</option>
-                <option value="overall">Overall Admission Ledger</option>
+                <option value="overall">Overall Admission Ledger (Current Episode)</option>
                 <option value="custom">Custom Date Range</option>
               </select>
             </div>
@@ -900,6 +947,7 @@ export function PatientFinancePage() {
         title={`Patient Financial Statement — ${adHocPreview?.statementNumber ?? ''}`}
         subtitle={adHocPreview?.periodLabel}
         html={adHocPreview?.html ?? null}
+        previews={adHocPreview?.previews}
         onClose={() => setAdHocPreview(null)}
       />
 
@@ -1206,6 +1254,25 @@ export function PatientFinancePage() {
                         }))
                       }
                     />
+                    {linkedPatientEpisodes.length > 0 ? (
+                      matchedDraftEpisode ? (
+                        <p className="text-[11px] font-medium text-[#1E5F5B] tabular-nums">
+                          Auto-linked to Episode #{matchedDraftEpisode.episodeSequence} (
+                          {matchedDraftEpisode.admissionDate} →{' '}
+                          {matchedDraftEpisode.dischargeDate ?? 'Ongoing'})
+                        </p>
+                      ) : (
+                        <p className="text-[11px] font-medium text-[#BA1A1A] tabular-nums">
+                          Outside valid episode date range(s):{' '}
+                          {linkedPatientEpisodes
+                            .map(
+                              (ep) =>
+                                `Ep #${ep.episodeSequence} (${ep.admissionDate} → ${ep.dischargeDate ?? `Ongoing, max ${linkedTodayIst}`})`,
+                            )
+                            .join(', ')}
+                        </p>
+                      )
+                    ) : null}
                   </div>
 
                   <div className="space-y-1.5">
@@ -1455,6 +1522,7 @@ export function PatientFinancePage() {
                     <thead>
                       <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] font-semibold uppercase tracking-wider text-[#4A5D5B]">
                         <th className="px-4 py-2.5">Date</th>
+                        <th className="px-4 py-2.5">Episode</th>
                         <th className="px-4 py-2.5">Type</th>
                         <th className="px-4 py-2.5">Reason</th>
                         <th className="px-4 py-2.5 text-right">Amount (INR)</th>
@@ -1467,6 +1535,22 @@ export function PatientFinancePage() {
                         <tr key={tx.id} className="hover:bg-[#F8FAF9]">
                           <td className="px-4 py-2.5 text-[#4A5D5B] tabular-nums">
                             {formatIstDate(tx.transactionDate)}
+                          </td>
+                          <td className="px-4 py-2.5 tabular-nums">
+                            {tx.episodeSequence ? (
+                              <Badge
+                                variant="neutral"
+                                title={
+                                  tx.episodeAdmissionDate
+                                    ? `${tx.episodeAdmissionDate} → ${tx.episodeDischargeDate ?? 'Ongoing'}`
+                                    : undefined
+                                }
+                              >
+                                Ep #{tx.episodeSequence}
+                              </Badge>
+                            ) : (
+                              <span className="text-[#7A8C89]">—</span>
+                            )}
                           </td>
                           <td className="px-4 py-2.5 font-medium text-[#1A2423]">
                             {tx.transactionType}
@@ -1666,10 +1750,27 @@ export function PatientFinancePage() {
                     )}
                     <span className="text-xs text-[#4A5D5B] tabular-nums">
                       Admitted {dashboard.patient.admissionDate}
+                      {dashboard.patient.dischargeDate
+                        ? ` · Discharged ${dashboard.patient.dischargeDate}`
+                        : ''}
                       {dashboard.patient.assignedRoomBedNo
                         ? ` · ${dashboard.patient.assignedRoomBedNo}`
                         : ''}
                     </span>
+                    {dashboard.episodes && dashboard.episodes.length > 0 ? (
+                      <div className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+                        {dashboard.episodes.map((ep) => (
+                          <Badge
+                            key={ep.id}
+                            variant="neutral"
+                            className="font-mono text-[10px] tabular-nums"
+                          >
+                            Ep #{ep.episodeSequence}: {ep.admissionDate} →{' '}
+                            {ep.dischargeDate ?? 'Ongoing'}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                   <span className="text-xs font-semibold text-[#1E5F5B] tabular-nums">
                     {dashboard.summary.totalTransactions} transactions
@@ -1832,6 +1933,7 @@ export function PatientFinancePage() {
                           <th className="px-4 py-3">Reason</th>
                           <th className="px-4 py-3 text-right">Amount (INR)</th>
                           <th className="px-4 py-3">Date</th>
+                          <th className="px-4 py-3">Episode</th>
                           <th className="px-4 py-3">Status</th>
                           <th className="px-4 py-3 text-right">Actions</th>
                         </tr>
@@ -1918,6 +2020,22 @@ export function PatientFinancePage() {
                               </td>
                               <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
                                 {formatIstDate(tx.transactionDate)}
+                              </td>
+                              <td className="px-4 py-3 text-xs tabular-nums">
+                                {tx.episodeSequence ? (
+                                  <Badge
+                                    variant="neutral"
+                                    title={
+                                      tx.episodeAdmissionDate
+                                        ? `${tx.episodeAdmissionDate} → ${tx.episodeDischargeDate ?? 'Ongoing'}`
+                                        : undefined
+                                    }
+                                  >
+                                    Ep #{tx.episodeSequence}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-[#7A8C89]">—</span>
+                                )}
                               </td>
                               <td className="px-4 py-3">
                                 <StatusBadge status={tx.status} />
@@ -2025,6 +2143,9 @@ export function PatientFinancePage() {
                                   <p className="text-xs text-[#4A5D5B]">
                                     {tx.transactionType} ·{' '}
                                     {tx.category.replace(/_/g, ' ')}
+                                    {tx.episodeSequence
+                                      ? ` · Ep #${tx.episodeSequence}`
+                                      : ''}
                                   </p>
                                 </div>
                               </div>

@@ -7,18 +7,26 @@ import {
   Optional,
 } from '@nestjs/common';
 import type { PatientFinancialTransaction } from '../../generated/prisma/client.js';
-import { Prisma } from '../../generated/prisma/client.js';
+import {
+  AdmissionArchiveStatus,
+  Prisma,
+} from '../../generated/prisma/client.js';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
 import { MailerService } from '../../infrastructure/mailer/mailer.service.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
-import { resolveEpisodeIdForTransactionDate } from '../admissions/admission-episodes.util.js';
+import {
+  describeTransactionDateRejection,
+  getTodayIstDateSlice,
+  resolveEpisodeIdForTransactionDate,
+} from '../admissions/admission-episodes.util.js';
 import type {
   CreateFinanceTransactionInput,
   FinanceTransactionView,
   ListFinanceQuery,
+  PatientEpisodeRangeView,
   PatientFinanceSummaryView,
   UpdateFinanceTransactionInput,
 } from './dto/finance.dto.js';
@@ -35,6 +43,11 @@ function parseTransactionDate(raw: string): Date {
 function mapTransaction(
   row: PatientFinancialTransaction & {
     patient?: { patientId: string } | null;
+    episode?: {
+      episodeSequence: number;
+      admissionDate: Date;
+      dischargeDate: Date | null;
+    } | null;
   },
 ): FinanceTransactionView {
   return {
@@ -42,6 +55,16 @@ function mapTransaction(
     patientName: row.patientName,
     ...(row.patient?.patientId ? { patientId: row.patient.patientId } : {}),
     ...(row.episodeId !== undefined ? { episodeId: row.episodeId } : {}),
+    ...(row.episode
+      ? {
+          episodeSequence: row.episode.episodeSequence,
+          episodeAdmissionDate: row.episode.admissionDate
+            .toISOString()
+            .slice(0, 10),
+          episodeDischargeDate:
+            row.episode.dischargeDate?.toISOString().slice(0, 10) ?? null,
+        }
+      : {}),
     transactionType: row.transactionType,
     category: row.category,
     currency: 'INR',
@@ -110,6 +133,13 @@ export class FinanceService {
         where,
         include: {
           patient: { select: { patientId: true } },
+          episode: {
+            select: {
+              episodeSequence: true,
+              admissionDate: true,
+              dischargeDate: true,
+            },
+          },
         },
         orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
         skip,
@@ -143,33 +173,79 @@ export class FinanceService {
       patientName: string;
       patientId: string;
       admissionDate: string;
+      dischargeDate: string | null;
       admissionStatus: string;
       assignedRoomBedNo: string | null;
       guardianEmail: string | null;
       guardianEmailVerified: boolean;
       statementEmailExcluded: boolean;
     };
+    todayIst: string;
+    episodes: PatientEpisodeRangeView[];
     summary: PatientFinanceSummaryView;
     transactions: FinanceTransactionView[];
   }> {
     const patient = await this.findPatientOrThrow(patientName);
-    const transactions =
-      await this.prisma.patientFinancialTransaction.findMany({
+    const patientAccountId =
+      'id' in patient && typeof patient.id === 'string' ? patient.id : null;
+
+    const [transactions, episodeRows] = await Promise.all([
+      this.prisma.patientFinancialTransaction.findMany({
         where: { patientName: patient.patientName },
+        include: {
+          episode: {
+            select: {
+              episodeSequence: true,
+              admissionDate: true,
+              dischargeDate: true,
+            },
+          },
+        },
         orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
-      });
+      }),
+      patientAccountId &&
+      typeof this.prisma.admissionEpisode?.findMany === 'function'
+        ? this.prisma.admissionEpisode.findMany({
+            where: { patientAccountId },
+            select: {
+              id: true,
+              episodeSequence: true,
+              admissionDate: true,
+              dischargeDate: true,
+              admissionStatus: true,
+              isCurrentActive: true,
+            },
+            orderBy: [{ admissionDate: 'asc' }, { episodeSequence: 'asc' }],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const episodes: PatientEpisodeRangeView[] = episodeRows.map((ep) => ({
+      id: ep.id,
+      episodeSequence: ep.episodeSequence,
+      admissionDate: ep.admissionDate.toISOString().slice(0, 10),
+      dischargeDate: ep.dischargeDate?.toISOString().slice(0, 10) ?? null,
+      admissionStatus: ep.admissionStatus,
+      isCurrentActive: ep.isCurrentActive,
+    }));
 
     return {
       patient: {
         patientName: patient.patientName,
         patientId: patient.patientId,
         admissionDate: patient.admissionDate.toISOString().slice(0, 10),
+        dischargeDate:
+          'dischargeDate' in patient && patient.dischargeDate instanceof Date
+            ? patient.dischargeDate.toISOString().slice(0, 10)
+            : null,
         admissionStatus: patient.admissionStatus,
         assignedRoomBedNo: patient.assignedRoomBedNo,
         guardianEmail: patient.guardianEmail,
         guardianEmailVerified: patient.guardianEmailVerified,
         statementEmailExcluded: patient.statementEmailExcluded,
       },
+      todayIst: getTodayIstDateSlice(),
+      episodes,
       summary: computeFinanceSummary(transactions),
       transactions: transactions.map((row) =>
         mapTransaction({ ...row, patient: { patientId: patient.patientId } }),
@@ -191,6 +267,10 @@ export class FinanceService {
     const parsedDate = parseTransactionDate(input.transactionDate);
     const patientAccountId =
       'id' in patient && typeof patient.id === 'string' ? patient.id : null;
+    await this.assertNoActiveArchiveForPatient(
+      patientAccountId,
+      patient.patientName,
+    );
     const episodeId = await this.resolveEpisodeIdForAccount(
       patientAccountId,
       parsedDate,
@@ -221,6 +301,13 @@ export class FinanceService {
       },
       include: {
         patient: { select: { patientId: true } },
+        episode: {
+          select: {
+            episodeSequence: true,
+            admissionDate: true,
+            dischargeDate: true,
+          },
+        },
       },
     });
 
@@ -268,17 +355,34 @@ export class FinanceService {
         })
       : null;
 
+    let accountId = existing.patientAccountId ?? null;
+    if (
+      !accountId &&
+      typeof this.prisma.patientFinanceProfile?.findUnique === 'function'
+    ) {
+      const profile = await this.prisma.patientFinanceProfile.findUnique({
+        where: { patientName: existing.patientName },
+        select: { id: true },
+      });
+      accountId = profile?.id ?? null;
+    }
+    await this.assertNoActiveArchiveForPatient(
+      accountId,
+      existing.patientName,
+    );
+
     const nextTransactionDate =
       input.transactionDate !== undefined
         ? parseTransactionDate(input.transactionDate)
         : undefined;
-    const nextEpisodeId =
-      nextTransactionDate !== undefined
-        ? await this.resolveEpisodeIdForAccount(
-            existing.patientAccountId ?? null,
-            nextTransactionDate,
-          )
-        : undefined;
+    let nextEpisodeId: string | null | undefined;
+    if (nextTransactionDate !== undefined || existing.episodeId === null) {
+      const targetDate = nextTransactionDate ?? existing.transactionDate;
+      nextEpisodeId = await this.resolveEpisodeIdForAccount(
+        accountId,
+        targetDate,
+      );
+    }
 
     const updated = await this.prisma.patientFinancialTransaction.update({
       where: { id: existing.id },
@@ -295,8 +399,9 @@ export class FinanceService {
             }
           : {}),
         ...(nextTransactionDate !== undefined
-          ? { transactionDate: nextTransactionDate, episodeId: nextEpisodeId }
+          ? { transactionDate: nextTransactionDate }
           : {}),
+        ...(nextEpisodeId !== undefined ? { episodeId: nextEpisodeId } : {}),
         ...(input.transactionReason !== undefined
           ? { transactionReason: input.transactionReason.trim() }
           : {}),
@@ -317,7 +422,16 @@ export class FinanceService {
           : {}),
         updatedById: actor.id,
       },
-      include: { patient: { select: { patientId: true } } },
+      include: {
+        patient: { select: { patientId: true } },
+        episode: {
+          select: {
+            episodeSequence: true,
+            admissionDate: true,
+            dischargeDate: true,
+          },
+        },
+      },
     });
 
     await this.auditLogs.record({
@@ -351,6 +465,11 @@ export class FinanceService {
     if (!existing) {
       throw new NotFoundException(`Financial transaction "${id}" was not found.`);
     }
+
+    await this.assertNoActiveArchiveForPatient(
+      existing.patientAccountId ?? null,
+      existing.patientName,
+    );
 
     await this.prisma.patientFinancialTransaction.delete({ where: { id } });
 
@@ -770,15 +889,48 @@ export class FinanceService {
     };
   }
 
+  private async assertNoActiveArchiveForPatient(
+    patientAccountId: string | null,
+    patientName: string,
+  ): Promise<void> {
+    if (typeof this.prisma.patientArchiveIndex?.findFirst !== 'function') {
+      return;
+    }
+    const inFlight = await this.prisma.patientArchiveIndex.findFirst({
+      where: {
+        OR: [
+          ...(patientAccountId ? [{ patientAccountId }] : []),
+          { patientName },
+        ],
+        archiveStatus: {
+          in: [
+            AdmissionArchiveStatus.ARCHIVING,
+            AdmissionArchiveStatus.RESTORE_PENDING,
+          ],
+        },
+      },
+      select: { id: true, archiveStatus: true },
+    });
+    if (inFlight) {
+      throw new ConflictException(
+        `Financial transactions for "${patientName}" cannot be modified while an archive or restore operation is in progress (${inFlight.archiveStatus}). Please retry shortly.`,
+      );
+    }
+  }
+
   private async resolveEpisodeIdForAccount(
     patientAccountId: string | null,
     transactionDate: Date,
-  ): Promise<string | null> {
-    if (
-      !patientAccountId ||
-      typeof this.prisma.admissionEpisode?.findMany !== 'function'
-    ) {
-      return null;
+  ): Promise<string> {
+    if (!patientAccountId) {
+      throw new BadRequestException(
+        'Cannot save financial transaction because the patient account profile (patientAccountId) is missing.',
+      );
+    }
+    if (typeof this.prisma.admissionEpisode?.findMany !== 'function') {
+      throw new BadRequestException(
+        'Episode registry is unavailable to link this financial transaction.',
+      );
     }
     const episodes = await this.prisma.admissionEpisode.findMany({
       where: { patientAccountId },
@@ -790,7 +942,17 @@ export class FinanceService {
       },
       orderBy: [{ admissionDate: 'asc' }, { episodeSequence: 'asc' }],
     });
-    return resolveEpisodeIdForTransactionDate(transactionDate, episodes);
+    const resolvedId = resolveEpisodeIdForTransactionDate(
+      transactionDate,
+      episodes,
+      { enforceTodayCap: true },
+    );
+    if (!resolvedId) {
+      throw new BadRequestException(
+        describeTransactionDateRejection(transactionDate, episodes),
+      );
+    }
+    return resolvedId;
   }
 
   private async findPatientOrThrow(rawName: string) {
@@ -799,6 +961,7 @@ export class FinanceService {
       patientName: true,
       patientId: true,
       admissionDate: true,
+      dischargeDate: true,
       admissionStatus: true,
       assignedRoomBedNo: true,
       guardianEmail: true,

@@ -163,6 +163,7 @@ describe('Step 64 Milestone 3 — Finance DTO Types, Guardian Verification Reset
       prisma,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ assertOwned: vi.fn() })) } as never,
     );
 
     const actor: AuthenticatedUserView = {

@@ -27,6 +27,12 @@ const SECTION_ORDER: readonly AdminNavItem['section'][] = [
   'governance',
 ];
 
+const DEDICATED_ADMISSIONS_SUBROUTES = [
+  '/admissions/episodes',
+  '/admissions/archives',
+  '/admissions/archive-history',
+] as const;
+
 function isNavItemActive(item: AdminNavItem, pathname: string): boolean {
   const isPatientFinanceSubroute = /^\/admissions\/[^/]+\/finance(?:\/|$)/.test(
     pathname,
@@ -39,9 +45,13 @@ function isNavItemActive(item: AdminNavItem, pathname: string): boolean {
     );
   }
   if (item.id === 'admissions') {
+    const isDedicatedSubroute = DEDICATED_ADMISSIONS_SUBROUTES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
     return (
       (pathname === '/admissions' || pathname.startsWith('/admissions/')) &&
-      !isPatientFinanceSubroute
+      !isPatientFinanceSubroute &&
+      !isDedicatedSubroute
     );
   }
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
@@ -164,7 +174,7 @@ export function AdminLayout() {
                       }
                     >
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{item.label}</span>
+                      <span className="min-w-0 leading-snug">{item.label}</span>
                     </NavLink>
                   </li>
                 );
@@ -183,7 +193,7 @@ export function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-[#F8FAF9] text-[#1A2423]">
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[260px] lg:flex-col lg:border-r lg:border-[#D8E3E1]">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[280px] lg:flex-col lg:border-r lg:border-[#D8E3E1]">
         {sidebarContent}
       </aside>
 
@@ -212,7 +222,7 @@ export function AdminLayout() {
         </div>
       ) : null}
 
-      <div className="lg:pl-[260px] flex min-h-screen flex-col">
+      <div className="lg:pl-[280px] flex min-h-screen flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[#D8E3E1] bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button

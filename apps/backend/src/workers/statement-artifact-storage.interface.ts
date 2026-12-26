@@ -31,10 +31,13 @@ export interface StatementArtifactStorage {
   buildStatementObjectKey(input: {
     environment: string;
     billingYearMonth: string | null;
+    periodStart?: Date | string | null;
     periodEnd?: Date | string | null;
+    periodType?: string | null;
     statementId: string;
     patientName?: string | null;
     patientId?: string | null;
+    episodeSequence?: number | null;
     versionNumber: number;
     isFinalSettlement?: boolean;
   }): string;
@@ -68,10 +71,13 @@ export class DeferredStatementArtifactStorage
   buildStatementObjectKey(input: {
     environment: string;
     billingYearMonth: string | null;
+    periodStart?: Date | string | null;
     periodEnd?: Date | string | null;
+    periodType?: string | null;
     statementId: string;
     patientName?: string | null;
     patientId?: string | null;
+    episodeSequence?: number | null;
     versionNumber: number;
     isFinalSettlement?: boolean;
   }): string {
@@ -85,10 +91,14 @@ export class DeferredStatementArtifactStorage
         'Patient';
       const safeId =
         input.patientId.trim().replace(/[^A-Za-z0-9._-]/g, '_') || 'ID';
+      const epSegment =
+        typeof input.episodeSequence === 'number' && input.episodeSequence > 0
+          ? `/ep${String(input.episodeSequence)}`
+          : '';
       const leaf = input.isFinalSettlement
         ? 'discharge-settlement.pdf'
         : 'monthly-statement.pdf';
-      return `invoices/${input.environment}/${year}/${month}/${safeName}_${safeId}/${leaf}`;
+      return `invoices/${input.environment}/${year}/${month}/${safeName}_${safeId}${epSegment}/${leaf}`;
     }
     return `invoices/${input.environment}/${year}/${month}/${input.statementId}/version-${String(input.versionNumber)}.pdf`;
   }

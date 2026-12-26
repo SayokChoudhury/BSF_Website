@@ -156,7 +156,10 @@ export interface FinanceRetentionCleanupSummary {
   scannedProfilesCount: number;
   eligibleCount: number;
   cleanedCount: number;
+  cleanupPendingCount: number;
   clearedPdfObjectsCount: number;
+  retriedPendingPdfsCleanedCount: number;
+  retriedPendingPdfsFailedCount: number;
   skippedActiveOrRecentCount: number;
   skippedUnsettledOrAdvanceCount: number;
   skippedActiveQueueOrPdfCount: number;
@@ -164,6 +167,7 @@ export interface FinanceRetentionCleanupSummary {
   pdfCleanupFailedCount: number;
   failedCount: number;
   cleanedProfileIds: string[];
+  cleanupPendingProfileIds: string[];
 }
 
 export function buildFinanceRetentionArchiveKey(input: {
@@ -243,6 +247,7 @@ export async function runFinanceRetentionCleanup(
     environment: 'preprod' | 'production';
     referenceDate?: Date;
     logger?: Logger;
+    withArchiveLock?: <T>(fn: () => Promise<T>) => Promise<T>;
   },
 ): Promise<FinanceRetentionCleanupSummary> {
   const log = options.logger ?? new Logger('FinanceRetentionCleanup');
@@ -300,7 +305,10 @@ export async function runFinanceRetentionCleanup(
     scannedProfilesCount: candidateProfiles.length,
     eligibleCount: 0,
     cleanedCount: 0,
+    cleanupPendingCount: 0,
     clearedPdfObjectsCount: 0,
+    retriedPendingPdfsCleanedCount: 0,
+    retriedPendingPdfsFailedCount: 0,
     skippedActiveOrRecentCount: 0,
     skippedUnsettledOrAdvanceCount: 0,
     skippedActiveQueueOrPdfCount: 0,
@@ -308,6 +316,7 @@ export async function runFinanceRetentionCleanup(
     pdfCleanupFailedCount: 0,
     failedCount: 0,
     cleanedProfileIds: [],
+    cleanupPendingProfileIds: [],
   };
 
   const pendingPdfDeletes: Array<{
@@ -398,10 +407,12 @@ export async function runFinanceRetentionCleanup(
       continue;
     }
 
+    const dischargeDate = profile.dischargeDate;
     try {
+      const runProfileCleanup = async () => {
       const key = buildFinanceRetentionArchiveKey({
         environment: options.environment,
-        dischargeDate: profile.dischargeDate,
+        dischargeDate,
         patientName: profile.patientName,
         patientId: profile.patientId,
       });
@@ -473,7 +484,7 @@ export async function runFinanceRetentionCleanup(
           patientName: profile.patientName,
           admissionStatus: profile.admissionStatus,
           admissionDate: profile.admissionDate.toISOString().slice(0, 10),
-          dischargeDate: profile.dischargeDate.toISOString().slice(0, 10),
+          dischargeDate: dischargeDate.toISOString().slice(0, 10),
           lastSettledCutoffAt:
             profile.lastSettledCutoffAt?.toISOString() ?? null,
         },
@@ -503,7 +514,7 @@ export async function runFinanceRetentionCleanup(
       const snapshotEmailStamps = new Set(
         profile.emailDeliveries.map((e) => e.id),
       );
-      const expectedDischargeMs = profile.dischargeDate.getTime();
+      const expectedDischargeMs = dischargeDate.getTime();
 
       // Step 2: Revalidate exact snapshot & eligibility INSIDE the DB transaction, then delete
       // ONLY the exact verified row IDs BEFORE deleting physical PDF objects (so live DB rows
@@ -641,12 +652,14 @@ export async function runFinanceRetentionCleanup(
         log.warn(
           `Skipped finance retention cleanup due to concurrent change profileId=${profile.id}; verified archive preserved for next cycle.`,
         );
-        continue;
+        return;
       }
 
       // Step 3: Delete statement PDFs AFTER DB commit so live DB rows never reference
-      // deleted PDFs. Any post-commit storage error is recorded durably in audit metadata.
+      // deleted PDFs. Any post-commit storage error is recorded durably in audit metadata
+      // and keeps this profile in cleanupPendingCount (never counted as fully cleaned).
       let clearedForProfile = 0;
+      let profilePdfFailedCount = 0;
       if (pdfTargets.length > 0 && deps.deleteStatementObject) {
         for (const pdf of pdfTargets) {
           if (
@@ -655,6 +668,7 @@ export async function runFinanceRetentionCleanup(
           ) {
             const envMsg = `production cleanup refused statement PDF delete from non-production bucket="${pdf.bucket}".`;
             summary.pdfCleanupFailedCount += 1;
+            profilePdfFailedCount += 1;
             pendingPdfDeletes.push({
               profileId: profile.id,
               bucket: pdf.bucket,
@@ -671,6 +685,7 @@ export async function runFinanceRetentionCleanup(
               const pdfMsg =
                 pdfErr instanceof Error ? pdfErr.message : String(pdfErr);
               summary.pdfCleanupFailedCount += 1;
+              profilePdfFailedCount += 1;
               pendingPdfDeletes.push({
                 profileId: profile.id,
                 bucket: pdf.bucket,
@@ -685,17 +700,126 @@ export async function runFinanceRetentionCleanup(
         }
       }
 
-      summary.cleanedCount += 1;
       summary.clearedPdfObjectsCount += clearedForProfile;
-      summary.cleanedProfileIds.push(profile.id);
-      log.log(
-        `Cleaned settled finance history profileId=${profile.id} clearedPdfObjects=${clearedForProfile}`,
-      );
+      if (profilePdfFailedCount > 0) {
+        summary.cleanupPendingCount += 1;
+        summary.cleanupPendingProfileIds.push(profile.id);
+        log.warn(
+          `Finance retention cleanup pending PDF delete profileId=${profile.id} failedPdfs=${profilePdfFailedCount} clearedPdfObjects=${clearedForProfile}`,
+        );
+      } else {
+        summary.cleanedCount += 1;
+        summary.cleanedProfileIds.push(profile.id);
+        log.log(
+          `Cleaned settled finance history profileId=${profile.id} clearedPdfObjects=${clearedForProfile}`,
+        );
+      }
+      };
+
+      if (options.withArchiveLock) {
+        await options.withArchiveLock(runProfileCleanup);
+      } else {
+        await runProfileCleanup();
+      }
     } catch (error) {
       summary.failedCount += 1;
       const msg = error instanceof Error ? error.message : String(error);
       log.warn(
         `Finance retention cleanup failed profileId=${profile.id}: ${msg}`,
+      );
+    }
+  }
+
+  // Retry any previously recorded pendingPdfDeletes from prior cleanup/delete runs.
+  if (
+    !options.dryRun &&
+    deps.deleteStatementObject &&
+    typeof prisma.auditLog?.findMany === 'function'
+  ) {
+    try {
+      const priorAuditRows = await prisma.auditLog.findMany({
+        where: {
+          action: {
+            in: [
+              'FINANCE_RETENTION_CLEANED',
+              'FINANCE_STATEMENT_PDF_CLEANUP_PENDING',
+              'EPISODE_DELETE_PDF_CLEANUP_PENDING',
+            ],
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+        select: { id: true, metadataJson: true },
+      });
+      const retryTargets = new Map<
+        string,
+        { profileId: string; bucket: string; key: string }
+      >();
+      for (const row of priorAuditRows) {
+        const meta =
+          row.metadataJson &&
+          typeof row.metadataJson === 'object' &&
+          !Array.isArray(row.metadataJson)
+            ? (row.metadataJson as Record<string, unknown>)
+            : null;
+        const list = Array.isArray(meta?.pendingPdfDeletes)
+          ? meta.pendingPdfDeletes
+          : [];
+        for (const item of list) {
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const rec = item as Record<string, unknown>;
+            const bucket = typeof rec.bucket === 'string' ? rec.bucket.trim() : '';
+            const key = typeof rec.key === 'string' ? rec.key.trim() : '';
+            if (bucket && key) {
+              if (
+                options.environment === 'production' &&
+                bucket.includes('preprod')
+              ) {
+                continue;
+              }
+              retryTargets.set(`${bucket}::${key}`, {
+                profileId:
+                  typeof rec.profileId === 'string' ? rec.profileId : 'retry',
+                bucket,
+                key,
+              });
+            }
+          }
+        }
+      }
+      if (retryTargets.size > 0) {
+        const runRetry = async () => {
+          for (const target of retryTargets.values()) {
+            try {
+              await deps.deleteStatementObject!(target.bucket, target.key);
+              summary.retriedPendingPdfsCleanedCount += 1;
+            } catch (err) {
+              if (!isS3NotFoundError(err)) {
+                summary.retriedPendingPdfsFailedCount += 1;
+                pendingPdfDeletes.push({
+                  profileId: target.profileId,
+                  bucket: target.bucket,
+                  key: target.key,
+                  error: (err instanceof Error ? err.message : String(err)).slice(
+                    0,
+                    240,
+                  ),
+                });
+              } else {
+                summary.retriedPendingPdfsCleanedCount += 1;
+              }
+            }
+          }
+        };
+        if (options.withArchiveLock) {
+          await options.withArchiveLock(runRetry);
+        } else {
+          await runRetry();
+        }
+      }
+    } catch (retryScanErr) {
+      log.warn(
+        `Pending PDF retry scan skipped: ${retryScanErr instanceof Error ? retryScanErr.message : String(retryScanErr)}`,
       );
     }
   }
@@ -708,7 +832,10 @@ export async function runFinanceRetentionCleanup(
           actorEmail: 'system-worker@bsf.local',
           action: options.dryRun
             ? 'FINANCE_RETENTION_CLEANUP_DRY_RUN'
-            : 'FINANCE_RETENTION_CLEANED',
+            : summary.cleanupPendingCount > 0 ||
+                summary.retriedPendingPdfsFailedCount > 0
+              ? 'FINANCE_RETENTION_CLEANUP_PENDING'
+              : 'FINANCE_RETENTION_CLEANED',
           resourceType: 'PATIENT_FINANCE_PROFILE',
           resourceId: null,
           metadataJson: {
@@ -718,7 +845,11 @@ export async function runFinanceRetentionCleanup(
             scannedProfilesCount: summary.scannedProfilesCount,
             eligibleCount: summary.eligibleCount,
             cleanedCount: summary.cleanedCount,
+            cleanupPendingCount: summary.cleanupPendingCount,
             clearedPdfObjectsCount: summary.clearedPdfObjectsCount,
+            retriedPendingPdfsCleanedCount:
+              summary.retriedPendingPdfsCleanedCount,
+            retriedPendingPdfsFailedCount: summary.retriedPendingPdfsFailedCount,
             skippedActiveOrRecentCount: summary.skippedActiveOrRecentCount,
             skippedUnsettledOrAdvanceCount:
               summary.skippedUnsettledOrAdvanceCount,

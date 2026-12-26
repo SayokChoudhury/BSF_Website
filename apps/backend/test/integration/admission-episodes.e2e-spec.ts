@@ -876,6 +876,7 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .set('Cookie', sessions.ADMIN.cookies)
       .expect(200);
     const afterDelEps = afterDelEpRes.body.data.episodes as Array<{
+      id: string;
       episodeSequence: number;
       admissionDate: string;
     }>;
@@ -904,13 +905,21 @@ describe('Admission Episodes & Prior History (e2e)', () => {
     });
     expect(deleteAudit).not.toBeNull();
 
-    // Deleting a previous period via Edit Dossier PATCH also prunes the matching admission_episodes row
+    // Deleting a previous period via Edit Dossier PATCH is blocked (must use DELETE /episodes/:id)
     await request(app.getHttpServer())
       .patch(`/api/v1/admin/admissions/${encodeURIComponent(readmitPatientName)}`)
       .set('Origin', trustedOrigin)
       .set('Cookie', sessions.ADMIN.cookies)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
       .send({ previousTreatmentPeriods: [] })
+      .expect(400);
+
+    // Explicitly delete the remaining historical episode via DELETE /episodes/:id
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/admissions/episodes/${String(afterDelEps[0].id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
       .expect(200);
 
     const afterPruneRes = await request(app.getHttpServer())
@@ -920,7 +929,7 @@ describe('Admission Episodes & Prior History (e2e)', () => {
     expect(afterPruneRes.body.data.episodes).toHaveLength(1);
     expect(afterPruneRes.body.data.episodes[0].admissionDate).toBe('2025-09-01');
 
-    // Guard: cannot delete the ONLY remaining episode for a patient
+    // Guard: deleting the ONLY remaining episode delegates to Permanent Patient Delete (SUPER_ADMIN admission:delete only)
     await request(app.getHttpServer())
       .delete(
         `/api/v1/admin/admissions/episodes/${String(afterPruneRes.body.data.episodes[0].id)}`,
@@ -928,7 +937,7 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .set('Origin', trustedOrigin)
       .set('Cookie', sessions.ADMIN.cookies)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .expect(409);
+      .expect(403);
 
     // Syncing again does NOT resurrect deleted episodes
     await request(app.getHttpServer())
@@ -1009,12 +1018,12 @@ describe('Admission Episodes & Prior History (e2e)', () => {
     expect(finalArchList.body.data.episodes[0].episodeSequence).toBe(1);
     expect(finalArchList.body.data.episodes[0].isHistorical).toBe(false);
 
-    // Deleting the sole remaining episode of an archived patient is blocked (409)
+    // Deleting the sole remaining episode of an archived patient delegates to Permanent Patient Delete (403 for non-SUPER_ADMIN)
     await request(app.getHttpServer())
       .delete(`/api/v1/admin/admissions/episodes/${String(finalArchList.body.data.episodes[0].id)}`)
       .set('Origin', trustedOrigin)
       .set('Cookie', sessions.ADMIN.cookies)
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
-      .expect(409);
+      .expect(403);
   });
 });

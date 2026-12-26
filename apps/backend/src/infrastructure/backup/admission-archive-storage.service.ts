@@ -522,6 +522,47 @@ export class AdmissionArchiveStorageService {
     }
   }
 
+  async uploadSingleVerifiedObject(
+    cfg: AdmissionArchiveRuntimeConfig,
+    input: {
+      key: string;
+      buffer: Buffer;
+      sha256: string;
+      contentType?: string;
+      maxBytes?: number;
+      abortSignal?: AbortSignal;
+    },
+  ): Promise<void> {
+    const maxBytes = input.maxBytes ?? getMaxAdmissionArchiveObjectBytes();
+    assertAdmissionArchiveObjectSize(
+      input.buffer.byteLength,
+      'Encrypted archive object',
+      maxBytes,
+    );
+    const client = this.getClient(cfg);
+    const normalizedKey = normalizeObjectKey(input.key);
+    await client.send(
+      new PutObjectCommand({
+        Bucket: cfg.bucket,
+        Key: normalizedKey,
+        Body: input.buffer,
+        ContentLength: input.buffer.byteLength,
+        ContentType: input.contentType ?? 'application/octet-stream',
+        CacheControl: 'private, no-store',
+        Metadata: { sha256: input.sha256 },
+      }),
+      input.abortSignal ? { abortSignal: input.abortSignal } : undefined,
+    );
+    await verifyUploadedS3ObjectIntegrity(client, {
+      bucket: cfg.bucket,
+      key: normalizedKey,
+      expectedSizeBytes: input.buffer.byteLength,
+      expectedSha256: input.sha256,
+      maxBytes,
+      abortSignal: input.abortSignal,
+    });
+  }
+
   async downloadArchiveObject(
     cfg: AdmissionArchiveRuntimeConfig,
     key: string,
@@ -572,9 +613,15 @@ export class AdmissionArchiveStorageService {
   async listArchiveKeysByPrefix(
     cfg: AdmissionArchiveRuntimeConfig,
     prefix: string,
+    options?: { abortSignal?: AbortSignal },
   ): Promise<string[]> {
     const client = this.getClient(cfg);
-    const items = await listPrivateObjects(client, cfg.bucket, prefix);
+    const items = await listPrivateObjects(
+      client,
+      cfg.bucket,
+      prefix,
+      options,
+    );
     return items.map((item) => item.key);
   }
 

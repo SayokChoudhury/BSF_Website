@@ -45,6 +45,7 @@ export interface StatementLineItemSnapshot {
 export interface CalculatedStatementTotals {
   currency: 'INR';
   openingBalancePaise: bigint;
+  priorEpisodeAdvancePaise?: bigint;
   previousOutstandingPaise: bigint;
   paymentsReceivedPaise: bigint;
   advancesPaise: bigint;
@@ -60,11 +61,19 @@ export interface CalculatedStatementTotals {
   pendingAmountPaise: bigint;
 }
 
+export interface StatementEpisodeMetadataSnapshot {
+  id: string;
+  episodeSequence: number;
+  admissionDateIso: string;
+  dischargeDateIso: string | null;
+}
+
 export interface CalculatedStatementSnapshot {
   statementNumber: string;
   versionNumber: number;
   generatedAtIso: string;
   isFinalSettlement: boolean;
+  episode?: StatementEpisodeMetadataSnapshot | null;
   patient: {
     patientName: string;
     patientId: string;
@@ -305,6 +314,46 @@ function formatLineDetails(tx: StatementLedgerEntryInput): string {
 }
 
 /**
+ * Computes net unused advance credit (> 0) from completed prior-episode
+ * transactions only. Returns 0n when prior episodes had zero net credit or
+ * negative balance (never leaks individual prior transactions or pending rows).
+ */
+export function computePriorEpisodeAdvancePaise(
+  priorEpisodeTransactions: readonly StatementLedgerEntryInput[],
+): bigint {
+  let completedInflow = 0n;
+  let completedOutflow = 0n;
+  for (const tx of priorEpisodeTransactions) {
+    if (
+      tx.status !== FinanceTransactionStatus.COMPLETED &&
+      tx.status !== FinanceTransactionStatus.REFUNDED
+    ) {
+      continue;
+    }
+    const paise = parseInrToPaise(tx.transactionAmountInr);
+    if (
+      tx.transactionType === FinanceTransactionType.REFUND ||
+      tx.status === FinanceTransactionStatus.REFUNDED
+    ) {
+      completedOutflow += paise;
+    } else if (
+      tx.transactionType === FinanceTransactionType.PAYMENT ||
+      tx.transactionType === FinanceTransactionType.ADVANCE ||
+      tx.transactionType === FinanceTransactionType.ADJUSTMENT
+    ) {
+      completedInflow += paise;
+    } else if (
+      tx.transactionType === FinanceTransactionType.BILL ||
+      tx.transactionType === FinanceTransactionType.EXPENSE
+    ) {
+      completedOutflow += paise;
+    }
+  }
+  const netCredit = completedInflow - completedOutflow;
+  return netCredit > 0n ? netCredit : 0n;
+}
+
+/**
  * Locked Option A (SF-REP-04 Unified Wallet Model) deterministic calculation:
  *   Closing = Opening + (Completed Payments + Advances + Adjustments) - (Bills + Expenses) - Refunds
  *   Total Period Charges = Bills + Expenses (Refunds are tracked separately in refundsPaise)
@@ -316,12 +365,18 @@ export function calculatePatientStatementSnapshot(input: {
   versionNumber?: number;
   generatedAt?: Date;
   isFinalSettlement?: boolean;
+  episode?: StatementEpisodeMetadataSnapshot | null;
+  priorEpisodeAdvancePaise?: bigint;
   patient: StatementPatientInfoInput;
   period: ResolvedStatementPeriod;
   transactions: readonly StatementLedgerEntryInput[];
 }): CalculatedStatementSnapshot {
   const generatedAt = input.generatedAt ?? new Date();
   const isFinalSettlement = input.isFinalSettlement ?? false;
+  const priorEpisodeAdvancePaise =
+    input.priorEpisodeAdvancePaise && input.priorEpisodeAdvancePaise > 0n
+      ? input.priorEpisodeAdvancePaise
+      : 0n;
   const startMs = input.period.periodStart.getTime();
   const endMs = input.period.periodEnd.getTime();
 
@@ -343,6 +398,7 @@ export function calculatePatientStatementSnapshot(input: {
 
   const priorAgg = computeAggregateForSlice(priorRows);
   const openingBalancePaise =
+    priorEpisodeAdvancePaise +
     priorAgg.paymentsReceivedPaise +
     priorAgg.advancesPaise +
     priorAgg.adjustmentsPaise -
@@ -419,6 +475,7 @@ export function calculatePatientStatementSnapshot(input: {
     receivedEntries.length > 0 ||
     expenseEntries.length > 0 ||
     outstandingAmountPaise > 0n ||
+    priorEpisodeAdvancePaise > 0n ||
     isFinalSettlement;
 
   return {
@@ -426,6 +483,7 @@ export function calculatePatientStatementSnapshot(input: {
     versionNumber: input.versionNumber ?? 1,
     generatedAtIso: generatedAt.toISOString(),
     isFinalSettlement,
+    ...(input.episode ? { episode: input.episode } : {}),
     patient: {
       patientName: input.patient.patientName,
       patientId: input.patient.patientId,
@@ -447,6 +505,7 @@ export function calculatePatientStatementSnapshot(input: {
     totals: {
       currency: 'INR',
       openingBalancePaise,
+      ...(priorEpisodeAdvancePaise > 0n ? { priorEpisodeAdvancePaise } : {}),
       previousOutstandingPaise,
       paymentsReceivedPaise: periodAgg.paymentsReceivedPaise,
       advancesPaise: periodAgg.advancesPaise,

@@ -308,17 +308,28 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
 
     // Seed Apr 2019 transactions for cohort patients 2..10 (patient 1 is created via HTTP in Scenario 1)
     // so they are eligible for the monthly batch under the active-with-transactions rule.
+    const cohortEpisodes = await prisma.admissionEpisode.findMany({
+      where: { patientName: { in: cohortNames.slice(1) } },
+      select: { id: true, patientName: true, patientAccountId: true },
+    });
+    const episodeByName = new Map(cohortEpisodes.map((e) => [e.patientName, e]));
     await prisma.patientFinancialTransaction.createMany({
-      data: cohortNames.slice(1).map((name, idx) => ({
-        patientName: name,
-        transactionType: 'BILL',
-        category: 'TREATMENT_FEE',
-        transactionAmountInr: `${String(10000 + idx * 500)}.00`,
-        transactionDate: new Date('2019-04-10T06:00:00.000Z'),
-        transactionReason: `Synthetic Apr 2019 care charge #${String(idx + 2)}`,
-        status: 'COMPLETED',
-        isSettled: true,
-      })),
+      data: cohortNames.slice(1).map((name, idx) => {
+        const ep = episodeByName.get(name);
+        if (!ep) throw new Error(`Missing auto-created episode for ${name}`);
+        return {
+          patientName: name,
+          patientAccountId: ep.patientAccountId,
+          episodeId: ep.id,
+          transactionType: 'BILL',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: `${String(10000 + idx * 500)}.00`,
+          transactionDate: new Date('2019-04-10T06:00:00.000Z'),
+          transactionReason: `Synthetic Apr 2019 care charge #${String(idx + 2)}`,
+          status: 'COMPLETED',
+          isSettled: true,
+        };
+      }),
     });
   });
 
@@ -542,9 +553,17 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
         },
       ],
     });
+    const dupEp = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: 'BSF-M10-DUP' },
+    });
+    const zeroEp = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: 'BSF-M10-DZ0' },
+    });
     await prisma.patientFinancialTransaction.create({
       data: {
         patientName: dischargedUnpaidPatient,
+        patientAccountId: dupEp.patientAccountId,
+        episodeId: dupEp.id,
         transactionType: 'BILL',
         category: 'TREATMENT_FEE',
         transactionAmountInr: '3500.00',
@@ -569,6 +588,8 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
       data: [
         {
           patientName: dischargedZeroPatient,
+          patientAccountId: zeroEp.patientAccountId,
+          episodeId: zeroEp.id,
           transactionType: 'BILL',
           category: 'TREATMENT_FEE',
           transactionAmountInr: '5000.00',
@@ -579,6 +600,8 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
         },
         {
           patientName: dischargedZeroPatient,
+          patientAccountId: zeroEp.patientAccountId,
+          episodeId: zeroEp.id,
           transactionType: 'PAYMENT',
           category: 'TREATMENT_FEE',
           paymentMethod: 'CASH',

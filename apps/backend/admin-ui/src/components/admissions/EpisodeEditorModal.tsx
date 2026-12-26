@@ -180,6 +180,26 @@ export function EpisodeEditorModal({
     setError(null);
   }, [open, episode, mode]);
 
+  const isMustBeDischarged = React.useMemo(() => {
+    if (mode === 'create') {
+      return (existingEpisodes?.length ?? 0) > 0;
+    }
+    if (!episode) return false;
+    if (episode.isHistorical) return true;
+    const epAdm = episode.admissionDate ?? '';
+    return Boolean(
+      existingEpisodes?.some(
+        (other) => other.id !== episode.id && (other.admissionDate ?? '') > epAdm,
+      ),
+    );
+  }, [mode, episode, existingEpisodes]);
+
+  React.useEffect(() => {
+    if (isMustBeDischarged && form.admissionStatus !== 'Discharged') {
+      setForm((prev) => ({ ...prev, admissionStatus: 'Discharged' }));
+    }
+  }, [isMustBeDischarged, form.admissionStatus]);
+
   if (!open) return null;
 
   function updateField<K extends keyof EpisodeFormState>(
@@ -454,6 +474,7 @@ export function EpisodeEditorModal({
                 id="ep-dis-date"
                 type="date"
                 disabled={isReadOnly}
+                required={form.admissionStatus === 'Discharged' || isMustBeDischarged}
                 className="tabular-nums"
                 value={form.dischargeDate}
                 onChange={(e) => updateField('dischargeDate', e.target.value)}
@@ -463,8 +484,8 @@ export function EpisodeEditorModal({
               <Label htmlFor="ep-status">Episode Status</Label>
               <select
                 id="ep-status"
-                disabled={isReadOnly}
-                value={form.admissionStatus}
+                disabled={isReadOnly || isMustBeDischarged}
+                value={isMustBeDischarged ? 'Discharged' : form.admissionStatus}
                 onChange={(e) => updateField('admissionStatus', e.target.value)}
                 className={SELECT_CLASSES}
               >
@@ -473,6 +494,11 @@ export function EpisodeEditorModal({
                 <option value="Follow-Up">Follow-Up</option>
                 <option value="Discharged">Discharged</option>
               </select>
+              {isMustBeDischarged ? (
+                <p className="text-[11px] text-[#4A5D5B]">
+                  Only the latest episode can be active; earlier episodes must remain Discharged.
+                </p>
+              ) : null}
             </div>
             <div className="space-y-1">
               <Label htmlFor="ep-days">Total Treatment Days</Label>

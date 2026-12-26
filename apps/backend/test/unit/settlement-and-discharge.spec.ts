@@ -105,12 +105,7 @@ describe('Final Discharge Settlement & Invoice Pruning', () => {
 
     expect(txFindManyMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          patientName: 'Readmitted Patient',
-          transactionDate: expect.objectContaining({
-            gte: expect.any(Date),
-          }),
-        }),
+        where: { patientName: 'Readmitted Patient' },
       }),
     );
     expect(updateMock).not.toHaveBeenCalled();

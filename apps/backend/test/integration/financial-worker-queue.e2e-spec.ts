@@ -144,10 +144,19 @@ describe('Step 64 Milestone 5 — Worker Queue, FOR UPDATE SKIP LOCKED & Reconci
       ],
     });
 
+    const epOne = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: syntheticPatientOneId },
+    });
+    const epTwo = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: syntheticPatientTwoId },
+    });
+
     await prisma.patientFinancialTransaction.createMany({
       data: [
         {
           patientName: syntheticPatientOne,
+          patientAccountId: epOne.patientAccountId,
+          episodeId: epOne.id,
           transactionType: 'BILL',
           category: 'TREATMENT_FEE',
           transactionAmountInr: '12000.00',
@@ -158,6 +167,8 @@ describe('Step 64 Milestone 5 — Worker Queue, FOR UPDATE SKIP LOCKED & Reconci
         },
         {
           patientName: syntheticPatientTwo,
+          patientAccountId: epTwo.patientAccountId,
+          episodeId: epTwo.id,
           transactionType: 'EXPENSE',
           category: 'MEDICINE',
           transactionAmountInr: '4500.00',

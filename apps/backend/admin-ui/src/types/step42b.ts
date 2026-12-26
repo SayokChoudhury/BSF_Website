@@ -153,11 +153,23 @@ export type FinanceTransactionStatus =
   | 'CANCELLED'
   | 'REFUNDED';
 
+export interface PatientEpisodeRangeView {
+  id: string;
+  episodeSequence: number;
+  admissionDate: string;
+  dischargeDate: string | null;
+  admissionStatus: string;
+  isCurrentActive: boolean;
+}
+
 export interface FinanceTransactionView {
   id: string;
   patientName: string;
   patientId?: string;
   episodeId?: string | null;
+  episodeSequence?: number | null;
+  episodeAdmissionDate?: string | null;
+  episodeDischargeDate?: string | null;
   transactionType: FinanceTransactionType;
   category: FinanceCategory;
   currency: 'INR';
@@ -200,12 +212,15 @@ export interface PatientFinanceDashboardResponse {
     patientName: string;
     patientId: string;
     admissionDate: string;
+    dischargeDate?: string | null;
     admissionStatus: string;
     assignedRoomBedNo: string | null;
     guardianEmail?: string | null;
     guardianEmailVerified?: boolean;
     statementEmailExcluded?: boolean;
   };
+  todayIst?: string;
+  episodes?: PatientEpisodeRangeView[];
   summary: PatientFinanceSummaryView;
   transactions: FinanceTransactionView[];
 }
@@ -279,6 +294,10 @@ export interface PatientStatementListItemView {
   statementNumber: string;
   patientName: string;
   patientId: string;
+  episodeId?: string | null;
+  episodeSequence?: number | null;
+  episodeAdmissionDate?: string | null;
+  episodeDischargeDate?: string | null;
   admissionStatus: string;
   guardianEmail?: string | null;
   guardianEmailVerified?: boolean;
@@ -418,10 +437,20 @@ export interface StatementDownloadUrlResponse {
   expiresInSeconds: number;
 }
 
+export interface AdHocPreviewItem {
+  episodeId: string | null;
+  episodeSequence: number | null;
+  episodeLabel: string | null;
+  statementNumber: string;
+  periodLabel: string;
+  html: string;
+}
+
 export interface AdHocPreviewResponse {
   statementNumber: string;
   periodLabel: string;
   html: string;
+  previews?: AdHocPreviewItem[];
 }
 
 export interface StoredStatementPreviewResponse {
@@ -690,6 +719,10 @@ export interface AdmissionEpisodeView {
   archiveStatus: string | null;
   isPatientArchived: boolean;
   totalPatientEpisodes: number;
+  linkedTransactionsCount?: number;
+  linkedTransactionsTotalInr?: number;
+  linkedStatementsCount?: number;
+  overlappingStatementsCount?: number;
   createdAt: string;
   updatedAt: string;
 }

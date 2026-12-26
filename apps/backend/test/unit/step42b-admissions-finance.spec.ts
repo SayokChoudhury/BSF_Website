@@ -294,6 +294,7 @@ describe('Step 42B Admissions DTO & Exporters', () => {
         fetchPrivatePatientPhotoBuffer,
       } as unknown as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ assertOwned: vi.fn() })) } as never,
     );
 
     const actor: AuthenticatedUserView = {
@@ -774,6 +775,7 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
       prisma,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ assertOwned: vi.fn() })) } as never,
     );
 
     const created = await service.createAdmission(
@@ -807,6 +809,7 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
       prisma,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ assertOwned: vi.fn() })) } as never,
     );
 
     await expect(
@@ -825,7 +828,7 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
     expect(createMock).not.toHaveBeenCalled();
   });
 
-  it('rejects updating patientId to one already belonging to another archived/episode patient', async () => {
+  it('rejects updating patientId regardless of target availability (Patient ID is permanent)', async () => {
     const { prisma } = makePrismaMock({
       activeRows: [
         {
@@ -843,6 +846,7 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
       prisma,
       {} as ObjectStorageService,
       { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ assertOwned: vi.fn() })) } as never,
     );
 
     await expect(
@@ -852,6 +856,6 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
         actor,
         clientInfo,
       ),
-    ).rejects.toThrow(/already belongs to archived patient/i);
+    ).rejects.toThrow(/Patient ID is permanent once assigned/i);
   });
 });

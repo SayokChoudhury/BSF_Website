@@ -295,6 +295,23 @@ export class ObjectStorageService {
     }
   }
 
+  /**
+   * Deletes and verifies removal of a patient photograph (private or legacy media).
+   * Throws on failure so callers cannot report success with an orphaned photo.
+   */
+  async deletePatientPhotoObjectStrict(key: string): Promise<void> {
+    const normalizedKey = normalizeObjectKey(key);
+    if (!isPrivatePatientPhotoKey(normalizedKey)) {
+      await this.deleteAndVerifyMediaObject(normalizedKey);
+      return;
+    }
+    const safeBucket = assertPrivateInvoiceBucket(
+      this.invoiceBucket,
+      this.bucket,
+    );
+    await this.deleteAndVerifyPrivateInvoiceObject(normalizedKey, safeBucket);
+  }
+
   buildPublicUrl(key: string): string {
     const normalizedKey = key.replace(/^\/+/, '');
     return `${this.publicBaseUrl}/${normalizedKey}`;

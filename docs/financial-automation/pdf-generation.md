@@ -50,10 +50,11 @@ For each claimed `InvoiceJob` (max 1 concurrent Chromium page at a time):
 4. Write raw temp `.pdf` via Playwright `page.pdf()` to `/tmp/bsf-stmt-{uuid}.raw.pdf` (`javaScriptEnabled: false`).
 5. **(`Phase D` Active)** Run `qpdf` non-rasterised PDF optimisation -> `/tmp/bsf-stmt-{uuid}.pdf` and validate PDF structure cleanly (preserving text/fonts/tables).
 6. Compute **final SHA-256 checksum** and byte size of the **optimised** PDF (`/tmp/bsf-stmt-{uuid}.pdf`).
-7. Stream upload `.pdf` directly from worker to private Supabase S3 under patient-scoped paths (`Phase E` + `#1`):
-   - `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/monthly-statement.pdf` *(monthly statements)*
-   - `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/discharge-settlement.pdf` *(sibling final settlement PDF, never overwritten by monthly runs)*
-   - *(Only `production` or `preprod` is ever written under `invoices/`; any manual `invoices/prod/` directory is legacy/external and outside automated retention scans. Legacy `{statementId}` S3 keys remain readable via DB `storageKey` until superseded or purged.)*
+7. Stream upload `.pdf` directly from worker to private Supabase S3 under patient- & episode-scoped paths (`Phase E`, `#1`, & `2026-12-26`):
+   - `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/ep<N>/monthly-statement.pdf` *(monthly statements)*
+   - `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/ep<N>/discharge-settlement.pdf` *(sibling final settlement PDF, never overwritten by monthly runs or other episodes)*
+   - `invoices/{env}/{YYYY}/{MM}/<PATIENT_NAME>_<PATIENT_ID>/ep<N>/custom-<START>_<END>.pdf` *(custom-range per-episode statements)*
+   - *(Only `production` or `preprod` is ever written under `invoices/`; any manual `invoices/prod/` directory is legacy/external and outside automated retention scans. Legacy non-`ep<N>` S3 keys remain readable via DB `storageKey` until superseded or purged. Superseded version pruning scopes strictly by `episodeId` so sibling episodes in the same month are never pruned.)*
 8. Execute `HeadObjectCommand` verifying existence, size, and SHA-256 metadata.
 9. Execute short PostgreSQL transaction updating `patient_statement_versions` (`artifact_status = 'READY'`), `patient_statements.latest_ready_version_id`, and `invoice_jobs.status = 'COMPLETED'`, **then (`Phase E`) prune prior physical PDF versions of the same statement type (matching `billingYearMonth`, or exact `periodStart`/`periodEnd` when `billingYearMonth` is null) by marking them `PURGED` and deleting superseded S3 objects with retry (3 attempts) only after replacement verification** *(retaining all DB financial & audit records)*.
 10. In a `finally` block, unconditionally delete `/tmp/bsf-stmt-{uuid}*` and close Playwright page/context.

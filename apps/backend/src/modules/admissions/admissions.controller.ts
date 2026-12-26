@@ -10,6 +10,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   StreamableFile,
   UploadedFile,
   UseFilters,
@@ -25,7 +26,7 @@ import {
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import {
   RequireAnyPermission,
@@ -61,6 +62,8 @@ import {
 import {
   type CreateEpisodeInput,
   createEpisodeSchema,
+  type DeleteEpisodeBodyInput,
+  deleteEpisodeBodySchema,
   episodeUuidParamSchema,
   type ListEpisodesQuery,
   listEpisodesQuerySchema,
@@ -201,19 +204,27 @@ export class AdmissionsController {
   @RequirePermissions('admission:write')
   @ApiOperation({
     summary:
-      'Delete a mistaken previous/historical admission episode and synchronize related patient history',
+      'Delete an admission episode and cascade its linked data (returns 202 if post-commit cleanup is pending; deleting the only remaining episode requires admission:delete and exact-name confirmation)',
   })
   async deleteEpisode(
     @Param('episodeId', new ZodValidationPipe(episodeUuidParamSchema))
     episodeId: string,
+    @Body(new ZodValidationPipe(deleteEpisodeBodySchema))
+    body: DeleteEpisodeBodyInput,
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.admissionEpisodesService.deleteEpisodeById(
+    const result = await this.admissionEpisodesService.deleteEpisodeById(
       episodeId,
       actor,
       extractRequestClientInfo(request),
+      body,
     );
+    if (result.cleanupPending) {
+      response.status(HttpStatus.ACCEPTED);
+    }
+    return result;
   }
 
   @Get('patients/:patientId/episodes')
@@ -385,7 +396,7 @@ export class AdmissionsController {
   @RequirePermissions('admission:archive:restore')
   @ApiOperation({
     summary:
-      'Verify SHA-256 + AES-GCM archive, restore dossier to PostgreSQL, and clean up private B2 archive after verification',
+      'Verify SHA-256 + AES-GCM archive, restore dossier to PostgreSQL, and clean up private B2 archive after verification (returns 202 if B2 cleanup is still pending)',
   })
   async restoreArchive(
     @Param('archiveId', new ZodValidationPipe(archiveUuidParamSchema))
@@ -394,13 +405,18 @@ export class AdmissionsController {
     body: RestoreAdmissionArchiveInput,
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.admissionArchiveService.restoreArchiveById(
+    const result = await this.admissionArchiveService.restoreArchiveById(
       archiveId,
       actor,
       extractRequestClientInfo(request),
       body,
     );
+    if ('b2CleanupPending' in result && result.b2CleanupPending) {
+      response.status(HttpStatus.ACCEPTED);
+    }
+    return result;
   }
 
   @Post(':patientName/archive')

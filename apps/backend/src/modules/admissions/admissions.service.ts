@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -22,14 +23,21 @@ import { computeFinanceSummary } from '../finance/finance-summary.util.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import { type UploadedImageFile } from '../media/media.schemas.js';
+import { AdmissionArchiveLockService } from './admission-archive-lock.service.js';
 import {
   extractEpisodeFieldsFromPatientRecord,
   findOverlappingEpisode,
+  findTransactionsOrphanedByEpisodeChange,
   formatEpisodeOverlapMessage,
   relinkPatientTransactionsToEpisodes,
   resequencePatientEpisodes,
   syncPreviousPeriodsToEpisodes,
 } from './admission-episodes.util.js';
+import {
+  formatPatientId,
+  hashPatientId,
+  parsePatientIdYearSeq,
+} from './patient-id.util.js';
 import {
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
@@ -67,24 +75,37 @@ function parseDateOnlyInput(
   return new Date(`${value}T00:00:00.000Z`);
 }
 
-function isUniqueConstraintError(
-  error: unknown,
-): error is Prisma.PrismaClientKnownRequestError {
-  return (
+function isUniqueConstraintError(error: unknown): boolean {
+  if (
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === 'P2002'
-  );
-}
-
-function formatPatientId(year: number, sequenceNumber: number): string {
-  return `BSF-PAT-${year}-${String(sequenceNumber).padStart(4, '0')}`;
+  ) {
+    return true;
+  }
+  if (error && typeof error === 'object') {
+    const rec = error as {
+      code?: unknown;
+      meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } };
+      message?: unknown;
+    };
+    if (rec.code === '23505') return true;
+    if (rec.meta?.driverAdapterError?.cause?.originalCode === '23505') {
+      return true;
+    }
+    if (
+      typeof rec.message === 'string' &&
+      /already belongs to existing patient finance profile|permanently retired/i.test(
+        rec.message,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function extractPatientSequence(patientId: string): number {
-  const match = patientId.trim().match(/^BSF-PAT-\d{4}-(\d+)$/i);
-  if (!match) return 0;
-  const num = Number.parseInt(match[1], 10);
-  return Number.isFinite(num) && num > 0 ? num : 0;
+  return parsePatientIdYearSeq(patientId)?.seq ?? 0;
 }
 
 function sanitizeFilenamePart(
@@ -392,6 +413,7 @@ export class AdmissionsService {
     private readonly prisma: PrismaService,
     private readonly storage: ObjectStorageService,
     private readonly auditLogs: AuditLogsService,
+    private readonly archiveLock: AdmissionArchiveLockService,
   ) {}
 
   async listSuggestions(
@@ -751,7 +773,10 @@ export class AdmissionsService {
         break;
       } catch (err) {
         if (isUniqueConstraintError(err)) {
-          const rawTarget = err.meta?.target;
+          const rawTarget =
+            err instanceof Prisma.PrismaClientKnownRequestError
+              ? err.meta?.target
+              : undefined;
           const target = Array.isArray(rawTarget)
             ? rawTarget.join(',')
             : typeof rawTarget === 'string'
@@ -831,6 +856,25 @@ export class AdmissionsService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
+    return this.archiveLock.withLockOrThrow(
+      'SNAPSHOT_REBUILD',
+      () =>
+        this.updateAdmissionByNameUnlocked(
+          patientName,
+          input,
+          actor,
+          clientInfo,
+        ),
+      'PREPARING',
+    );
+  }
+
+  private async updateAdmissionByNameUnlocked(
+    patientName: string,
+    input: UpdateAdmissionInput,
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ): Promise<PatientAdmissionDetailView> {
     const existing = await this.findByPatientNameOrThrow(patientName);
 
     if (input.patientName !== undefined) {
@@ -875,6 +919,63 @@ export class AdmissionsService {
       throw new BadRequestException(
         'Discharge Date cannot be earlier than Admission Date.',
       );
+    }
+
+    if (
+      input.previousTreatmentPeriods !== undefined &&
+      existing.patientAccountId &&
+      typeof this.prisma.admissionEpisode?.findMany === 'function'
+    ) {
+      const existingPeriods = normalizePreviousTreatmentPeriods(
+        existing.previousTreatmentPeriods,
+      );
+      const submittedPeriods = normalizePreviousTreatmentPeriods(
+        input.previousTreatmentPeriods,
+      );
+      const existingKeys = new Set(
+        existingPeriods.map((p) => `${p.admissionDate}|${p.dischargeDate}`),
+      );
+      const submittedKeys = new Set(
+        submittedPeriods.map((p) => `${p.admissionDate}|${p.dischargeDate}`),
+      );
+      const didPreviousPeriodsChange =
+        existingKeys.size !== submittedKeys.size ||
+        [...existingKeys].some((key) => !submittedKeys.has(key));
+
+      if (didPreviousPeriodsChange) {
+        const existingHistoricalEpisodes =
+          await this.prisma.admissionEpisode.findMany({
+            where: { patientAccountId: existing.patientAccountId },
+            select: {
+              id: true,
+              episodeSequence: true,
+              admissionDate: true,
+              dischargeDate: true,
+              isHistorical: true,
+            },
+          });
+        const removedOrChanged = existingHistoricalEpisodes.filter((ep) => {
+          if (existing.currentEpisodeId && ep.id === existing.currentEpisodeId) {
+            return false;
+          }
+          if (!ep.isHistorical || !ep.dischargeDate) {
+            return false;
+          }
+          const key = `${ep.admissionDate.toISOString().slice(0, 10)}|${ep.dischargeDate.toISOString().slice(0, 10)}`;
+          return !submittedKeys.has(key);
+        });
+        if (removedOrChanged.length > 0) {
+          const labels = removedOrChanged
+            .map(
+              (ep) =>
+                `Episode #${ep.episodeSequence} (${ep.admissionDate.toISOString().slice(0, 10)} to ${ep.dischargeDate!.toISOString().slice(0, 10)})`,
+            )
+            .join(', ');
+          throw new BadRequestException(
+            `Cannot remove or change dates of existing historical episode(s) (${labels}) from Edit Dossier. Use the Admission Episodes & Prior History panel (or /admin/admissions/episodes) so date edits are validated and deletions confirm linked financial transactions via the Deletion Warning modal.`,
+          );
+        }
+      }
     }
 
     const datesOrPeriodsChanged =
@@ -972,6 +1073,52 @@ export class AdmissionsService {
             ),
           );
         }
+
+        if (
+          (input.admissionDate !== undefined ||
+            input.dischargeDate !== undefined) &&
+          typeof this.prisma.patientFinancialTransaction?.findMany ===
+            'function'
+        ) {
+          const patientTxs =
+            await this.prisma.patientFinancialTransaction.findMany({
+              where: { patientAccountId: existing.patientAccountId },
+              select: {
+                id: true,
+                transactionDate: true,
+                episodeId: true,
+              },
+            });
+          const nextEpisodes = siblingEpisodes.map((ep) => {
+            const isCurrent = existing.currentEpisodeId
+              ? ep.id === existing.currentEpisodeId
+              : ep.isCurrentActive;
+            return isCurrent
+              ? {
+                  id: ep.id,
+                  episodeSequence: ep.episodeSequence,
+                  admissionDate: effectiveAdmissionDate,
+                  dischargeDate: effectiveDischargeDate ?? null,
+                }
+              : ep;
+          });
+          const orphaned = findTransactionsOrphanedByEpisodeChange(
+            patientTxs,
+            siblingEpisodes,
+            nextEpisodes,
+          );
+          if (orphaned.length > 0) {
+            const sampleDates = Array.from(
+              new Set(orphaned.map((o) => o.txDayIst)),
+            )
+              .sort()
+              .slice(0, 5)
+              .join(', ');
+            throw new BadRequestException(
+              `Cannot update admission/discharge dates because ${orphaned.length} financial transaction(s) (dated ${sampleDates}${orphaned.length > 5 ? ', ...' : ''}) would fall outside all valid episode date ranges. Update or remove those transactions first.`,
+            );
+          }
+        }
       }
     }
 
@@ -997,77 +1144,14 @@ export class AdmissionsService {
       }
     }
 
-    const didPatientIdChange =
+    // Patient ID is strictly immutable once assigned (even casing/whitespace edits).
+    if (
       input.patientId !== undefined &&
-      input.patientId.trim() !== existing.patientId;
-    if (didPatientIdChange) {
-      const nextPatientId = input.patientId!.trim();
-      await this.assertUniquePatientId(nextPatientId, {
-        excludePatientName: existing.patientName,
-        excludePatientId: existing.patientId,
-      });
-      if (typeof this.prisma.patientArchiveIndex?.findFirst === 'function') {
-        const existingArchive = await this.prisma.patientArchiveIndex.findFirst({
-          where: {
-            OR: [
-              ...(existing.patientAccountId
-                ? [{ patientAccountId: existing.patientAccountId }]
-                : []),
-              { patientId: { equals: existing.patientId, mode: 'insensitive' } },
-            ],
-          },
-          select: { id: true },
-        });
-        if (existingArchive) {
-          throw new ConflictException(
-            'Cannot change Patient ID while admission archive records exist for this patient, as archive discovery relies on the original Patient ID.',
-          );
-        }
-      }
-      if (
-        typeof this.prisma.admissionArchiveOperation?.findFirst === 'function'
-      ) {
-        const existingArchiveOp =
-          await this.prisma.admissionArchiveOperation.findFirst({
-            where: {
-              OR: [
-                ...(existing.patientAccountId
-                  ? [{ patientAccountId: existing.patientAccountId }]
-                  : []),
-                {
-                  patientId: {
-                    equals: existing.patientId,
-                    mode: 'insensitive',
-                  },
-                },
-              ],
-            },
-            select: { id: true },
-          });
-        if (existingArchiveOp) {
-          throw new ConflictException(
-            'Cannot change Patient ID while archive operation history exists for this patient.',
-          );
-        }
-      }
-      if (typeof this.prisma.patientStatement?.findFirst === 'function') {
-        const existingStatement = await this.prisma.patientStatement.findFirst({
-          where: {
-            OR: [
-              { patientName: existing.patientName },
-              ...(existing.patientAccountId
-                ? [{ patientAccountId: existing.patientAccountId }]
-                : []),
-            ],
-          },
-          select: { id: true },
-        });
-        if (existingStatement) {
-          throw new ConflictException(
-            'Cannot change Patient ID after financial statements/invoices have been issued for this patient, because statement idempotency keys and PDF storage paths depend on the original Patient ID.',
-          );
-        }
-      }
+      input.patientId.trim() !== existing.patientId
+    ) {
+      throw new ConflictException(
+        'Patient ID is permanent once assigned and cannot be changed.',
+      );
     }
 
     const commonData = buildAdmissionDataPayload(input);
@@ -1082,9 +1166,6 @@ export class AdmissionsService {
           data: {
             ...(input.patientName !== undefined
               ? { patientName: normalizePatientNameForDisplay(input.patientName) }
-              : {}),
-            ...(input.patientId !== undefined
-              ? { patientId: input.patientId.trim() }
               : {}),
             ...(input.admissionDate !== undefined
               ? {
@@ -1112,22 +1193,6 @@ export class AdmissionsService {
           },
         });
 
-        if (didPatientIdChange && existing.patientAccountId) {
-          const nextPatientId = input.patientId!.trim();
-          if (typeof tx.patientFinanceProfile?.update === 'function') {
-            await tx.patientFinanceProfile.update({
-              where: { id: existing.patientAccountId },
-              data: { patientId: nextPatientId },
-            });
-          }
-          if (typeof tx.admissionEpisode?.updateMany === 'function') {
-            await tx.admissionEpisode.updateMany({
-              where: { patientAccountId: existing.patientAccountId },
-              data: { patientId: nextPatientId },
-            });
-          }
-        }
-
         if (didGuardianEmailChange) {
           await tx.emailDeliveryJob.updateMany({
             where: {
@@ -1151,10 +1216,7 @@ export class AdmissionsService {
         return saved;
       });
 
-      await this.syncAdmissionEpisodeRecords(updated, {
-        pruneRemovedPreviousPeriods:
-          input.previousTreatmentPeriods !== undefined,
-      });
+      await this.syncAdmissionEpisodeRecords(updated);
 
       await this.auditLogs.record({
         actorId: actor.id,
@@ -1244,58 +1306,87 @@ export class AdmissionsService {
       label: 'patient photograph',
     });
 
-    const existing = await this.findByPatientNameOrThrow(patientName);
+    return this.archiveLock.withLockOrThrow(
+      'SNAPSHOT_REBUILD',
+      async (lock) => {
+        const existing = await this.findByPatientNameOrThrow(patientName);
 
-    const year = String(existing.admissionDate.getUTCFullYear());
-    const storageKey = `patient-photos/${year}/${randomUUID()}.webp`;
-    const uploaded = await this.storage.uploadPrivatePatientPhoto({
-      key: storageKey,
-      body: processed.buffer,
-      contentType: 'image/webp',
-    });
-    const protectedUrl = buildProtectedPatientPhotoUrl(
-      existing.patientName,
-      Date.now(),
-    );
+        const year = String(existing.admissionDate.getUTCFullYear());
+        const storageKey = `patient-photos/${year}/${randomUUID()}.webp`;
+        lock?.assertOwned();
+        const uploaded = await this.storage.uploadPrivatePatientPhoto({
+          key: storageKey,
+          body: processed.buffer,
+          contentType: 'image/webp',
+        });
+        const protectedUrl = buildProtectedPatientPhotoUrl(
+          existing.patientName,
+          Date.now(),
+        );
 
-    let updated: PatientAdmission;
-    try {
-      updated = await this.prisma.patientAdmission.update({
-        where: { patientName: existing.patientName },
-        data: {
-          patientPhotoUrl: protectedUrl,
-          patientPhotoKey: uploaded.key,
-          updatedById: actor.id,
-        },
-      });
-    } catch (error) {
-      await this.storage.deletePatientPhotoObject(uploaded.key);
-      throw error;
-    }
+        let updated: PatientAdmission;
+        try {
+          lock?.assertOwned();
+          updated = await this.prisma.patientAdmission.update({
+            where: { patientName: existing.patientName },
+            data: {
+              patientPhotoUrl: protectedUrl,
+              patientPhotoKey: uploaded.key,
+              updatedById: actor.id,
+            },
+          });
+        } catch (error) {
+          await this.storage.deletePatientPhotoObject(uploaded.key);
+          throw error;
+        }
 
-    if (existing.patientPhotoKey && existing.patientPhotoKey !== uploaded.key) {
-      await this.storage.deletePatientPhotoObject(existing.patientPhotoKey);
-    }
+        if (
+          existing.patientPhotoKey &&
+          existing.patientPhotoKey !== uploaded.key
+        ) {
+          try {
+            if (typeof this.storage.deletePatientPhotoObjectStrict === 'function') {
+              await this.storage.deletePatientPhotoObjectStrict(
+                existing.patientPhotoKey,
+              );
+            } else {
+              await this.storage.deletePatientPhotoObject(
+                existing.patientPhotoKey,
+              );
+            }
+          } catch (cleanupErr) {
+            const msg =
+              cleanupErr instanceof Error
+                ? cleanupErr.message
+                : String(cleanupErr);
+            throw new BadGatewayException(
+              `New patient photograph was saved, but removing the replaced photograph from storage failed and requires cleanup retry: ${msg}`,
+            );
+          }
+        }
 
-    await this.auditLogs.record({
-      actorId: actor.id,
-      actorEmail: actor.email,
-      action: 'ADMISSION_PHOTO_UPDATED',
-      resourceType: 'PATIENT_ADMISSION',
-      resourceId: updated.patientId,
-      metadata: {
-        patientId: updated.patientId,
-        mimeType: 'image/webp',
-        sizeBytes: processed.info.size,
-        width: processed.info.width,
-        height: processed.info.height,
-        privateStorage: true,
+        await this.auditLogs.record({
+          actorId: actor.id,
+          actorEmail: actor.email,
+          action: 'ADMISSION_PHOTO_UPDATED',
+          resourceType: 'PATIENT_ADMISSION',
+          resourceId: updated.patientId,
+          metadata: {
+            patientId: updated.patientId,
+            mimeType: 'image/webp',
+            sizeBytes: processed.info.size,
+            width: processed.info.width,
+            height: processed.info.height,
+            privateStorage: true,
+          },
+          ipAddress: clientInfo.ipAddress,
+          userAgent: clientInfo.userAgent,
+        });
+
+        return mapDetail(updated);
       },
-      ipAddress: clientInfo.ipAddress,
-      userAgent: clientInfo.userAgent,
-    });
-
-    return mapDetail(updated);
+      'PREPARING',
+    );
   }
 
   async getPatientPhoto(
@@ -1324,34 +1415,73 @@ export class AdmissionsService {
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
   ): Promise<PatientAdmissionDetailView> {
-    const existing = await this.findByPatientNameOrThrow(patientName);
-    const updated = await this.prisma.patientAdmission.update({
-      where: { patientName: existing.patientName },
-      data: {
-        patientPhotoUrl: null,
-        patientPhotoKey: null,
-        updatedById: actor.id,
+    return this.archiveLock.withLockOrThrow(
+      'SNAPSHOT_REBUILD',
+      async (lock) => {
+        const existing = await this.findByPatientNameOrThrow(patientName);
+        lock?.assertOwned();
+        const updated = await this.prisma.patientAdmission.update({
+          where: { patientName: existing.patientName },
+          data: {
+            patientPhotoUrl: null,
+            patientPhotoKey: null,
+            updatedById: actor.id,
+          },
+        });
+
+        if (existing.patientPhotoKey) {
+          try {
+            if (typeof this.storage.deletePatientPhotoObjectStrict === 'function') {
+              await this.storage.deletePatientPhotoObjectStrict(
+                existing.patientPhotoKey,
+              );
+            } else {
+              await this.storage.deletePatientPhotoObject(
+                existing.patientPhotoKey,
+              );
+            }
+          } catch (cleanupErr) {
+            const msg =
+              cleanupErr instanceof Error
+                ? cleanupErr.message
+                : String(cleanupErr);
+            await this.auditLogs.record({
+              actorId: actor.id,
+              actorEmail: actor.email,
+              action: 'ADMISSION_PHOTO_DELETE_CLEANUP_FAILED',
+              resourceType: 'PATIENT_ADMISSION',
+              resourceId: updated.patientId,
+              metadata: {
+                patientId: updated.patientId,
+                photoKey: existing.patientPhotoKey,
+                error: msg.slice(0, 240),
+              },
+              ipAddress: clientInfo.ipAddress,
+              userAgent: clientInfo.userAgent,
+            });
+            throw new BadGatewayException(
+              `Patient photograph reference was cleared in the database, but deleting the stored file from private storage failed and requires cleanup retry: ${msg}`,
+            );
+          }
+        }
+
+        await this.auditLogs.record({
+          actorId: actor.id,
+          actorEmail: actor.email,
+          action: 'ADMISSION_PHOTO_REMOVED',
+          resourceType: 'PATIENT_ADMISSION',
+          resourceId: updated.patientId,
+          metadata: {
+            patientId: updated.patientId,
+          },
+          ipAddress: clientInfo.ipAddress,
+          userAgent: clientInfo.userAgent,
+        });
+
+        return mapDetail(updated);
       },
-    });
-
-    if (existing.patientPhotoKey) {
-      await this.storage.deletePatientPhotoObject(existing.patientPhotoKey);
-    }
-
-    await this.auditLogs.record({
-      actorId: actor.id,
-      actorEmail: actor.email,
-      action: 'ADMISSION_PHOTO_REMOVED',
-      resourceType: 'PATIENT_ADMISSION',
-      resourceId: updated.patientId,
-      metadata: {
-        patientId: updated.patientId,
-      },
-      ipAddress: clientInfo.ipAddress,
-      userAgent: clientInfo.userAgent,
-    });
-
-    return mapDetail(updated);
+      'CLEANUP',
+    );
   }
 
   /**
@@ -1587,7 +1717,6 @@ export class AdmissionsService {
 
   private async syncAdmissionEpisodeRecords(
     record: PatientAdmission,
-    options?: { pruneRemovedPreviousPeriods?: boolean },
   ): Promise<void> {
     if (
       typeof this.prisma.admissionEpisode?.findMany !== 'function' ||
@@ -1661,53 +1790,6 @@ export class AdmissionsService {
         });
       }
 
-      if (
-        options?.pruneRemovedPreviousPeriods &&
-        typeof tx.admissionEpisode?.delete === 'function'
-      ) {
-        const keptPeriods = normalizePreviousTreatmentPeriods(
-          previousTreatmentPeriods,
-        );
-        const keptKeys = new Set(
-          keptPeriods.map((p) => `${p.admissionDate}|${p.dischargeDate}`),
-        );
-        const allEpisodes = await tx.admissionEpisode.findMany({
-          where: { patientAccountId },
-          include: {
-            archiveRecord: {
-              select: { id: true, archiveStatus: true },
-            },
-          },
-        });
-        const lockedStatuses = new Set<string>([
-          'ARCHIVING',
-          'ARCHIVED',
-          'RESTORE_PENDING',
-        ]);
-        for (const ep of allEpisodes) {
-          if (currentEpisodeId && ep.id === currentEpisodeId) continue;
-          if (!ep.isHistorical) continue;
-          if (
-            ep.archiveRecord &&
-            lockedStatuses.has(ep.archiveRecord.archiveStatus)
-          ) {
-            continue;
-          }
-          const adm = ep.admissionDate.toISOString().slice(0, 10);
-          const dis = ep.dischargeDate?.toISOString().slice(0, 10) ?? null;
-          if (!dis || !keptKeys.has(`${adm}|${dis}`)) {
-            if (
-              typeof tx.patientFinancialTransaction?.deleteMany === 'function'
-            ) {
-              await tx.patientFinancialTransaction.deleteMany({
-                where: { episodeId: ep.id },
-              });
-            }
-            await tx.admissionEpisode.delete({ where: { id: ep.id } });
-          }
-        }
-      }
-
       const periodSync = await syncPreviousPeriodsToEpisodes(tx, {
         patientAccountId,
         patientId: record.patientId,
@@ -1761,6 +1843,18 @@ export class AdmissionsService {
       equals: trimmedId,
       mode: 'insensitive' as const,
     };
+
+    if (typeof this.prisma.retiredPatientId?.findUnique === 'function') {
+      const retiredHit = await this.prisma.retiredPatientId.findUnique({
+        where: { patientIdHash: hashPatientId(trimmedId) },
+        select: { id: true },
+      });
+      if (retiredHit) {
+        throw new ConflictException(
+          `Patient ID "${trimmedId}" has been permanently retired and can never be reused. Leave Patient ID blank to auto-generate a new unique ID.`,
+        );
+      }
+    }
 
     if (typeof this.prisma.patientAdmission?.findFirst === 'function') {
       const activeHit = await this.prisma.patientAdmission.findFirst({
@@ -1900,6 +1994,19 @@ export class AdmissionsService {
               })
           : undefined,
       ),
+      typeof this.prisma.retiredPatientId?.findFirst === 'function'
+        ? this.prisma.retiredPatientId
+            .findFirst({
+              where: { idYear: year, idSeq: { not: null } },
+              orderBy: { idSeq: 'desc' },
+              select: { idSeq: true },
+            })
+            .then((row) => {
+              if (row?.idSeq && row.idSeq > 0) {
+                candidates.push(formatPatientId(year, row.idSeq));
+              }
+            })
+        : Promise.resolve(),
     ]);
 
     let maxSeq = 0;
