@@ -1255,23 +1255,32 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
         reissueExisting: source === TriggerSource.MANUAL,
       });
 
-      expect(res.newlyQueuedJobs).toBe(1);
-      expect(res.diagnostics?.skippedNoTransactions).toBe(1);
+      expect(res.newlyQueuedJobs).toBe(2);
+      expect(res.diagnostics?.skippedNoTransactions).toBe(0);
       expect(createStatement).toHaveBeenCalledWith({
         data: expect.objectContaining({
           patientName: readmittedWithNewTx.patientName,
         }),
       });
-      const versionArg = createVersion.mock.calls[0][0].data;
-      expect(versionArg.openingBalanceInr.toString()).toBe('0');
-      expect(versionArg.totalPaymentsInr.toString()).toBe('15000');
-      expect(versionArg.totalChargesInr.toString()).toBe('0');
-      expect(versionArg.closingBalanceInr.toString()).toBe('15000');
-      expect(versionArg.snapshotPayloadJson.receivedEntries).toHaveLength(1);
-      expect(versionArg.snapshotPayloadJson.receivedEntries[0].id).toBe(
+      const r1VersionArg = createVersion.mock.calls[0][0].data;
+      // Ep #1 (Nov bill 12000 - Dec 3 pay 8000 = 4000 due) carries forward cleanly into Ep #2
+      expect(r1VersionArg.openingBalanceInr.toString()).toBe('-4000');
+      expect(r1VersionArg.previousOutstandingInr.toString()).toBe('4000');
+      expect(r1VersionArg.totalPaymentsInr.toString()).toBe('15000');
+      expect(r1VersionArg.totalChargesInr.toString()).toBe('0');
+      expect(r1VersionArg.closingBalanceInr.toString()).toBe('11000');
+      expect(r1VersionArg.snapshotPayloadJson.receivedEntries).toHaveLength(1);
+      expect(r1VersionArg.snapshotPayloadJson.receivedEntries[0].id).toBe(
         'tx-ep2-dec',
       );
-      expect(versionArg.snapshotPayloadJson.expenseEntries).toHaveLength(0);
+      expect(r1VersionArg.snapshotPayloadJson.expenseEntries).toHaveLength(0);
+
+      // Readmitted patient with zero Ep #2 tx still receives carried-over prior due (9000) without leaking Ep #1 line items
+      const r2VersionArg = createVersion.mock.calls[1][0].data;
+      expect(r2VersionArg.openingBalanceInr.toString()).toBe('-9000');
+      expect(r2VersionArg.closingBalanceInr.toString()).toBe('-9000');
+      expect(r2VersionArg.snapshotPayloadJson.receivedEntries).toHaveLength(0);
+      expect(r2VersionArg.snapshotPayloadJson.expenseEntries).toHaveLength(0);
     }
 
     // Manual single-patient generation for Readmitted No New Tx MUST reject

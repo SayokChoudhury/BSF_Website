@@ -409,6 +409,162 @@ describe('prior advance carry-forward & episode partitioning', () => {
     expect(htmlNoAdv).not.toContain('Advance Credit Carried Forward from Prior Episode(s)');
   });
 
+  it('reconciles multi-month carry-over display without misleading red due or contradictory green advance cells', () => {
+    const junePeriod = resolveStatementPeriod({
+      preset: 'custom',
+      fromDate: '2026-06-01',
+      toDate: '2026-06-30',
+      admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+    });
+    const basePatient = {
+      patientName: 'Carry Display Pt',
+      patientId: 'BSF-PAT-2026-0099',
+      admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+      admissionStatus: 'Admitted',
+      assignedRoomBedNo: 'B-205',
+      dischargeDate: null,
+    };
+    const epSnap = {
+      id: 'ep-2',
+      episodeSequence: 2,
+      admissionDateIso: '2026-05-01',
+      dischargeDateIso: null,
+    };
+
+    // 1. Prior due ₹6,000 cleared by EP2 May payment ₹10,000 -> opening +₹4,000, prevOutstanding ₹0 (no red cell)
+    const dueClearedSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-DUE-CLR',
+      episode: epSnap,
+      priorEpisodeDuePaise: 600000n,
+      patient: basePatient,
+      period: junePeriod,
+      transactions: [
+        {
+          id: 'tx-may-pay',
+          transactionType: FinanceTransactionType.PAYMENT,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '10000.00',
+          transactionDate: new Date('2026-05-10T05:00:00Z'),
+          transactionReason: 'May Payment',
+          paymentMethod: FinancePaymentMethod.UPI,
+          referenceNo: null,
+          status: FinanceTransactionStatus.COMPLETED,
+        },
+      ],
+    });
+    expect(dueClearedSnap.totals.previousOutstandingPaise).toBe(0n);
+    const dueClearedHtml = compileStatementHtml({ snapshot: dueClearedSnap }).html;
+    expect(dueClearedHtml).not.toContain('class="due-cell"');
+    expect(dueClearedHtml).not.toContain('Carried forward from prior episode(s)');
+
+    // 2. Prior due ₹6,000 partially paid by EP2 May payment ₹2,000 -> opening -₹4,000, red cell ₹4,000
+    const duePartialSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-DUE-PRT',
+      episode: epSnap,
+      priorEpisodeDuePaise: 600000n,
+      patient: basePatient,
+      period: junePeriod,
+      transactions: [
+        {
+          id: 'tx-may-pay-2',
+          transactionType: FinanceTransactionType.PAYMENT,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '2000.00',
+          transactionDate: new Date('2026-05-10T05:00:00Z'),
+          transactionReason: 'May Partial Payment',
+          paymentMethod: FinancePaymentMethod.UPI,
+          referenceNo: null,
+          status: FinanceTransactionStatus.COMPLETED,
+        },
+      ],
+    });
+    expect(duePartialSnap.totals.previousOutstandingPaise).toBe(400000n);
+    const duePartialHtml = compileStatementHtml({ snapshot: duePartialSnap }).html;
+    expect(duePartialHtml).toContain('due-cell');
+    expect(duePartialHtml).toContain('4,000.00');
+    expect(duePartialHtml).toContain('Includes carry-over from prior episode(s)');
+
+    // 3. Prior advance ₹5,000 partially used by EP2 May bill ₹2,000 -> opening +₹3,000, shows ₹3,000 (not ₹5,000)
+    const advPartialSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-ADV-PRT',
+      episode: epSnap,
+      priorEpisodeAdvancePaise: 500000n,
+      patient: basePatient,
+      period: junePeriod,
+      transactions: [
+        {
+          id: 'tx-may-bill',
+          transactionType: FinanceTransactionType.BILL,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '2000.00',
+          transactionDate: new Date('2026-05-12T05:00:00Z'),
+          transactionReason: 'May Bill',
+          paymentMethod: FinancePaymentMethod.N_A,
+          referenceNo: null,
+          status: FinanceTransactionStatus.COMPLETED,
+        },
+      ],
+    });
+    expect(advPartialSnap.totals.openingBalancePaise).toBe(300000n);
+    const advPartialHtml = compileStatementHtml({ snapshot: advPartialSnap }).html;
+    expect(advPartialHtml).toContain('Previous Advance (₹)');
+    expect(advPartialHtml).toContain('3,000.00');
+    expect(advPartialHtml).not.toContain('5,000.00');
+    expect(advPartialHtml).toContain('Includes carry-over from prior episode(s)');
+
+    // 4. Prior advance ₹5,000 exhausted by EP2 May bill ₹8,000 -> opening -₹3,000 (NO contradictory Previous Advance)
+    const advExhaustedSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-ADV-EXH',
+      episode: epSnap,
+      priorEpisodeAdvancePaise: 500000n,
+      patient: basePatient,
+      period: junePeriod,
+      transactions: [
+        {
+          id: 'tx-may-bill-8k',
+          transactionType: FinanceTransactionType.BILL,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '8000.00',
+          transactionDate: new Date('2026-05-12T05:00:00Z'),
+          transactionReason: 'May Big Bill',
+          paymentMethod: FinancePaymentMethod.N_A,
+          referenceNo: null,
+          status: FinanceTransactionStatus.COMPLETED,
+        },
+      ],
+    });
+    expect(advExhaustedSnap.totals.previousOutstandingPaise).toBe(300000n);
+    const advExhaustedHtml = compileStatementHtml({ snapshot: advExhaustedSnap }).html;
+    expect(advExhaustedHtml).not.toContain('Previous Advance (₹)');
+    expect(advExhaustedHtml).toContain('3,000.00');
+
+    // 5. Prior advance ₹5,000 exactly zeroed by EP2 May bill ₹5,000 -> opening ₹0 (neither red due nor green advance)
+    const advZeroedSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-ADV-ZERO',
+      episode: epSnap,
+      priorEpisodeAdvancePaise: 500000n,
+      patient: basePatient,
+      period: junePeriod,
+      transactions: [
+        {
+          id: 'tx-may-bill-5k',
+          transactionType: FinanceTransactionType.BILL,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '5000.00',
+          transactionDate: new Date('2026-05-12T05:00:00Z'),
+          transactionReason: 'May Exact Bill',
+          paymentMethod: FinancePaymentMethod.N_A,
+          referenceNo: null,
+          status: FinanceTransactionStatus.COMPLETED,
+        },
+      ],
+    });
+    expect(advZeroedSnap.totals.openingBalancePaise).toBe(0n);
+    const advZeroedHtml = compileStatementHtml({ snapshot: advZeroedSnap }).html;
+    expect(advZeroedHtml).not.toContain('Previous Advance (₹)');
+    expect(advZeroedHtml).not.toContain('class="due-cell"');
+  });
+
   it('splits a multi-episode custom date range into one slice per episode with carried-over advance', () => {
     const period = resolveStatementPeriod({
       preset: 'custom',
@@ -426,7 +582,9 @@ describe('prior advance carry-forward & episode partitioning', () => {
       'tx-1-pending',
     ]);
     expect(slices[1].episode.id).toBe('ep-2');
-    expect(slices[1].priorEpisodeAdvancePaise).toBe(500000n);
+    // Net carry-over = 15000 completed advance - 10000 completed bill - 2000 pending meds = 3000 advance
+    expect(slices[1].priorEpisodeAdvancePaise).toBe(300000n);
+    expect(slices[1].priorEpisodeDuePaise).toBe(0n);
     expect(slices[1].episodeTransactions.map((t) => t.id)).toEqual(['tx-2-bill']);
   });
 });

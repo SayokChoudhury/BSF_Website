@@ -740,6 +740,7 @@ export async function runFinanceRetentionCleanup(
           action: {
             in: [
               'FINANCE_RETENTION_CLEANED',
+              'FINANCE_RETENTION_CLEANUP_PENDING',
               'FINANCE_STATEMENT_PDF_CLEANUP_PENDING',
               'EPISODE_DELETE_PDF_CLEANUP_PENDING',
             ],

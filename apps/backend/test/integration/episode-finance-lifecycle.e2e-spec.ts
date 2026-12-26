@@ -72,10 +72,18 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
   const p5Name = 'E2E EPFIN Carry Due Patient';
   const p5Id = 'BSF-PAT-2026-9705';
 
-  const allNames = [p1Name, p2Name, p3Name, p4Name, p5Name];
-  const allIds = [p1Id, p2Id, p3Id, p5Id, p1Id.toLowerCase(), p3Id.toLowerCase()];
+  const p6Name = 'E2E EPFIN SameMonth Readmit';
+  const p6Id = 'BSF-PAT-2026-9706';
+
+  const allNames = [p1Name, p2Name, p3Name, p4Name, p5Name, p6Name];
+  const allIds = [p1Id, p2Id, p3Id, p5Id, p6Id, p1Id.toLowerCase(), p3Id.toLowerCase()];
 
   async function cleanup() {
+    const p6Statements = await prisma.patientStatement.findMany({
+      where: { patientName: p6Name },
+      select: { id: true },
+    });
+    const p6StmtIds = p6Statements.map((s) => s.id);
     await prisma.patientStatement.deleteMany({
       where: { patientName: { in: allNames } },
     });
@@ -84,7 +92,19 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
         OR: [
           { idempotencyKey: { startsWith: `DISCHARGE:${p5Id}` } },
           { idempotencyKey: { startsWith: `INDIVIDUAL:${p5Id}` } },
+          { idempotencyKey: { startsWith: `DISCHARGE:${p6Id}` } },
+          { idempotencyKey: { startsWith: `INDIVIDUAL:${p6Id}` } },
+          ...(p6StmtIds.length > 0
+            ? p6StmtIds.map((id) => ({ idempotencyKey: { startsWith: `REGEN:${id}:` } }))
+            : []),
         ],
+      },
+    });
+    // Remove synthetic MONTHLY:2026-08 batches only if no invoice jobs remain attached
+    await prisma.invoiceBatch.deleteMany({
+      where: {
+        billingYearMonth: '2026-08',
+        jobs: { none: {} },
       },
     });
     await prisma.patientFinancialTransaction.deleteMany({
@@ -1004,5 +1024,291 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
     expect(html).not.toContain('Previous Pending Due');
     expect(html).not.toContain('Previous Advance');
     expect(html).not.toContain('Ep1 Unpaid Due Secret');
+  });
+
+  it('carries over prior-episode PENDING due across monthly batch (initial + reissue), custom split, overall, preview, and regenerate even with stale currentEpisodeId', async () => {
+    // 1. Create p6 admitted 2026-08-01 with verified guardian email (needed for monthly batch)
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/admissions')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p6Name,
+        patientId: p6Id,
+        admissionDate: '2026-08-01',
+        admissionStatus: 'Admitted',
+        guardianEmail: 'guardian-p6@bsf.local',
+      })
+      .expect(201);
+
+    await prisma.patientAdmission.update({
+      where: { patientName: p6Name },
+      data: { guardianEmailVerified: true, guardianEmail: 'guardian-p6@bsf.local' },
+    });
+
+    const p6Ep1 = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: p6Id },
+    });
+
+    // Ep #1: PENDING BILL ₹6,000 + CANCELLED BILL ₹9,999
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p6Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: 6000,
+        transactionDate: '2026-08-05',
+        transactionReason: 'Ep1 Unpaid SameMonth Secret',
+        paymentMethod: 'N_A',
+        status: 'PENDING',
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p6Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'BILL',
+        category: 'MEDICINE',
+        transactionAmountInr: 9999,
+        transactionDate: '2026-08-06',
+        transactionReason: 'Ep1 Cancelled Secret',
+        paymentMethod: 'N_A',
+        status: 'CANCELLED',
+      })
+      .expect(201);
+
+    // Mark Ep #1 discharged (simulating historical discharged Ep #1 prior to same-month readmission)
+    await prisma.admissionEpisode.update({
+      where: { id: p6Ep1.id },
+      data: {
+        admissionStatus: 'Discharged',
+        dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+        isCurrentActive: false,
+        isHistorical: true,
+      },
+    });
+    await prisma.patientAdmission.update({
+      where: { patientName: p6Name },
+      data: {
+        admissionStatus: 'Discharged',
+        dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+      },
+    });
+
+    // Readmit same month: Ep #2 starts 2026-08-20 -> Active
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/patients/${encodeURIComponent(p6Id)}/episodes`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        admissionDate: '2026-08-20',
+        admissionStatus: 'Admitted',
+      })
+      .expect(201);
+
+    // Ep #2: COMPLETED PAYMENT ₹4,000 (covers part of Ep #1's ₹6,000 due -> net ₹2,000 due)
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p6Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'PAYMENT',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: 4000,
+        transactionDate: '2026-08-22',
+        transactionReason: 'Ep2 SameMonth Partial Pay',
+        paymentMethod: 'UPI',
+        status: 'COMPLETED',
+      })
+      .expect(201);
+
+    // Intentionally corrupt patientAdmission.currentEpisodeId back to Ep #1 to test stale-pointer resilience
+    await prisma.patientAdmission.update({
+      where: { patientName: p6Name },
+      data: { currentEpisodeId: p6Ep1.id },
+    });
+
+    // 2. Monthly batch for 2026-08 (referenceDate = 2026-09-01) -> emits separate :EP1 and :EP2
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/finance/batches/monthly')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ referenceDate: '2026-09-01', dispatchWorker: false })
+      .expect(201);
+
+    const ep1Monthly = await prisma.patientStatement.findUniqueOrThrow({
+      where: { idempotencyKey: `STMT:MONTHLY:2026-08:${p6Id}:EP1` },
+      include: { versions: { orderBy: { versionNumber: 'desc' }, take: 1 } },
+    });
+    const ep2Monthly = await prisma.patientStatement.findUniqueOrThrow({
+      where: { idempotencyKey: `STMT:MONTHLY:2026-08:${p6Id}:EP2` },
+      include: { versions: { orderBy: { versionNumber: 'desc' }, take: 1 } },
+    });
+
+    const ep1Snap = ep1Monthly.versions[0].snapshotPayloadJson as {
+      totals: { priorEpisodeDuePaise?: string; closingBalancePaise: string };
+    };
+    expect(ep1Snap.totals.priorEpisodeDuePaise).toBeUndefined();
+    expect(ep1Snap.totals.closingBalancePaise).toBe('-600000');
+
+    const ep2Snap = ep2Monthly.versions[0].snapshotPayloadJson as {
+      totals: {
+        priorEpisodeDuePaise?: string;
+        openingBalancePaise: string;
+        previousOutstandingPaise: string;
+        totalPaymentsPaise: string;
+        closingBalancePaise: string;
+        outstandingAmountPaise: string;
+      };
+      receivedEntries: unknown[];
+      expenseEntries: unknown[];
+    };
+    expect(ep2Snap.totals.priorEpisodeDuePaise).toBe('600000');
+    expect(ep2Snap.totals.openingBalancePaise).toBe('-600000');
+    expect(ep2Snap.totals.previousOutstandingPaise).toBe('600000');
+    expect(ep2Snap.totals.totalPaymentsPaise).toBe('400000');
+    expect(ep2Snap.totals.closingBalancePaise).toBe('-200000');
+    expect(ep2Snap.totals.outstandingAmountPaise).toBe('200000');
+    expect(ep2Snap.receivedEntries).toHaveLength(1);
+    expect(ep2Snap.expenseEntries).toHaveLength(0);
+
+    // 3. Stored :EP2 preview HTML shows compact top strip with carry-over due & excludes EP1 line items
+    const ep2PreviewRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/finance/statements/${encodeURIComponent(ep2Monthly.id)}/preview`)
+      .set('Cookie', session.cookies)
+      .expect(200);
+    const ep2Html = ep2PreviewRes.body.data.html as string;
+    expect(ep2Html).toContain('Previous Outstanding (₹)');
+    expect(ep2Html).toContain('due-cell');
+    expect(ep2Html).toContain('Carried forward from prior episode(s)');
+    expect(ep2Html).toContain('6,000.00');
+    expect(ep2Html).toContain('Ep2 SameMonth Partial Pay');
+    expect(ep2Html).not.toContain('Ep1 Unpaid SameMonth Secret');
+    expect(ep2Html).not.toContain('Ep1 Cancelled Secret');
+
+    // 4. Reissue monthly batch (POST /batches/monthly always sets reissueExisting=true) -> v2 preserves priorEpisodeDuePaise!
+    await prisma.invoiceJob.updateMany({
+      where: { statementId: { in: [ep1Monthly.id, ep2Monthly.id] } },
+      data: { status: 'COMPLETED' },
+    });
+    await prisma.patientStatementVersion.updateMany({
+      where: { statementId: { in: [ep1Monthly.id, ep2Monthly.id] } },
+      data: { artifactStatus: 'READY' },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/finance/batches/monthly')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ referenceDate: '2026-09-01', dispatchWorker: false })
+      .expect(201);
+
+    const ep2V2 = await prisma.patientStatementVersion.findFirstOrThrow({
+      where: { statementId: ep2Monthly.id, versionNumber: 2 },
+    });
+    const ep2V2Snap = ep2V2.snapshotPayloadJson as {
+      totals: { priorEpisodeDuePaise?: string; openingBalancePaise: string; closingBalancePaise: string };
+    };
+    expect(ep2V2Snap.totals.priorEpisodeDuePaise).toBe('600000');
+    expect(ep2V2Snap.totals.openingBalancePaise).toBe('-600000');
+    expect(ep2V2Snap.totals.closingBalancePaise).toBe('-200000');
+
+    // 5. Custom range ad-hoc preview spanning 2026-08-01..2026-08-31 splits into 2 previews (EP2 carries due)
+    const customPrevRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/finance/statements/ad-hoc-preview')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p6Name,
+        preset: 'custom',
+        fromDate: '2026-08-01',
+        toDate: '2026-08-31',
+      })
+      .expect(200);
+    expect(customPrevRes.body.data.previews).toHaveLength(2);
+    const customEp2Html = customPrevRes.body.data.previews[1].html as string;
+    expect(customEp2Html).toContain('6,000.00');
+    expect(customEp2Html).toContain('due-cell');
+    expect(customEp2Html).not.toContain('Ep1 Unpaid SameMonth Secret');
+
+    // 6. Custom range generate splits into 2 statements (EP2 carries due)
+    const customGenRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/finance/statements/generate')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p6Name,
+        preset: 'custom',
+        fromDate: '2026-08-01',
+        toDate: '2026-08-31',
+        dispatchWorker: false,
+      })
+      .expect(201);
+    expect(customGenRes.body.data.splitCount).toBe(2);
+    const customEp2StmtId = customGenRes.body.data.statements[1].statementId as string;
+    const customEp2Ver = await prisma.patientStatementVersion.findFirstOrThrow({
+      where: { statementId: customEp2StmtId },
+      orderBy: { versionNumber: 'desc' },
+    });
+    expect(
+      (customEp2Ver.snapshotPayloadJson as { totals: { priorEpisodeDuePaise?: string; closingBalancePaise: string } }).totals,
+    ).toMatchObject({
+      priorEpisodeDuePaise: '600000',
+      closingBalancePaise: '-200000',
+    });
+
+    // 7. Overall ad-hoc preview targets EP2 (ignores stale currentEpisodeId = Ep #1) & carries ₹6,000 due
+    const overallPrevRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/finance/statements/ad-hoc-preview')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ patientName: p6Name, preset: 'overall' })
+      .expect(200);
+    expect(overallPrevRes.body.data.previews).toHaveLength(1);
+    expect(overallPrevRes.body.data.previews[0].episodeSequence).toBe(2);
+    expect(overallPrevRes.body.data.previews[0].html).toContain('6,000.00');
+    expect(overallPrevRes.body.data.previews[0].html).not.toContain('Ep1 Unpaid SameMonth Secret');
+
+    // 8. Regenerate :EP2 monthly statement -> v3 preserves priorEpisodeDuePaise = '600000'
+    // Mark prior pending jobs/versions for p6 as COMPLETED/READY so regenerate queues a fresh v3
+    await prisma.invoiceJob.updateMany({
+      where: { statement: { patientName: p6Name } },
+      data: { status: 'COMPLETED' },
+    });
+    await prisma.patientStatementVersion.updateMany({
+      where: { statement: { patientName: p6Name } },
+      data: { artifactStatus: 'READY' },
+    });
+    const regenRes = await request(app.getHttpServer())
+      .post(`/api/v1/admin/finance/statements/${encodeURIComponent(ep2Monthly.id)}/regenerate`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ reason: 'Verify carry-over due after regen', dispatchWorker: false })
+      .expect(201);
+    expect(regenRes.body.data.versionNumber).toBe(3);
+    const ep2V3 = await prisma.patientStatementVersion.findFirstOrThrow({
+      where: { statementId: ep2Monthly.id, versionNumber: 3 },
+    });
+    expect(
+      (ep2V3.snapshotPayloadJson as { totals: { priorEpisodeDuePaise?: string; closingBalancePaise: string } }).totals,
+    ).toMatchObject({
+      priorEpisodeDuePaise: '600000',
+      openingBalancePaise: '-600000',
+      closingBalancePaise: '-200000',
+    });
   });
 });

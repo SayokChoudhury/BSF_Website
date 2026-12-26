@@ -189,11 +189,25 @@ export function compileStatementHtml(input: {
       ? totals.priorEpisodeAdvancePaise
       : 0n;
   const hasPriorEpisodeAdvance = priorEpisodeAdvancePaise > 0n;
+  const showPriorEpisodeAdvance =
+    hasPriorEpisodeAdvance && totals.openingBalancePaise > 0n;
+  const displayedPriorAdvancePaise =
+    showPriorEpisodeAdvance ? totals.openingBalancePaise : 0n;
+  const priorAdvanceHint =
+    totals.openingBalancePaise === priorEpisodeAdvancePaise
+      ? 'Carried forward from prior episode(s)'
+      : 'Includes carry-over from prior episode(s)';
   const priorEpisodeDuePaise =
     totals.priorEpisodeDuePaise && totals.priorEpisodeDuePaise > 0n
       ? totals.priorEpisodeDuePaise
       : 0n;
   const hasPriorEpisodeDue = priorEpisodeDuePaise > 0n;
+  const showPriorEpisodeDue =
+    hasPriorEpisodeDue && totals.previousOutstandingPaise > 0n;
+  const priorDueHint =
+    totals.previousOutstandingPaise === priorEpisodeDuePaise
+      ? 'Carried forward from prior episode(s)'
+      : 'Includes carry-over from prior episode(s)';
   const episodeLabel = snapshot.episode
     ? `Episode #${snapshot.episode.episodeSequence} (${snapshot.episode.admissionDateIso} – ${snapshot.episode.dischargeDateIso ?? 'Ongoing'})`
     : null;
@@ -584,11 +598,11 @@ export function compileStatementHtml(input: {
       <table class="info-table-sub">
         <tbody>
           <tr>
-            <td class="${hasPriorEpisodeDue ? 'due-cell' : ''}">
+            <td class="${showPriorEpisodeDue ? 'due-cell' : ''}">
               <span class="field-label">Previous Outstanding (₹)</span>
-              <span class="field-value ${hasPriorEpisodeDue ? 'due-value' : ''}">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>${
-                hasPriorEpisodeDue
-                  ? `<span class="field-hint">Carried forward from prior episode(s)</span>`
+              <span class="field-value ${showPriorEpisodeDue ? 'due-value' : ''}">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>${
+                showPriorEpisodeDue
+                  ? `<span class="field-hint">${escapeHtml(priorDueHint)}</span>`
                   : ''
               }
             </td>
@@ -596,23 +610,23 @@ export function compileStatementHtml(input: {
               <span class="field-label">Current Total Expenses (₹)</span>
               <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.pendingAmountPaise))}</span>
             </td>
-            <td class="${hasPriorEpisodeAdvance || hasAdvance ? 'advance-cell' : ''}">
+            <td class="${showPriorEpisodeAdvance || hasAdvance ? 'advance-cell' : ''}">
               <span class="field-label">${
-                hasPriorEpisodeAdvance
+                showPriorEpisodeAdvance
                   ? 'Previous Advance (₹)'
                   : hasAdvance
                     ? 'Advance Available (₹)'
                     : 'Room / Bed No.'
               }</span>
-              <span class="field-value ${hasPriorEpisodeAdvance || hasAdvance ? 'advance-value' : ''}">${
-                hasPriorEpisodeAdvance
-                  ? escapeHtml(formatInrWithSymbol(priorEpisodeAdvancePaise))
+              <span class="field-value ${showPriorEpisodeAdvance || hasAdvance ? 'advance-value' : ''}">${
+                showPriorEpisodeAdvance
+                  ? escapeHtml(formatInrWithSymbol(displayedPriorAdvancePaise))
                   : hasAdvance
                     ? escapeHtml(formatInrWithSymbol(totals.advanceCreditPaise))
                     : escapeHtml(patient.assignedRoomBedNo || 'Not Assigned')
               }</span>${
-                hasPriorEpisodeAdvance
-                  ? `<span class="field-hint">Carried forward from prior episode(s)</span>`
+                showPriorEpisodeAdvance
+                  ? `<span class="field-hint">${escapeHtml(priorAdvanceHint)}</span>`
                   : ''
               }
             </td>

@@ -252,6 +252,15 @@ describe('Lifecycle Hardening Audit (Q1–Q5)', () => {
     expect(summary.cleanupPendingCount).toBe(1);
     expect(summary.pdfCleanupFailedCount).toBe(1);
     expect(summary.retriedPendingPdfsCleanedCount).toBe(1);
+    expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          action: expect.objectContaining({
+            in: expect.arrayContaining(['FINANCE_RETENTION_CLEANUP_PENDING']),
+          }),
+        }),
+      }),
+    );
   });
 
   it('Q4: runInvoiceRetentionPurge invokes withArchiveLock per expired version', async () => {

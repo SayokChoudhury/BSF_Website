@@ -15,7 +15,6 @@ import {
 import {
   type CalculatedStatementSnapshot,
   calculatePatientStatementSnapshot,
-  computePriorEpisodeAdvancePaise,
   computePriorEpisodeCarryOverPaise,
   paiseToInrDecimalString,
   type StatementEpisodeMetadataSnapshot,
@@ -85,8 +84,8 @@ export async function loadPatientEpisodesForStatements(
  * - Only `targetEpisode`'s own transactions appear in `episodeTransactions`
  *   (no prior-episode pending OR completed transactions leak in).
  * - Earlier episodes' transactions go into `priorEpisodeTransactions` solely
- *   so `computePriorEpisodeAdvancePaise()` can carry over any unused net credit
- *   as a single summary row.
+ *   so `computePriorEpisodeCarryOverPaise()` can carry over any unused net credit
+ *   or pending due as a summary cell.
  */
 export function partitionTransactionsForEpisode<
   T extends StatementLedgerEntryInput & { episodeId?: string | null },
@@ -182,6 +181,7 @@ export function findEpisodesWithTransactionsInPeriod<
   episodeTransactions: T[];
   priorEpisodeTransactions: T[];
   priorEpisodeAdvancePaise: bigint;
+  priorEpisodeDuePaise: bigint;
 }> {
   const periodStartDay = formatIstYyyyMmDd(period.periodStart);
   const periodEndDay = formatIstYyyyMmDd(period.periodEnd);
@@ -197,6 +197,7 @@ export function findEpisodesWithTransactionsInPeriod<
     episodeTransactions: T[];
     priorEpisodeTransactions: T[];
     priorEpisodeAdvancePaise: bigint;
+    priorEpisodeDuePaise: bigint;
   }> = [];
 
   for (const ep of sorted) {
@@ -224,14 +225,14 @@ export function findEpisodesWithTransactionsInPeriod<
       continue;
     }
 
+    const carry = computePriorEpisodeCarryOverPaise(priorEpisodeTransactions);
     slices.push({
       episode: ep,
       clampedPeriod,
       episodeTransactions,
       priorEpisodeTransactions,
-      priorEpisodeAdvancePaise: computePriorEpisodeAdvancePaise(
-        priorEpisodeTransactions,
-      ),
+      priorEpisodeAdvancePaise: carry.priorEpisodeAdvancePaise,
+      priorEpisodeDuePaise: carry.priorEpisodeDuePaise,
     });
   }
 
@@ -814,15 +815,12 @@ export async function ensureMonthlyBatchInDb(
     const episodesToEvaluate: Array<StatementEpisodeRef | null> =
       overlappingEpisodes.length > 0
         ? overlappingEpisodes
-        : [
-            allEpisodes.find((ep) => ep.id === patient.currentEpisodeId) ??
-              allEpisodes[allEpisodes.length - 1] ??
-              null,
-          ];
+        : [allEpisodes[allEpisodes.length - 1] ?? null];
 
     for (const targetEpisode of episodesToEvaluate) {
     let transactions: typeof rawTransactions;
     let priorEpisodeAdvancePaise = 0n;
+    let priorEpisodeDuePaise = 0n;
     if (targetEpisode) {
       const partitioned = partitionTransactionsForEpisode(
         rawTransactions,
@@ -830,16 +828,20 @@ export async function ensureMonthlyBatchInDb(
         allEpisodes,
       );
       transactions = partitioned.episodeTransactions;
-      priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
+      const carry = computePriorEpisodeCarryOverPaise(
         partitioned.priorEpisodeTransactions,
       );
+      priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+      priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
     } else {
       const cutoff = resolveSameMonthReadmissionCutoff(patient);
       if (cutoff && periodEndDateOnly >= cutoff.currentAdmissionIso) {
         const priorRows = rawTransactions.filter(
           (tx) => tx.transactionDate.getTime() < cutoff.currentAdmissionStart.getTime(),
         );
-        priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(priorRows);
+        const carry = computePriorEpisodeCarryOverPaise(priorRows);
+        priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+        priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
       }
       transactions = filterTransactionsForStatement(
         rawTransactions,
@@ -850,9 +852,7 @@ export async function ensureMonthlyBatchInDb(
 
     const isCurrentEpisodeTarget =
       !targetEpisode ||
-      (patient.currentEpisodeId
-        ? targetEpisode.id === patient.currentEpisodeId
-        : targetEpisode.id === allEpisodes[allEpisodes.length - 1]?.id);
+      targetEpisode.id === allEpisodes[allEpisodes.length - 1]?.id;
     const admissionDateOnly = (
       targetEpisode ? targetEpisode.admissionDate : patient.admissionDate
     )
@@ -874,7 +874,8 @@ export async function ensureMonthlyBatchInDb(
       isCurrentEpisodeTarget && isActiveEligibleStatus(patient.admissionStatus);
     const hasAnyTransactionUpToPeriodEnd =
       transactions.some((tx) => tx.transactionDate <= period.periodEnd) ||
-      priorEpisodeAdvancePaise > 0n;
+      priorEpisodeAdvancePaise > 0n ||
+      priorEpisodeDuePaise > 0n;
 
     const hasTxInTargetMonth = transactions.some(
       (tx) =>
@@ -907,6 +908,7 @@ export async function ensureMonthlyBatchInDb(
       isFinalSettlement: false,
       episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
       priorEpisodeAdvancePaise,
+      priorEpisodeDuePaise,
       patient,
       period: effectiveMonthlyPeriod,
       transactions,
@@ -1011,6 +1013,7 @@ export async function ensureMonthlyBatchInDb(
         isFinalSettlement: false,
         episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
         priorEpisodeAdvancePaise,
+        priorEpisodeDuePaise,
         patient,
         period: effectiveMonthlyPeriod,
         transactions,
@@ -1218,7 +1221,13 @@ export async function createSinglePatientStatementJobInDb(
 
     const createdResults: SingleStatementQueueResult[] = [];
     for (const slice of slices) {
-      const { episode, clampedPeriod, episodeTransactions, priorEpisodeAdvancePaise } = slice;
+      const {
+        episode,
+        clampedPeriod,
+        episodeTransactions,
+        priorEpisodeAdvancePaise,
+        priorEpisodeDuePaise,
+      } = slice;
       const existingPending = await prisma.invoiceJob.findFirst({
         where: {
           statement: {
@@ -1283,6 +1292,7 @@ export async function createSinglePatientStatementJobInDb(
         isFinalSettlement: false,
         episode: toStatementEpisodeSnapshot(episode),
         priorEpisodeAdvancePaise,
+        priorEpisodeDuePaise,
         patient,
         period: clampedPeriod,
         transactions: episodeTransactions,
@@ -1349,11 +1359,7 @@ export async function createSinglePatientStatementJobInDb(
             : '9999-12-31';
           return epAdm <= periodEndRawIso && periodStartRawIso <= epDis;
         });
-        return (
-          overlapping.find((ep) => ep.id === patient.currentEpisodeId) ??
-          overlapping[overlapping.length - 1] ??
-          null
-        );
+        return overlapping[overlapping.length - 1] ?? null;
       })();
 
   const baseEffectivePeriod: ResolvedStatementPeriod =
@@ -1393,17 +1399,11 @@ export async function createSinglePatientStatementJobInDb(
       allEpisodes,
     );
     transactions = partitioned.episodeTransactions;
-    if (isFinalSettlement) {
-      const carry = computePriorEpisodeCarryOverPaise(
-        partitioned.priorEpisodeTransactions,
-      );
-      priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
-      priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
-    } else {
-      priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
-        partitioned.priorEpisodeTransactions,
-      );
-    }
+    const carry = computePriorEpisodeCarryOverPaise(
+      partitioned.priorEpisodeTransactions,
+    );
+    priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+    priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
   } else if (isFinalSettlement && isReadmittedPatient) {
     const priorRows = rawTransactions.filter(
       (tx) => tx.transactionDate.getTime() < currentEpisodeStart.getTime(),
@@ -1422,7 +1422,9 @@ export async function createSinglePatientStatementJobInDb(
       const priorRows = rawTransactions.filter(
         (tx) => tx.transactionDate.getTime() < cutoff.currentAdmissionStart.getTime(),
       );
-      priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(priorRows);
+      const carry = computePriorEpisodeCarryOverPaise(priorRows);
+      priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+      priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
     }
     transactions = filterTransactionsForStatement(
       rawTransactions,

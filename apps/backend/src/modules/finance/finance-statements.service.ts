@@ -32,7 +32,6 @@ import type {
 } from './dto/finance-statements.dto.js';
 import {
   calculatePatientStatementSnapshot,
-  computePriorEpisodeAdvancePaise,
   computePriorEpisodeCarryOverPaise,
 } from './financial-statement-calculator.util.js';
 import { GithubActionsDispatchService } from './github-actions-dispatch.service.js';
@@ -770,17 +769,11 @@ export class FinanceStatementsService {
         allEpisodes.length > 0 ? allEpisodes : [targetEpisode],
       );
       transactions = partitioned.episodeTransactions;
-      if (statement.isFinalSettlement) {
-        const carry = computePriorEpisodeCarryOverPaise(
-          partitioned.priorEpisodeTransactions,
-        );
-        priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
-        priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
-      } else {
-        priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
-          partitioned.priorEpisodeTransactions,
-        );
-      }
+      const carry = computePriorEpisodeCarryOverPaise(
+        partitioned.priorEpisodeTransactions,
+      );
+      priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+      priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
     } else if (statement.isFinalSettlement && activeAdmission) {
       const prevPeriods = normalizePreviousTreatmentPeriods(
         activeAdmission.previousTreatmentPeriods,
@@ -804,6 +797,21 @@ export class FinanceStatementsService {
         transactions = rawTransactions;
       }
     } else if (activeAdmission) {
+      const cutoff = resolveSameMonthReadmissionCutoff(activeAdmission);
+      if (
+        cutoff &&
+        formatIstYyyyMmDd(statement.periodEnd) >= cutoff.currentAdmissionIso
+      ) {
+        const carry = computePriorEpisodeCarryOverPaise(
+          rawTransactions.filter(
+            (tx) =>
+              tx.transactionDate.getTime() <
+              cutoff.currentAdmissionStart.getTime(),
+          ),
+        );
+        priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+        priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
+      }
       transactions = filterTransactionsForStatement(
         rawTransactions,
         activeAdmission,
@@ -1056,6 +1064,7 @@ export class FinanceStatementsService {
           isFinalSettlement: false,
           episode: epSnap,
           priorEpisodeAdvancePaise: slice.priorEpisodeAdvancePaise,
+          priorEpisodeDuePaise: slice.priorEpisodeDuePaise,
           patient,
           period: slice.clampedPeriod,
           transactions: slice.episodeTransactions,
@@ -1089,9 +1098,7 @@ export class FinanceStatementsService {
       const isCurrentEpisodeOnlyPreview =
         input.preset === 'discharge_final' || input.preset === 'overall';
       const targetEpisode = isCurrentEpisodeOnlyPreview
-        ? (allEpisodes.find((ep) => ep.id === patient.currentEpisodeId) ??
-          allEpisodes[allEpisodes.length - 1] ??
-          null)
+        ? (allEpisodes[allEpisodes.length - 1] ?? null)
         : (() => {
               const pStart = formatIstYyyyMmDd(period.periodStart);
               const pEnd = formatIstYyyyMmDd(period.periodEnd);
@@ -1102,11 +1109,7 @@ export class FinanceStatementsService {
                   : '9999-12-31';
                 return ea <= pEnd && pStart <= ed;
               });
-              return (
-                overlapping.find((ep) => ep.id === patient.currentEpisodeId) ??
-                overlapping[overlapping.length - 1] ??
-                null
-              );
+              return overlapping[overlapping.length - 1] ?? null;
             })();
 
       const effectivePreviewPeriod =
@@ -1124,6 +1127,7 @@ export class FinanceStatementsService {
 
       let transactions: typeof rawTransactions;
       let priorEpisodeAdvancePaise = 0n;
+      let priorEpisodeDuePaise = 0n;
       if (targetEpisode) {
         const partitioned = partitionTransactionsForEpisode(
           rawTransactions,
@@ -1131,15 +1135,19 @@ export class FinanceStatementsService {
           allEpisodes,
         );
         transactions = partitioned.episodeTransactions;
-        priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
+        const carry = computePriorEpisodeCarryOverPaise(
           partitioned.priorEpisodeTransactions,
         );
+        priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+        priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
       } else if (input.preset === 'discharge_final' && isReadmittedPreview) {
-        priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
+        const carry = computePriorEpisodeCarryOverPaise(
           rawTransactions.filter(
             (tx) => tx.transactionDate.getTime() < previewEpisodeStart.getTime(),
           ),
         );
+        priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+        priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
         transactions = rawTransactions.filter(
           (tx) => tx.transactionDate.getTime() >= previewEpisodeStart.getTime(),
         );
@@ -1152,13 +1160,15 @@ export class FinanceStatementsService {
           formatIstYyyyMmDd(effectivePreviewPeriod.periodEnd) >=
             cutoff.currentAdmissionIso
         ) {
-          priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
+          const carry = computePriorEpisodeCarryOverPaise(
             rawTransactions.filter(
               (tx) =>
                 tx.transactionDate.getTime() <
                 cutoff.currentAdmissionStart.getTime(),
             ),
           );
+          priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+          priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
         }
         transactions = filterTransactionsForStatement(
           rawTransactions,
@@ -1177,6 +1187,7 @@ export class FinanceStatementsService {
         isFinalSettlement: input.preset === 'discharge_final',
         episode: epSnap,
         priorEpisodeAdvancePaise,
+        priorEpisodeDuePaise,
         patient,
         period: effectivePreviewPeriod,
         transactions,

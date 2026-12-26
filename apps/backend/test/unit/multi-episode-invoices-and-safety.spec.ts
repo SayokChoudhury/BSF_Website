@@ -524,4 +524,372 @@ describe('Multi-Episode Invoice & Regression Safety Fixes', () => {
 
     expect(updateMock).toHaveBeenCalledTimes(1);
   });
+
+  it('Q6: ensureMonthlyBatchInDb carries forward EP1 PENDING due into EP2 on both initial issue AND reissueExisting=true', async () => {
+    const capturedSnapshots: Array<{
+      statementNumber: string;
+      versionNumber: number;
+      totals: {
+        priorEpisodeDuePaise?: string;
+        openingBalancePaise: string;
+        previousOutstandingPaise: string;
+        closingBalancePaise: string;
+        outstandingAmountPaise: string;
+      };
+    }> = [];
+
+    const basePatient = {
+      patientName: 'Carry Monthly Pt',
+      patientId: 'BSF-PAT-2026-0810',
+      patientAccountId: 'acct-cm',
+      currentEpisodeId: 'ep-1', // intentionally stale
+      admissionDate: new Date('2026-08-20T00:00:00Z'),
+      admissionStatus: 'Active',
+      assignedRoomBedNo: '105',
+      dischargeDate: null,
+      lastSettledCutoffAt: null,
+      previousTreatmentPeriods: [],
+      createdAt: new Date('2026-08-20T00:00:00Z'),
+      guardianEmail: 'g@example.com',
+    };
+    const episodes = [
+      {
+        id: 'ep-1',
+        episodeSequence: 1,
+        admissionDate: new Date('2026-08-01T00:00:00Z'),
+        dischargeDate: new Date('2026-08-10T00:00:00Z'),
+      },
+      {
+        id: 'ep-2',
+        episodeSequence: 2,
+        admissionDate: new Date('2026-08-20T00:00:00Z'),
+        dischargeDate: null,
+      },
+    ];
+    const txs = [
+      {
+        id: 'tx-1-due',
+        episodeId: 'ep-1',
+        transactionType: 'BILL',
+        transactionAmountInr: '6000.00',
+        status: 'PENDING',
+        transactionDate: new Date('2026-08-05T05:00:00Z'),
+        transactionReason: 'Ep1 Pending Bill',
+        category: 'TREATMENT_FEE',
+        paymentMethod: null,
+        referenceNo: null,
+        createdAt: new Date('2026-08-05T05:00:00Z'),
+      },
+      {
+        id: 'tx-2-pay',
+        episodeId: 'ep-2',
+        transactionType: 'PAYMENT',
+        transactionAmountInr: '4000.00',
+        status: 'COMPLETED',
+        transactionDate: new Date('2026-08-22T05:00:00Z'),
+        transactionReason: 'Ep2 Partial Payment',
+        category: 'TREATMENT_FEE',
+        paymentMethod: 'UPI',
+        referenceNo: null,
+        createdAt: new Date('2026-08-22T05:00:00Z'),
+      },
+    ];
+
+    const prismaInitial = {
+      invoiceBatch: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({
+          id: 'batch-aug',
+          status: StatementBatchStatus.PENDING,
+          totalPatients: 0,
+        }),
+        update: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
+          id: 'batch-aug',
+          ...data,
+        })),
+      },
+      patientAdmission: { findMany: vi.fn().mockResolvedValue([basePatient]) },
+      admissionEpisode: { findMany: vi.fn().mockResolvedValue(episodes) },
+      patientFinancialTransaction: { findMany: vi.fn().mockResolvedValue(txs) },
+      patientStatement: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockImplementation(({ data }: { data: { statementNumber: string } }) => ({
+          id: `stmt-${capturedSnapshots.length + 1}`,
+          statementNumber: data.statementNumber,
+        })),
+      },
+      patientStatementVersion: {
+        create: vi.fn().mockImplementation(({ data }: { data: { snapshotPayloadJson: (typeof capturedSnapshots)[number] } }) => {
+          capturedSnapshots.push(data.snapshotPayloadJson);
+          return { id: `ver-${capturedSnapshots.length}` };
+        }),
+      },
+      invoiceJob: { create: vi.fn().mockResolvedValue({ id: 'job-1' }), count: vi.fn().mockResolvedValue(2) },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prismaInitial)),
+    };
+
+    const initialRes = await ensureMonthlyBatchInDb(prismaInitial as never, {
+      billingYearMonth: '2026-08',
+    });
+    expect(initialRes.newlyQueuedJobs).toBe(2);
+    expect(capturedSnapshots).toHaveLength(2);
+    // EP1 has no prior due
+    expect(capturedSnapshots[0].totals.priorEpisodeDuePaise).toBeUndefined();
+    expect(capturedSnapshots[0].totals.closingBalancePaise).toBe('-600000');
+    // EP2 carries EP1's ₹6,000 pending due and applies ₹4,000 payment -> -₹2,000 closing
+    expect(capturedSnapshots[1].totals.priorEpisodeDuePaise).toBe('600000');
+    expect(capturedSnapshots[1].totals.openingBalancePaise).toBe('-600000');
+    expect(capturedSnapshots[1].totals.previousOutstandingPaise).toBe('600000');
+    expect(capturedSnapshots[1].totals.closingBalancePaise).toBe('-200000');
+    expect(capturedSnapshots[1].totals.outstandingAmountPaise).toBe('200000');
+
+    // Now simulate reissueExisting=true -> v2 of EP2 MUST STILL carry forward priorEpisodeDuePaise!
+    const reissuedSnapshots: typeof capturedSnapshots = [];
+    const prismaReissue = {
+      invoiceBatch: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({
+          id: 'batch-aug-2',
+          status: StatementBatchStatus.PENDING,
+          totalPatients: 0,
+        }),
+        update: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
+          id: 'batch-aug-2',
+          ...data,
+        })),
+      },
+      patientAdmission: { findMany: vi.fn().mockResolvedValue([basePatient]) },
+      admissionEpisode: { findMany: vi.fn().mockResolvedValue(episodes) },
+      patientFinancialTransaction: { findMany: vi.fn().mockResolvedValue(txs) },
+      patientStatement: {
+        findUnique: vi.fn().mockImplementation(({ where }: { where: { idempotencyKey: string } }) => ({
+          id: where.idempotencyKey.endsWith(':EP1') ? 'stmt-ep1' : 'stmt-ep2',
+          statementNumber: where.idempotencyKey.endsWith(':EP1') ? 'STMT-EP1' : 'STMT-EP2',
+          episodeId: where.idempotencyKey.endsWith(':EP1') ? 'ep-1' : 'ep-2',
+          currentVersion: 1,
+          versions: [{ versionNumber: 1, artifactStatus: StatementArtifactStatus.READY }],
+          invoiceJobs: [],
+        })),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      patientStatementVersion: {
+        create: vi.fn().mockImplementation(({ data }: { data: { snapshotPayloadJson: (typeof capturedSnapshots)[number] } }) => {
+          reissuedSnapshots.push(data.snapshotPayloadJson);
+          return { id: `ver-r-${reissuedSnapshots.length}` };
+        }),
+      },
+      invoiceJob: { create: vi.fn().mockResolvedValue({ id: 'job-r' }), count: vi.fn().mockResolvedValue(2) },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prismaReissue)),
+    };
+
+    const reissueRes = await ensureMonthlyBatchInDb(prismaReissue as never, {
+      billingYearMonth: '2026-08',
+      reissueExisting: true,
+    });
+    expect(reissueRes.reissuedExistingStatements).toBe(2);
+    expect(reissuedSnapshots[1].versionNumber).toBe(2);
+    expect(reissuedSnapshots[1].totals.priorEpisodeDuePaise).toBe('600000');
+    expect(reissuedSnapshots[1].totals.openingBalancePaise).toBe('-600000');
+    expect(reissuedSnapshots[1].totals.closingBalancePaise).toBe('-200000');
+  });
+
+  it('Q7: ensureMonthlyBatchInDb includes active EP2 with zero EP2 tx when prior EP1 has unpaid due', async () => {
+    let ep2Snap: { totals: { priorEpisodeDuePaise?: string; closingBalancePaise: string } } | null = null;
+    const prisma = {
+      invoiceBatch: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({
+          id: 'batch-sep',
+          status: StatementBatchStatus.PENDING,
+          totalPatients: 0,
+        }),
+        update: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
+          id: 'batch-sep',
+          ...data,
+        })),
+      },
+      patientAdmission: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            patientName: 'Carry Only Pt',
+            patientId: 'BSF-PAT-2026-0811',
+            patientAccountId: 'acct-co',
+            currentEpisodeId: 'ep-1', // intentionally stale
+            admissionDate: new Date('2026-09-01T00:00:00Z'),
+            admissionStatus: 'Active',
+            assignedRoomBedNo: '106',
+            dischargeDate: null,
+            lastSettledCutoffAt: null,
+            previousTreatmentPeriods: [],
+            createdAt: new Date('2026-09-01T00:00:00Z'),
+            guardianEmail: 'g@example.com',
+          },
+        ]),
+      },
+      admissionEpisode: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'ep-1',
+            episodeSequence: 1,
+            admissionDate: new Date('2026-07-01T00:00:00Z'),
+            dischargeDate: new Date('2026-07-15T00:00:00Z'),
+          },
+          {
+            id: 'ep-2',
+            episodeSequence: 2,
+            admissionDate: new Date('2026-09-01T00:00:00Z'),
+            dischargeDate: null,
+          },
+        ]),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-july-due',
+            episodeId: 'ep-1',
+            transactionType: 'BILL',
+            transactionAmountInr: '6000.00',
+            status: 'PENDING',
+            transactionDate: new Date('2026-07-05T05:00:00Z'),
+            transactionReason: 'July Unpaid',
+            category: 'TREATMENT_FEE',
+            paymentMethod: null,
+            referenceNo: null,
+            createdAt: new Date('2026-07-05T05:00:00Z'),
+          },
+        ]),
+      },
+      patientStatement: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'stmt-sep-ep2', statementNumber: 'STMT-SEP-EP2' }),
+      },
+      patientStatementVersion: {
+        create: vi.fn().mockImplementation(({ data }: { data: { snapshotPayloadJson: typeof ep2Snap } }) => {
+          ep2Snap = data.snapshotPayloadJson;
+          return { id: 'ver-sep-ep2' };
+        }),
+      },
+      invoiceJob: { create: vi.fn().mockResolvedValue({ id: 'job-sep' }), count: vi.fn().mockResolvedValue(1) },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+
+    const res = await ensureMonthlyBatchInDb(prisma as never, {
+      billingYearMonth: '2026-09',
+    });
+    expect(res.newlyQueuedJobs).toBe(1);
+    expect(ep2Snap?.totals.priorEpisodeDuePaise).toBe('600000');
+    expect(ep2Snap?.totals.closingBalancePaise).toBe('-600000');
+  });
+
+  it('Q8: regenerateStatement legacy fallback (no episodeId) carries forward prior same-month readmission due', async () => {
+    let savedSnapshot: {
+      totals: {
+        priorEpisodeDuePaise?: string;
+        openingBalancePaise: string;
+        closingBalancePaise: string;
+      };
+      expenseEntries: Array<{ id: string }>;
+      receivedEntries: Array<{ id: string }>;
+    } | null = null;
+
+    const prisma = {
+      patientStatement: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'stmt-legacy',
+          statementNumber: 'BSF-STMT-LEG-1',
+          currentVersion: 1,
+          episodeId: null,
+          episode: null,
+          patientAccountId: null,
+          isFinalSettlement: false,
+          billingYearMonth: '2026-08',
+          periodStart: new Date('2026-08-01T00:00:00.000Z'),
+          periodEnd: new Date('2026-08-31T18:29:59.999Z'),
+          patient: {
+            patientName: 'Legacy SameMonth',
+            patientId: 'BSF-PAT-2026-0812',
+            admissionDate: new Date('2026-08-20T00:00:00.000Z'),
+            admissionStatus: 'Active',
+            assignedRoomBedNo: '108',
+            dischargeDate: null,
+          },
+          versions: [{ versionNumber: 1, artifactStatus: StatementArtifactStatus.READY }],
+          invoiceJobs: [],
+        }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          patientAccountId: null,
+          currentEpisodeId: null,
+          admissionDate: new Date('2026-08-20T00:00:00.000Z'),
+          admissionStatus: 'Active',
+          previousTreatmentPeriods: [
+            { admissionDate: '2026-08-01', dischargeDate: '2026-08-10' },
+          ],
+          createdAt: new Date('2026-08-20T00:00:00.000Z'),
+        }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-prev-due',
+            transactionType: 'BILL',
+            category: 'TREATMENT_FEE',
+            transactionAmountInr: '7000.00',
+            transactionDate: new Date('2026-08-05T05:00:00.000Z'),
+            transactionReason: 'Old Stay Due',
+            paymentMethod: null,
+            referenceNo: null,
+            status: 'PENDING',
+            createdAt: new Date('2026-08-05T05:00:00.000Z'),
+          },
+          {
+            id: 'tx-cur-pay',
+            transactionType: 'PAYMENT',
+            category: 'TREATMENT_FEE',
+            transactionAmountInr: '5000.00',
+            transactionDate: new Date('2026-08-22T05:00:00.000Z'),
+            transactionReason: 'New Stay Payment',
+            paymentMethod: 'UPI',
+            referenceNo: null,
+            status: 'COMPLETED',
+            createdAt: new Date('2026-08-22T05:00:00.000Z'),
+          },
+        ]),
+      },
+      invoiceBatch: { create: vi.fn().mockResolvedValue({ id: 'batch-leg-r' }) },
+      patientStatementVersion: {
+        create: vi.fn().mockImplementation(({ data }: { data: { snapshotPayloadJson: typeof savedSnapshot; versionNumber: number } }) => {
+          savedSnapshot = data.snapshotPayloadJson;
+          return { id: 'ver-leg-2', versionNumber: data.versionNumber };
+        }),
+      },
+      invoiceJob: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'job-leg-2' }),
+      },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+
+    const svc = new FinanceStatementsService(
+      prisma as never,
+      {} as never,
+      { record: vi.fn() } as never,
+      { dispatchStatementWorker: vi.fn() } as never,
+    );
+
+    const res = await svc.regenerateStatement(
+      'stmt-legacy',
+      { reason: 'Carry-over parity check', dispatchWorker: false },
+      ACTOR,
+      CLIENT,
+    );
+    expect(res.versionNumber).toBe(2);
+    expect(savedSnapshot?.totals.priorEpisodeDuePaise).toBe('700000');
+    expect(savedSnapshot?.totals.openingBalancePaise).toBe('-700000');
+    expect(savedSnapshot?.totals.closingBalancePaise).toBe('-200000');
+    expect(savedSnapshot?.expenseEntries).toHaveLength(0);
+    expect(savedSnapshot?.receivedEntries.map((r) => r.id)).toEqual(['tx-cur-pay']);
+  });
 });
