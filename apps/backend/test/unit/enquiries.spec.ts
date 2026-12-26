@@ -15,10 +15,12 @@ import { createEnquirySchema } from '../../src/modules/enquiries/dto/create-enqu
 import { buildEnquiriesXlsxWorkbook } from '../../src/modules/enquiries/enquiries-xlsx-export.util.js';
 import {
   computeRetentionExpiry,
+  DEFAULT_ENQUIRY_MAX_TERMINAL_ROWS,
   EnquiriesService,
   escapeCsvCell,
   extractReferenceSequence,
   formatEnquiryReferenceCode,
+  resolveEnquiryMaxTerminalRows,
 } from '../../src/modules/enquiries/enquiries.service.js';
 
 describe('Enquiry DTO Validation & Helpers', () => {
@@ -344,5 +346,234 @@ describe('EnquiriesService', () => {
     ).rejects.toThrow(ServiceUnavailableException);
     expect(createTx).not.toHaveBeenCalled();
     expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('resolves ENQUIRY_MAX_RESOLVED_ROWS safely with default 500', () => {
+    expect(DEFAULT_ENQUIRY_MAX_TERMINAL_ROWS).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows(undefined)).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows('')).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows('abc')).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows('9')).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows('50001')).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows('12.5')).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows('10')).toBe(10);
+    expect(resolveEnquiryMaxTerminalRows('500')).toBe(500);
+    expect(resolveEnquiryMaxTerminalRows(' 1500 ')).toBe(1500);
+  });
+
+  it('runs in-place FIFO cap for RESOLVED and CLOSED rows on public enquiry submission and stays non-fatal on DB errors', async () => {
+    const prevEnv = process.env.ENQUIRY_MAX_RESOLVED_ROWS;
+    delete process.env.ENQUIRY_MAX_RESOLVED_ROWS;
+    try {
+      const executeRaw = vi.fn().mockResolvedValue(1);
+      const tx = {
+        enquiry: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ referenceCode: 'BSF-2026-000010' }),
+          create: vi.fn().mockResolvedValue({
+            referenceCode: 'BSF-2026-000011',
+            createdAt: new Date('2026-12-01T10:00:00.000Z'),
+          }),
+        },
+      };
+      const prisma = {
+        $transaction: vi.fn(async (cb: (client: typeof tx) => unknown) =>
+          cb(tx),
+        ),
+        $executeRaw: executeRaw,
+      } as unknown as PrismaService;
+      const service = new EnquiriesService(
+        prisma,
+        { sendNewEnquiryAlert: vi.fn().mockResolvedValue(true) } as unknown as MailerService,
+        { record: vi.fn() } as unknown as AuditLogsService,
+      );
+
+      await service.submitPublicEnquiry({
+        enquirerName: 'Cap Test',
+        relationship: 'Self',
+        phone: '+919876543210',
+        preferredContactMethod: ContactMethod.PHONE,
+        category: EnquiryCategory.GENERAL,
+        message: 'Testing in-place FIFO pruning invocation.',
+        consentGiven: true,
+        website: '',
+      });
+
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+      const [strings, offsetValue] = executeRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        number,
+      ];
+      const sql = strings.join('?');
+      expect(sql).toContain(`DELETE FROM "enquiries"`);
+      expect(sql).toContain(`WHERE "status" IN ('RESOLVED', 'CLOSED')`);
+      expect(sql).toContain(`ORDER BY "created_at" DESC, "id" DESC`);
+      expect(offsetValue).toBe(500);
+
+      // Verify non-fatal behavior when prune query fails
+      process.env.ENQUIRY_MAX_RESOLVED_ROWS = '25';
+      executeRaw.mockRejectedValueOnce(new Error('transient db lock'));
+      const receipt = await service.submitPublicEnquiry({
+        enquirerName: 'Cap Non-Fatal Test',
+        relationship: 'Self',
+        phone: '+919876543210',
+        preferredContactMethod: ContactMethod.PHONE,
+        category: EnquiryCategory.GENERAL,
+        message: 'Submission must succeed even if prune fails.',
+        consentGiven: true,
+        website: '',
+      });
+      expect(receipt.referenceCode).toBe('BSF-2026-000011');
+      const [, customOffset] = executeRaw.mock.calls[1] as [
+        TemplateStringsArray,
+        number,
+      ];
+      expect(customOffset).toBe(25);
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.ENQUIRY_MAX_RESOLVED_ROWS;
+      } else {
+        process.env.ENQUIRY_MAX_RESOLVED_ROWS = prevEnv;
+      }
+    }
+  });
+
+  it('triggers FIFO cap on updateAdminEnquiry and addFollowUp only when transitioning into RESOLVED or CLOSED', async () => {
+    const actor = {
+      id: 'admin-1',
+      email: 'admin@bsf.local',
+      fullName: 'Admin',
+      lastLoginAt: null,
+      roles: ['ADMIN'],
+      permissions: ['enquiry:update'],
+    };
+    const clientInfo = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+    const executeRaw = vi.fn().mockResolvedValue(1);
+    const makeRow = (status: EnquiryStatus) => ({
+      id: 'enq-cap-1',
+      referenceCode: 'BSF-2026-000050',
+      enquirerName: 'Status Transition Test',
+      relationship: 'Brother',
+      phone: '+919876543211',
+      email: null,
+      preferredContactMethod: ContactMethod.PHONE,
+      category: EnquiryCategory.ADMISSION,
+      status,
+      message: 'Testing terminal transition pruning.',
+      assignedToId: null,
+      assignedTo: null,
+      _count: { followUps: 0 },
+      followUps: [],
+      sourcePage: '/enquire',
+      consentGiven: true,
+      consentAt: new Date('2026-12-01T05:00:00.000Z'),
+      retentionExpiresAt: null,
+      createdAt: new Date('2026-12-01T05:00:00.000Z'),
+      updatedAt: new Date('2026-12-01T06:00:00.000Z'),
+    });
+
+    const txFindFirst = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'enq-cap-1',
+        referenceCode: 'BSF-2026-000050',
+        status: EnquiryStatus.CONTACTED,
+      })
+      .mockResolvedValueOnce({
+        id: 'enq-cap-1',
+        referenceCode: 'BSF-2026-000050',
+        status: EnquiryStatus.RESOLVED,
+      });
+
+    const prisma = {
+      enquiry: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce({
+            id: 'enq-cap-1',
+            referenceCode: 'BSF-2026-000050',
+            status: EnquiryStatus.NEW,
+            assignedToId: null,
+          })
+          .mockResolvedValueOnce({
+            id: 'enq-cap-1',
+            referenceCode: 'BSF-2026-000050',
+            status: EnquiryStatus.IN_PROGRESS,
+            assignedToId: null,
+          }),
+        update: vi
+          .fn()
+          .mockResolvedValueOnce(makeRow(EnquiryStatus.IN_PROGRESS))
+          .mockResolvedValueOnce(makeRow(EnquiryStatus.CLOSED)),
+      },
+      $executeRaw: executeRaw,
+      $transaction: vi.fn(async (cb: (tx: unknown) => unknown) =>
+        cb({
+          enquiry: {
+            findFirst: txFindFirst,
+            update: vi.fn().mockResolvedValue({}),
+          },
+          enquiryFollowUp: {
+            create: vi.fn().mockResolvedValue({
+              id: 'fu-1',
+              enquiryId: 'enq-cap-1',
+              note: 'Follow-up note',
+              previousStatus: EnquiryStatus.CONTACTED,
+              newStatus: EnquiryStatus.RESOLVED,
+              followUpDate: null,
+              createdAt: new Date('2026-12-01T06:00:00.000Z'),
+              author: {
+                id: actor.id,
+                email: actor.email,
+                fullName: actor.fullName,
+              },
+            }),
+          },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new EnquiriesService(
+      prisma,
+      { sendEnquiryAssignedEmail: vi.fn() } as unknown as MailerService,
+      { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+    );
+
+    // Active -> Active: no prune
+    await service.updateAdminEnquiry(
+      'enq-cap-1',
+      { status: EnquiryStatus.IN_PROGRESS },
+      actor,
+      clientInfo,
+    );
+    expect(executeRaw).not.toHaveBeenCalled();
+
+    // Active -> CLOSED: prune fires
+    await service.updateAdminEnquiry(
+      'enq-cap-1',
+      { status: EnquiryStatus.CLOSED },
+      actor,
+      clientInfo,
+    );
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+
+    // Follow-up Active -> RESOLVED: prune fires
+    await service.addFollowUp(
+      'enq-cap-1',
+      { note: 'Resolved via phone call', newStatus: EnquiryStatus.RESOLVED },
+      actor,
+      clientInfo,
+    );
+    expect(executeRaw).toHaveBeenCalledTimes(2);
+
+    // Follow-up RESOLVED -> CLOSED (already terminal): no extra prune needed
+    await service.addFollowUp(
+      'enq-cap-1',
+      { note: 'Closing already resolved ticket', newStatus: EnquiryStatus.CLOSED },
+      actor,
+      clientInfo,
+    );
+    expect(executeRaw).toHaveBeenCalledTimes(2);
   });
 });

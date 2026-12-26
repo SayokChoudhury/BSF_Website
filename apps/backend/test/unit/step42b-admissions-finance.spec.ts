@@ -1104,12 +1104,12 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
     };
   }
 
-  it('auto-generates a new patientId above archived, profile, episode, and operation history IDs using numeric max', async () => {
+  it('auto-generates the lowest unused patientId sequence without jumping past high manual or archived outliers', async () => {
     const { prisma, createMock } = makePrismaMock({
-      activeRows: [],
-      profileRows: [{ patientName: 'Archived A', patientId: 'BSF-PAT-2025-0005' }],
-      episodeRows: [{ patientName: 'Archived B', patientId: 'BSF-PAT-2025-0009' }],
-      archiveRows: [{ patientName: 'Archived C', patientId: 'BSF-PAT-2025-9999' }],
+      activeRows: [{ patientName: 'Sequential One', patientId: 'BSF-PAT-2025-0001' }],
+      profileRows: [{ patientName: 'Archived A', patientId: 'BSF-PAT-2025-0002' }],
+      episodeRows: [{ patientName: 'Archived B', patientId: 'BSF-PAT-2025-0003' }],
+      archiveRows: [{ patientName: 'Archived C', patientId: 'BSF-PAT-2025-9901' }],
       operationRows: [{ patientId: 'BSF-PAT-2025-10000' }],
     });
     const service = new AdmissionsService(
@@ -1130,11 +1130,11 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
       clientInfo,
     );
 
-    expect(created.patientId).toBe('BSF-PAT-2025-10001');
+    expect(created.patientId).toBe('BSF-PAT-2025-0004');
     expect(createMock).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          patientId: 'BSF-PAT-2025-10001',
+          patientId: 'BSF-PAT-2025-0004',
           patientName: 'New Released Patient',
         }),
       }),

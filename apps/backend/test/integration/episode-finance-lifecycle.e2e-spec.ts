@@ -796,6 +796,7 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
     ).rejects.toThrow(/permanently retired/i);
 
     // 7. Auto-generating next Patient ID for 2026 MUST skip retired sequence 9795
+    // AND must NOT jump past high manual outliers (e.g. 9701/9702/9795).
     const autoRes = await request(app.getHttpServer())
       .post('/api/v1/admin/admissions')
       .set('Origin', trustedOrigin)
@@ -807,10 +808,16 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
         admissionStatus: 'Admitted',
       })
       .expect(201);
-    const autoParsed = parsePatientIdYearSeq(String(autoRes.body.data.patientId));
+    const autoId = String(autoRes.body.data.patientId);
+    const autoParsed = parsePatientIdYearSeq(autoId);
     expect(autoParsed).not.toBeNull();
     expect(autoParsed!.year).toBe(2026);
-    expect(autoParsed!.seq).toBeGreaterThan(9795);
+    expect(autoParsed!.seq).not.toBe(9795);
+    expect(autoParsed!.seq).toBeLessThan(9700);
+    const autoRetiredHit = await prisma.retiredPatientId.findUnique({
+      where: { patientIdHash: hashPatientId(autoId) },
+    });
+    expect(autoRetiredHit).toBeNull();
   });
 
   it('carries over prior-episode PENDING due into Final Discharge Settlement (compact top strip) and current-episode Excel export', async () => {

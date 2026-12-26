@@ -997,7 +997,11 @@ export class FinanceService {
     const duesOnly = options?.duesOnly === true;
     const rowsToSend = duesOnly
       ? overview.allPatientsForReport.filter((r) => r.outstandingInr > 0)
-      : overview.allPatientsForReport;
+      : overview.allPatientsForReport.filter(
+          (r) =>
+            r.admissionStatus.trim().toLowerCase() !== 'discharged' ||
+            r.balanceState !== 'SETTLED',
+        );
 
     const nowIst = new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata',
@@ -1025,6 +1029,8 @@ export class FinanceService {
             overview.summary.dischargedOutstandingCount,
           dischargedOutstandingTotalInr:
             overview.summary.dischargedOutstandingTotalInr,
+          dischargedAdvanceCount: overview.summary.dischargedAdvanceCount,
+          dischargedAdvanceTotalInr: overview.summary.dischargedAdvanceTotalInr,
           totalOutstandingCount: overview.summary.totalOutstandingCount,
           totalOutstandingInr: overview.summary.totalOutstandingInr,
         },

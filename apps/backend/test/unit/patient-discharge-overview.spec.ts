@@ -713,7 +713,24 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     expect(emailRes.sent).toBe(true);
     expect(emailRes.recipients).toEqual(['owner@bsf.local']);
     expect(mailerSendMock).toHaveBeenCalledTimes(1);
-    expect(mailerSendMock.mock.calls[0]?.[0].rows).toHaveLength(5);
+    const emailedPayload = mailerSendMock.mock.calls[0]?.[0];
+    expect(emailedPayload.rows).toHaveLength(4);
+    expect(
+      emailedPayload.rows.some(
+        (r: { patientName: string }) =>
+          r.patientName === 'Patient Discharged Advance',
+      ),
+    ).toBe(true);
+    expect(
+      emailedPayload.rows.some(
+        (r: { patientName: string }) =>
+          r.patientName === 'Patient Discharged Clean',
+      ),
+    ).toBe(false);
+    expect(emailedPayload.summary).toMatchObject({
+      dischargedAdvanceCount: 1,
+      dischargedAdvanceTotalInr: 1500,
+    });
 
     const duesOnlyRes = await service.emailSuperAdminFinanceOverview(
       actor,

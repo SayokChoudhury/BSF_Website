@@ -37,6 +37,7 @@ import {
   formatPatientId,
   hashPatientId,
   parsePatientIdYearSeq,
+  pickNextAvailablePatientSequence,
 } from './patient-id.util.js';
 import {
   buildAdmissionDocxDocument,
@@ -102,10 +103,6 @@ function isUniqueConstraintError(error: unknown): boolean {
     }
   }
   return false;
-}
-
-function extractPatientSequence(patientId: string): number {
-  return parsePatientIdYearSeq(patientId)?.seq ?? 0;
 }
 
 function sanitizeFilenamePart(
@@ -1994,26 +1991,33 @@ export class AdmissionsService {
               })
           : undefined,
       ),
-      typeof this.prisma.retiredPatientId?.findFirst === 'function'
+      typeof this.prisma.retiredPatientId?.findMany === 'function'
         ? this.prisma.retiredPatientId
-            .findFirst({
+            .findMany({
               where: { idYear: year, idSeq: { not: null } },
-              orderBy: { idSeq: 'desc' },
               select: { idSeq: true },
             })
-            .then((row) => {
-              if (row?.idSeq && row.idSeq > 0) {
-                candidates.push(formatPatientId(year, row.idSeq));
+            .then((rows) => {
+              for (const row of rows) {
+                if (row.idSeq && row.idSeq > 0) {
+                  candidates.push(formatPatientId(year, row.idSeq));
+                }
               }
             })
-        : Promise.resolve(),
+        : typeof this.prisma.retiredPatientId?.findFirst === 'function'
+          ? this.prisma.retiredPatientId
+              .findFirst({
+                where: { idYear: year, idSeq: { not: null } },
+                orderBy: { idSeq: 'desc' },
+                select: { idSeq: true },
+              })
+              .then((row) => {
+                if (row?.idSeq && row.idSeq > 0) {
+                  candidates.push(formatPatientId(year, row.idSeq));
+                }
+              })
+          : Promise.resolve(),
     ]);
-
-    let maxSeq = 0;
-    for (const id of candidates) {
-      const seq = extractPatientSequence(id);
-      if (seq > maxSeq) maxSeq = seq;
-    }
 
     // Backwards-compatible fallback for lightweight unit test mocks that only stub findFirst.
     if (
@@ -2026,9 +2030,20 @@ export class AdmissionsService {
         orderBy: { patientId: 'desc' },
         select: { patientId: true },
       });
-      if (latest) maxSeq = extractPatientSequence(latest.patientId);
+      if (latest) candidates.push(latest.patientId);
     }
 
-    return formatPatientId(year, maxSeq + 1 + offset);
+    const takenSeqs = new Set<number>();
+    for (const id of candidates) {
+      const parsed = parsePatientIdYearSeq(id);
+      if (parsed && parsed.year === year && parsed.seq > 0) {
+        takenSeqs.add(parsed.seq);
+      }
+    }
+
+    return formatPatientId(
+      year,
+      pickNextAvailablePatientSequence(takenSeqs, offset),
+    );
   }
 }

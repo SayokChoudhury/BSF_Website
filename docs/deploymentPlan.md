@@ -1395,6 +1395,48 @@ Complete all 4 checks before declaring the outage resolved:
 
 ---
 
+### 6.5 Website ON / OFF (Maintenance Mode) — Behaviour & All Use-Cases
+
+This section explains **exactly** how the **`Website ON / OFF`** toggle (`/admin/settings` → **`Website ON / OFF`**) behaves in every normal and failure scenario so there are zero surprises.
+
+> **Key Rule:** There are **two completely separate** maintenance screens — never confuse them:
+> 1. **Manual DB Toggle (`site_availability.maintenanceMode` in Supabase PostgreSQL):** Only changes when a **`SUPER_ADMIN`** clicks **Switch Website OFF / ON** and saves. It **never** flips automatically on a crash.
+> 2. **Nginx Static Fallback (`apps/frontend/public/maintenance.html` on Phase 2 VPS):** Triggered purely by HTTP `502 / 503 / 504` when `bsf-frontend` is stopped/crashed while Nginx is still running. It **never** touches PostgreSQL or flips `maintenanceMode`.
+
+#### A. Quick Reference — Defaults, Permissions & Effects
+
+| Property | Behaviour |
+| :--- | :--- |
+| **Default on fresh/existing DB** | **Website ON (`maintenanceMode: false`)** — no DB row or migration required |
+| **Who can toggle it** | **`SUPER_ADMIN` only** — tab is hidden from other roles, and backend rejects non-`SUPER_ADMIN` requests with **`403 Forbidden`** (even if they hold `settings:manage`) |
+| **Confirmation & audit trail** | Turning OFF asks for explicit confirmation; every ON/OFF change logs `WEBSITE_MAINTENANCE_MODE_TOGGLED` in immutable `audit_logs` |
+| **Cache update speed** | Fires `revalidateTag('settings', { expire: 0 })` + `revalidatePath('/', 'layout')` immediately — no stale cached pages |
+| **Customizable fields** | Heading (`title`), public message (`message`), optional short `expectedBack` note (**no** hardcoded countdown timer), plus verified phone/WhatsApp/email/address automatically pulled from `contact_info` |
+
+#### B. What Stays Online vs. Paused When `Website OFF` (`maintenanceMode: true`)
+
+| Surface | Status While `maintenanceMode: true` |
+| :--- | :--- |
+| Public website routes (`/`, `/about`, `/services`, `/enquire`, etc.) | Shows branded **Maintenance Screen** with custom message + verified contact links |
+| Public enquiry submission (`POST /api/v1/enquiries`) | **Paused** — returns HTTP **`503`** (`SITE_UNDER_MAINTENANCE`); nothing saved or emailed |
+| Admin Portal (`/admin`) & all backend APIs | **100% Online** (admissions, episodes, finance, statements, CMS, media, users, settings) |
+| Signed Admin Draft Preview (`/api/preview`) | **100% Online** — inspect page changes privately before turning the website back ON |
+| Health check (`GET /api/v1/health`) & `db-keepalive.yml` | **100% Online** — Supabase free-tier keepalive keeps working normally |
+| GitHub Actions workers (PDFs, emails, backups, retention, reconcile) | **100% Online** |
+
+#### C. All Failure & Crash Use-Cases
+
+| Scenario | What `maintenanceMode` Does | What Visitors See | What Happens When Recovered |
+| :--- | :--- | :--- | :--- |
+| **Website is LIVE (`false`) and `bsf-frontend` crashes** | **Stays `false`** (never auto-flips) | **Phase 2 VPS:** Nginx serves static `public/maintenance.html` on `502/503/504`. **Phase 1 Vercel:** Vercel handles retries/errors independently. | Visitors automatically see the normal **live website** again — nothing to toggle. |
+| **Website is LIVE (`false`) and `bsf-backend` briefly glitches** | **Stays `false`** (fail-open) | Public pages keep serving `lastKnownGoodSettings` / fallback defaults (**live site**, not Maintenance screen). Online enquiry submit shows a temporary error until backend returns. | Normal traffic & enquiries resume automatically. |
+| **Website is LIVE (`false`) and the entire VPS powers off** | **Stays `false`** | Browser connection error / timeout *(nothing on the dead VPS can respond — use an external proxy like **Cloudflare Free** if you want a custom page when the whole VPS is dead)*. | After reboot/recovery (`§6.4`), the **live website** comes right back automatically. |
+| **Website is OFF (`true`) and only `bsf-backend` crashes** | **Stays `true`** (persisted in Supabase) | Next.js keeps serving the last cached Maintenance Screen (or Nginx serves static `maintenance.html` on `502/503/504`). Enquiries fail safely. | After backend restarts, site **stays in Maintenance Mode** until a `SUPER_ADMIN` switches it ON. |
+| **Website is OFF (`true`) and only `bsf-frontend` crashes** | **Stays `true`** (persisted in Supabase) | **Phase 2 VPS:** Nginx serves static `public/maintenance.html`. | After `bsf-frontend` restarts, your custom dynamic Maintenance Screen (with phone/WhatsApp/email & `expectedBack` note) resumes automatically. |
+| **Website is OFF (`true`) and the entire VPS powers off** | **Stays `true`** (persisted in Supabase) | Browser connection error / timeout *(unless fronted by Cloudflare Free)*. | After reboot/rebuild (`§6.4`), both apps come back **still in Maintenance Mode** until a `SUPER_ADMIN` turns the website back **ON**. |
+
+---
+
 ## 7. LIVING DOCUMENT CHANGE LOG
 
 | Version | Date | Author | Summary of Changes |

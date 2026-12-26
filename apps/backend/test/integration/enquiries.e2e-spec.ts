@@ -137,6 +137,154 @@ describe('Public Enquiry Submission API Integration (e2e)', () => {
   it('does not expose any public GET /api/v1/enquiries endpoint', async () => {
     await request(app.getHttpServer()).get('/api/v1/enquiries').expect(404);
   });
+
+  it('prunes oldest RESOLVED and CLOSED enquiries (with cascaded follow-ups) on new submission while preserving active enquiries', async () => {
+    const prevMax = process.env.ENQUIRY_MAX_RESOLVED_ROWS;
+    const prefix = 'BSF-2020-90';
+    const tempAuthorEmail = 'e2e-enq-prune-author@bsf.local';
+    const seededRefs: string[] = [];
+
+    try {
+      const existingTerminalCount = await prisma.enquiry.count({
+        where: { status: { in: ['RESOLVED', 'CLOSED'] } },
+      });
+      const existingActiveCount = await prisma.enquiry.count({
+        where: { status: { notIn: ['RESOLVED', 'CLOSED'] } },
+      });
+      // Pick a cap above existing terminal rows so pre-existing dev data is never deleted
+      const cap = Math.max(10, existingTerminalCount + 10);
+      process.env.ENQUIRY_MAX_RESOLVED_ROWS = String(cap);
+      const terminalToSeed = cap - existingTerminalCount + 2;
+      const author = await prisma.adminUser.create({
+        data: {
+          email: tempAuthorEmail,
+          fullName: 'E2E Prune Author',
+          passwordHash: 'not-used-for-login',
+          isActive: false,
+        },
+      });
+
+      const baseMs = Date.parse('2020-01-01T00:00:00.000Z');
+      const seededIds: { id: string; ref: string; status: string }[] = [];
+
+      for (let i = 0; i < terminalToSeed; i++) {
+        const ref = `${prefix}${String(i).padStart(4, '0')}`;
+        const status = i % 2 === 0 ? 'RESOLVED' : 'CLOSED';
+        const row = await prisma.enquiry.create({
+          data: {
+            referenceCode: ref,
+            enquirerName: `Prune Terminal ${i}`,
+            relationship: 'Self',
+            phone: '+919876543210',
+            preferredContactMethod: 'PHONE',
+            category: 'GENERAL',
+            message: `Historical terminal enquiry #${i}`,
+            status,
+            consentGiven: true,
+            consentAt: new Date(baseMs + i * 60_000),
+            createdAt: new Date(baseMs + i * 60_000),
+          },
+          select: { id: true, referenceCode: true, status: true },
+        });
+        await prisma.enquiryFollowUp.create({
+          data: {
+            enquiryId: row.id,
+            authorId: author.id,
+            note: `Follow-up note for terminal #${i}`,
+            previousStatus: 'NEW',
+            newStatus: status,
+          },
+        });
+        seededRefs.push(ref);
+        createdReferenceCodes.push(ref);
+        seededIds.push({ id: row.id, ref: row.referenceCode, status });
+      }
+
+      // Seed 2 active enquiries that are EVEN OLDER than the terminal enquiries
+      const activeRefs = [`${prefix}9901`, `${prefix}9902`];
+      for (let i = 0; i < activeRefs.length; i++) {
+        const status = i === 0 ? 'NEW' : 'IN_PROGRESS';
+        await prisma.enquiry.create({
+          data: {
+            referenceCode: activeRefs[i],
+            enquirerName: `Prune Active ${i}`,
+            relationship: 'Self',
+            phone: '+919876543210',
+            preferredContactMethod: 'PHONE',
+            category: 'GENERAL',
+            message: `Active enquiry #${i} must never be pruned`,
+            status,
+            consentGiven: true,
+            consentAt: new Date(baseMs - (i + 10) * 60_000),
+            createdAt: new Date(baseMs - (i + 10) * 60_000),
+          },
+        });
+        seededRefs.push(activeRefs[i]);
+        createdReferenceCodes.push(activeRefs[i]);
+      }
+
+      // Trigger in-place pruning via a normal public enquiry submission
+      const submitRes = await request(app.getHttpServer())
+        .post('/api/v1/enquiries')
+        .send({
+          enquirerName: 'Prune Trigger Visitor',
+          relationship: 'Brother',
+          phone: '+919876543210',
+          preferredContactMethod: 'PHONE',
+          category: 'ADMISSION',
+          message: 'New enquiry triggering FIFO pruning of old terminal rows.',
+          consentGiven: true,
+          sourcePage: '/enquire',
+          website: '',
+        })
+        .expect(201);
+      createdReferenceCodes.push(submitRes.body.data.referenceCode as string);
+
+      // Total terminal (RESOLVED + CLOSED) rows must now be capped at `cap`
+      const terminalAfter = await prisma.enquiry.count({
+        where: { status: { in: ['RESOLVED', 'CLOSED'] } },
+      });
+      expect(terminalAfter).toBe(cap);
+
+      // The oldest seeded terminal rows (index 0 RESOLVED, index 1 CLOSED) and their follow-ups must be deleted
+      const oldestTwo = seededIds.slice(0, 2);
+      const survivors = await prisma.enquiry.findMany({
+        where: { id: { in: oldestTwo.map((x) => x.id) } },
+        select: { id: true },
+      });
+      expect(survivors).toHaveLength(0);
+
+      const orphanFollowUps = await prisma.enquiryFollowUp.count({
+        where: { enquiryId: { in: oldestTwo.map((x) => x.id) } },
+      });
+      expect(orphanFollowUps).toBe(0);
+
+      // Active enquiries (both older than pruned rows + newly created) must remain intact
+      const activeAfter = await prisma.enquiry.count({
+        where: { status: { notIn: ['RESOLVED', 'CLOSED'] } },
+      });
+      expect(activeAfter).toBe(existingActiveCount + activeRefs.length + 1);
+      const activeFound = await prisma.enquiry.findMany({
+        where: { referenceCode: { in: activeRefs } },
+        select: { referenceCode: true },
+      });
+      expect(activeFound).toHaveLength(2);
+    } finally {
+      if (prevMax === undefined) {
+        delete process.env.ENQUIRY_MAX_RESOLVED_ROWS;
+      } else {
+        process.env.ENQUIRY_MAX_RESOLVED_ROWS = prevMax;
+      }
+      if (seededRefs.length > 0) {
+        await prisma.enquiry.deleteMany({
+          where: { referenceCode: { in: seededRefs } },
+        });
+      }
+      await prisma.adminUser.deleteMany({
+        where: { email: tempAuthorEmail },
+      });
+    }
+  });
 });
 
 describe('Public Enquiry Rate Limiting Integration (e2e)', () => {

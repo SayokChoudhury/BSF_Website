@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { AuditLog, Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import {
@@ -19,6 +19,33 @@ export interface RecordAuditLogInput {
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Default FIFO retention cap for `audit_logs` (~4 MB typical, ~5.5 MB w/ bloat
+ * based on measured ~819 bytes/row on PostgreSQL including indexes).
+ */
+export const DEFAULT_AUDIT_LOG_MAX_ROWS = 5_000;
+export const MIN_AUDIT_LOG_MAX_ROWS = 100;
+export const MAX_AUDIT_LOG_MAX_ROWS = 100_000;
+
+export function resolveAuditLogMaxRows(raw?: string | number | null): number {
+  if (raw === undefined || raw === null) {
+    return DEFAULT_AUDIT_LOG_MAX_ROWS;
+  }
+  const str = String(raw).trim();
+  if (str.length === 0) {
+    return DEFAULT_AUDIT_LOG_MAX_ROWS;
+  }
+  const parsed = Number(str);
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < MIN_AUDIT_LOG_MAX_ROWS ||
+    parsed > MAX_AUDIT_LOG_MAX_ROWS
+  ) {
+    return DEFAULT_AUDIT_LOG_MAX_ROWS;
+  }
+  return parsed;
+}
 
 const SENSITIVE_KEY_FRAGMENTS = [
   'password',
@@ -104,6 +131,9 @@ export function sanitizeAuditMetadata(
  */
 @Injectable()
 export class AuditLogsService {
+  private readonly logger = new Logger(AuditLogsService.name);
+  private pruning = false;
+
   constructor(private readonly prisma: PrismaService) {}
 
   async record(input: RecordAuditLogInput): Promise<AuditLog> {
@@ -120,7 +150,7 @@ export class AuditLogsService {
         ? sanitizeAuditMetadata(baseMetadata)
         : null;
 
-    return this.prisma.auditLog.create({
+    const created = await this.prisma.auditLog.create({
       data: {
         actorId:
           input.actorId && UUID_REGEX.test(input.actorId)
@@ -135,6 +165,40 @@ export class AuditLogsService {
         userAgent: input.userAgent ?? null,
       },
     });
+
+    await this.enforceMaxRowsCap();
+    return created;
+  }
+
+  /**
+   * In-place FIFO retention cap: whenever total rows exceed `AUDIT_LOG_MAX_ROWS`
+   * (default 5,000), drops the oldest overflow entries immediately while always
+   * preserving rows that carry `metadata_json.pendingPdfDeletes`.
+   * Failure-safe so pruning never breaks the caller's request or audit insert.
+   */
+  private async enforceMaxRowsCap(): Promise<void> {
+    if (this.pruning || typeof this.prisma.$executeRaw !== 'function') {
+      return;
+    }
+    this.pruning = true;
+    try {
+      const maxRows = resolveAuditLogMaxRows(process.env.AUDIT_LOG_MAX_ROWS);
+      await this.prisma.$executeRaw`
+        DELETE FROM "audit_logs"
+        WHERE "id" IN (
+          SELECT "id"
+          FROM "audit_logs"
+          ORDER BY "created_at" DESC, "id" DESC
+          OFFSET ${maxRows}
+        )
+        AND NOT (COALESCE("metadata_json", '{}'::jsonb) ? 'pendingPdfDeletes')
+      `;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`In-place audit log FIFO cap skipped: ${msg}`);
+    } finally {
+      this.pruning = false;
+    }
   }
 
   async listAuditLogs(query: ListAuditLogsQueryInput): Promise<{

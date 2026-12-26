@@ -5,6 +5,8 @@ import { AUDIT_ACTION_METADATA_KEY } from '../../src/common/decorators/audit-act
 import { AuditLogInterceptor } from '../../src/common/interceptors/audit-log.interceptor.js';
 import {
   AuditLogsService,
+  DEFAULT_AUDIT_LOG_MAX_ROWS,
+  resolveAuditLogMaxRows,
   sanitizeAuditMetadata,
 } from '../../src/modules/audit-logs/audit-logs.service.js';
 
@@ -58,6 +60,37 @@ describe('AuditLogsService', () => {
         metadataJson: { status: 'PUBLISHED', resourceKey: 'about' },
       }),
     });
+  });
+
+  it('defaults AUDIT_LOG_MAX_ROWS to 5000 and enforces in-place FIFO cap non-fatally on record()', async () => {
+    expect(resolveAuditLogMaxRows()).toBe(DEFAULT_AUDIT_LOG_MAX_ROWS);
+    expect(resolveAuditLogMaxRows('')).toBe(5_000);
+    expect(resolveAuditLogMaxRows('10000')).toBe(10_000);
+    expect(resolveAuditLogMaxRows('50')).toBe(5_000);
+    expect(resolveAuditLogMaxRows('invalid')).toBe(5_000);
+
+    const createMock = vi.fn().mockResolvedValue({ id: 'log-2' });
+    const executeRawMock = vi.fn().mockResolvedValue(1);
+    const service = new AuditLogsService({
+      auditLog: { create: createMock },
+      $executeRaw: executeRawMock,
+    } as never);
+
+    const created = await service.record({
+      action: 'AUTH_LOGIN_SUCCESS',
+      resourceType: 'AUTH_SESSION',
+    });
+    expect(created).toEqual({ id: 'log-2' });
+    expect(executeRawMock).toHaveBeenCalledTimes(1);
+
+    // Pruning errors must never fail record()
+    executeRawMock.mockRejectedValueOnce(new Error('transient lock timeout'));
+    await expect(
+      service.record({
+        action: 'AUTH_LOGIN_SUCCESS',
+        resourceType: 'AUTH_SESSION',
+      }),
+    ).resolves.toEqual({ id: 'log-2' });
   });
 });
 

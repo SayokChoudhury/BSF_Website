@@ -14,6 +14,7 @@ import { PatientDeletionService } from '../../src/modules/admissions/patient-del
 import {
   hashPatientId,
   parsePatientIdYearSeq,
+  pickNextAvailablePatientSequence,
 } from '../../src/modules/admissions/patient-id.util.js';
 import { FinanceService } from '../../src/modules/finance/finance.service.js';
 
@@ -303,11 +304,15 @@ describe('AdmissionsService patientId immutability & retired ID guards', () => {
     expect(prisma.patientAdmission.create).not.toHaveBeenCalled();
   });
 
-  it('auto-generates next patientId above retired highest sequence number', async () => {
+  it('skips retired and high manual patientId sequences while assigning the lowest unused sequential ID', async () => {
     let createdId = '';
     const prisma = {
       patientAdmission: {
-        findMany: vi.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([
+          { patientName: 'Existing One', patientId: 'BSF-PAT-2026-0001' },
+          { patientName: 'Existing Three', patientId: 'BSF-PAT-2026-0003' },
+          { patientName: 'Manual Outlier', patientId: 'BSF-PAT-2026-9901' },
+        ]),
         findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockImplementation(async (args: { data: Record<string, unknown> }) => {
           createdId = String(args.data.patientId);
@@ -347,7 +352,7 @@ describe('AdmissionsService patientId immutability & retired ID guards', () => {
       admissionEpisode: { findMany: vi.fn().mockResolvedValue([]) },
       admissionArchiveOperation: { findMany: vi.fn().mockResolvedValue([]) },
       retiredPatientId: {
-        findFirst: vi.fn().mockResolvedValue({ idSeq: 42 }),
+        findMany: vi.fn().mockResolvedValue([{ idSeq: 2 }, { idSeq: 42 }]),
       },
     };
     const service = new AdmissionsService(
@@ -366,7 +371,13 @@ describe('AdmissionsService patientId immutability & retired ID guards', () => {
       TEST_ACTOR,
       TEST_CLIENT,
     );
-    expect(res.patientId).toBe('BSF-PAT-2026-0043');
+    // 0001 active, 0002 retired, 0003 active, 9901 manual outlier -> picks 0004 (never 0002 or 9902)
+    expect(res.patientId).toBe('BSF-PAT-2026-0004');
+    expect(pickNextAvailablePatientSequence(new Set())).toBe(1);
+    expect(pickNextAvailablePatientSequence(new Set([9901]))).toBe(1);
+    expect(pickNextAvailablePatientSequence(new Set([1, 2, 3, 9901]))).toBe(4);
+    expect(pickNextAvailablePatientSequence(new Set([1, 2, 3, 9901]), 1)).toBe(5);
+    expect(pickNextAvailablePatientSequence(new Set([1, 3, 5]), 1)).toBe(4);
   });
 
   it('blocks admission date changes when existing financial transactions would be orphaned', async () => {

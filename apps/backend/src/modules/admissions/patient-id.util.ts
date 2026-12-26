@@ -32,3 +32,26 @@ export function parsePatientIdYearSeq(
 export function formatPatientId(year: number, sequenceNumber: number): string {
   return `BSF-PAT-${year}-${String(sequenceNumber).padStart(4, '0')}`;
 }
+
+/**
+ * Returns the smallest positive sequence number (>= 1) not present in
+ * `takenSeqs`, skipping `skipOffset` free slots (used on uniqueness retries).
+ * Keeps auto-generated Patient IDs compact and sequential even when high
+ * manual or retired IDs (e.g. `BSF-PAT-2026-9901`) exist for the same year.
+ */
+export function pickNextAvailablePatientSequence(
+  takenSeqs: ReadonlySet<number>,
+  skipOffset = 0,
+): number {
+  let remainingToSkip = Math.max(0, Math.floor(skipOffset));
+  let candidate = 1;
+  while (true) {
+    if (!takenSeqs.has(candidate)) {
+      if (remainingToSkip === 0) {
+        return candidate;
+      }
+      remainingToSkip -= 1;
+    }
+    candidate += 1;
+  }
+}

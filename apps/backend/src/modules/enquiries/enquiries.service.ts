@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -29,7 +30,39 @@ import type {
 } from './dto/create-enquiry.dto.js';
 
 export const DEFAULT_ENQUIRY_RETENTION_DAYS = 365;
+export const DEFAULT_ENQUIRY_MAX_TERMINAL_ROWS = 500;
+export const MIN_ENQUIRY_MAX_TERMINAL_ROWS = 10;
+export const MAX_ENQUIRY_MAX_TERMINAL_ROWS = 50_000;
 const MAX_REFERENCE_RETRIES = 5;
+
+/**
+ * Resolves the in-place FIFO cap for terminal (`RESOLVED` + `CLOSED`) enquiries.
+ * Falls back to 500 when unset, non-integer, or outside `[10, 50_000]`.
+ */
+export function resolveEnquiryMaxTerminalRows(
+  raw?: string | number | null,
+): number {
+  if (raw === undefined || raw === null) {
+    return DEFAULT_ENQUIRY_MAX_TERMINAL_ROWS;
+  }
+  const str = String(raw).trim();
+  if (str.length === 0) {
+    return DEFAULT_ENQUIRY_MAX_TERMINAL_ROWS;
+  }
+  const parsed = Number(str);
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < MIN_ENQUIRY_MAX_TERMINAL_ROWS ||
+    parsed > MAX_ENQUIRY_MAX_TERMINAL_ROWS
+  ) {
+    return DEFAULT_ENQUIRY_MAX_TERMINAL_ROWS;
+  }
+  return parsed;
+}
+
+function isTerminalEnquiryStatus(status: string): boolean {
+  return status === 'RESOLVED' || status === 'CLOSED';
+}
 
 const STAFF_REF_SELECT = {
   id: true,
@@ -180,11 +213,49 @@ function buildAdminEnquiryWhere(
  */
 @Injectable()
 export class EnquiriesService {
+  private readonly logger = new Logger(EnquiriesService.name);
+  private pruning = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: MailerService,
     private readonly auditLogs: AuditLogsService,
   ) {}
+
+  /**
+   * In-place FIFO retention cap for terminal (`RESOLVED` + `CLOSED`) enquiries:
+   * counts only `RESOLVED` and `CLOSED` rows (active/open enquiries are never
+   * counted or deleted). Whenever terminal rows exceed `ENQUIRY_MAX_RESOLVED_ROWS`
+   * (default 500), deletes the oldest overflow rows immediately. Associated
+   * `EnquiryFollowUp` rows are removed automatically via `ON DELETE CASCADE`.
+   * Failure-safe so pruning never breaks enquiry intake or triage updates.
+   */
+  private async enforceMaxTerminalRowsCap(): Promise<void> {
+    if (this.pruning || typeof this.prisma.$executeRaw !== 'function') {
+      return;
+    }
+    this.pruning = true;
+    try {
+      const maxRows = resolveEnquiryMaxTerminalRows(
+        process.env.ENQUIRY_MAX_RESOLVED_ROWS,
+      );
+      await this.prisma.$executeRaw`
+        DELETE FROM "enquiries"
+        WHERE "id" IN (
+          SELECT "id"
+          FROM "enquiries"
+          WHERE "status" IN ('RESOLVED', 'CLOSED')
+          ORDER BY "created_at" DESC, "id" DESC
+          OFFSET ${maxRows}
+        )
+      `;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`In-place enquiry FIFO cap skipped: ${msg}`);
+    } finally {
+      this.pruning = false;
+    }
+  }
 
   async submitPublicEnquiry(
     input: CreateEnquiryDto,
@@ -283,6 +354,8 @@ export class EnquiriesService {
       createdRecord.referenceCode,
       input.category,
     );
+
+    await this.enforceMaxTerminalRowsCap();
 
     return {
       referenceCode: createdRecord.referenceCode,
@@ -453,6 +526,13 @@ export class EnquiriesService {
       userAgent: clientInfo.userAgent,
     });
 
+    if (
+      !isTerminalEnquiryStatus(existing.status) &&
+      isTerminalEnquiryStatus(updated.status)
+    ) {
+      await this.enforceMaxTerminalRowsCap();
+    }
+
     return mapDetail(updated);
   }
 
@@ -522,6 +602,13 @@ export class EnquiriesService {
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
     });
+
+    if (
+      !isTerminalEnquiryStatus(result.previousStatus) &&
+      isTerminalEnquiryStatus(result.enquiryStatus)
+    ) {
+      await this.enforceMaxTerminalRowsCap();
+    }
 
     return {
       enquiryStatus: result.enquiryStatus,
