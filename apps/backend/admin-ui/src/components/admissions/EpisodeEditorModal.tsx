@@ -11,6 +11,7 @@ import {
   createPatientEpisode,
   updateAdmissionEpisode,
 } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import {
   ADMISSION_SECTIONS,
   calculateTotalTreatmentDays,
@@ -194,6 +195,21 @@ export function EpisodeEditorModal({
     );
   }, [mode, episode, existingEpisodes]);
 
+  const patientPendingDueInr = React.useMemo(() => {
+    if (episode?.patientBalanceDueInr !== undefined) {
+      return episode.patientBalanceDueInr;
+    }
+    const latest = existingEpisodes?.[existingEpisodes.length - 1];
+    return latest?.patientBalanceDueInr ?? 0;
+  }, [episode, existingEpisodes]);
+
+  const isDischargeBlockedByDues =
+    !isMustBeDischarged &&
+    patientPendingDueInr > 0 &&
+    form.admissionStatus.trim().toLowerCase() === 'discharged' &&
+    (mode === 'create' ||
+      episode?.admissionStatus.trim().toLowerCase() !== 'discharged');
+
   React.useEffect(() => {
     if (isMustBeDischarged && form.admissionStatus !== 'Discharged') {
       setForm((prev) => ({ ...prev, admissionStatus: 'Discharged' }));
@@ -241,6 +257,16 @@ export function EpisodeEditorModal({
       setError('Discharge Date is required when Episode Status is Discharged.');
       return;
     }
+    if (isDischargeBlockedByDues) {
+      const formattedDue = patientPendingDueInr.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      setError(
+        `Patient "${patientName}" has pending outstanding dues of ₹${formattedDue} and cannot be marked Discharged. Please clear pending dues first (advance credit is permitted).`,
+      );
+      return;
+    }
     if (
       form.dischargeDate.trim() &&
       form.dischargeDate.trim() < form.admissionDate.trim()
@@ -260,7 +286,7 @@ export function EpisodeEditorModal({
       });
       if (conflict) {
         setError(
-          `Episode dates (${candStart} → ${form.dischargeDate.trim() || 'Ongoing'}) overlap with Episode #${conflict.episodeSequence} (${conflict.admissionDate} → ${conflict.dischargeDate ?? 'Ongoing'}). Each episode must start after the previous episode ends and end before any future episode begins.`,
+          `Episode dates (${formatIstDate(candStart)} → ${form.dischargeDate.trim() ? formatIstDate(form.dischargeDate.trim()) : 'Ongoing'}) overlap with Episode #${conflict.episodeSequence} (${formatIstDate(conflict.admissionDate)} → ${conflict.dischargeDate ? formatIstDate(conflict.dischargeDate) : 'Ongoing'}). Each episode must start after the previous episode ends and end before any future episode begins.`,
         );
         return;
       }
@@ -347,7 +373,7 @@ export function EpisodeEditorModal({
         const created = await createPatientEpisode(patientId, payload);
         onSaved(
           created,
-          `Added Episode #${created.episodeSequence} (${created.admissionDate}${created.dischargeDate ? ` → ${created.dischargeDate}` : ''}) for "${patientName}".`,
+          `Added Episode #${created.episodeSequence} (${formatIstDate(created.admissionDate)}${created.dischargeDate ? ` → ${formatIstDate(created.dischargeDate)}` : ''}) for "${patientName}".`,
         );
       } else if (episode) {
         const updated = await updateAdmissionEpisode(episode.id, payload);
@@ -498,6 +524,16 @@ export function EpisodeEditorModal({
                 <p className="text-[11px] text-[#4A5D5B]">
                   Only the latest episode can be active; earlier episodes must remain Discharged.
                 </p>
+              ) : isDischargeBlockedByDues ? (
+                <Alert variant="warning" className="mt-1.5 text-[11px]">
+                  Pending dues of ₹
+                  {patientPendingDueInr.toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  must be cleared before marking this episode Discharged
+                  (advance credit is permitted).
+                </Alert>
               ) : null}
             </div>
             <div className="space-y-1">

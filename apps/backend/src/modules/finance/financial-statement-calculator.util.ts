@@ -46,6 +46,7 @@ export interface CalculatedStatementTotals {
   currency: 'INR';
   openingBalancePaise: bigint;
   priorEpisodeAdvancePaise?: bigint;
+  priorEpisodeDuePaise?: bigint;
   previousOutstandingPaise: bigint;
   paymentsReceivedPaise: bigint;
   advancesPaise: bigint;
@@ -354,6 +355,55 @@ export function computePriorEpisodeAdvancePaise(
 }
 
 /**
+ * Computes net carry-over balance from prior episodes specifically for Final
+ * Discharge Settlement using the SF-REP-04 continuous wallet model:
+ *   Inflows  = COMPLETED PAYMENT + ADVANCE + ADJUSTMENT
+ *   Outflows = all non-CANCELLED BILL + EXPENSE (completed or pending) + REFUND / REFUNDED
+ * Positive net -> priorEpisodeAdvancePaise; negative net -> priorEpisodeDuePaise.
+ */
+export function computePriorEpisodeCarryOverPaise(
+  priorEpisodeTransactions: readonly StatementLedgerEntryInput[],
+): {
+  priorEpisodeAdvancePaise: bigint;
+  priorEpisodeDuePaise: bigint;
+} {
+  let inflowPaise = 0n;
+  let outflowPaise = 0n;
+
+  for (const tx of priorEpisodeTransactions) {
+    if (tx.status === FinanceTransactionStatus.CANCELLED) {
+      continue;
+    }
+    const paise = parseInrToPaise(tx.transactionAmountInr);
+    if (
+      tx.transactionType === FinanceTransactionType.REFUND ||
+      tx.status === FinanceTransactionStatus.REFUNDED
+    ) {
+      outflowPaise += paise;
+    } else if (
+      tx.transactionType === FinanceTransactionType.PAYMENT ||
+      tx.transactionType === FinanceTransactionType.ADVANCE ||
+      tx.transactionType === FinanceTransactionType.ADJUSTMENT
+    ) {
+      if (tx.status === FinanceTransactionStatus.COMPLETED) {
+        inflowPaise += paise;
+      }
+    } else if (
+      tx.transactionType === FinanceTransactionType.BILL ||
+      tx.transactionType === FinanceTransactionType.EXPENSE
+    ) {
+      outflowPaise += paise;
+    }
+  }
+
+  const netPaise = inflowPaise - outflowPaise;
+  return {
+    priorEpisodeAdvancePaise: netPaise > 0n ? netPaise : 0n,
+    priorEpisodeDuePaise: netPaise < 0n ? -netPaise : 0n,
+  };
+}
+
+/**
  * Locked Option A (SF-REP-04 Unified Wallet Model) deterministic calculation:
  *   Closing = Opening + (Completed Payments + Advances + Adjustments) - (Bills + Expenses) - Refunds
  *   Total Period Charges = Bills + Expenses (Refunds are tracked separately in refundsPaise)
@@ -367,6 +417,7 @@ export function calculatePatientStatementSnapshot(input: {
   isFinalSettlement?: boolean;
   episode?: StatementEpisodeMetadataSnapshot | null;
   priorEpisodeAdvancePaise?: bigint;
+  priorEpisodeDuePaise?: bigint;
   patient: StatementPatientInfoInput;
   period: ResolvedStatementPeriod;
   transactions: readonly StatementLedgerEntryInput[];
@@ -376,6 +427,10 @@ export function calculatePatientStatementSnapshot(input: {
   const priorEpisodeAdvancePaise =
     input.priorEpisodeAdvancePaise && input.priorEpisodeAdvancePaise > 0n
       ? input.priorEpisodeAdvancePaise
+      : 0n;
+  const priorEpisodeDuePaise =
+    input.priorEpisodeDuePaise && input.priorEpisodeDuePaise > 0n
+      ? input.priorEpisodeDuePaise
       : 0n;
   const startMs = input.period.periodStart.getTime();
   const endMs = input.period.periodEnd.getTime();
@@ -398,7 +453,8 @@ export function calculatePatientStatementSnapshot(input: {
 
   const priorAgg = computeAggregateForSlice(priorRows);
   const openingBalancePaise =
-    priorEpisodeAdvancePaise +
+    priorEpisodeAdvancePaise -
+    priorEpisodeDuePaise +
     priorAgg.paymentsReceivedPaise +
     priorAgg.advancesPaise +
     priorAgg.adjustmentsPaise -
@@ -476,6 +532,7 @@ export function calculatePatientStatementSnapshot(input: {
     expenseEntries.length > 0 ||
     outstandingAmountPaise > 0n ||
     priorEpisodeAdvancePaise > 0n ||
+    priorEpisodeDuePaise > 0n ||
     isFinalSettlement;
 
   return {
@@ -506,6 +563,7 @@ export function calculatePatientStatementSnapshot(input: {
       currency: 'INR',
       openingBalancePaise,
       ...(priorEpisodeAdvancePaise > 0n ? { priorEpisodeAdvancePaise } : {}),
+      ...(priorEpisodeDuePaise > 0n ? { priorEpisodeDuePaise } : {}),
       previousOutstandingPaise,
       paymentsReceivedPaise: periodAgg.paymentsReceivedPaise,
       advancesPaise: periodAgg.advancesPaise,

@@ -60,7 +60,14 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
 
   const patientName = 'E2E PK2 Archive Patient';
   const oldSettledPatient = 'E2E PK2 Settled Cleanup Patient';
-  const patientNames = [patientName, oldSettledPatient];
+  const oldPendingOffsetPatient = 'E2E PK2 Pending Offset Patient';
+  const oldPartialDuePatient = 'E2E PK2 Partial Due Patient';
+  const patientNames = [
+    patientName,
+    oldSettledPatient,
+    oldPendingOffsetPatient,
+    oldPartialDuePatient,
+  ];
   const uploadedKeysToCleanup: string[] = [];
 
   async function cleanupSynthetic() {
@@ -602,5 +609,137 @@ describe('Phase K — Phases H, I & J Admission Date Rules, Encrypted B2 Archive
     ) as { profile: { patientId: string }; transactions: unknown[] };
     expect(decrypted.profile.patientId).toBe('BSF-PK2-002');
     expect(decrypted.transactions).toHaveLength(1);
+  });
+
+  it('Phase J: cleans discharged profile whose PENDING BILL is offset by COMPLETED PAYMENT (balanceDueInr === 0) while skipping partial due', async () => {
+    await prisma.patientAdmission.create({
+      data: {
+        patientName: oldPendingOffsetPatient,
+        patientId: 'BSF-PK2-003',
+        admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-08-05T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+      },
+    });
+    const epOffset = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: 'BSF-PK2-003' },
+    });
+    await prisma.patientFinancialTransaction.createMany({
+      data: [
+        {
+          patientName: oldPendingOffsetPatient,
+          patientAccountId: epOffset.patientAccountId,
+          episodeId: epOffset.id,
+          transactionType: FinanceTransactionType.BILL,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '6000.00',
+          transactionDate: new Date('2026-06-01T06:00:00.000Z'),
+          transactionReason: 'Offset Pending Bill',
+          paymentMethod: FinancePaymentMethod.N_A,
+          status: FinanceTransactionStatus.PENDING,
+        },
+        {
+          patientName: oldPendingOffsetPatient,
+          patientAccountId: epOffset.patientAccountId,
+          episodeId: epOffset.id,
+          transactionType: FinanceTransactionType.PAYMENT,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '6000.00',
+          transactionDate: new Date('2026-07-01T06:00:00.000Z'),
+          transactionReason: 'Offsetting Payment',
+          paymentMethod: FinancePaymentMethod.UPI,
+          status: FinanceTransactionStatus.COMPLETED,
+        },
+      ],
+    });
+
+    await prisma.patientAdmission.create({
+      data: {
+        patientName: oldPartialDuePatient,
+        patientId: 'BSF-PK2-004',
+        admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-08-05T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+      },
+    });
+    const epPartial = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: 'BSF-PK2-004' },
+    });
+    await prisma.patientFinancialTransaction.createMany({
+      data: [
+        {
+          patientName: oldPartialDuePatient,
+          patientAccountId: epPartial.patientAccountId,
+          episodeId: epPartial.id,
+          transactionType: FinanceTransactionType.BILL,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '6000.00',
+          transactionDate: new Date('2026-06-01T06:00:00.000Z'),
+          transactionReason: 'Partial Due Bill',
+          paymentMethod: FinancePaymentMethod.N_A,
+          status: FinanceTransactionStatus.PENDING,
+        },
+        {
+          patientName: oldPartialDuePatient,
+          patientAccountId: epPartial.patientAccountId,
+          episodeId: epPartial.id,
+          transactionType: FinanceTransactionType.PAYMENT,
+          category: FinanceCategory.TREATMENT_FEE,
+          transactionAmountInr: '4000.00',
+          transactionDate: new Date('2026-07-01T06:00:00.000Z'),
+          transactionReason: 'Partial Payment',
+          paymentMethod: FinancePaymentMethod.CASH,
+          status: FinanceTransactionStatus.COMPLETED,
+        },
+      ],
+    });
+
+    const encKey = parseAdmissionArchiveEncryptionKey(archiveEncKeyHex);
+    const uploadedArchives: Array<{ key: string; buffer: Buffer; sha: string }> =
+      [];
+
+    const exec = await runFinanceRetentionCleanup(
+      workerPrisma,
+      {
+        bucket: archiveBucket,
+        encryptionKey: encKey,
+        uploadAndVerifyArchive: async (target) => {
+          uploadedArchives.push({
+            key: target.key,
+            buffer: target.encryptedBuffer,
+            sha: target.encryptedSha256,
+          });
+        },
+      },
+      {
+        dryRun: false,
+        environment: 'preprod',
+        referenceDate: new Date('2026-12-22T06:00:00.000Z'),
+      },
+    );
+
+    expect(exec.failedCount).toBe(0);
+    expect(
+      await prisma.patientFinancialTransaction.count({
+        where: { patientName: oldPendingOffsetPatient },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.patientFinancialTransaction.count({
+        where: { patientName: oldPartialDuePatient },
+      }),
+    ).toBe(2);
+    const offsetArchive = uploadedArchives.find((a) =>
+      a.key.includes('BSF-PK2-003'),
+    );
+    expect(offsetArchive).toBeDefined();
+    const decrypted = JSON.parse(
+      decryptArchiveBuffer(
+        offsetArchive!.buffer,
+        encKey,
+        offsetArchive!.sha,
+      ).toString('utf8'),
+    ) as { transactions: unknown[] };
+    expect(decrypted.transactions).toHaveLength(2);
   });
 });

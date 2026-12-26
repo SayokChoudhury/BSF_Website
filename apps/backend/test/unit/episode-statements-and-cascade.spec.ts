@@ -20,6 +20,7 @@ import { AdmissionEpisodesService } from '../../src/modules/admissions/admission
 import {
   calculatePatientStatementSnapshot,
   computePriorEpisodeAdvancePaise,
+  computePriorEpisodeCarryOverPaise,
 } from '../../src/modules/finance/financial-statement-calculator.util.js';
 import { resolveStatementPeriod } from '../../src/modules/finance/statement-period.util.js';
 import {
@@ -189,6 +190,156 @@ describe('prior advance carry-forward & episode partitioning', () => {
         },
       ]),
     ).toBe(0n);
+  });
+
+  it('carries over prior-episode pending dues and settles accurately in Final Discharge Settlement', () => {
+    // Ep #1 pending bill (6000) -> priorEpisodeDuePaise = 600000n, advance = 0n
+    const pendingCarry = computePriorEpisodeCarryOverPaise([
+      {
+        id: 'tx-ep1-due',
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: '6000.00',
+        transactionDate: new Date('2026-10-10T00:00:00.000Z'),
+        transactionReason: 'Ep1 Unpaid Bill',
+        paymentMethod: null,
+        referenceNo: null,
+        status: 'PENDING',
+      },
+      {
+        id: 'tx-ep1-cancelled',
+        transactionType: 'BILL',
+        category: 'MEDICINE',
+        transactionAmountInr: '9999.00',
+        transactionDate: new Date('2026-10-11T00:00:00.000Z'),
+        transactionReason: 'Cancelled Charge',
+        paymentMethod: null,
+        referenceNo: null,
+        status: 'CANCELLED',
+      },
+    ]);
+    expect(pendingCarry).toEqual({
+      priorEpisodeAdvancePaise: 0n,
+      priorEpisodeDuePaise: 600000n,
+    });
+
+    // Ep #1 completed advance (15000) - completed bill (10000) - pending bill (2000) = 3000 advance
+    expect(
+      computePriorEpisodeCarryOverPaise([
+        {
+          id: 'tx-a',
+          transactionType: 'ADVANCE',
+          category: 'ADMISSION_ADVANCE',
+          transactionAmountInr: '15000.00',
+          transactionDate: new Date('2026-10-01T00:00:00.000Z'),
+          transactionReason: 'Adv',
+          paymentMethod: 'UPI',
+          referenceNo: null,
+          status: 'COMPLETED',
+        },
+        {
+          id: 'tx-b',
+          transactionType: 'BILL',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: '10000.00',
+          transactionDate: new Date('2026-10-05T00:00:00.000Z'),
+          transactionReason: 'Bill',
+          paymentMethod: null,
+          referenceNo: null,
+          status: 'COMPLETED',
+        },
+        {
+          id: 'tx-c',
+          transactionType: 'BILL',
+          category: 'MEDICINE',
+          transactionAmountInr: '2000.00',
+          transactionDate: new Date('2026-10-08T00:00:00.000Z'),
+          transactionReason: 'Meds',
+          paymentMethod: null,
+          referenceNo: null,
+          status: 'PENDING',
+        },
+      ]),
+    ).toEqual({
+      priorEpisodeAdvancePaise: 300000n,
+      priorEpisodeDuePaise: 0n,
+    });
+
+    // Ep #2: bill 10000 + payment 16000 (covers Ep #1 due 6000 + Ep #2 bill 10000) -> closing 0
+    const period = resolveStatementPeriod({
+      preset: 'custom',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-26',
+      admissionDate: ep2.admissionDate,
+    });
+    const finalSnap = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-FNL-202612-0001',
+      isFinalSettlement: true,
+      episode: {
+        id: ep2.id,
+        episodeSequence: 2,
+        admissionDateIso: '2026-12-01',
+        dischargeDateIso: '2026-12-26',
+      },
+      priorEpisodeAdvancePaise: pendingCarry.priorEpisodeAdvancePaise,
+      priorEpisodeDuePaise: pendingCarry.priorEpisodeDuePaise,
+      patient: {
+        patientName: 'Rohan Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: new Date('2026-12-01T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+        assignedRoomBedNo: 'B-202',
+        dischargeDate: new Date('2026-12-26T00:00:00.000Z'),
+      },
+      period,
+      transactions: [
+        {
+          id: 'tx-ep2-bill',
+          transactionType: 'BILL',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: '10000.00',
+          transactionDate: new Date('2026-12-05T00:00:00.000Z'),
+          transactionReason: 'Ep2 Stay Bill',
+          paymentMethod: null,
+          referenceNo: null,
+          status: 'COMPLETED',
+        },
+        {
+          id: 'tx-ep2-pay',
+          transactionType: 'PAYMENT',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: '16000.00',
+          transactionDate: new Date('2026-12-20T00:00:00.000Z'),
+          transactionReason: 'Ep2 Final Settlement Payment',
+          paymentMethod: 'UPI',
+          referenceNo: 'UPI-99',
+          status: 'COMPLETED',
+        },
+      ],
+    });
+
+    expect(finalSnap.totals.openingBalancePaise).toBe(-600000n);
+    expect(finalSnap.totals.previousOutstandingPaise).toBe(600000n);
+    expect(finalSnap.totals.closingBalancePaise).toBe(0n);
+    expect(finalSnap.totals.advanceCreditPaise).toBe(0n);
+    expect(finalSnap.totals.outstandingAmountPaise).toBe(0n);
+
+    // JSON round-trip preserves priorEpisodeDuePaise
+    const roundTripped = deserializeStatementSnapshotJson(
+      serializeStatementSnapshotJson(finalSnap),
+    );
+    expect(roundTripped.totals.priorEpisodeDuePaise).toBe(600000n);
+
+    const { html } = compileStatementHtml({ snapshot: roundTripped });
+    expect(html).toContain('Previous Outstanding (₹)');
+    expect(html).toContain('Carried forward from prior episode(s)');
+    expect(html).toContain('due-cell');
+    expect(html).toContain('6,000.00');
+    expect(html).toContain('Ep2 Stay Bill');
+    expect(html).toContain('Ep2 Final Settlement Payment');
+    expect(html).not.toContain('Previous Pending Due');
+    expect(html).not.toContain('Previous Advance');
+    expect(html).not.toContain('Ep1 Unpaid Bill');
   });
 
   it('renders Previous Advance summary section + Episode label only when > 0, never listing prior entries', () => {

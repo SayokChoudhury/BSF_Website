@@ -19,7 +19,7 @@ import {
   fetchArchiveOperationDetail,
   fetchArchiveOperations,
 } from '@/lib/api-client';
-import { formatIstDateTime } from '@/lib/ist-date';
+import { formatIstDate, formatIstDateTime } from '@/lib/ist-date';
 import type {
   ArchiveOperationDetailView,
   ArchiveOperationListItemView,
@@ -382,7 +382,9 @@ export function ArchiveOperationsHistoryPage() {
             {selectedDetail.readmissionDate ? (
               <div className="rounded border border-[#D8E3E1] bg-[#EEF4F3] p-2.5 text-[#1A2423]">
                 <strong>Selected Readmission Date:</strong>{' '}
-                <span className="font-mono">{selectedDetail.readmissionDate}</span>
+                <span className="font-mono">
+                  {formatIstDate(selectedDetail.readmissionDate)}
+                </span>
               </div>
             ) : null}
 
@@ -468,7 +470,7 @@ export function ArchiveOperationsHistoryPage() {
                         </div>
                         {row.readmissionDate ? (
                           <div className="font-mono text-[11px] text-[#4A5D5B]">
-                            Date: {row.readmissionDate}
+                            Date: {formatIstDate(row.readmissionDate)}
                           </div>
                         ) : null}
                       </td>

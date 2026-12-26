@@ -68,7 +68,7 @@ Before deploying to either Vercel/Railway or Hostinger KVM 1 VPS, verify every i
 
 ### 3.2 Pre-Deploy Application Readiness Notes (Verify in Code Before Deploying)
 1. **Reverse Proxy IP Forwarding (`trust proxy`):** Both Railway (Phase 1) and Nginx on Hostinger KVM 1 VPS (Phase 2) act as reverse proxies in front of NestJS (`apps/backend/src/main.ts`). `main.ts` enables Express `trust proxy` (`TRUST_PROXY_HOPS=1` by default) so IP rate-limiting and audit log IPs record the visitor's real IP rather than `127.0.0.1`.
-2. **Single-vCPU VPS Tuning Built Into the Codebase:** `apps/backend` caps `PrismaPg` pool size (`PG_POOL_MAX=5`) and `sharp` libvips memory/threads (`SHARP_MEMORY_CACHE_MB=20`, `SHARP_CONCURRENCY=1`), `ecosystem.config.cjs` caps both PM2 Node heaps (`--max-old-space-size=384`, `max_memory_restart: '420M'`), and `apps/frontend/next.config.ts` supports `NEXT_IMAGE_UNOPTIMIZED=true` to avoid CPU/RAM spikes on `1 vCPU / 4 GB RAM` hosts.
+2. **Single-vCPU VPS Tuning Built Into the Codebase:** `apps/backend` caps `PrismaPg` pool size (`PG_POOL_MAX=5`) and `sharp` libvips threads (`SHARP_CONCURRENCY=1`), `ecosystem.config.cjs` sets 4 GB-friendly PM2 caps (`bsf-backend`: `--max-old-space-size=768`, `max_memory_restart: '900M'`, `SHARP_MEMORY_CACHE_MB=50`; `bsf-frontend`: `--max-old-space-size=512`, `max_memory_restart: '640M'`), and `apps/frontend/next.config.ts` supports `NEXT_IMAGE_UNOPTIMIZED=true` to avoid CPU/RAM spikes on `1 vCPU / 4 GB RAM` hosts.
 3. **`INITIAL_SUPER_ADMIN_PASSWORD` Startup Check:** `apps/backend/src/config/env.schema.ts` requires `INITIAL_SUPER_ADMIN_PASSWORD` (minimum 12 characters) on server boot. After you run `npx --no-install prisma db seed` once and change the Super Admin password inside `/admin`, keep a non-functional placeholder value (never used after seeding) in that env var unless you also make it optional in `env.schema.ts` — deleting it would trigger `[Startup Blocked]` on restart.
 4. **Custom Storage Domain in Next.js (`next.config.ts`):** `apps/frontend/next.config.ts` already allows `*.r2.dev` and `*.supabase.co` public image URLs. If you connect a custom media CDN domain (e.g., `https://media.bolpurshantifoundation.org`), set `NEXT_PUBLIC_STORAGE_BASE_URL` in the frontend environment so Next.js `<Image>` displays and optimises images from that domain.
 
@@ -400,8 +400,8 @@ In Phase 1, Vercel and Railway managed Node.js, routing, and SSL automatically. 
   | Component | Estimated Steady RAM | How We Keep It Small |
   | :--- | :--- | :--- |
   | **Ubuntu OS + Nginx + Certbot** | ~220–300 MB | Single Nginx worker (`worker_processes 1;`) + gzip enabled (enable `gzip_types` in `/etc/nginx/nginx.conf` for JSON/CSS/JS/SVG) |
-  | **`bsf-backend` (NestJS + `/admin`)** | ~160–240 MB | Direct `node dist/main.js`, `--max-old-space-size=384`, `PG_POOL_MAX=5`, `SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=20` |
-  | **`bsf-frontend` (Next.js SSR/ISR)** | ~150–250 MB | Direct `next start` binary, `--max-old-space-size=384`, optional `NEXT_IMAGE_UNOPTIMIZED=true` |
+  | **`bsf-backend` (NestJS + `/admin`)** | ~160–240 MB | Direct `node dist/main.js`, `--max-old-space-size=768`, `PG_POOL_MAX=5`, `SHARP_CONCURRENCY=1`, `SHARP_MEMORY_CACHE_MB=50` |
+  | **`bsf-frontend` (Next.js SSR/ISR)** | ~150–250 MB | Direct `next start` binary, `--max-old-space-size=512`, optional `NEXT_IMAGE_UNOPTIMIZED=true` |
   | **Database (Managed PostgreSQL)** | **0 MB on VPS** | Hosted externally on Free Asia Managed Postgres; no local PostgreSQL or backup load on VPS |
   | **Total Running Footprint** | **~530–790 MB** | Leaves roughly **3 GB physical RAM headroom** before transient spikes and OS cache |
 
@@ -600,7 +600,7 @@ Log in as the `deploy` user on the VPS:
      - **Conservative single-vCPU VPS settings (retain defaults unless profiling justifies a change):**
        - `TRUST_PROXY_HOPS=1`
        - `PG_POOL_MAX=5`
-       - `SHARP_MEMORY_CACHE_MB=20`
+       - `SHARP_MEMORY_CACHE_MB=50`
        - `SHARP_CONCURRENCY=1`
        - `DB_KEEPALIVE_INTERVAL_MINUTES=0` *(recommended `0` so GitHub Actions `db-keepalive.yml` handles polling externally)*
    - Lock file permissions: `chmod 600 /var/www/bsf-website/apps/backend/.env`
@@ -640,7 +640,7 @@ Log in as the `deploy` user on the VPS:
 ### 5.6 Step 2.5 — Start Apps with the Single-vCPU PM2 Profile & Configure Nginx + HTTPS SSL
 
 1. **Start Both Apps Using the Pre-Configured Root `ecosystem.config.cjs`:**
-   The repository already includes [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) tuned conservatively for a **single-vCPU VPS**; retain one fork-mode instance per application (direct Node entrypoints with `--max-old-space-size=384`, `max_memory_restart: '420M'`, `instances: 1`, `exec_mode: 'fork'`, `TRUST_PROXY_HOPS: '1'`, `PG_POOL_MAX: '5'`, `SHARP_CONCURRENCY: '1'`, `SHARP_MEMORY_CACHE_MB: '20'`).
+   The repository already includes [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) tuned for a **1 vCPU / 4 GB RAM VPS**; retain one fork-mode instance per application (direct Node entrypoints with `bsf-backend`: `--max-old-space-size=768`, `max_memory_restart: '900M'`; `bsf-frontend`: `--max-old-space-size=512`, `max_memory_restart: '640M'`; `instances: 1`, `exec_mode: 'fork'`, `TRUST_PROXY_HOPS: '1'`, `PG_POOL_MAX: '5'`, `SHARP_CONCURRENCY: '1'`, `SHARP_MEMORY_CACHE_MB: '50'`).
    ```bash
    cd /var/www/bsf-website
    pm2 start ecosystem.config.cjs

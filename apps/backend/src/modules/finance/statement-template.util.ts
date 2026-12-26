@@ -189,6 +189,11 @@ export function compileStatementHtml(input: {
       ? totals.priorEpisodeAdvancePaise
       : 0n;
   const hasPriorEpisodeAdvance = priorEpisodeAdvancePaise > 0n;
+  const priorEpisodeDuePaise =
+    totals.priorEpisodeDuePaise && totals.priorEpisodeDuePaise > 0n
+      ? totals.priorEpisodeDuePaise
+      : 0n;
+  const hasPriorEpisodeDue = priorEpisodeDuePaise > 0n;
   const episodeLabel = snapshot.episode
     ? `Episode #${snapshot.episode.episodeSequence} (${snapshot.episode.admissionDateIso} – ${snapshot.episode.dischargeDateIso ?? 'Ongoing'})`
     : null;
@@ -414,6 +419,9 @@ export function compileStatementHtml(input: {
     .field-value { display: block; font-size: 11px; color: #0f172a; font-weight: 700; word-break: break-word; }
     .advance-cell { background-color: #ecfdf5 !important; border-color: #6ee7b7 !important; }
     .advance-value { color: #047857 !important; }
+    .due-cell { background-color: #fef2f2 !important; border-color: #fecaca !important; }
+    .due-value { color: #b91c1c !important; }
+    .field-hint { display: block; font-size: 8.5px; font-weight: 500; color: #475569; margin-top: 2px; }
     .entries-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .entries-table thead { display: table-header-group; }
     .entries-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
@@ -576,49 +584,42 @@ export function compileStatementHtml(input: {
       <table class="info-table-sub">
         <tbody>
           <tr>
-            <td>
+            <td class="${hasPriorEpisodeDue ? 'due-cell' : ''}">
               <span class="field-label">Previous Outstanding (₹)</span>
-              <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>
+              <span class="field-value ${hasPriorEpisodeDue ? 'due-value' : ''}">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>${
+                hasPriorEpisodeDue
+                  ? `<span class="field-hint">Carried forward from prior episode(s)</span>`
+                  : ''
+              }
             </td>
             <td>
               <span class="field-label">Current Total Expenses (₹)</span>
               <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.pendingAmountPaise))}</span>
             </td>
-            <td class="${hasAdvance ? 'advance-cell' : ''}">
-              <span class="field-label">${hasAdvance ? 'Advance Available (₹)' : 'Room / Bed No.'}</span>
-              <span class="field-value ${hasAdvance ? 'advance-value' : ''}">${
-                hasAdvance
-                  ? escapeHtml(formatInrWithSymbol(totals.advanceCreditPaise))
-                  : escapeHtml(patient.assignedRoomBedNo || 'Not Assigned')
+            <td class="${hasPriorEpisodeAdvance || hasAdvance ? 'advance-cell' : ''}">
+              <span class="field-label">${
+                hasPriorEpisodeAdvance
+                  ? 'Previous Advance (₹)'
+                  : hasAdvance
+                    ? 'Advance Available (₹)'
+                    : 'Room / Bed No.'
               }</span>
+              <span class="field-value ${hasPriorEpisodeAdvance || hasAdvance ? 'advance-value' : ''}">${
+                hasPriorEpisodeAdvance
+                  ? escapeHtml(formatInrWithSymbol(priorEpisodeAdvancePaise))
+                  : hasAdvance
+                    ? escapeHtml(formatInrWithSymbol(totals.advanceCreditPaise))
+                    : escapeHtml(patient.assignedRoomBedNo || 'Not Assigned')
+              }</span>${
+                hasPriorEpisodeAdvance
+                  ? `<span class="field-hint">Carried forward from prior episode(s)</span>`
+                  : ''
+              }
             </td>
           </tr>
         </tbody>
       </table>
-    </section>${
-      hasPriorEpisodeAdvance
-        ? `
-
-    <section class="section-block section-keep">
-      <div class="section-bar bar-teal">Previous Advance</div>
-      <table class="entries-table">
-        <tbody>
-          <tr>
-            <td class="col-details" style="font-weight:600;color:#0f766e;">
-              Advance Credit Carried Forward from Prior Episode(s)
-              <div style="font-size:10px;font-weight:400;color:#475569;margin-top:2px;">
-                Summary carry-forward balance only. Individual transactions from earlier episodes are excluded from this statement.
-              </div>
-            </td>
-            <td class="col-amount num-col" style="font-weight:700;color:#047857;background:#ecfdf5;">
-              ${escapeHtml(formatInrWithSymbol(priorEpisodeAdvancePaise))}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </section>`
-        : ''
-    }
+    </section>
 
     <section class="section-block">
       <div class="section-bar bar-emerald">Received Transaction Entries</div>

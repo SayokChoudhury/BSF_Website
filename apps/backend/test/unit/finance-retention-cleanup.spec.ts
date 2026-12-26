@@ -719,4 +719,105 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
       ),
     ).toBe(false);
   });
+
+  it('cleans discharged profiles whose PENDING BILL is fully offset by COMPLETED PAYMENT (balanceDueInr === 0) while skipping partial dues', async () => {
+    const encKey = parseAdmissionArchiveEncryptionKey('e'.repeat(64));
+    const uploadedKeys: string[] = [];
+    const deletedNames: string[] = [];
+
+    const offsetProfile = {
+      id: 'prof-pending-offset',
+      patientId: 'BSF-PAT-2026-0091',
+      patientName: 'Pending Offset Patient',
+      admissionStatus: 'Discharged',
+      admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+      dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+      lastSettledCutoffAt: null,
+      admissions: [],
+      transactions: [
+        {
+          id: 'tx-off-1',
+          transactionType: 'BILL',
+          transactionAmountInr: '6000.00',
+          status: 'PENDING',
+        },
+        {
+          id: 'tx-off-2',
+          transactionType: 'PAYMENT',
+          transactionAmountInr: '6000.00',
+          status: 'COMPLETED',
+        },
+      ],
+      statements: [],
+      emailDeliveries: [],
+    };
+    const partialDueProfile = {
+      id: 'prof-partial-due',
+      patientId: 'BSF-PAT-2026-0092',
+      patientName: 'Partial Due Patient',
+      admissionStatus: 'Discharged',
+      admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+      dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+      lastSettledCutoffAt: null,
+      admissions: [],
+      transactions: [
+        {
+          id: 'tx-pd-1',
+          transactionType: 'BILL',
+          transactionAmountInr: '6000.00',
+          status: 'PENDING',
+        },
+        {
+          id: 'tx-pd-2',
+          transactionType: 'PAYMENT',
+          transactionAmountInr: '4000.00',
+          status: 'COMPLETED',
+        },
+      ],
+      statements: [],
+      emailDeliveries: [],
+    };
+
+    const prisma = {
+      patientFinanceProfile: {
+        findMany: vi.fn().mockResolvedValue([offsetProfile, partialDueProfile]),
+        findUnique: vi.fn().mockImplementation(async ({ where }: { where: { id: string } }) =>
+          where.id === offsetProfile.id ? offsetProfile : partialDueProfile,
+        ),
+      },
+      emailDeliveryJob: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      patientStatement: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      patientFinancialTransaction: {
+        deleteMany: vi.fn(async ({ where }: { where: { patientName: string } }) => {
+          deletedNames.push(where.patientName);
+          return { count: 2 };
+        }),
+      },
+      auditLog: { create: vi.fn().mockResolvedValue({ id: 'aud-1' }) },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma)),
+    } as unknown as WorkerPrismaService;
+
+    const summary = await runFinanceRetentionCleanup(
+      prisma,
+      {
+        bucket: 'bsf-archive',
+        encryptionKey: encKey,
+        uploadAndVerifyArchive: async (target) => {
+          uploadedKeys.push(target.key);
+        },
+      },
+      {
+        dryRun: false,
+        environment: 'preprod',
+        referenceDate: new Date('2026-12-15T00:00:00.000Z'),
+      },
+    );
+
+    expect(summary.eligibleCount).toBe(1);
+    expect(summary.cleanedCount).toBe(1);
+    expect(summary.skippedUnsettledOrAdvanceCount).toBe(1);
+    expect(uploadedKeys).toHaveLength(1);
+    expect(deletedNames).toContain('Pending Offset Patient');
+    expect(deletedNames).not.toContain('Partial Due Patient');
+  });
 });

@@ -350,12 +350,11 @@ export async function runFinanceRetentionCleanup(
     }
 
     const financeSummary = computeFinanceSummary(profile.transactions);
-    // Skip profiles with pending dues, pending items, or unapplied advance credit so
+    // Skip profiles with net balance due > 0 or unapplied advance credit so
     // their full financial history remains live in PostgreSQL until settled/refunded.
-    // (Fully settled ledgers with matching COMPLETED BILL + PAYMENT are still eligible.)
+    // (Pending BILL rows fully offset by completed payments/adjustments are eligible.)
     if (
       financeSummary.balanceDueInr > 0 ||
-      financeSummary.pendingCount > 0 ||
       hasUnappliedAdvanceCredit(financeSummary, profile.transactions)
     ) {
       summary.skippedUnsettledOrAdvanceCount += 1;
@@ -590,7 +589,6 @@ export async function runFinanceRetentionCleanup(
           );
           if (
             recheckedSummary.balanceDueInr > 0 ||
-            recheckedSummary.pendingCount > 0 ||
             hasUnappliedAdvanceCredit(recheckedSummary, current.transactions) ||
             recheckedActiveInvoice ||
             recheckedActiveEmail

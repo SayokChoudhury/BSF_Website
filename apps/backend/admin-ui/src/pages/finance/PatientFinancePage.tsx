@@ -7,6 +7,7 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Edit3,
@@ -44,7 +45,11 @@ import {
   previewAdHocStatement,
   updateFinanceTransaction,
 } from '@/lib/api-client';
-import { formatIstDate, getTodayIstDateInput } from '@/lib/ist-date';
+import {
+  formatIstDate,
+  formatIstDateInput,
+  getTodayIstDateInput,
+} from '@/lib/ist-date';
 import { cn } from '@/lib/utils';
 import type {
   AdHocPreviewResponse,
@@ -127,7 +132,25 @@ interface TransactionFormDraft {
   statusNote: string;
 }
 
+function defaultStatusForTransactionType(
+  type: FinanceTransactionType,
+): { status: FinanceTransactionStatus; isSettled: boolean } {
+  switch (type) {
+    case 'BILL':
+      return { status: 'PENDING', isSettled: false };
+    case 'PAYMENT':
+    case 'ADVANCE':
+    case 'ADJUSTMENT':
+      return { status: 'COMPLETED', isSettled: true };
+    case 'REFUND':
+      return { status: 'REFUNDED', isSettled: false };
+    default:
+      return { status: 'PENDING', isSettled: false };
+  }
+}
+
 function emptyDraft(patientName = ''): TransactionFormDraft {
+  const initialStatus = defaultStatusForTransactionType('BILL');
   return {
     editingId: null,
     patientName,
@@ -138,8 +161,8 @@ function emptyDraft(patientName = ''): TransactionFormDraft {
     transactionReason: '',
     paymentMethod: 'N_A',
     referenceNo: '',
-    status: 'PENDING',
-    isSettled: false,
+    status: initialStatus.status,
+    isSettled: initialStatus.isSettled,
     statusNote: '',
   };
 }
@@ -226,6 +249,8 @@ export function PatientFinancePage() {
 
   const [saving, setSaving] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
+  const exportMenuRef = React.useRef<HTMLDivElement | null>(null);
   const [showAdHocStatementBar, setShowAdHocStatementBar] =
     React.useState(false);
   const [adHocPreset, setAdHocPreset] =
@@ -437,7 +462,7 @@ export function PatientFinancePage() {
       patientName: tx.patientName,
       transactionType: tx.transactionType,
       category: tx.category,
-      transactionDate: formatIstDate(tx.transactionDate, ''),
+      transactionDate: formatIstDateInput(tx.transactionDate, ''),
       transactionAmountInr: String(tx.transactionAmountInr),
       transactionReason: tx.transactionReason,
       paymentMethod: tx.paymentMethod ?? 'N_A',
@@ -472,11 +497,11 @@ export function PatientFinancePage() {
       const rangesText = linkedPatientEpisodes
         .map(
           (ep) =>
-            `Ep #${ep.episodeSequence}: ${ep.admissionDate} to ${ep.dischargeDate ?? `ongoing (up to ${today})`}`,
+            `Ep #${ep.episodeSequence}: ${formatIstDate(ep.admissionDate)} to ${ep.dischargeDate ? formatIstDate(ep.dischargeDate) : `ongoing (up to ${formatIstDate(today)})`}`,
         )
         .join('; ');
       setError(
-        `Transaction Date (${draft.transactionDate}) is outside all valid episode date ranges. Valid range(s): ${rangesText}.`,
+        `Transaction Date (${formatIstDate(draft.transactionDate)}) is outside all valid episode date ranges. Valid range(s): ${rangesText}.`,
       );
       return;
     }
@@ -485,6 +510,13 @@ export function PatientFinancePage() {
     setError(null);
     setNotice(null);
     try {
+      const resolvedDraftStatus = draft.editingId
+        ? {
+            status: draft.status,
+            isSettled: draft.status === 'COMPLETED' ? true : draft.isSettled,
+          }
+        : defaultStatusForTransactionType(draft.transactionType);
+
       const payload = {
         transactionType: draft.transactionType,
         category: draft.category,
@@ -494,8 +526,8 @@ export function PatientFinancePage() {
         transactionReason: draft.transactionReason.trim(),
         paymentMethod: draft.paymentMethod,
         referenceNo: draft.referenceNo.trim() || null,
-        status: draft.status,
-        isSettled: draft.status === 'COMPLETED' ? true : draft.isSettled,
+        status: resolvedDraftStatus.status,
+        isSettled: resolvedDraftStatus.isSettled,
         statusNote: draft.statusNote.trim() || null,
       };
 
@@ -563,15 +595,62 @@ export function PatientFinancePage() {
     setSelectedTxId((prev) => (prev === id ? null : id));
   }
 
-  async function handleExportExcel(patientName: string) {
+  React.useEffect(() => {
+    if (!exportMenuOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setExportMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [exportMenuOpen]);
+
+  const currentEpisode = React.useMemo(() => {
+    const eps = dashboard?.episodes ?? [];
+    if (eps.length === 0) return null;
+    return (
+      eps.find((ep) => ep.isCurrentActive) ??
+      [...eps].sort(
+        (a, b) =>
+          b.episodeSequence - a.episodeSequence ||
+          b.admissionDate.localeCompare(a.admissionDate),
+      )[0]
+    );
+  }, [dashboard?.episodes]);
+
+  const hasMultipleEpisodes = (dashboard?.episodes?.length ?? 0) >= 2;
+
+  async function handleExportExcel(
+    patientName: string,
+    scope: 'all' | 'current_episode' = 'all',
+  ) {
     if (!canExport) return;
+    setExportMenuOpen(false);
     setExporting(true);
     setError(null);
     setNotice(null);
     try {
-      await exportPatientFinanceExcel(patientName);
+      await exportPatientFinanceExcel(patientName, {
+        scope,
+        ...(scope === 'current_episode' && currentEpisode
+          ? { episodeSequence: currentEpisode.episodeSequence }
+          : {}),
+      });
       setNotice(
-        `Exported Excel (.xlsx) financial history for "${patientName}".`,
+        scope === 'current_episode' && currentEpisode
+          ? `Exported Episode #${currentEpisode.episodeSequence} Excel (.xlsx) statement for "${patientName}" (with carry-over summary).`
+          : `Exported Excel (.xlsx) financial history for "${patientName}".`,
       );
     } catch (err) {
       setError(
@@ -593,7 +672,7 @@ export function PatientFinancePage() {
     if (!hasSearched) return [];
     if (!dashboard) return globalList;
     return dashboard.transactions.filter((tx) => {
-      const txDay = formatIstDate(tx.transactionDate, '');
+      const txDay = formatIstDateInput(tx.transactionDate, '');
       if (fromDate && txDay < fromDate) return false;
       if (toDate && txDay > toDate) return false;
       return true;
@@ -822,18 +901,88 @@ export function PatientFinancePage() {
                 </Button>
               ) : null}
               {dashboard && canExport ? (
-                <Button
-                  key="fin-btn-export"
-                  type="button"
-                  variant="outline"
-                  disabled={exporting}
-                  onClick={() =>
-                    void handleExportExcel(dashboard.patient.patientName)
-                  }
-                >
-                  <FileSpreadsheet className="h-4 w-4" />
-                  <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
-                </Button>
+                hasMultipleEpisodes && currentEpisode ? (
+                  <div
+                    key="fin-btn-export-menu"
+                    ref={exportMenuRef}
+                    className="relative"
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={exporting}
+                      aria-haspopup="menu"
+                      aria-expanded={exportMenuOpen}
+                      onClick={() => setExportMenuOpen((prev) => !prev)}
+                    >
+                      <FileSpreadsheet className="h-4 w-4" />
+                      <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                    {exportMenuOpen ? (
+                      <div
+                        role="menu"
+                        aria-label="Export Excel options"
+                        className="absolute right-0 z-30 mt-1.5 w-72 rounded-md border border-[#D8E3E1] bg-white py-1 shadow-lg"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full cursor-pointer flex-col items-start gap-0.5 px-3.5 py-2.5 text-left transition-colors hover:bg-[#EEF4F3]"
+                          onClick={() =>
+                            void handleExportExcel(
+                              dashboard.patient.patientName,
+                              'current_episode',
+                            )
+                          }
+                        >
+                          <span className="text-sm font-semibold text-[#1A2423]">
+                            Current Episode (Ep #{currentEpisode.episodeSequence})
+                          </span>
+                          <span className="text-[11px] text-[#4A5D5B] tabular-nums">
+                            {formatIstDate(currentEpisode.admissionDate)} →{' '}
+                            {currentEpisode.dischargeDate
+                              ? formatIstDate(currentEpisode.dischargeDate)
+                              : 'Ongoing'}{' '}
+                            · Includes carry-over balance
+                          </span>
+                        </button>
+                        <div className="my-1 border-t border-[#F1F5F4]" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full cursor-pointer flex-col items-start gap-0.5 px-3.5 py-2.5 text-left transition-colors hover:bg-[#EEF4F3]"
+                          onClick={() =>
+                            void handleExportExcel(
+                              dashboard.patient.patientName,
+                              'all',
+                            )
+                          }
+                        >
+                          <span className="text-sm font-semibold text-[#1A2423]">
+                            Full History (All Episodes)
+                          </span>
+                          <span className="text-[11px] text-[#4A5D5B] tabular-nums">
+                            All {dashboard.episodes?.length ?? 0} episodes combined
+                          </span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Button
+                    key="fin-btn-export"
+                    type="button"
+                    variant="outline"
+                    disabled={exporting}
+                    onClick={() =>
+                      void handleExportExcel(dashboard.patient.patientName, 'all')
+                    }
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
+                  </Button>
+                )
               ) : null}
               {canWrite ? (
                 <Button
@@ -1110,21 +1259,13 @@ export function PatientFinancePage() {
                       value={draft.transactionType}
                       onChange={(e) => {
                         const nextType = e.target.value as FinanceTransactionType;
-                        setDraft((p) => {
-                          if (nextType === 'REFUND') {
-                            return {
-                              ...p,
-                              transactionType: nextType,
-                              status: 'REFUNDED',
-                              isSettled: false,
-                            };
-                          }
-                          return {
-                            ...p,
-                            transactionType: nextType,
-                            status: p.status === 'REFUNDED' ? 'PENDING' : p.status,
-                          };
-                        });
+                        const mapped = defaultStatusForTransactionType(nextType);
+                        setDraft((p) => ({
+                          ...p,
+                          transactionType: nextType,
+                          status: mapped.status,
+                          isSettled: mapped.isSettled,
+                        }));
                       }}
                     >
                       {TRANSACTION_TYPES.map((opt) => (
@@ -1258,8 +1399,11 @@ export function PatientFinancePage() {
                       matchedDraftEpisode ? (
                         <p className="text-[11px] font-medium text-[#1E5F5B] tabular-nums">
                           Auto-linked to Episode #{matchedDraftEpisode.episodeSequence} (
-                          {matchedDraftEpisode.admissionDate} →{' '}
-                          {matchedDraftEpisode.dischargeDate ?? 'Ongoing'})
+                          {formatIstDate(matchedDraftEpisode.admissionDate)} →{' '}
+                          {matchedDraftEpisode.dischargeDate
+                            ? formatIstDate(matchedDraftEpisode.dischargeDate)
+                            : 'Ongoing'}
+                          )
                         </p>
                       ) : (
                         <p className="text-[11px] font-medium text-[#BA1A1A] tabular-nums">
@@ -1267,7 +1411,7 @@ export function PatientFinancePage() {
                           {linkedPatientEpisodes
                             .map(
                               (ep) =>
-                                `Ep #${ep.episodeSequence} (${ep.admissionDate} → ${ep.dischargeDate ?? `Ongoing, max ${linkedTodayIst}`})`,
+                                `Ep #${ep.episodeSequence} (${formatIstDate(ep.admissionDate)} → ${ep.dischargeDate ? formatIstDate(ep.dischargeDate) : `Ongoing, max ${formatIstDate(linkedTodayIst)}`})`,
                             )
                             .join(', ')}
                         </p>
@@ -1323,50 +1467,29 @@ export function PatientFinancePage() {
                   </div>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="tx-status-select">Transaction Status</Label>
-                    <select
-                      id="tx-status-select"
-                      className={SELECT_CLASSES}
-                      value={draft.status}
-                      onChange={(e) => {
-                        const next = e.target.value as FinanceTransactionStatus;
-                        setDraft((p) => ({
-                          ...p,
-                          status: next,
-                          isSettled: next === 'COMPLETED',
-                        }));
-                      }}
-                    >
-                      <option value="PENDING">Pending (Not Yet Made)</option>
-                      <option value="COMPLETED">Completed / Made</option>
-                      <option value="REFUNDED">Refunded</option>
-                      {draft.editingId && draft.status === 'CANCELLED' ? (
-                        <option value="CANCELLED">Cancelled</option>
-                      ) : null}
-                    </select>
-                  </div>
-
-                  <div className="flex min-h-10 items-center gap-2.5 rounded-md border border-[#D8E3E1] bg-[#F8FAF9] px-3.5 py-2">
-                    <input
-                      id="tx-settled"
-                      type="checkbox"
-                      checked={draft.isSettled}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setDraft((p) => ({
-                          ...p,
-                          isSettled: checked,
-                          status: checked ? 'COMPLETED' : 'PENDING',
-                        }));
-                      }}
-                      className="h-4 w-4 rounded border-[#D8E3E1] text-[#1E5F5B]"
-                    />
-                    <Label htmlFor="tx-settled" className="cursor-pointer text-xs">
-                      Mark transaction made / completed (uncheck for Pending)
-                    </Label>
-                  </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="tx-status-select">Transaction Status</Label>
+                  <select
+                    id="tx-status-select"
+                    disabled
+                    aria-readonly="true"
+                    className={cn(
+                      SELECT_CLASSES,
+                      'cursor-not-allowed bg-[#F1F5F4] text-[#4A5D5B]',
+                    )}
+                    value={draft.status}
+                  >
+                    <option value="PENDING">Pending (Not Yet Made)</option>
+                    <option value="COMPLETED">Completed / Made</option>
+                    <option value="REFUNDED">Refunded</option>
+                    {draft.editingId && draft.status === 'CANCELLED' ? (
+                      <option value="CANCELLED">Cancelled</option>
+                    ) : null}
+                  </select>
+                  <p className="text-[11px] text-[#4A5D5B]">
+                    Status is automatically set based on Transaction Type and
+                    cannot be changed manually.
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1542,7 +1665,7 @@ export function PatientFinancePage() {
                                 variant="neutral"
                                 title={
                                   tx.episodeAdmissionDate
-                                    ? `${tx.episodeAdmissionDate} → ${tx.episodeDischargeDate ?? 'Ongoing'}`
+                                    ? `${formatIstDate(tx.episodeAdmissionDate)} → ${tx.episodeDischargeDate ? formatIstDate(tx.episodeDischargeDate) : 'Ongoing'}`
                                     : undefined
                                 }
                               >
@@ -1749,9 +1872,9 @@ export function PatientFinancePage() {
                       <Badge variant="warning">Guardian Email Unverified</Badge>
                     )}
                     <span className="text-xs text-[#4A5D5B] tabular-nums">
-                      Admitted {dashboard.patient.admissionDate}
+                      Admitted {formatIstDate(dashboard.patient.admissionDate)}
                       {dashboard.patient.dischargeDate
-                        ? ` · Discharged ${dashboard.patient.dischargeDate}`
+                        ? ` · Discharged ${formatIstDate(dashboard.patient.dischargeDate)}`
                         : ''}
                       {dashboard.patient.assignedRoomBedNo
                         ? ` · ${dashboard.patient.assignedRoomBedNo}`
@@ -1765,8 +1888,11 @@ export function PatientFinancePage() {
                             variant="neutral"
                             className="font-mono text-[10px] tabular-nums"
                           >
-                            Ep #{ep.episodeSequence}: {ep.admissionDate} →{' '}
-                            {ep.dischargeDate ?? 'Ongoing'}
+                            Ep #{ep.episodeSequence}:{' '}
+                            {formatIstDate(ep.admissionDate)} →{' '}
+                            {ep.dischargeDate
+                              ? formatIstDate(ep.dischargeDate)
+                              : 'Ongoing'}
                           </Badge>
                         ))}
                       </div>
@@ -1878,24 +2004,6 @@ export function PatientFinancePage() {
                 Showing {displayedTransactions.length} matching transactions
                 {dashboard ? ` for ${dashboard.patient.patientName}` : ''}
               </CardTitle>
-              {(dashboard || selectedTx) && canExport ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={exporting}
-                  onClick={() =>
-                    void handleExportExcel(
-                      dashboard?.patient.patientName ??
-                        selectedTx?.patientName ??
-                        '',
-                    )
-                  }
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                  <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
-                </Button>
-              ) : null}
             </CardHeader>
             <CardContent className="p-0">
               {loading ? (
@@ -2027,7 +2135,7 @@ export function PatientFinancePage() {
                                     variant="neutral"
                                     title={
                                       tx.episodeAdmissionDate
-                                        ? `${tx.episodeAdmissionDate} → ${tx.episodeDischargeDate ?? 'Ongoing'}`
+                                        ? `${formatIstDate(tx.episodeAdmissionDate)} → ${tx.episodeDischargeDate ? formatIstDate(tx.episodeDischargeDate) : 'Ongoing'}`
                                         : undefined
                                     }
                                   >
@@ -2273,14 +2381,14 @@ export function PatientFinancePage() {
                               Open Patient Ledger
                             </Button>
                           ) : null}
-                          {canExport ? (
+                          {!dashboard && canExport ? (
                             <Button
                               type="button"
                               size="sm"
                               variant="outline"
                               disabled={exporting}
                               onClick={() =>
-                                void handleExportExcel(tx.patientName)
+                                void handleExportExcel(tx.patientName, 'all')
                               }
                             >
                               <FileSpreadsheet className="h-3.5 w-3.5" />

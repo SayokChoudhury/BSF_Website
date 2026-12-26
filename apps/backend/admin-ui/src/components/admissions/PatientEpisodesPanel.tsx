@@ -28,6 +28,7 @@ import {
   fetchPatientEpisodes,
   syncPatientEpisodes,
 } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import type {
   ActiveArchiveOperationView,
   AdmissionEpisodeView,
@@ -270,7 +271,10 @@ export function PatientEpisodesPanel({
                       Episode #{ep.episodeSequence}
                     </span>
                     <span className="font-semibold text-[#1A2423] tabular-nums">
-                      {ep.admissionDate} → {ep.dischargeDate ?? 'Ongoing'}
+                      {formatIstDate(ep.admissionDate)} →{' '}
+                      {ep.dischargeDate
+                        ? formatIstDate(ep.dischargeDate)
+                        : 'Ongoing'}
                     </span>
                     {ep.totalTreatmentDays !== null ? (
                       <span className="text-[#4A5D5B] tabular-nums">
@@ -297,13 +301,18 @@ export function PatientEpisodesPanel({
                         Archive: {ep.archiveStatus}
                       </Badge>
                     ) : null}
-                    {(ep.linkedTransactionsCount ?? 0) > 0 ? (
-                      <Badge variant="warning" className="tabular-nums">
-                        {ep.linkedTransactionsCount} tx ·{' '}
-                        {formatEpisodeDeleteInr(
-                          ep.linkedTransactionsTotalInr ?? 0,
-                        )}
-                      </Badge>
+                    {ep.episodeSequence === ep.totalPatientEpisodes ? (
+                      (ep.patientBalanceDueInr ?? 0) > 0 ? (
+                        <Badge variant="danger" className="tabular-nums">
+                          Due: {formatEpisodeDeleteInr(ep.patientBalanceDueInr ?? 0)}
+                        </Badge>
+                      ) : (ep.patientAdvanceInr ?? 0) > 0 ? (
+                        <Badge variant="success" className="tabular-nums">
+                          Advance: {formatEpisodeDeleteInr(ep.patientAdvanceInr ?? 0)}
+                        </Badge>
+                      ) : (
+                        <Badge variant="neutral">Settled</Badge>
+                      )
                     ) : null}
                   </div>
                   <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[#4A5D5B]">

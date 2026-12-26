@@ -9,7 +9,9 @@ import {
   ARCHIVE_FORMAT_VERSION,
   buildDeterministicAdmissionSql,
   compressAndEncryptAdmissionSql,
+  compressAndEncryptAdmissionSqlAsync,
   decryptAndDecompressAdmissionSql,
+  decryptAndDecompressAdmissionSqlAsync,
   decryptArchiveSidecar,
   encryptArchiveSidecar,
   parseAdmissionArchiveEncryptionKey,
@@ -52,7 +54,7 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
     vi.restoreAllMocks();
   });
 
-  it('compiles deterministic SQL, Zstd-compresses & AES-256-GCM encrypts/decrypts, and rejects public/invoice buckets', () => {
+  it('compiles deterministic SQL, Zstd-compresses & AES-256-GCM encrypts/decrypts, and rejects public/invoice buckets', async () => {
     expect(() =>
       assertPrivateArchiveBucket('bsf-preprod-media', 'bsf-preprod-media'),
     ).toThrow(/Admission Archive Blocked/);
@@ -124,6 +126,31 @@ describe('Phases H & I — Encrypted B2 Admission Archive, Read-Only Viewer & Ve
       compressedEnc.encryptedSha256,
     );
     expect(decryptedSql).toBe(sql);
+
+    // Async threadpool helpers are byte-compatible with sync archives in both directions
+    const asyncEnc = await compressAndEncryptAdmissionSqlAsync(sql, encKey);
+    expect(
+      await decryptAndDecompressAdmissionSqlAsync(
+        compressedEnc.encryptedBuffer,
+        encKey,
+        compressedEnc.encryptedSha256,
+      ),
+    ).toBe(sql);
+    expect(
+      decryptAndDecompressAdmissionSql(
+        asyncEnc.encryptedBuffer,
+        encKey,
+        asyncEnc.encryptedSha256,
+      ),
+    ).toBe(sql);
+    await expect(
+      decryptAndDecompressAdmissionSqlAsync(
+        asyncEnc.encryptedBuffer,
+        encKey,
+        asyncEnc.encryptedSha256,
+        16,
+      ),
+    ).rejects.toThrow();
 
     // Tamper detection
     const tampered = Buffer.from(compressedEnc.encryptedBuffer);

@@ -1,3 +1,4 @@
+import { inflateRawSync } from 'node:zlib';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import argon2 from 'argon2';
@@ -15,6 +16,25 @@ import {
   hashPatientId,
   parsePatientIdYearSeq,
 } from '../../src/modules/admissions/patient-id.util.js';
+
+function readZipXmlEntries(zipBuf: Buffer): Record<string, string> {
+  const result: Record<string, string> = {};
+  let offset = 0;
+  while (offset + 30 <= zipBuf.length) {
+    if (zipBuf.readUInt32LE(offset) !== 0x04034b50) break;
+    const compSize = zipBuf.readUInt32LE(offset + 18);
+    const nameLen = zipBuf.readUInt16LE(offset + 26);
+    const extraLen = zipBuf.readUInt16LE(offset + 28);
+    const name = zipBuf
+      .subarray(offset + 30, offset + 30 + nameLen)
+      .toString('utf8');
+    const dataStart = offset + 30 + nameLen + extraLen;
+    const compressed = zipBuf.subarray(dataStart, dataStart + compSize);
+    result[name] = inflateRawSync(compressed).toString('utf8');
+    offset = dataStart + compSize;
+  }
+  return result;
+}
 
 function extractCsrfValue(setCookies: string[]): string {
   const csrfCookie = setCookies.find((cookie) => cookie.startsWith('bsf_csrf='));
@@ -49,12 +69,23 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
 
   const p4Name = 'E2E EPFIN Reuse Blocked';
 
-  const allNames = [p1Name, p2Name, p3Name, p4Name];
-  const allIds = [p1Id, p2Id, p3Id, p1Id.toLowerCase(), p3Id.toLowerCase()];
+  const p5Name = 'E2E EPFIN Carry Due Patient';
+  const p5Id = 'BSF-PAT-2026-9705';
+
+  const allNames = [p1Name, p2Name, p3Name, p4Name, p5Name];
+  const allIds = [p1Id, p2Id, p3Id, p5Id, p1Id.toLowerCase(), p3Id.toLowerCase()];
 
   async function cleanup() {
     await prisma.patientStatement.deleteMany({
       where: { patientName: { in: allNames } },
+    });
+    await prisma.invoiceBatch.deleteMany({
+      where: {
+        OR: [
+          { idempotencyKey: { startsWith: `DISCHARGE:${p5Id}` } },
+          { idempotencyKey: { startsWith: `INDIVIDUAL:${p5Id}` } },
+        ],
+      },
     });
     await prisma.patientFinancialTransaction.deleteMany({
       where: { patientName: { in: allNames } },
@@ -488,6 +519,83 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
     expect(splitPreviewRes.body.data.previews[1].html).toContain('5,750.00');
     expect(splitPreviewRes.body.data.previews[1].html).not.toContain('Episode 1 payment');
 
+    // Invalid export scope MUST be rejected with 422 (Zod validation)
+    await request(app.getHttpServer())
+      .get(
+        `/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance/export?format=xlsx&scope=invalid_scope`,
+      )
+      .set('Cookie', session.cookies)
+      .expect(422);
+
+    // Current-episode Excel export summarizes Episode #1 advance credit (5750) and excludes prior line items
+    const epXlsxRes = await request(app.getHttpServer())
+      .get(
+        `/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance/export?format=xlsx&scope=current_episode`,
+      )
+      .set('Cookie', session.cookies)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(epXlsxRes.headers['content-disposition']).toMatch(
+      /_Episode2_Finance_\d{4}-\d{2}-\d{2}\.xlsx/,
+    );
+    const epEntries = readZipXmlEntries(epXlsxRes.body as Buffer);
+    expect(epEntries['xl/workbook.xml']).toContain('Episode 2 Ledger');
+    const epSheet = epEntries['xl/worksheets/sheet1.xml'];
+    expect(epSheet).toContain('EPISODE #2 FINANCIAL STATEMENT');
+    expect(epSheet).toContain('Brought Forward (Ep #1) — Advance Credit');
+    expect(epSheet).toContain('Combined Advance Credit');
+    expect(epSheet).toContain('>B/F<');
+    expect(epSheet).toContain('<v>5750</v>');
+    expect(epSheet).toContain('Episode 2 room bill');
+    expect(epSheet).not.toContain('Episode 1 payment');
+    expect(epSheet).not.toContain('Archived stay medicine bill');
+
+    const epExportAudit = await prisma.auditLog.findFirst({
+      where: {
+        action: 'FINANCE_HISTORY_EXPORTED',
+        metadataJson: {
+          path: ['patientId'],
+          equals: p1Id,
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(epExportAudit?.metadataJson).toMatchObject({
+      patientId: p1Id,
+      scope: 'current_episode',
+      episodeSequence: 2,
+      priorBalanceDueInr: 0,
+      priorAdvanceInr: 5750,
+    });
+
+    // Full-history Excel export includes Episode column and line items from both episodes
+    const fullXlsxRes = await request(app.getHttpServer())
+      .get(
+        `/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance/export?format=xlsx`,
+      )
+      .set('Cookie', session.cookies)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const fullSheet = readZipXmlEntries(fullXlsxRes.body as Buffer)[
+      'xl/worksheets/sheet1.xml'
+    ];
+    expect(fullSheet).toContain('>Episode<');
+    expect(fullSheet).toContain('Ep #1');
+    expect(fullSheet).toContain('Ep #2');
+    expect(fullSheet).toContain('Episode 1 payment');
+    expect(fullSheet).toContain('Archived stay medicine bill');
+    expect(fullSheet).toContain('Episode 2 room bill');
+
     // Create an episode-linked statement for Episode #2 to verify cascade deletion
     const p1Profile = await prisma.patientFinanceProfile.findUniqueOrThrow({
       where: { patientId: p1Id },
@@ -683,5 +791,218 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
     expect(autoParsed).not.toBeNull();
     expect(autoParsed!.year).toBe(2026);
     expect(autoParsed!.seq).toBeGreaterThan(9795);
+  });
+
+  it('carries over prior-episode PENDING due into Final Discharge Settlement (compact top strip) and current-episode Excel export', async () => {
+    // 1. Create p5 admitted on 2026-01-10 with Ep #1 PENDING BILL ₹6,000
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/admissions')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        patientName: p5Name,
+        patientId: p5Id,
+        admissionDate: '2026-01-10',
+        admissionStatus: 'Active',
+      })
+      .expect(201);
+
+    const p5Ep1 = await prisma.admissionEpisode.findFirstOrThrow({
+      where: { patientId: p5Id },
+    });
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p5Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: 6000,
+        transactionDate: '2026-01-15',
+        transactionReason: 'Ep1 Unpaid Due Secret',
+        paymentMethod: 'N_A',
+        status: 'PENDING',
+      })
+      .expect(201);
+
+    // Attempting to discharge the latest episode via Edit Episode Modal while ₹6,000 due exists MUST fail with 400
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/episodes/${encodeURIComponent(p5Ep1.id)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        admissionStatus: 'Discharged',
+        dischargeDate: '2026-02-10',
+      })
+      .expect(400);
+
+    // Episode list exposes overall patientBalanceDueInr = 6000 for the latest-episode badge
+    const p5DueCheck = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${encodeURIComponent(p5Id)}/episodes`)
+      .set('Cookie', session.cookies)
+      .expect(200);
+    expect(p5DueCheck.body.data.episodes[0]).toMatchObject({
+      patientBalanceDueInr: 6000,
+      patientAdvanceInr: 0,
+    });
+
+    // Simulate historical Episode #1 already discharged (prior due carried forward into Ep #2)
+    await prisma.admissionEpisode.update({
+      where: { id: p5Ep1.id },
+      data: {
+        admissionStatus: 'Discharged',
+        dischargeDate: new Date('2026-02-10T00:00:00.000Z'),
+        isCurrentActive: false,
+        isHistorical: true,
+      },
+    });
+    await prisma.patientAdmission.update({
+      where: { patientName: p5Name },
+      data: {
+        admissionStatus: 'Discharged',
+        dischargeDate: new Date('2026-02-10T00:00:00.000Z'),
+      },
+    });
+
+    // Attempting to create a brand-new latest episode directly as Discharged while ₹6,000 due exists MUST fail with 400
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/patients/${encodeURIComponent(p5Id)}/episodes`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        admissionDate: '2026-05-01',
+        dischargeDate: '2026-05-10',
+        admissionStatus: 'Discharged',
+      })
+      .expect(400);
+
+    // Create Ep #2 (2026-05-01 -> ongoing)
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/patients/${encodeURIComponent(p5Id)}/episodes`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        admissionDate: '2026-05-01',
+        admissionStatus: 'Admitted',
+      })
+      .expect(201);
+
+    // Ep #2: PENDING BILL ₹10,000 + COMPLETED PAYMENT ₹16,000 (covers Ep #1 ₹6,000 + Ep #2 ₹10,000)
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p5Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: 10000,
+        transactionDate: '2026-05-05',
+        transactionReason: 'Ep2 Room Charge',
+        paymentMethod: 'N_A',
+        status: 'PENDING',
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p5Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'PAYMENT',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: 16000,
+        transactionDate: '2026-05-15',
+        transactionReason: 'Ep2 Full Combined Settlement',
+        paymentMethod: 'UPI',
+        status: 'COMPLETED',
+      })
+      .expect(201);
+
+    // Once settled, overall patientBalanceDueInr === 0 and patientAdvanceInr === 0
+    const p5SettledCheck = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${encodeURIComponent(p5Id)}/episodes`)
+      .set('Cookie', session.cookies)
+      .expect(200);
+    expect(p5SettledCheck.body.data.episodes[1]).toMatchObject({
+      patientBalanceDueInr: 0,
+      patientAdvanceInr: 0,
+    });
+
+    // 2. Verify current-episode Excel export shows ₹6,000 due carry-over & ₹0 combined balance
+    const epDueXlsxRes = await request(app.getHttpServer())
+      .get(
+        `/api/v1/admin/admissions/${encodeURIComponent(p5Name)}/finance/export?format=xlsx&scope=current_episode`,
+      )
+      .set('Cookie', session.cookies)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const epDueSheet = readZipXmlEntries(epDueXlsxRes.body as Buffer)[
+      'xl/worksheets/sheet1.xml'
+    ];
+    expect(epDueSheet).toContain('Brought Forward (Ep #1) — Due');
+    expect(epDueSheet).toContain('Carry-Over Due');
+    expect(epDueSheet).toContain('Combined Net Balance (Settled)');
+    expect(epDueSheet).not.toContain('Ep1 Unpaid Due Secret');
+
+    // 3. Trigger Final Discharge Settlement -> succeeds (overall balanceDueInr === 0)
+    const settleRes = await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p5Name)}/discharge-settlement`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ dischargeDate: '2026-05-20', dispatchWorker: false })
+      .expect(201);
+    const statementId = settleRes.body.data.statementId as string;
+
+    // 4. Inspect stored snapshotPayloadJson: priorEpisodeDuePaise = 600000, closing = 0
+    const stmtVer = await prisma.patientStatementVersion.findFirstOrThrow({
+      where: { statementId },
+      orderBy: { versionNumber: 'desc' },
+    });
+    const snap = stmtVer.snapshotPayloadJson as {
+      totals: {
+        priorEpisodeDuePaise?: string;
+        openingBalancePaise: string;
+        previousOutstandingPaise: string;
+        closingBalancePaise: string;
+      };
+      receivedEntries: unknown[];
+      expenseEntries: unknown[];
+    };
+    expect(snap.totals.priorEpisodeDuePaise).toBe('600000');
+    expect(snap.totals.openingBalancePaise).toBe('-600000');
+    expect(snap.totals.previousOutstandingPaise).toBe('600000');
+    expect(snap.totals.closingBalancePaise).toBe('0');
+    expect(snap.receivedEntries).toHaveLength(1);
+    expect(snap.expenseEntries).toHaveLength(1);
+
+    // 5. Stored preview HTML uses compact top strip (no duplicate banners, no Ep #1 line items)
+    const previewRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/finance/statements/${encodeURIComponent(statementId)}/preview`)
+      .set('Cookie', session.cookies)
+      .expect(200);
+    const html = previewRes.body.data.html as string;
+    expect(html).toContain('Previous Outstanding (₹)');
+    expect(html).toContain('due-cell');
+    expect(html).toContain('Carried forward from prior episode(s)');
+    expect(html).toContain('6,000.00');
+    expect(html).toContain('Ep2 Room Charge');
+    expect(html).toContain('Ep2 Full Combined Settlement');
+    expect(html).not.toContain('Previous Pending Due');
+    expect(html).not.toContain('Previous Advance');
+    expect(html).not.toContain('Ep1 Unpaid Due Secret');
   });
 });

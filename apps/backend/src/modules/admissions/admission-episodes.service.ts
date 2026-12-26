@@ -21,7 +21,7 @@ import {
   ARCHIVE_ENCRYPTION_KEY_ID,
   ARCHIVE_FORMAT_VERSION,
   buildDeterministicAdmissionSql,
-  compressAndEncryptAdmissionSql,
+  compressAndEncryptAdmissionSqlAsync,
   computeSha256Hex,
   decryptArchiveBuffer,
   decryptArchiveSidecar,
@@ -93,6 +93,8 @@ interface EpisodeFinancialImpact {
   linkedTransactionsTotalInr: number;
   linkedStatementsCount: number;
   overlappingStatementsCount: number;
+  patientBalanceDueInr: number;
+  patientAdvanceInr: number;
 }
 
 const ZERO_IMPACT: EpisodeFinancialImpact = {
@@ -100,6 +102,8 @@ const ZERO_IMPACT: EpisodeFinancialImpact = {
   linkedTransactionsTotalInr: 0,
   linkedStatementsCount: 0,
   overlappingStatementsCount: 0,
+  patientBalanceDueInr: 0,
+  patientAdvanceInr: 0,
 };
 
 function mapEpisodeView(
@@ -150,6 +154,8 @@ function mapEpisodeView(
     linkedTransactionsTotalInr: impact.linkedTransactionsTotalInr,
     linkedStatementsCount: impact.linkedStatementsCount,
     overlappingStatementsCount: impact.overlappingStatementsCount,
+    patientBalanceDueInr: impact.patientBalanceDueInr,
+    patientAdvanceInr: impact.patientAdvanceInr,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -515,6 +521,12 @@ export class AdmissionEpisodesService {
             'Discharge Date is required for all historical episodes.',
           );
         }
+        if (!hasLaterSibling && !isNewStatusActive) {
+          await this.assertNoPendingDuesForDischarge(
+            profile.id,
+            profile.patientName,
+          );
+        }
 
         const now = new Date();
         const plannedEpisodeId = randomUUID();
@@ -767,6 +779,16 @@ export class AdmissionEpisodesService {
         ) {
           throw new BadRequestException(
             `Cannot place a Discharged episode on or after active Episode #${otherOpenSibling.episodeSequence}. Discharge the active episode first.`,
+          );
+        }
+        if (
+          !hasLaterSiblingAfterUpdate &&
+          effectiveStatus.toLowerCase() === 'discharged' &&
+          freshExisting.admissionStatus.trim().toLowerCase() !== 'discharged'
+        ) {
+          await this.assertNoPendingDuesForDischarge(
+            freshExisting.patientAccountId,
+            freshExisting.patientName,
           );
         }
 
@@ -1912,6 +1934,14 @@ export class AdmissionEpisodesService {
     );
 
     const txCounts = new Map<string, { count: number; totalPaise: number }>();
+    const txRowsByAccount = new Map<
+      string,
+      Array<{
+        transactionType: Parameters<typeof computeFinanceSummary>[0][number]['transactionType'];
+        transactionAmountInr: Parameters<typeof computeFinanceSummary>[0][number]['transactionAmountInr'];
+        status: Parameters<typeof computeFinanceSummary>[0][number]['status'];
+      }>
+    >();
     const episodeByAccount = new Map<
       string,
       Array<{
@@ -1939,7 +1969,7 @@ export class AdmissionEpisodesService {
         where: {
           OR: [
             { episodeId: { in: episodeIds } },
-            { episodeId: null, patientAccountId: { in: accountIds } },
+            { patientAccountId: { in: accountIds } },
           ],
         },
         select: {
@@ -1947,9 +1977,20 @@ export class AdmissionEpisodesService {
           patientAccountId: true,
           transactionDate: true,
           transactionAmountInr: true,
+          transactionType: true,
+          status: true,
         },
       });
       for (const tx of txRows) {
+        if (tx.patientAccountId && tx.transactionType && tx.status) {
+          const acctList = txRowsByAccount.get(tx.patientAccountId) ?? [];
+          acctList.push({
+            transactionType: tx.transactionType,
+            transactionAmountInr: tx.transactionAmountInr,
+            status: tx.status,
+          });
+          txRowsByAccount.set(tx.patientAccountId, acctList);
+        }
         let targetEpId: string | null = tx.episodeId ?? null;
         if (!targetEpId && tx.patientAccountId && tx.transactionDate) {
           const acctEps = episodeByAccount.get(tx.patientAccountId) ?? [];
@@ -2026,15 +2067,52 @@ export class AdmissionEpisodesService {
         }
       }
 
+      const acctSummary = computeFinanceSummary(
+        txRowsByAccount.get(ep.patientAccountId) ?? [],
+      );
       result.set(ep.id, {
         linkedTransactionsCount: txInfo?.count ?? 0,
         linkedTransactionsTotalInr: (txInfo?.totalPaise ?? 0) / 100,
         linkedStatementsCount,
         overlappingStatementsCount,
+        patientBalanceDueInr: acctSummary.balanceDueInr,
+        patientAdvanceInr: acctSummary.advanceInr,
       });
     }
 
     return result;
+  }
+
+  private async assertNoPendingDuesForDischarge(
+    patientAccountId: string,
+    patientName: string,
+  ): Promise<void> {
+    if (
+      typeof this.prisma.patientFinancialTransaction?.findMany !== 'function'
+    ) {
+      return;
+    }
+    const transactions =
+      await this.prisma.patientFinancialTransaction.findMany({
+        where: {
+          OR: [{ patientAccountId }, { patientName }],
+        },
+        select: {
+          transactionType: true,
+          transactionAmountInr: true,
+          status: true,
+        },
+      });
+    const financeSummary = computeFinanceSummary(transactions);
+    if (financeSummary.balanceDueInr > 0) {
+      const formattedDue = financeSummary.balanceDueInr.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      throw new BadRequestException(
+        `Patient "${patientName}" has pending outstanding dues of ₹${formattedDue} and cannot be marked Discharged. Please clear pending dues first (advance credit is permitted).`,
+      );
+    }
   }
 
   private async collectEpisodeCascadeTargets(
@@ -2924,7 +3002,7 @@ export class AdmissionEpisodesService {
     };
 
     const sqlText = buildDeterministicAdmissionSql(mergedPatientSnapshot);
-    const encryptedSql = compressAndEncryptAdmissionSql(
+    const encryptedSql = await compressAndEncryptAdmissionSqlAsync(
       sqlText,
       storageCfg.encryptionKey,
     );

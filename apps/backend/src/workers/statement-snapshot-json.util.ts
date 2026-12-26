@@ -4,6 +4,7 @@ export interface SerializedStatementTotalsJson {
   currency: 'INR';
   openingBalancePaise: string;
   priorEpisodeAdvancePaise?: string;
+  priorEpisodeDuePaise?: string;
   previousOutstandingPaise: string;
   paymentsReceivedPaise: string;
   advancesPaise: string;
@@ -54,6 +55,13 @@ export function serializeStatementSnapshotJson(
               snapshot.totals.priorEpisodeAdvancePaise.toString(),
           }
         : {}),
+      ...(snapshot.totals.priorEpisodeDuePaise &&
+      snapshot.totals.priorEpisodeDuePaise > 0n
+        ? {
+            priorEpisodeDuePaise:
+              snapshot.totals.priorEpisodeDuePaise.toString(),
+          }
+        : {}),
       previousOutstandingPaise:
         snapshot.totals.previousOutstandingPaise.toString(),
       paymentsReceivedPaise: snapshot.totals.paymentsReceivedPaise.toString(),
@@ -96,6 +104,12 @@ export function deserializeStatementSnapshotJson(
             priorEpisodeAdvancePaise: BigInt(
               payload.totals.priorEpisodeAdvancePaise,
             ),
+          }
+        : {}),
+      ...(payload.totals.priorEpisodeDuePaise &&
+      BigInt(payload.totals.priorEpisodeDuePaise) > 0n
+        ? {
+            priorEpisodeDuePaise: BigInt(payload.totals.priorEpisodeDuePaise),
           }
         : {}),
       previousOutstandingPaise: BigInt(payload.totals.previousOutstandingPaise),

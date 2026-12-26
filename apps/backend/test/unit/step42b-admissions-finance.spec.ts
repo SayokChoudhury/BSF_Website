@@ -15,6 +15,7 @@ import {
   type PatientAdmissionDetailView,
 } from '../../src/modules/admissions/dto/admissions.dto.js';
 import { createFinanceTransactionSchema } from '../../src/modules/finance/dto/finance.dto.js';
+import { FinanceService } from '../../src/modules/finance/finance.service.js';
 import {
   computeFinanceSummary,
   resolveFinanceStatusState,
@@ -594,6 +595,346 @@ describe('Step 42B Finance Ledger & Status Logic', () => {
     expect(entries['xl/worksheets/sheet1.xml']).not.toContain('<is><t xml:space="preserve">Cancelled</t></is>');
     expect(entries['xl/worksheets/sheet1.xml']).toContain('<v>20000</v>');
     expect(entries['xl/worksheets/sheet1.xml']).toContain('30-Day Recovery Package');
+    expect(entries['xl/worksheets/sheet1.xml']).toContain('>Episode<');
+  });
+
+  it('builds a current-episode .xlsx workbook with carry-over due, advance credit, and settled states', () => {
+    const baseTx = {
+      id: 'tx-ep2-1',
+      patientName: 'Aarav Sen',
+      patientId: 'BSF-PAT-2026-0001',
+      episodeSequence: 2,
+      transactionType: 'BILL' as const,
+      category: 'TREATMENT_FEE' as const,
+      currency: 'INR' as const,
+      transactionAmountInr: 10000,
+      transactionDate: '2026-12-08T00:00:00.000Z',
+      transactionReason: 'Episode 2 Admission Charge',
+      paymentMethod: null,
+      referenceNo: null,
+      status: 'PENDING' as const,
+      isSettled: false,
+      settledAt: null,
+      cancelledOrRefundedAt: null,
+      statusNote: null,
+      createdById: null,
+      updatedById: null,
+      createdAt: '2026-12-08T00:00:00.000Z',
+      updatedAt: '2026-12-08T00:00:00.000Z',
+    };
+
+    const currentSummary = {
+      currency: 'INR' as const,
+      totalTransactions: 1,
+      completedBilledInr: 0,
+      completedPaidInr: 0,
+      completedAdjustmentsInr: 0,
+      completedExpensesInr: 0,
+      pendingPaymentsInr: 0,
+      advanceInr: 0,
+      balanceDueInr: 10000,
+      pendingCount: 1,
+      pendingTotalInr: 10000,
+      cancelledCount: 0,
+      cancelledTotalInr: 0,
+      refundedCount: 0,
+      refundedTotalInr: 0,
+    };
+
+    // Case 1: Carry-over DUE (₹6,000 due from Ep #1 + ₹10,000 Ep #2 = ₹16,000 combined due)
+    const dueBuf = buildFinanceWorkbookXlsx({
+      patient: {
+        patientName: 'Aarav Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: '2026-12-01',
+        admissionStatus: 'Admitted',
+        assignedRoomBedNo: 'Ward A / Bed 2',
+      },
+      summary: currentSummary,
+      transactions: [baseTx],
+      statementDate: '2026-12-10',
+      episodeContext: {
+        episodeSequence: 2,
+        admissionDate: '2026-12-01',
+        dischargeDate: null,
+        admissionStatus: 'Admitted',
+        roomBedNo: 'Ward A / Bed 2',
+        priorEpisodeCount: 1,
+        priorEpisodeLabel: 'Ep #1',
+        priorTotalTransactions: 3,
+        priorRawNetDueInr: 6000,
+        priorBalanceDueInr: 6000,
+        priorAdvanceInr: 0,
+        currentSummary,
+        combinedSummary: {
+          ...currentSummary,
+          totalTransactions: 4,
+          balanceDueInr: 16000,
+          advanceInr: 0,
+        },
+      },
+    });
+    const dueEntries = readZipXmlEntries(dueBuf);
+    expect(dueEntries['xl/workbook.xml']).toContain('Episode 2 Ledger');
+    const dueSheet = dueEntries['xl/worksheets/sheet1.xml'];
+    expect(dueSheet).toContain('EPISODE #2 FINANCIAL STATEMENT');
+    expect(dueSheet).toContain('Brought Forward (Ep #1) — Due');
+    expect(dueSheet).toContain('Combined Net Balance Due');
+    expect(dueSheet).toContain('>B/F<');
+    expect(dueSheet).toContain('Carry-Over Due');
+    expect(dueSheet).toContain('<v>6000</v>');
+    expect(dueSheet).toContain('<v>16000</v>');
+    expect(dueSheet).toContain('Ep #2');
+
+    // Case 2: Carry-over ADVANCE CREDIT (₹15,000 advance from Ep #1–#2 - ₹10,000 Ep #3 = ₹5,000 combined advance)
+    const advBuf = buildFinanceWorkbookXlsx({
+      patient: {
+        patientName: 'Aarav Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: '2026-12-01',
+        admissionStatus: 'Admitted',
+        assignedRoomBedNo: 'Ward A / Bed 2',
+      },
+      summary: currentSummary,
+      transactions: [{ ...baseTx, episodeSequence: 3 }],
+      statementDate: '2026-12-10',
+      episodeContext: {
+        episodeSequence: 3,
+        admissionDate: '2026-12-01',
+        dischargeDate: null,
+        admissionStatus: 'Admitted',
+        roomBedNo: 'Ward A / Bed 2',
+        priorEpisodeCount: 2,
+        priorEpisodeLabel: 'Ep #1–#2',
+        priorTotalTransactions: 5,
+        priorRawNetDueInr: -15000,
+        priorBalanceDueInr: 0,
+        priorAdvanceInr: 15000,
+        currentSummary,
+        combinedSummary: {
+          ...currentSummary,
+          totalTransactions: 6,
+          balanceDueInr: 0,
+          advanceInr: 5000,
+        },
+      },
+    });
+    const advSheet = readZipXmlEntries(advBuf)['xl/worksheets/sheet1.xml'];
+    expect(advSheet).toContain('Brought Forward (Ep #1–#2) — Advance Credit');
+    expect(advSheet).toContain('Combined Advance Credit');
+    expect(advSheet).toContain('Advance Credit');
+    expect(advSheet).toContain('<v>15000</v>');
+    expect(advSheet).toContain('<v>5000</v>');
+
+    // Case 3: Settled prior episode (₹0 carry-over)
+    const settledBuf = buildFinanceWorkbookXlsx({
+      patient: {
+        patientName: 'Aarav Sen',
+        patientId: 'BSF-PAT-2026-0001',
+        admissionDate: '2026-12-01',
+        admissionStatus: 'Discharged',
+        assignedRoomBedNo: null,
+      },
+      summary: currentSummary,
+      transactions: [baseTx],
+      statementDate: '2026-12-10',
+      episodeContext: {
+        episodeSequence: 2,
+        admissionDate: '2026-12-01',
+        dischargeDate: '2026-12-09',
+        admissionStatus: 'Discharged',
+        roomBedNo: null,
+        priorEpisodeCount: 1,
+        priorEpisodeLabel: 'Ep #1',
+        priorTotalTransactions: 2,
+        priorRawNetDueInr: 0,
+        priorBalanceDueInr: 0,
+        priorAdvanceInr: 0,
+        currentSummary,
+        combinedSummary: {
+          ...currentSummary,
+          totalTransactions: 3,
+          balanceDueInr: 10000,
+          advanceInr: 0,
+        },
+      },
+    });
+    const settledSheet = readZipXmlEntries(settledBuf)['xl/worksheets/sheet1.xml'];
+    expect(settledSheet).toContain('Brought Forward (Ep #1) — Settled');
+    expect(settledSheet).toContain('zero carry-over');
+  });
+
+  it('exports current episode workbook via FinanceService with carry-over reconciliation and excludes prior line items', async () => {
+    const actor: AuthenticatedUserView = {
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'admin@bsf.local',
+      fullName: 'Admin',
+      lastLoginAt: null,
+      roles: ['ADMIN'],
+      permissions: ['finance:export'],
+    };
+    const clientInfo = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+    const episodes = [
+      {
+        id: 'ep-1',
+        episodeSequence: 1,
+        admissionDate: new Date('2026-01-10T00:00:00.000Z'),
+        dischargeDate: new Date('2026-02-10T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+        isCurrentActive: false,
+      },
+      {
+        id: 'ep-2',
+        episodeSequence: 2,
+        admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-07-01T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+        isCurrentActive: false, // tests fallback to latest episode for discharged patients
+      },
+    ];
+    const transactions = [
+      {
+        id: 'tx-1',
+        patientName: 'Aarav Sen',
+        patientAccountId: 'acct-1',
+        episodeId: 'ep-1',
+        episode: {
+          episodeSequence: 1,
+          admissionDate: new Date('2026-01-10T00:00:00.000Z'),
+          dischargeDate: new Date('2026-02-10T00:00:00.000Z'),
+        },
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        currency: 'INR',
+        transactionAmountInr: { toString: () => '6000.00' },
+        transactionDate: new Date('2026-01-15T00:00:00.000Z'),
+        transactionReason: 'SECRET EPISODE 1 CHARGE',
+        paymentMethod: null,
+        referenceNo: null,
+        status: 'PENDING',
+        isSettled: false,
+        settledAt: null,
+        cancelledOrRefundedAt: null,
+        statusNote: null,
+        createdById: null,
+        updatedById: null,
+        createdAt: new Date('2026-01-15T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-15T00:00:00.000Z'),
+      },
+      {
+        id: 'tx-2',
+        patientName: 'Aarav Sen',
+        patientAccountId: 'acct-1',
+        episodeId: 'ep-2',
+        episode: {
+          episodeSequence: 2,
+          admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+          dischargeDate: new Date('2026-07-01T00:00:00.000Z'),
+        },
+        transactionType: 'BILL',
+        category: 'TREATMENT_FEE',
+        currency: 'INR',
+        transactionAmountInr: { toString: () => '10000.00' },
+        transactionDate: new Date('2026-06-05T00:00:00.000Z'),
+        transactionReason: 'Episode 2 Fee',
+        paymentMethod: null,
+        referenceNo: null,
+        status: 'PENDING',
+        isSettled: false,
+        settledAt: null,
+        cancelledOrRefundedAt: null,
+        statusNote: null,
+        createdById: null,
+        updatedById: null,
+        createdAt: new Date('2026-06-05T00:00:00.000Z'),
+        updatedAt: new Date('2026-06-05T00:00:00.000Z'),
+      },
+      {
+        id: 'tx-3',
+        patientName: 'Aarav Sen',
+        patientAccountId: 'acct-1',
+        episodeId: 'ep-2',
+        episode: {
+          episodeSequence: 2,
+          admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+          dischargeDate: new Date('2026-07-01T00:00:00.000Z'),
+        },
+        transactionType: 'PAYMENT',
+        category: 'TREATMENT_FEE',
+        currency: 'INR',
+        transactionAmountInr: { toString: () => '4000.00' },
+        transactionDate: new Date('2026-06-10T00:00:00.000Z'),
+        transactionReason: 'Episode 2 Partial Payment',
+        paymentMethod: 'UPI',
+        referenceNo: 'UPI-22',
+        status: 'COMPLETED',
+        isSettled: true,
+        settledAt: new Date('2026-06-10T00:00:00.000Z'),
+        cancelledOrRefundedAt: null,
+        statusNote: null,
+        createdById: null,
+        updatedById: null,
+        createdAt: new Date('2026-06-10T00:00:00.000Z'),
+        updatedAt: new Date('2026-06-10T00:00:00.000Z'),
+      },
+    ];
+
+    const prismaMock = {
+      patientFinanceProfile: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'acct-1',
+          patientName: 'Aarav Sen',
+          patientId: 'BSF-PAT-2026-0001',
+          admissionDate: new Date('2026-06-01T00:00:00.000Z'),
+          dischargeDate: new Date('2026-07-01T00:00:00.000Z'),
+          admissionStatus: 'Discharged',
+          assignedRoomBedNo: 'Ward C / Bed 1',
+          guardianEmail: null,
+          guardianEmailVerified: false,
+          statementEmailExcluded: false,
+        }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue(transactions),
+      },
+      admissionEpisode: {
+        findMany: vi.fn().mockResolvedValue(episodes),
+        findUnique: vi.fn().mockResolvedValue({ assignedRoomBedNo: 'Ward C / Bed 1' }),
+      },
+    } as unknown as PrismaService;
+
+    const auditLogsMock = {
+      record: vi.fn().mockResolvedValue(undefined),
+    } as unknown as AuditLogsService;
+
+    const service = new FinanceService(prismaMock, auditLogsMock);
+    const result = await service.exportPatientFinanceWorkbook(
+      'Aarav Sen',
+      actor,
+      clientInfo,
+      { scope: 'current_episode' },
+    );
+
+    expect(result.filename).toMatch(/^Aarav_Sen_Episode2_Finance_\d{4}-\d{2}-\d{2}\.xlsx$/);
+    const sheetXml = readZipXmlEntries(result.workbookBuffer)['xl/worksheets/sheet1.xml'];
+    expect(sheetXml).toContain('EPISODE #2 FINANCIAL STATEMENT');
+    expect(sheetXml).toContain('Brought Forward (Ep #1) — Due');
+    expect(sheetXml).toContain('Episode 2 Fee');
+    expect(sheetXml).toContain('Episode 2 Partial Payment');
+    expect(sheetXml).not.toContain('SECRET EPISODE 1 CHARGE');
+    expect(sheetXml).toContain('<v>6000</v>');
+    expect(sheetXml).toContain('<v>12000</v>');
+    expect(auditLogsMock.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'FINANCE_HISTORY_EXPORTED',
+        metadata: expect.objectContaining({
+          scope: 'current_episode',
+          episodeSequence: 2,
+          priorBalanceDueInr: 6000,
+          priorAdvanceInr: 0,
+        }),
+      }),
+    );
   });
 });
 

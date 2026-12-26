@@ -127,6 +127,13 @@ export const financeIdParamSchema = z
   .string()
   .uuid('Invalid transaction UUID.');
 
+export const exportFinanceQuerySchema = z.object({
+  format: z.enum(['xlsx']).optional().default('xlsx'),
+  scope: z.enum(['all', 'current_episode']).optional().default('all'),
+});
+
+export type ExportFinanceQuery = z.infer<typeof exportFinanceQuerySchema>;
+
 export const emailFinanceOverviewSchema = z
   .object({
     duesOnly: z.boolean().optional().default(false),

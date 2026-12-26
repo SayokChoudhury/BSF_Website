@@ -33,7 +33,11 @@ import {
   fetchArchivedFinanceLedger,
   restoreAdmissionArchive,
 } from '@/lib/api-client';
-import { formatIstDateTime, getTodayIstDateInput } from '@/lib/ist-date';
+import {
+  formatIstDate,
+  formatIstDateTime,
+  getTodayIstDateInput,
+} from '@/lib/ist-date';
 import type {
   ActiveArchiveOperationView,
   AdmissionArchiveDetailResponse,
@@ -216,10 +220,10 @@ export function AdmissionArchivesPage() {
       return 'Select a Readmission Date.';
     }
     if (readmissionDate > todayIst) {
-      return `Readmission Date cannot be in the future (today IST is ${todayIst}).`;
+      return `Readmission Date cannot be in the future (today IST is ${formatIstDate(todayIst)}).`;
     }
     if (readmissionDate <= restoreTarget.dischargeDate) {
-      return `Readmission Date must be after the previous Discharge Date (${restoreTarget.dischargeDate}) to avoid overlapping episodes.`;
+      return `Readmission Date must be after the previous Discharge Date (${formatIstDate(restoreTarget.dischargeDate)}) to avoid overlapping episodes.`;
     }
     return null;
   }, [restoreTarget, restoreMode, readmissionDate, todayIst]);
@@ -279,7 +283,7 @@ export function AdmissionArchivesPage() {
             ? `"${res.patientName}" (${res.patientId}) was already restored in active Admissions.${financeNote}`
             : res.mode === 'exact'
               ? `Exact Restore completed for "${res.patientName}" (${res.patientId}). Original admission & discharge snapshot restored and episode B2 archive deleted after verification.${financeNote}`
-              : `Readmission Restore completed for "${res.patientName}" (${res.patientId}) as Admitted (${res.admissionDate ?? readmissionDate}). New admission episode created, previous treatment details preserved in #06, prior current medications moved to history, and episode B2 archive deleted after verification.${financeNote}`,
+              : `Readmission Restore completed for "${res.patientName}" (${res.patientId}) as Admitted (${formatIstDate(res.admissionDate ?? readmissionDate)}). New admission episode created, previous treatment details preserved in #06, prior current medications moved to history, and episode B2 archive deleted after verification.${financeNote}`,
         );
       }
       await loadArchives();
@@ -429,8 +433,8 @@ export function AdmissionArchivesPage() {
                 </Badge>
               </CardTitle>
               <p className="mt-1 text-xs text-[#4A5D5B]">
-                Admitted {viewingDetail.archive.admissionDate} · Discharged{' '}
-                {viewingDetail.archive.dischargeDate}
+                Admitted {formatIstDate(viewingDetail.archive.admissionDate)} · Discharged{' '}
+                {formatIstDate(viewingDetail.archive.dischargeDate)}
                 {viewingDetail.archivedAtIso
                   ? ` · Archived ${formatIstDateTime(viewingDetail.archivedAtIso)}`
                   : ''}
@@ -609,8 +613,11 @@ export function AdmissionArchivesPage() {
                         {archivedFinance.transactions.map((tx, idx) => (
                           <tr key={String(tx.id ?? idx)}>
                             <td className="px-2.5 py-1.5 font-mono tabular-nums">
-                              {String(tx.transactionDate ?? '').slice(0, 10) ||
-                                '—'}
+                              {formatIstDate(
+                                typeof tx.transactionDate === 'string'
+                                  ? tx.transactionDate
+                                  : null,
+                              )}
                             </td>
                             <td className="px-2.5 py-1.5">
                               {String(tx.transactionType ?? '—')}
@@ -698,12 +705,14 @@ export function AdmissionArchivesPage() {
                                     String(period.reasonForDischarge).trim() !== ''
                                       ? ` · ${String(period.reasonForDischarge)}`
                                       : '';
-                                  return `#${idx + 1}: ${String(period.admissionDate ?? '')} → ${String(period.dischargeDate ?? '')}${days}${reason}`;
+                                  return `#${idx + 1}: ${formatIstDate(String(period.admissionDate ?? ''))} → ${formatIstDate(String(period.dischargeDate ?? ''))}${days}${reason}`;
                                 }
                                 return String(entry);
                               })
                               .join('\n')
-                        : String(value)}
+                        : /^\d{4}-\d{2}-\d{2}$/.test(String(value).trim())
+                          ? formatIstDate(String(value).trim())
+                          : String(value)}
                     </p>
                   </div>
                 ))}
@@ -759,7 +768,8 @@ export function AdmissionArchivesPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-[#4A5D5B] tabular-nums">
-                        {row.admissionDate} → {row.dischargeDate}
+                        {formatIstDate(row.admissionDate)} →{' '}
+                        {formatIstDate(row.dischargeDate)}
                         {row.archivedAt ? (
                           <div className="font-sans text-[11px] text-[#6B7E7C]">
                             Archived {formatIstDateTime(row.archivedAt)}
@@ -982,7 +992,7 @@ export function AdmissionArchivesPage() {
                     Original Admission Date
                   </dt>
                   <dd className="font-mono text-[#1A2423]">
-                    {restoreTarget.admissionDate}
+                    {formatIstDate(restoreTarget.admissionDate)}
                   </dd>
                 </div>
                 <div>
@@ -990,7 +1000,7 @@ export function AdmissionArchivesPage() {
                     Previous Discharge Date
                   </dt>
                   <dd className="font-mono text-[#1A2423]">
-                    {restoreTarget.dischargeDate}
+                    {formatIstDate(restoreTarget.dischargeDate)}
                   </dd>
                 </div>
                 <div>
@@ -1084,7 +1094,7 @@ export function AdmissionArchivesPage() {
                     htmlFor="readmission-date-input"
                     className="mb-1 block font-semibold text-[#1A2423]"
                   >
-                    Readmission Date (IST, YYYY-MM-DD) *
+                    Readmission Date (IST) *
                   </label>
                   <Input
                     id="readmission-date-input"
@@ -1101,7 +1111,7 @@ export function AdmissionArchivesPage() {
                   ) : (
                     <p className="mt-1 text-[11px] text-[#4A5D5B]">
                       Historical dates on or after{' '}
-                      {restoreTarget.dischargeDate} are permitted. Future dates
+                      {formatIstDate(restoreTarget.dischargeDate)} are permitted. Future dates
                       are rejected.
                     </p>
                   )}

@@ -470,6 +470,7 @@ describe('Step 42B Admissions & Patient Finance Portal (e2e)', () => {
     expect(sheetXml).toContain('BOLPUR SHANTI FOUNDATION');
     expect(sheetXml).toContain('2. FINANCIAL SUMMARY (INR)');
     expect(sheetXml).toContain('3. ITEMIZED TRANSACTION LEDGER');
+    expect(sheetXml).toContain('>Episode<');
     expect(sheetXml).toContain('30-Day Recovery Package');
     expect(sheetXml).toContain('=UPI Cheque Clearance Pending');
     expect(sheetXml).toContain('Total Payments Received');

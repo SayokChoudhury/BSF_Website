@@ -4,11 +4,17 @@ import {
   createHash,
   randomBytes,
 } from 'node:crypto';
+import { promisify } from 'node:util';
 import {
   constants as zlibConstants,
+  zstdCompress,
   zstdCompressSync,
+  zstdDecompress,
   zstdDecompressSync,
 } from 'node:zlib';
+
+const zstdCompressAsync = promisify(zstdCompress);
+const zstdDecompressAsync = promisify(zstdDecompress);
 
 export const ARCHIVE_MAGIC_HEADER = Buffer.from('BSFARC01', 'ascii');
 export const ARCHIVE_ENCRYPTION_KEY_ID = 'BSFARC01';
@@ -284,6 +290,47 @@ export function decryptAndDecompressAdmissionSql(
     expectedEncryptedSha256,
   );
   const decompressed = zstdDecompressSync(compressed, { maxOutputLength });
+  return decompressed.toString('utf8');
+}
+
+/**
+ * Event-loop-friendly variant using Node's libuv threadpool for API request paths.
+ * Produces and reads the exact same `BSFARC01` + level-3 zstd wire format as the sync helpers.
+ */
+export async function compressAndEncryptAdmissionSqlAsync(
+  sqlText: string,
+  key: Buffer,
+): Promise<{
+  encryptedBuffer: Buffer;
+  plaintextBytes: number;
+  compressedBytes: number;
+  encryptedSha256: string;
+}> {
+  const raw = Buffer.from(sqlText, 'utf8');
+  const compressed = await zstdCompressAsync(raw, {
+    params: { [zlibConstants.ZSTD_c_compressionLevel]: 3 },
+  });
+  const encryptedBuffer = encryptArchiveBuffer(compressed, key);
+  return {
+    encryptedBuffer,
+    plaintextBytes: raw.byteLength,
+    compressedBytes: compressed.byteLength,
+    encryptedSha256: computeSha256Hex(encryptedBuffer),
+  };
+}
+
+export async function decryptAndDecompressAdmissionSqlAsync(
+  encryptedBuffer: Buffer,
+  key: Buffer,
+  expectedEncryptedSha256?: string | null,
+  maxOutputLength = MAX_DECOMPRESSED_ADMISSION_SQL_BYTES,
+): Promise<string> {
+  const compressed = decryptArchiveBuffer(
+    encryptedBuffer,
+    key,
+    expectedEncryptedSha256,
+  );
+  const decompressed = await zstdDecompressAsync(compressed, { maxOutputLength });
   return decompressed.toString('utf8');
 }
 

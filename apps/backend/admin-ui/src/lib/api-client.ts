@@ -1611,14 +1611,24 @@ export async function deleteFinanceTransaction(
 
 export async function exportPatientFinanceExcel(
   patientName: string,
+  options?: { scope?: 'all' | 'current_episode'; episodeSequence?: number },
 ): Promise<void> {
   const safeName = sanitizeDownloadPart(patientName, 'Patient');
   const currentDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
   }).format(new Date());
+  const scope = options?.scope ?? 'all';
+  const params = new URLSearchParams({ format: 'xlsx' });
+  if (scope === 'current_episode') {
+    params.set('scope', 'current_episode');
+  }
+  const fallbackName =
+    scope === 'current_episode' && options?.episodeSequence
+      ? `${safeName}_Episode${options.episodeSequence}_Finance_${currentDate}.xlsx`
+      : `${safeName}_Finance_${currentDate}.xlsx`;
   await downloadAuthenticatedFile(
-    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance/export?format=xlsx`,
-    `${safeName}_Finance_${currentDate}.xlsx`,
+    `/api/v1/admin/admissions/${encodeURIComponent(patientName)}/finance/export?${params.toString()}`,
+    fallbackName,
   );
 }
 

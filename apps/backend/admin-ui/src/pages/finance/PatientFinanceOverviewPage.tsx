@@ -21,6 +21,7 @@ import {
   emailSuperAdminFinanceOverview,
   fetchPatientFinanceOverview,
 } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import type {
   PatientFinanceOverviewResponse,
   PatientFinanceOverviewRow,
@@ -401,7 +402,7 @@ export function PatientFinanceOverviewPage() {
                           {row.patientName}
                         </span>
                         <span className="font-mono text-xs text-[#1E5F5B] tabular-nums">
-                          {row.patientId} · Admitted {row.admissionDate}
+                          {row.patientId} · Admitted {formatIstDate(row.admissionDate)}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -485,7 +486,7 @@ export function PatientFinanceOverviewPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
-                        {row.dischargeDate || '—'}
+                        {formatIstDate(row.dischargeDate)}
                       </td>
                       <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
                         <span className="block font-medium text-[#1A2423]">

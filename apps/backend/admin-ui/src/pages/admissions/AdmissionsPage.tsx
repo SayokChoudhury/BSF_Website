@@ -57,7 +57,7 @@ import {
   uploadAdmissionPatientPhoto,
   verifyAdmissionGuardianEmail,
 } from '@/lib/api-client';
-import { getTodayIstDateInput } from '@/lib/ist-date';
+import { formatIstDate, getTodayIstDateInput } from '@/lib/ist-date';
 import { cn } from '@/lib/utils';
 import type {
   ActiveArchiveOperationView,
@@ -663,12 +663,22 @@ export function AdmissionsPage() {
       const filled = sec.fields.filter(
         (f) => (formValues[f.key] ?? '').trim().length > 0,
       ).length;
+      const requiredFields = sec.fields.filter((f) => f.requiredOnCreate);
+      const requiredFilled = requiredFields.filter(
+        (f) => (formValues[f.key] ?? '').trim().length > 0,
+      ).length;
+      const requiredTotal = requiredFields.length;
+      const missingRequired = requiredTotal > 0 && requiredFilled < requiredTotal;
+      const isChecked =
+        requiredTotal > 0 ? requiredFilled === requiredTotal : filled > 0;
       return {
         id: sec.id,
         number: sec.number,
         title: sec.title,
         filled,
         total: sec.fields.length,
+        isChecked,
+        missingRequired,
       };
     });
   }, [formValues]);
@@ -1281,7 +1291,6 @@ export function AdmissionsPage() {
                 <CardContent className="space-y-3 pt-4">
                   <ul className="space-y-2.5 text-xs">
                     {sectionCompletion.map((sec, idx) => {
-                      const hasData = sec.filled > 0;
                       return (
                         <li
                           key={sec.id}
@@ -1297,7 +1306,7 @@ export function AdmissionsPage() {
                             }}
                             className="flex min-w-0 items-center gap-2 font-medium text-[#1A2423] hover:text-[#1E5F5B]"
                           >
-                            {hasData ? (
+                            {sec.isChecked ? (
                               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1E5F5B]" />
                             ) : (
                               <Circle className="h-3.5 w-3.5 shrink-0 text-[#7A8C89]" />
@@ -1309,10 +1318,12 @@ export function AdmissionsPage() {
                           </a>
                           <Badge
                             variant={
-                              idx === 0 && hasData
-                                ? 'brand'
-                                : hasData
-                                  ? 'success'
+                              sec.isChecked
+                                ? idx === 0
+                                  ? 'brand'
+                                  : 'success'
+                                : sec.missingRequired && sec.filled > 0
+                                  ? 'warning'
                                   : 'neutral'
                             }
                             className="shrink-0 tabular-nums"
@@ -1387,7 +1398,7 @@ export function AdmissionsPage() {
                     ) : null}
                   </div>
                   <p className="text-xs text-[#4A5D5B] tabular-nums">
-                    Admitted {selectedRecord.admissionDate}
+                    Admitted {formatIstDate(selectedRecord.admissionDate)}
                     {selectedRecord.assignedRoomBedNo
                       ? ` · Room/Bed: ${selectedRecord.assignedRoomBedNo}`
                       : ''}
@@ -1737,7 +1748,9 @@ export function AdmissionsPage() {
                       raw === undefined ||
                       String(raw).trim() === ''
                         ? '—'
-                        : String(raw);
+                        : field.inputType === 'date'
+                          ? formatIstDate(String(raw))
+                          : String(raw);
                     return (
                       <div
                         key={field.key}
@@ -1773,7 +1786,8 @@ export function AdmissionsPage() {
                                   #{idx + 1}
                                 </span>
                                 <span className="font-medium">
-                                  {period.admissionDate} → {period.dischargeDate}
+                                  {formatIstDate(period.admissionDate)} →{' '}
+                                  {formatIstDate(period.dischargeDate)}
                                 </span>
                                 {period.totalTreatmentDays !== null &&
                                 period.totalTreatmentDays !== undefined ? (
@@ -2117,7 +2131,7 @@ export function AdmissionsPage() {
                                 </span>
                               </td>
                               <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
-                                {item.admissionDate}
+                                {formatIstDate(item.admissionDate)}
                               </td>
                               <td className="px-4 py-3">
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -2203,7 +2217,7 @@ export function AdmissionsPage() {
                           </div>
                         </div>
                         <p className="text-xs text-[#4A5D5B] tabular-nums">
-                          Admitted {item.admissionDate}
+                          Admitted {formatIstDate(item.admissionDate)}
                           {item.guardianPhoneNumber || item.patientMobileNumber
                             ? ` · ${item.guardianPhoneNumber || item.patientMobileNumber}`
                             : ''}
@@ -2290,7 +2304,7 @@ export function AdmissionsPage() {
                       {previewListItem.assignedRoomBedNo
                         ? ` · ${previewListItem.assignedRoomBedNo}`
                         : ''}
-                      {` · Admitted ${previewListItem.admissionDate}`}
+                      {` · Admitted ${formatIstDate(previewListItem.admissionDate)}`}
                     </p>
                   </div>
 
@@ -2445,7 +2459,7 @@ export function AdmissionsPage() {
               void loadStats();
               setGuardianPanelMode(null);
               setNotice(
-                `Final settlement ${res.statementNumber} queued (Discharge ${res.dischargeDate}). ${res.dispatch?.message ?? ''}`,
+                `Final settlement ${res.statementNumber} queued (Discharge ${formatIstDate(res.dischargeDate)}). ${res.dispatch?.message ?? ''}`,
               );
             } catch (err) {
               setError(

@@ -30,6 +30,8 @@ import {
   createFinanceTransactionSchema,
   type EmailFinanceOverviewInput,
   emailFinanceOverviewSchema,
+  type ExportFinanceQuery,
+  exportFinanceQuerySchema,
   financeIdParamSchema,
   type ListFinanceQuery,
   listFinanceQuerySchema,
@@ -155,11 +157,13 @@ export class FinanceController {
   )
   @ApiOperation({
     summary:
-      'Export complete INR financial history of a patient as a formatted Excel (.xlsx) workbook',
+      'Export full or current-episode INR financial history of a patient as a formatted Excel (.xlsx) workbook',
   })
   async exportPatientFinance(
     @Param('patientName', new ZodValidationPipe(patientNameParamSchema))
     patientName: string,
+    @Query(new ZodValidationPipe(exportFinanceQuerySchema))
+    query: ExportFinanceQuery,
     @CurrentUser() actor: AuthenticatedUserView,
     @Req() request: Request,
   ): Promise<StreamableFile> {
@@ -168,6 +172,7 @@ export class FinanceController {
         patientName,
         actor,
         extractRequestClientInfo(request),
+        { scope: query.scope },
       );
 
     return new StreamableFile(workbookBuffer, {

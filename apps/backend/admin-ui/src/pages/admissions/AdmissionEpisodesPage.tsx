@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/auth-context';
+import { formatIstDate } from '@/lib/ist-date';
 import {
   ApiClientError,
   deleteAdmissionEpisode,
@@ -474,7 +475,10 @@ export function AdmissionEpisodesPage() {
                       </td>
                       <td className="px-4 py-3 font-mono text-[#4A5D5B] tabular-nums">
                         <div>
-                          {ep.admissionDate} → {ep.dischargeDate ?? 'Ongoing'}
+                          {formatIstDate(ep.admissionDate)} →{' '}
+                          {ep.dischargeDate
+                            ? formatIstDate(ep.dischargeDate)
+                            : 'Ongoing'}
                         </div>
                         {ep.totalTreatmentDays !== null ? (
                           <div className="font-sans text-[11px] text-[#6B7E7C]">
@@ -509,14 +513,25 @@ export function AdmissionEpisodesPage() {
                             ? ` · ${ep.assignedRoomBedNo}`
                             : ''}
                         </div>
-                        {(ep.linkedTransactionsCount ?? 0) > 0 ? (
+                        {ep.episodeSequence === ep.totalPatientEpisodes ? (
                           <div className="mt-1">
-                            <Badge variant="warning" className="tabular-nums">
-                              {ep.linkedTransactionsCount} tx ·{' '}
-                              {formatEpisodeDeleteInr(
-                                ep.linkedTransactionsTotalInr ?? 0,
-                              )}
-                            </Badge>
+                            {(ep.patientBalanceDueInr ?? 0) > 0 ? (
+                              <Badge variant="danger" className="tabular-nums">
+                                Due:{' '}
+                                {formatEpisodeDeleteInr(
+                                  ep.patientBalanceDueInr ?? 0,
+                                )}
+                              </Badge>
+                            ) : (ep.patientAdvanceInr ?? 0) > 0 ? (
+                              <Badge variant="success" className="tabular-nums">
+                                Advance:{' '}
+                                {formatEpisodeDeleteInr(
+                                  ep.patientAdvanceInr ?? 0,
+                                )}
+                              </Badge>
+                            ) : (
+                              <Badge variant="neutral">Settled</Badge>
+                            )}
                           </div>
                         ) : null}
                       </td>

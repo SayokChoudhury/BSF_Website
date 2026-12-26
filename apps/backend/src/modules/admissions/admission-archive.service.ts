@@ -16,8 +16,8 @@ import {
   ARCHIVE_ENCRYPTION_KEY_ID,
   ARCHIVE_FORMAT_VERSION,
   buildDeterministicAdmissionSql,
-  compressAndEncryptAdmissionSql,
-  decryptAndDecompressAdmissionSql,
+  compressAndEncryptAdmissionSqlAsync,
+  decryptAndDecompressAdmissionSqlAsync,
   decryptArchiveBuffer,
   decryptArchiveSidecar,
   encryptArchiveSidecar,
@@ -714,7 +714,7 @@ export class AdmissionArchiveService {
     const sqlText = buildDeterministicAdmissionSql(
       patientSnapshot as unknown as Record<string, unknown>,
     );
-    const encryptedSql = compressAndEncryptAdmissionSql(
+    const encryptedSql = await compressAndEncryptAdmissionSqlAsync(
       sqlText,
       storageCfg.encryptionKey,
     );
@@ -1850,7 +1850,7 @@ export class AdmissionArchiveService {
         { maxAttempts: 2, baseDelayMs: 250 },
       );
 
-      sqlText = decryptAndDecompressAdmissionSql(
+      sqlText = await decryptAndDecompressAdmissionSqlAsync(
         encryptedSql,
         storageCfg.encryptionKey,
         indexRow.archiveChecksumSha256,

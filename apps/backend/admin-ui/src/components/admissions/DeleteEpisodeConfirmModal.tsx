@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { ExpensiveActionConfirmModal } from '@/components/finance/ExpensiveActionConfirmModal';
+import { formatIstDate } from '@/lib/ist-date';
 import type { AdmissionEpisodeView } from '@/types/step42b';
 
 const INR_FORMATTER = new Intl.NumberFormat('en-IN', {
@@ -64,8 +65,11 @@ export function DeleteEpisodeConfirmModal({
               {displayPatientName} ({displayPatientId})
             </p>
             <p className="mt-1 font-mono tabular-nums">
-              Episode #{episode.episodeSequence}: {episode.admissionDate} →{' '}
-              {episode.dischargeDate ?? 'Ongoing'}
+              Episode #{episode.episodeSequence}:{' '}
+              {formatIstDate(episode.admissionDate)} →{' '}
+              {episode.dischargeDate
+                ? formatIstDate(episode.dischargeDate)
+                : 'Ongoing'}
             </p>
             {episode.reasonForDischarge ? (
               <p className="mt-1">

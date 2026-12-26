@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Mail } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { fetchEmailQuotaStatus } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import type { EmailQuotaStatusView } from '@/types/step42b';
 
 interface ResendQuotaBannerProps {
@@ -47,7 +48,8 @@ export function ResendQuotaBanner({ refreshKey = 0 }: ResendQuotaBannerProps) {
           <strong className="font-mono tabular-nums">
             {quota.remainingToday} / {quota.dailyLimit}
           </strong>{' '}
-          remaining today ({quota.usedToday} accepted · UTC date {quota.utcDate})
+          remaining today ({quota.usedToday} accepted · UTC date{' '}
+          {formatIstDate(quota.utcDate)})
         </span>
       </div>
       <span className="text-[11px] text-[#4A5D5B]">

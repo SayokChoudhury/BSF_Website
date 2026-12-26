@@ -34,7 +34,28 @@ import {
   computeFinanceSummary,
   resolveFinanceStatusState,
 } from './finance-summary.util.js';
-import { buildFinanceWorkbookXlsx } from './finance-xlsx-export.util.js';
+import {
+  buildFinanceWorkbookXlsx,
+  type FinanceWorkbookEpisodeCarryOver,
+} from './finance-xlsx-export.util.js';
+import {
+  paiseToInrNumber,
+  parseInrToPaise,
+} from './financial-statement-calculator.util.js';
+import { partitionTransactionsForEpisode } from './statement-queue.util.js';
+
+function formatEpisodeSequenceLabel(sequences: readonly number[]): string {
+  const uniqueSorted = [...new Set(sequences)].sort((a, b) => a - b);
+  if (uniqueSorted.length === 0) return 'None';
+  if (uniqueSorted.length === 1) return `Ep #${uniqueSorted[0]}`;
+  const isContiguous = uniqueSorted.every(
+    (seq, idx) => idx === 0 || seq === uniqueSorted[idx - 1] + 1,
+  );
+  if (isContiguous) {
+    return `Ep #${uniqueSorted[0]}–#${uniqueSorted[uniqueSorted.length - 1]}`;
+  }
+  return uniqueSorted.map((seq) => `Ep #${seq}`).join(', ');
+}
 
 function parseTransactionDate(raw: string): Date {
   return new Date(raw.length === 10 ? `${raw}T00:00:00.000Z` : raw);
@@ -496,19 +517,14 @@ export class FinanceService {
     patientName: string,
     actor: AuthenticatedUserView,
     clientInfo: RequestClientInfo,
+    options?: { scope?: 'all' | 'current_episode' },
   ): Promise<{ filename: string; workbookBuffer: Buffer }> {
+    const scope = options?.scope ?? 'all';
     const dashboard = await this.getPatientFinanceDashboard(patientName);
 
     const currentDate = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Kolkata',
     }).format(new Date());
-
-    const workbookBuffer = buildFinanceWorkbookXlsx({
-      patient: dashboard.patient,
-      summary: dashboard.summary,
-      transactions: dashboard.transactions,
-      statementDate: currentDate,
-    });
 
     const safeName =
       dashboard.patient.patientName
@@ -519,6 +535,133 @@ export class FinanceService {
         .replace(/^_+|_+$/g, '')
         .slice(0, 80) || 'Patient';
 
+    let workbookTransactions = dashboard.transactions;
+    let workbookSummary = dashboard.summary;
+    let episodeContext: FinanceWorkbookEpisodeCarryOver | undefined;
+    let filename = `${safeName}_Finance_${currentDate}.xlsx`;
+
+    if (scope === 'current_episode') {
+      if (dashboard.episodes.length === 0) {
+        throw new BadRequestException(
+          `No admission episodes found for "${dashboard.patient.patientName}" to export.`,
+        );
+      }
+
+      const episodeRefs = dashboard.episodes.map((ep) => ({
+        id: ep.id,
+        episodeSequence: ep.episodeSequence,
+        admissionDate: new Date(`${ep.admissionDate}T00:00:00.000Z`),
+        dischargeDate: ep.dischargeDate
+          ? new Date(`${ep.dischargeDate}T00:00:00.000Z`)
+          : null,
+        admissionStatus: ep.admissionStatus,
+        isCurrentActive: ep.isCurrentActive,
+      }));
+
+      const targetEpMeta =
+        [...dashboard.episodes].find((ep) => ep.isCurrentActive) ??
+        [...dashboard.episodes].sort(
+          (a, b) =>
+            b.episodeSequence - a.episodeSequence ||
+            b.admissionDate.localeCompare(a.admissionDate),
+        )[0];
+
+      const targetEpRef = episodeRefs.find((ep) => ep.id === targetEpMeta.id)!;
+      const priorEpMetas = dashboard.episodes.filter(
+        (ep) =>
+          ep.id !== targetEpMeta.id &&
+          (ep.episodeSequence < targetEpMeta.episodeSequence ||
+            ep.admissionDate < targetEpMeta.admissionDate),
+      );
+
+      let episodeRoomBedNo: string | null = null;
+      if (typeof this.prisma.admissionEpisode?.findUnique === 'function') {
+        const epRow = await this.prisma.admissionEpisode.findUnique({
+          where: { id: targetEpMeta.id },
+          select: { assignedRoomBedNo: true },
+        });
+        episodeRoomBedNo = epRow?.assignedRoomBedNo ?? null;
+      }
+
+      const wrappedTransactions = dashboard.transactions.map((tx) => ({
+        ...tx,
+        txDateObj: new Date(tx.transactionDate),
+      }));
+
+      const partitioned = partitionTransactionsForEpisode(
+        wrappedTransactions.map((w) => ({
+          id: w.id,
+          episodeId: w.episodeId,
+          transactionType: w.transactionType,
+          category: w.category,
+          transactionAmountInr: w.transactionAmountInr,
+          transactionDate: w.txDateObj,
+          transactionReason: w.transactionReason,
+          paymentMethod: w.paymentMethod,
+          referenceNo: w.referenceNo,
+          status: w.status,
+          original: w,
+        })),
+        targetEpRef,
+        episodeRefs,
+      );
+
+      const currentRows = partitioned.episodeTransactions.map(
+        (item) => item.original,
+      );
+      const priorRows = partitioned.priorEpisodeTransactions.map(
+        (item) => item.original,
+      );
+
+      if (priorEpMetas.length > 0 || priorRows.length > 0) {
+        const currentSummary = computeFinanceSummary(currentRows);
+        const priorSummary = computeFinanceSummary(priorRows);
+        const priorRawNetPaise =
+          parseInrToPaise(priorSummary.balanceDueInr) -
+          parseInrToPaise(priorSummary.advanceInr);
+        const priorBalanceDueInr =
+          priorRawNetPaise > 0n ? paiseToInrNumber(priorRawNetPaise) : 0;
+        const priorAdvanceInr =
+          priorRawNetPaise < 0n ? paiseToInrNumber(-priorRawNetPaise) : 0;
+
+        episodeContext = {
+          episodeSequence: targetEpMeta.episodeSequence,
+          admissionDate: targetEpMeta.admissionDate,
+          dischargeDate: targetEpMeta.dischargeDate,
+          admissionStatus: targetEpMeta.admissionStatus,
+          roomBedNo: episodeRoomBedNo,
+          priorEpisodeCount: priorEpMetas.length,
+          priorEpisodeLabel:
+            priorEpMetas.length > 0
+              ? formatEpisodeSequenceLabel(
+                  priorEpMetas.map((ep) => ep.episodeSequence),
+                )
+              : 'Prior Records',
+          priorTotalTransactions: priorRows.length,
+          priorRawNetDueInr: paiseToInrNumber(priorRawNetPaise),
+          priorBalanceDueInr,
+          priorAdvanceInr,
+          currentSummary,
+          combinedSummary: dashboard.summary,
+        };
+        workbookTransactions = currentRows;
+        workbookSummary = currentSummary;
+      } else {
+        workbookTransactions = currentRows;
+        workbookSummary = computeFinanceSummary(currentRows);
+      }
+
+      filename = `${safeName}_Episode${targetEpMeta.episodeSequence}_Finance_${currentDate}.xlsx`;
+    }
+
+    const workbookBuffer = buildFinanceWorkbookXlsx({
+      patient: dashboard.patient,
+      summary: workbookSummary,
+      transactions: workbookTransactions,
+      statementDate: currentDate,
+      ...(episodeContext ? { episodeContext } : {}),
+    });
+
     await this.auditLogs.record({
       actorId: actor.id,
       actorEmail: actor.email,
@@ -527,7 +670,15 @@ export class FinanceService {
       resourceId: dashboard.patient.patientId,
       metadata: {
         patientId: dashboard.patient.patientId,
-        exportedCount: dashboard.transactions.length,
+        scope,
+        ...(episodeContext
+          ? {
+              episodeSequence: episodeContext.episodeSequence,
+              priorBalanceDueInr: episodeContext.priorBalanceDueInr,
+              priorAdvanceInr: episodeContext.priorAdvanceInr,
+            }
+          : {}),
+        exportedCount: workbookTransactions.length,
         currency: 'INR',
         format: 'xlsx',
       },
@@ -536,7 +687,7 @@ export class FinanceService {
     });
 
     return {
-      filename: `${safeName}_Finance_${currentDate}.xlsx`,
+      filename,
       workbookBuffer,
     };
   }

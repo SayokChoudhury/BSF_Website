@@ -217,6 +217,8 @@ export interface AdmissionEpisodeView {
   linkedTransactionsTotalInr: number;
   linkedStatementsCount: number;
   overlappingStatementsCount: number;
+  patientBalanceDueInr: number;
+  patientAdvanceInr: number;
   createdAt: string;
   updatedAt: string;
 }

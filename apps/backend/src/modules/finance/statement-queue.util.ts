@@ -16,6 +16,7 @@ import {
   type CalculatedStatementSnapshot,
   calculatePatientStatementSnapshot,
   computePriorEpisodeAdvancePaise,
+  computePriorEpisodeCarryOverPaise,
   paiseToInrDecimalString,
   type StatementEpisodeMetadataSnapshot,
   type StatementLedgerEntryInput,
@@ -1339,9 +1340,7 @@ export async function createSinglePatientStatementJobInDb(
   const isCurrentEpisodeOnlyPreset =
     isFinalSettlement || input.preset === 'overall';
   const targetEpisode = isCurrentEpisodeOnlyPreset
-    ? (allEpisodes.find((ep) => ep.id === patient.currentEpisodeId) ??
-      allEpisodes[allEpisodes.length - 1] ??
-      null)
+    ? (allEpisodes[allEpisodes.length - 1] ?? null)
     : (() => {
         const overlapping = allEpisodes.filter((ep) => {
           const epAdm = ep.admissionDate.toISOString().slice(0, 10);
@@ -1386,6 +1385,7 @@ export async function createSinglePatientStatementJobInDb(
 
   let transactions: typeof rawTransactions;
   let priorEpisodeAdvancePaise = 0n;
+  let priorEpisodeDuePaise = 0n;
   if (targetEpisode) {
     const partitioned = partitionTransactionsForEpisode(
       rawTransactions,
@@ -1393,14 +1393,24 @@ export async function createSinglePatientStatementJobInDb(
       allEpisodes,
     );
     transactions = partitioned.episodeTransactions;
-    priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
-      partitioned.priorEpisodeTransactions,
-    );
+    if (isFinalSettlement) {
+      const carry = computePriorEpisodeCarryOverPaise(
+        partitioned.priorEpisodeTransactions,
+      );
+      priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+      priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
+    } else {
+      priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(
+        partitioned.priorEpisodeTransactions,
+      );
+    }
   } else if (isFinalSettlement && isReadmittedPatient) {
     const priorRows = rawTransactions.filter(
       (tx) => tx.transactionDate.getTime() < currentEpisodeStart.getTime(),
     );
-    priorEpisodeAdvancePaise = computePriorEpisodeAdvancePaise(priorRows);
+    const carry = computePriorEpisodeCarryOverPaise(priorRows);
+    priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+    priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
     transactions = rawTransactions.filter(
       (tx) => tx.transactionDate.getTime() >= currentEpisodeStart.getTime(),
     );
@@ -1522,7 +1532,12 @@ export async function createSinglePatientStatementJobInDb(
     }
   }
 
-  if (isFinalSettlement && transactions.length === 0 && priorEpisodeAdvancePaise === 0n) {
+  if (
+    isFinalSettlement &&
+    transactions.length === 0 &&
+    priorEpisodeAdvancePaise === 0n &&
+    priorEpisodeDuePaise === 0n
+  ) {
     throw new Error(
       isReadmittedPatient
         ? `No financial transactions exist for "${patient.patientName}" in the current treatment period (from ${admissionDateOnly}). Final Discharge Settlement requires at least 1 transaction in the current treatment episode.`
@@ -1541,6 +1556,7 @@ export async function createSinglePatientStatementJobInDb(
     isFinalSettlement,
     episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
     priorEpisodeAdvancePaise,
+    priorEpisodeDuePaise,
     patient,
     period: effectivePeriod,
     transactions,

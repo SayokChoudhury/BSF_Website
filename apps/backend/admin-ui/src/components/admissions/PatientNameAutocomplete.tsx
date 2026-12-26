@@ -3,6 +3,7 @@ import { Loader2, Search, UserCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { fetchAdmissionSuggestions } from '@/lib/api-client';
+import { formatIstDate } from '@/lib/ist-date';
 import { cn } from '@/lib/utils';
 import type { AdmissionSuggestionView } from '@/types/step42b';
 
@@ -190,7 +191,7 @@ export function PatientNameAutocomplete({
                         ) : null}
                       </div>
                       <p className="mt-0.5 text-xs text-[#4A5D5B]">
-                        Admitted {item.admissionDate}
+                        Admitted {formatIstDate(item.admissionDate)}
                         {item.admissionStatus ? ` · ${item.admissionStatus}` : ''}
                       </p>
                     </div>
