@@ -9,7 +9,6 @@ import {
   EyeOff,
   FileText,
   Globe,
-  ImagePlus,
   Plus,
   Save,
   Trash2,
@@ -22,7 +21,6 @@ import {
   FieldPublishedHint,
   SectionDiffSummaryCard,
 } from '@/components/cms/PageDiffPanel';
-import { MediaPickerModal } from '@/components/media/MediaPickerModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,7 +45,6 @@ import {
   type PreviewTokenResponse,
   type WebsitePageView,
 } from '@/types/cms';
-import type { MediaAssetView } from '@/types/media';
 
 const TEXTAREA_CLASSES =
   'w-full rounded-md border border-[#D8E3E1] bg-white px-3 py-2 text-sm text-[#1A2423] placeholder:text-[#7A8C89] focus:border-[#1E5F5B] focus:outline-none focus:ring-3 focus:ring-[#1E5F5B]/15 disabled:cursor-not-allowed disabled:bg-[#F1F5F4]';
@@ -192,10 +189,6 @@ export function PagesEditorPage() {
   const [loadingPreviewPayload, setLoadingPreviewPayload] =
     React.useState(false);
   const [showAllDraftSections, setShowAllDraftSections] = React.useState(false);
-  const [mediaTarget, setMediaTarget] = React.useState<{
-    sectionKey: string;
-    fieldKey?: string;
-  } | null>(null);
 
   const selectedPage = React.useMemo(
     () => pages.find((page) => page.slug === selectedSlug) ?? null,
@@ -647,18 +640,6 @@ export function PagesEditorPage() {
     } finally {
       setSavingSectionKey(null);
     }
-  }
-
-  function handleMediaPicked(asset: MediaAssetView) {
-    if (!mediaTarget) return;
-    const { sectionKey, fieldKey } = mediaTarget;
-    if (fieldKey) {
-      handleBodyFieldChange(sectionKey, fieldKey, asset.publicUrl);
-    } else {
-      handleBodyFieldChange(sectionKey, 'imageUrl', asset.publicUrl);
-      handleBodyFieldChange(sectionKey, 'imageAlt', asset.altText);
-    }
-    setMediaTarget(null);
   }
 
   return (
@@ -1476,21 +1457,6 @@ export function PagesEditorPage() {
                                 Section Content
                               </span>
                               <div className="flex items-center gap-2">
-                                {canWrite ? (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                      setMediaTarget({
-                                        sectionKey: section.sectionKey,
-                                      })
-                                    }
-                                  >
-                                    <ImagePlus className="h-3.5 w-3.5" />
-                                    Attach Image
-                                  </Button>
-                                ) : null}
                                 <Button
                                   type="button"
                                   variant="ghost"
@@ -1540,39 +1506,17 @@ export function PagesEditorPage() {
                                         fieldKey === 'mission' ||
                                         fieldKey === 'disclaimer' ||
                                         fieldValue.length > 90;
-                                      const isImageField =
-                                        fieldKey
-                                          .toLowerCase()
-                                          .includes('imageurl') ||
-                                        fieldKey.toLowerCase().includes('image');
 
                                       return (
                                         <div
                                           key={fieldKey}
                                           className="space-y-1.5"
                                         >
-                                          <div className="flex items-center justify-between gap-2">
-                                            <Label
-                                              htmlFor={`field-${section.id}-${fieldKey}`}
-                                            >
-                                              {formatFieldLabel(fieldKey)}
-                                            </Label>
-                                            {isImageField && canWrite ? (
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  setMediaTarget({
-                                                    sectionKey:
-                                                      section.sectionKey,
-                                                    fieldKey,
-                                                  })
-                                                }
-                                                className="text-xs font-medium text-[#1E5F5B] hover:underline"
-                                              >
-                                                Choose from Media Library
-                                              </button>
-                                            ) : null}
-                                          </div>
+                                          <Label
+                                            htmlFor={`field-${section.id}-${fieldKey}`}
+                                          >
+                                            {formatFieldLabel(fieldKey)}
+                                          </Label>
                                           {isLongText ? (
                                             <textarea
                                               id={`field-${section.id}-${fieldKey}`}
@@ -1818,14 +1762,6 @@ export function PagesEditorPage() {
           ) : null}
         </div>
       )}
-
-      <MediaPickerModal
-        open={mediaTarget !== null}
-        onClose={() => setMediaTarget(null)}
-        onSelect={handleMediaPicked}
-        defaultCategory="general"
-        title="Select Image for Page Section"
-      />
     </div>
   );
 }
