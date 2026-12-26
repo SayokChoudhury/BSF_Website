@@ -449,6 +449,7 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
     let activeAdmission: Record<string, unknown> | null = null;
     const opLogs: Array<Record<string, unknown>> = [];
     const deletedKeys: string[] = [];
+    const deletedFinanceKeys: string[] = [];
 
     const prisma = {
       patientArchiveIndex: {
@@ -552,6 +553,14 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
           failedKeys: [],
         };
       }),
+      deleteAndVerifyExactKeys: vi.fn(async (_cfg, rawKeys: readonly string[]) => {
+        deletedFinanceKeys.push(...rawKeys);
+        return {
+          deletedKeys: [...rawKeys],
+          deletedVersionsCount: rawKeys.length,
+          failedKeys: [],
+        };
+      }),
     } as unknown as AdmissionArchiveStorageService;
 
     const service = new AdmissionArchiveService(
@@ -628,20 +637,26 @@ describe('Approved Rules — Archive Lifecycle, Finance Merge, Name Uniqueness, 
     });
     expect(liveTxs.size).toBe(4);
 
-    // ONLY patient archive objects deleted; finance-retention archive NEVER deleted!
+    // Patient archive pair deleted via deleteArchivePair
     expect(deletedKeys).toEqual([
       'archives/preprod/2025/03/Rahul_Das_BSF-PAT-2025-0001/admission_ep1.sql.zst.enc',
       'archives/preprod/2025/03/Rahul_Das_BSF-PAT-2025-0001/metadata_ep1.json.enc',
     ]);
-    expect(deletedKeys).not.toContain(financeArchiveKey);
+    // Option 5B: finance-ledger.json.enc permanently deleted & verified AFTER all 4 rows confirmed in PostgreSQL
+    expect(deletedFinanceKeys).toEqual([financeArchiveKey]);
 
-    // Durable Operation History recorded COMPLETED
+    // Durable Operation History recorded COMPLETED with financeArchivesDeletedCount
     expect(opLogs).toHaveLength(1);
     expect(opLogs[0]).toMatchObject({
       operationType: ArchiveOperationType.READMISSION_RESTORE,
       status: ArchiveOperationStatus.COMPLETED,
       b2DeleteStatus: 'DELETED_VERIFIED',
       dbStatus: 'RESTORED_VERIFIED',
+      metadataJson: expect.objectContaining({
+        financeArchivesDeletedCount: 1,
+        financeDeletedVersionsCount: 1,
+        deletedVersionsCount: 3,
+      }),
     });
   });
 

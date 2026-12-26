@@ -200,6 +200,7 @@ export class FinanceService {
       guardianEmail: string | null;
       guardianEmailVerified: boolean;
       statementEmailExcluded: boolean;
+      isArchived: boolean;
     };
     todayIst: string;
     episodes: PatientEpisodeRangeView[];
@@ -210,7 +211,7 @@ export class FinanceService {
     const patientAccountId =
       'id' in patient && typeof patient.id === 'string' ? patient.id : null;
 
-    const [transactions, episodeRows] = await Promise.all([
+    const [transactions, episodeRows, hasActiveAdmission] = await Promise.all([
       this.prisma.patientFinancialTransaction.findMany({
         where: { patientName: patient.patientName },
         include: {
@@ -239,7 +240,32 @@ export class FinanceService {
             orderBy: [{ admissionDate: 'asc' }, { episodeSequence: 'asc' }],
           })
         : Promise.resolve([]),
+      typeof this.prisma.patientAdmission?.findUnique === 'function'
+        ? this.prisma.patientAdmission
+            .findUnique({
+              where: { patientName: patient.patientName },
+              select: { patientName: true },
+            })
+            .then(Boolean)
+        : Promise.resolve(true),
     ]);
+
+    const isArchived =
+      !hasActiveAdmission &&
+      typeof this.prisma.patientArchiveIndex?.findFirst === 'function'
+        ? Boolean(
+            await this.prisma.patientArchiveIndex.findFirst({
+              where: {
+                OR: [
+                  ...(patientAccountId ? [{ patientAccountId }] : []),
+                  { patientName: patient.patientName },
+                ],
+                archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+              },
+              select: { id: true },
+            }),
+          )
+        : false;
 
     const episodes: PatientEpisodeRangeView[] = episodeRows.map((ep) => ({
       id: ep.id,
@@ -264,6 +290,7 @@ export class FinanceService {
         guardianEmail: patient.guardianEmail,
         guardianEmailVerified: patient.guardianEmailVerified,
         statementEmailExcluded: patient.statementEmailExcluded,
+        isArchived,
       },
       todayIst: getTodayIstDateSlice(),
       episodes,
@@ -1099,6 +1126,35 @@ export class FinanceService {
       throw new ConflictException(
         `Financial transactions for "${patientName}" cannot be modified while an archive or restore operation is in progress (${inFlight.archiveStatus}). Please retry shortly.`,
       );
+    }
+
+    // Strict Restore -> Edit -> Re-archive flow: once a patient is archived
+    // (no active patient_admissions row + ARCHIVED index record), keep finance read-only.
+    const hasActiveAdmission =
+      typeof this.prisma.patientAdmission?.findUnique === 'function'
+        ? Boolean(
+            await this.prisma.patientAdmission.findUnique({
+              where: { patientName },
+              select: { patientName: true },
+            }),
+          )
+        : true;
+    if (!hasActiveAdmission) {
+      const archived = await this.prisma.patientArchiveIndex.findFirst({
+        where: {
+          OR: [
+            ...(patientAccountId ? [{ patientAccountId }] : []),
+            { patientName },
+          ],
+          archiveStatus: AdmissionArchiveStatus.ARCHIVED,
+        },
+        select: { id: true },
+      });
+      if (archived) {
+        throw new ConflictException(
+          `Financial transactions for "${patientName}" are read-only while this patient is archived. Restore the patient from Admission Archive before adding, editing, or deleting transactions, then re-archive when finished.`,
+        );
+      }
     }
   }
 

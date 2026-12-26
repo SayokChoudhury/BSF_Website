@@ -721,6 +721,16 @@ export class AdmissionEpisodesService {
             : false;
         if (isArchivedPatient) {
           await this.assertNoInFlightArchive(freshExisting.patientAccountId);
+          const actualDatesChanged =
+            effectiveAdmissionDate.getTime() !==
+              freshExisting.admissionDate.getTime() ||
+            (effectiveDischargeDate?.getTime() ?? null) !==
+              (freshExisting.dischargeDate?.getTime() ?? null);
+          if (actualDatesChanged) {
+            throw new ConflictException(
+              `Episode dates for "${freshExisting.patientName}" cannot be changed while this patient is archived. Restore the patient from Admission Archive first, edit the episode dates, and re-archive.`,
+            );
+          }
         }
 
         const siblingEpisodes = await this.prisma.admissionEpisode.findMany({

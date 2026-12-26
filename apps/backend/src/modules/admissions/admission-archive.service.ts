@@ -2144,6 +2144,7 @@ export class AdmissionArchiveService {
         : asNullableString(p.assignedCounsellor)
       : asNullableString(p.assignedCounsellor);
 
+    let expectedFinanceTxIds: string[] = [];
     let financeRestoreSummary: FinanceRestoreSummaryView = {
       archivesFound: archivedFinanceData.sourceKeys.length,
       archivedTransactionsCount: 0,
@@ -2340,6 +2341,17 @@ export class AdmissionArchiveService {
           targetPatientName: indexRow.patientName,
           targetPatientAccountId: profile.id,
         });
+        const expectedIdSet = new Set<string>(
+          mergeResult.toInsert.map((c) => c.id),
+        );
+        for (const raw of archivedFinanceData.transactions) {
+          const rawId =
+            typeof raw?.id === 'string' ? raw.id.trim() : '';
+          if (rawId && liveTxRows.some((r) => r.id === rawId)) {
+            expectedIdSet.add(rawId);
+          }
+        }
+        expectedFinanceTxIds = [...expectedIdSet];
 
         // Preserve full previous admission details/history onto the prior episode row
         // (for both readmission and exact restore) and expand any older previousTreatmentPeriods.
@@ -2655,8 +2667,8 @@ export class AdmissionArchiveService {
       );
     }
 
-    // Owner-approved §10: Delete ONLY this restored episode's encrypted patient archive & sidecar
-    // AFTER PostgreSQL + finance verification succeed. NEVER delete finance-retention objects!
+    // Delete ONLY this restored episode's encrypted patient archive & sidecar
+    // AFTER PostgreSQL + finance verification succeed.
     const cleanup = await this.deleteArchivePairWithRetry(
       cfgForRead,
       {
@@ -2666,7 +2678,76 @@ export class AdmissionArchiveService {
       2,
       { abortSignal: lock?.abortSignal },
     );
-    const failedKeys = cleanup.failedKeys;
+
+    // Option 5B: Delete restored finance-ledger.json.enc ONLY after independently
+    // verifying every merged transaction ID exists in live PostgreSQL.
+    // On any verification/delete failure, queue into orphanedB2Keys / CLEANUP_PENDING.
+    let financeArchivesDeletedCount = 0;
+    let financeDeletedVersionsCount = 0;
+    const financeFailedKeys: Array<{ key: string; error: string }> = [];
+    if (
+      archivedFinanceData.sourceKeys.length > 0 &&
+      typeof this.archiveStorage.deleteAndVerifyExactKeys === 'function'
+    ) {
+      let allFinanceRowsVerified = true;
+      if (
+        expectedFinanceTxIds.length > 0 &&
+        typeof this.prisma.patientFinancialTransaction?.findMany === 'function'
+      ) {
+        try {
+          const verifiedRows =
+            await this.prisma.patientFinancialTransaction.findMany({
+              where: { id: { in: expectedFinanceTxIds } },
+              select: { id: true },
+            });
+          const presentIds = new Set(verifiedRows.map((r) => r.id));
+          allFinanceRowsVerified = expectedFinanceTxIds.every((id) =>
+            presentIds.has(id),
+          );
+        } catch (verifyErr) {
+          allFinanceRowsVerified = false;
+          const vMsg =
+            verifyErr instanceof Error ? verifyErr.message : String(verifyErr);
+          this.logger.warn(
+            `Post-restore finance row verification failed before B2 cleanup archiveId=${indexRow.id}: ${vMsg}`,
+          );
+        }
+      }
+
+      if (allFinanceRowsVerified) {
+        let remainingFinanceKeys = [...archivedFinanceData.sourceKeys];
+        let lastFinanceFailed: Array<{ key: string; error: string }> = [];
+        for (let attempt = 1; attempt <= 2; attempt += 1) {
+          if (remainingFinanceKeys.length === 0) break;
+          const finDel = await this.archiveStorage.deleteAndVerifyExactKeys(
+            cfgForRead,
+            remainingFinanceKeys,
+            lock?.abortSignal ? { abortSignal: lock.abortSignal } : undefined,
+          );
+          financeArchivesDeletedCount += finDel.deletedKeys.length;
+          financeDeletedVersionsCount += finDel.deletedVersionsCount;
+          lastFinanceFailed = finDel.failedKeys;
+          if (lastFinanceFailed.length === 0 || attempt >= 2) break;
+          remainingFinanceKeys = lastFinanceFailed.map((f) => f.key);
+          await new Promise<void>((resolve) =>
+            setTimeout(resolve, 250 * attempt),
+          );
+        }
+        financeFailedKeys.push(...lastFinanceFailed);
+      } else {
+        for (const fKey of archivedFinanceData.sourceKeys) {
+          financeFailedKeys.push({
+            key: fKey,
+            error:
+              'Post-restore PostgreSQL finance verification incomplete; retained in B2 for safe retry.',
+          });
+        }
+      }
+    }
+
+    const failedKeys = [...cleanup.failedKeys, ...financeFailedKeys];
+    const totalDeletedVersionsCount =
+      cleanup.deletedVersionsCount + financeDeletedVersionsCount;
 
     if (failedKeys.length > 0) {
       await this.prisma.patientArchiveIndex
@@ -2696,6 +2777,8 @@ export class AdmissionArchiveService {
         ),
         metadataJson: {
           financeRestoreSummary,
+          financeArchivesDeletedCount,
+          financeDeletedVersionsCount,
         } as unknown as Prisma.InputJsonValue,
       });
     } else {
@@ -2709,7 +2792,9 @@ export class AdmissionArchiveService {
         failureReason: null,
         metadataJson: {
           financeRestoreSummary,
-          deletedVersionsCount: cleanup.deletedVersionsCount,
+          deletedVersionsCount: totalDeletedVersionsCount,
+          financeArchivesDeletedCount,
+          financeDeletedVersionsCount,
         } as unknown as Prisma.InputJsonValue,
       });
     }

@@ -377,7 +377,9 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
       })
       .expect(400);
 
-    // 7. Archive patient -> adding transaction WITHIN archived Episode #1 window MUST succeed and auto-link!
+    // 7. Archive patient -> strict Restore -> Edit -> Re-archive flow:
+    //    finance ledger is read-only (isArchived=true), all finance mutations & episode date edits
+    //    return 409 Conflict until restored, while clinical-only episode remarks still rebuild cleanly.
     const archRes = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/archive`)
       .set('Origin', trustedOrigin)
@@ -388,7 +390,14 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
     const archiveId = (archRes.body.data.id ??
       archRes.body.data.archive?.id) as string;
 
-    const archivedTxRes = await request(app.getHttpServer())
+    const archivedDashRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
+      .set('Cookie', session.cookies)
+      .expect(200);
+    expect(archivedDashRes.body.data.patient.isArchived).toBe(true);
+    const existingTxId = String(archivedDashRes.body.data.transactions[0].id);
+
+    await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
       .set('Origin', trustedOrigin)
       .set('Cookie', session.cookies)
@@ -402,26 +411,31 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
         paymentMethod: 'CASH',
         status: 'COMPLETED',
       })
-      .expect(201);
-    expect(archivedTxRes.body.data.episodeId).toBe(ep1Id);
+      .expect(409);
 
-    // Updating transaction date outside archived episode range MUST fail
     await request(app.getHttpServer())
-      .patch(`/api/v1/admin/finance/${encodeURIComponent(archivedTxRes.body.data.id)}`)
+      .patch(`/api/v1/admin/finance/${encodeURIComponent(existingTxId)}`)
       .set('Origin', trustedOrigin)
       .set('Cookie', session.cookies)
       .set('X-CSRF-Token', session.csrf)
-      .send({ transactionDate: '2026-03-01' })
-      .expect(400);
+      .send({ transactionDate: '2026-02-10' })
+      .expect(409);
 
-    // Editing archived episode dischargeDate before 2026-02-10 MUST fail
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/finance/${encodeURIComponent(existingTxId)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .expect(409);
+
+    // Changing archived episode dischargeDate MUST fail with 409 Conflict
     await request(app.getHttpServer())
       .patch(`/api/v1/admin/admissions/episodes/${encodeURIComponent(ep1Id)}`)
       .set('Origin', trustedOrigin)
       .set('Cookie', session.cookies)
       .set('X-CSRF-Token', session.csrf)
       .send({ dischargeDate: '2026-02-05' })
-      .expect(400);
+      .expect(409);
 
     // 8. Readmit on 2026-04-01
     await request(app.getHttpServer())
@@ -443,6 +457,24 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
       .expect(200);
     expect(epRes2.body.data.episodes).toHaveLength(2);
     const ep2Id = epRes2.body.data.episodes[1].id as string;
+
+    // After Restore/Readmission, adding the Episode #1 transaction now succeeds and auto-links to ep1!
+    const restoredEp1TxRes = await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(p1Name)}/finance`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({
+        transactionType: 'PAYMENT',
+        category: 'MEDICINE',
+        transactionAmountInr: 750,
+        transactionDate: '2026-02-10',
+        transactionReason: 'Post-restore stay medicine bill',
+        paymentMethod: 'CASH',
+        status: 'COMPLETED',
+      })
+      .expect(201);
+    expect(restoredEp1TxRes.body.data.episodeId).toBe(ep1Id);
 
     // Inter-episode gap date (2026-03-28) MUST STILL be rejected after readmission!
     await request(app.getHttpServer())
@@ -613,7 +645,7 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
     expect(fullSheet).toContain('Ep #1');
     expect(fullSheet).toContain('Ep #2');
     expect(fullSheet).toContain('Episode 1 payment');
-    expect(fullSheet).toContain('Archived stay medicine bill');
+    expect(fullSheet).toContain('Post-restore stay medicine bill');
     expect(fullSheet).toContain('Episode 2 room bill');
 
     // Create an episode-linked statement for Episode #2 to verify cascade deletion

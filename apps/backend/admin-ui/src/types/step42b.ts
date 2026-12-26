@@ -218,6 +218,7 @@ export interface PatientFinanceDashboardResponse {
     guardianEmail?: string | null;
     guardianEmailVerified?: boolean;
     statementEmailExcluded?: boolean;
+    isArchived?: boolean;
   };
   todayIst?: string;
   episodes?: PatientEpisodeRangeView[];

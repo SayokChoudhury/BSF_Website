@@ -1023,3 +1023,206 @@ describe('AdmissionEpisodesService guards & active delete locking', () => {
     expect(res.remainingEpisodesCount).toBe(1);
   });
 });
+
+describe('Strict Restore -> Edit -> Re-archive lock for archived patients', () => {
+  it('blocks create, update, and delete on FinanceService when patient is ARCHIVED (no active admission), and allows readmitted patients', async () => {
+    let activeAdmission: { patientName: string } | null = null;
+    const createMock = vi.fn().mockResolvedValue({
+      id: 'tx-new-1',
+      patientName: 'Archived Finance Lock',
+      patientAccountId: 'acct-arch-lock',
+      episodeId: 'ep-arch-1',
+      transactionType: 'PAYMENT',
+      category: 'TREATMENT_FEE',
+      currency: 'INR',
+      transactionAmountInr: { toString: () => '1000.00' },
+      transactionDate: new Date('2026-01-15T00:00:00.000Z'),
+      transactionReason: 'Readmitted payment',
+      paymentMethod: 'CASH',
+      referenceNo: null,
+      status: 'COMPLETED',
+      isSettled: true,
+      settledAt: new Date('2026-01-15T00:00:00.000Z'),
+      cancelledOrRefundedAt: null,
+      statusNote: null,
+      createdAt: new Date('2026-01-15T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-15T00:00:00.000Z'),
+      patient: { patientId: 'BSF-PAT-2026-0444' },
+      episode: {
+        episodeSequence: 1,
+        admissionDate: new Date('2026-01-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-02-01T00:00:00.000Z'),
+      },
+    });
+    const updateMock = vi.fn();
+    const deleteMock = vi.fn();
+
+    const prisma = {
+      patientFinanceProfile: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'acct-arch-lock',
+          patientName: 'Archived Finance Lock',
+          patientId: 'BSF-PAT-2026-0444',
+          admissionDate: new Date('2026-01-01T00:00:00.000Z'),
+          dischargeDate: new Date('2026-02-01T00:00:00.000Z'),
+          admissionStatus: 'Discharged',
+          assignedRoomBedNo: null,
+          guardianEmail: null,
+          guardianEmailVerified: false,
+          statementEmailExcluded: false,
+        }),
+      },
+      patientAdmission: {
+        findUnique: vi.fn(async () => activeAdmission),
+      },
+      patientArchiveIndex: {
+        findFirst: vi.fn(async (args: { where: { archiveStatus: unknown } }) =>
+          args.where.archiveStatus === 'ARCHIVED' ? { id: 'arc-1' } : null,
+        ),
+      },
+      admissionEpisode: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'ep-arch-1',
+            episodeSequence: 1,
+            admissionDate: new Date('2026-01-01T00:00:00.000Z'),
+            dischargeDate: new Date('2026-02-01T00:00:00.000Z'),
+            admissionStatus: 'Discharged',
+            isCurrentActive: false,
+          },
+        ]),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'tx-existing-1',
+          patientName: 'Archived Finance Lock',
+          patientAccountId: 'acct-arch-lock',
+          episodeId: 'ep-arch-1',
+          transactionType: 'BILL',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: { toString: () => '1000.00' },
+          transactionDate: new Date('2026-01-15T00:00:00.000Z'),
+          status: 'PENDING',
+          patient: { patientId: 'BSF-PAT-2026-0444' },
+        }),
+        create: createMock,
+        update: updateMock,
+        delete: deleteMock,
+      },
+    };
+
+    const finance = new FinanceService(
+      prisma as never,
+      { record: vi.fn().mockResolvedValue(undefined) } as never,
+      {} as never,
+    );
+
+    const dashboard = await finance.getPatientFinanceDashboard(
+      'Archived Finance Lock',
+    );
+    expect(dashboard.patient.isArchived).toBe(true);
+
+    await expect(
+      finance.createTransaction(
+        {
+          patientName: 'Archived Finance Lock',
+          transactionType: 'PAYMENT',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: 1000,
+          transactionDate: '2026-01-15',
+          transactionReason: 'Blocked payment',
+          paymentMethod: 'CASH',
+          status: 'COMPLETED',
+        },
+        TEST_ACTOR,
+        TEST_CLIENT,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    await expect(
+      finance.updateTransaction(
+        'tx-existing-1',
+        { transactionAmountInr: 1200 },
+        TEST_ACTOR,
+        TEST_CLIENT,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    await expect(
+      finance.deleteTransaction('tx-existing-1', TEST_ACTOR, TEST_CLIENT),
+    ).rejects.toThrow(ConflictException);
+
+    expect(createMock).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(deleteMock).not.toHaveBeenCalled();
+
+    // Once readmitted (active admission row exists), mutations succeed again
+    activeAdmission = { patientName: 'Archived Finance Lock' };
+    await finance.createTransaction(
+      {
+        patientName: 'Archived Finance Lock',
+        transactionType: 'PAYMENT',
+        category: 'TREATMENT_FEE',
+        transactionAmountInr: 1000,
+        transactionDate: '2026-01-15',
+        transactionReason: 'Readmitted payment',
+        paymentMethod: 'CASH',
+        status: 'COMPLETED',
+      },
+      TEST_ACTOR,
+      TEST_CLIENT,
+    );
+    expect(createMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks episode date changes for ARCHIVED patients with 409 Conflict', async () => {
+    const existingEp = {
+      id: 'ep-arch-date-1',
+      patientAccountId: 'acct-arch-date',
+      patientId: 'BSF-PAT-2026-0445',
+      patientName: 'Archived Date Lock',
+      episodeSequence: 1,
+      admissionDate: new Date('2026-01-01T00:00:00.000Z'),
+      dischargeDate: new Date('2026-02-01T00:00:00.000Z'),
+      admissionStatus: 'Discharged',
+      isCurrentActive: false,
+      isHistorical: false,
+    };
+    const updateMock = vi.fn();
+    const prisma = {
+      admissionEpisode: {
+        findUnique: vi.fn().mockResolvedValue(existingEp),
+        update: updateMock,
+      },
+      patientAdmission: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      patientArchiveIndex: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    };
+    const service = new AdmissionEpisodesService(
+      prisma as never,
+      {} as never,
+      { record: vi.fn() } as never,
+      {
+        withLockOrThrow: vi.fn((_op, fn) =>
+          fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() }),
+        ),
+      } as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect(
+      service.updateEpisodeById(
+        'ep-arch-date-1',
+        { dischargeDate: '2026-01-25' },
+        TEST_ACTOR,
+        TEST_CLIENT,
+      ),
+    ).rejects.toThrow(ConflictException);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+});

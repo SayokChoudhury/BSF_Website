@@ -265,6 +265,8 @@ export function PatientFinancePage() {
   const preserveNoticeOnNextRouteRef = React.useRef(false);
 
   const isFormView = isCreateRoute || editingTxId !== null;
+  const isArchivedPatient = Boolean(dashboard?.patient?.isArchived);
+  const canMutateActive = canWrite && !isArchivedPatient;
 
   const clearFinanceResults = React.useCallback(() => {
     setHasSearched(false);
@@ -984,7 +986,7 @@ export function PatientFinancePage() {
                   </Button>
                 )
               ) : null}
-              {canWrite ? (
+              {canMutateActive ? (
                 <Button
                   key="fin-btn-new"
                   type="button"
@@ -1851,6 +1853,25 @@ export function PatientFinancePage() {
           {/* Selected Patient Header Banner */}
           {dashboard ? (
             <div className="space-y-3">
+              {isArchivedPatient ? (
+                <Alert variant="warning">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong>Read-only (Archived Patient):</strong> Financial
+                      transactions cannot be added, edited, or deleted while
+                      this patient is archived. Restore the patient from
+                      Admission Archive first, make your changes, and
+                      re-archive.
+                    </span>
+                    <Link
+                      to="/admissions/archives"
+                      className="font-semibold text-[#1E5F5B] underline underline-offset-2 hover:text-[#004743]"
+                    >
+                      Open Admission Archive
+                    </Link>
+                  </div>
+                </Alert>
+              ) : null}
               <Card className="border-[#B9E9E4] bg-[#EEF4F3]/50">
                 <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="flex flex-wrap items-center gap-2">
@@ -2152,7 +2173,7 @@ export function PatientFinancePage() {
                                 className="px-4 py-3 text-right"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                {canWrite ? (
+                                {canMutateActive ? (
                                   <div className="inline-flex items-center gap-1">
                                     <Button
                                       type="button"
@@ -2270,7 +2291,7 @@ export function PatientFinancePage() {
                                 {formatIstDate(tx.transactionDate)}
                               </span>
                             </div>
-                            {canWrite ? (
+                            {canMutateActive ? (
                               <div
                                 className="flex flex-wrap items-center gap-2 pt-1"
                                 onClick={(e) => e.stopPropagation()}
@@ -2395,7 +2416,7 @@ export function PatientFinancePage() {
                               <span>Export Excel</span>
                             </Button>
                           ) : null}
-                          {canWrite ? (
+                          {canMutateActive ? (
                             <>
                               <Button
                                 type="button"
