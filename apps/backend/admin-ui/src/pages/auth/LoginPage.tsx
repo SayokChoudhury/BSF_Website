@@ -114,7 +114,7 @@ export function LoginPage() {
               to="/forgot-password"
               className="text-xs font-medium text-[#1E5F5B] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] rounded"
             >
-              Forgot password?
+              Forgot / Change password?
             </Link>
           </div>
           <div className="relative">

@@ -62,6 +62,13 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     backgroundImageMediaId: null,
     backgroundImageUrl: null,
   },
+  site_availability: {
+    maintenanceMode: false,
+    title: "Website Temporarily Under Maintenance",
+    message:
+      "We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.",
+    expectedBack: null,
+  },
 };
 
 export function isVerifiedValue(value: string | null | undefined): value is string {
@@ -379,6 +386,10 @@ function mergeSettingsWithDefaults(
     announcement_banner: {
       ...FALLBACK_PUBLIC_SETTINGS.announcement_banner,
       ...data.announcement_banner,
+    },
+    site_availability: {
+      ...FALLBACK_PUBLIC_SETTINGS.site_availability!,
+      ...data.site_availability,
     },
   };
 }

@@ -702,6 +702,8 @@ export class FinanceService {
       activeSettledCount: number;
       dischargedOutstandingCount: number;
       dischargedOutstandingTotalInr: number;
+      dischargedAdvanceCount: number;
+      dischargedAdvanceTotalInr: number;
       totalOutstandingCount: number;
       totalOutstandingInr: number;
       totalPatientsCount: number;
@@ -723,6 +725,22 @@ export class FinanceService {
       pendingCount: number;
     }>;
     dischargedOutstandingPatients: Array<{
+      patientName: string;
+      patientId: string;
+      admissionStatus: string;
+      admissionDate: string;
+      dischargeDate: string | null;
+      guardianName: string | null;
+      guardianPhoneNumber: string | null;
+      guardianEmail: string | null;
+      guardianEmailVerified: boolean;
+      balanceState: 'DUE' | 'ADVANCE' | 'SETTLED';
+      outstandingInr: number;
+      advanceInr: number;
+      completedPaidInr: number;
+      pendingCount: number;
+    }>;
+    dischargedAdvancePatients: Array<{
       patientName: string;
       patientId: string;
       admissionStatus: string;
@@ -815,6 +833,7 @@ export class FinanceService {
 
     const activePatients: OverviewRow[] = [];
     const dischargedOutstandingPatients: OverviewRow[] = [];
+    const dischargedAdvancePatients: OverviewRow[] = [];
     const outstandingPatients: OverviewRow[] = [];
     const allRows: OverviewRow[] = [];
 
@@ -824,6 +843,7 @@ export class FinanceService {
     let activeAdvanceTotalInr = 0;
     let activeSettledCount = 0;
     let dischargedOutstandingTotalInr = 0;
+    let dischargedAdvanceTotalInr = 0;
 
     for (const p of patients) {
       const ledger = computeFinanceSummary(p.transactions);
@@ -865,6 +885,9 @@ export class FinanceService {
         if (ledger.balanceDueInr > 0) {
           dischargedOutstandingPatients.push(row);
           dischargedOutstandingTotalInr += ledger.balanceDueInr;
+        } else if (ledger.advanceInr > 0) {
+          dischargedAdvancePatients.push(row);
+          dischargedAdvanceTotalInr += ledger.advanceInr;
         }
       } else {
         activePatients.push(row);
@@ -888,6 +911,7 @@ export class FinanceService {
 
     activePatients.sort(sortByDueThenName);
     dischargedOutstandingPatients.sort(sortByDueThenName);
+    dischargedAdvancePatients.sort(sortByDueThenName);
     outstandingPatients.sort(sortByDueThenName);
     allRows.sort(sortByDueThenName);
 
@@ -901,6 +925,8 @@ export class FinanceService {
         activeSettledCount,
         dischargedOutstandingCount: dischargedOutstandingPatients.length,
         dischargedOutstandingTotalInr: roundTwo(dischargedOutstandingTotalInr),
+        dischargedAdvanceCount: dischargedAdvancePatients.length,
+        dischargedAdvanceTotalInr: roundTwo(dischargedAdvanceTotalInr),
         totalOutstandingCount:
           activeDueCount + dischargedOutstandingPatients.length,
         totalOutstandingInr: roundTwo(
@@ -910,6 +936,7 @@ export class FinanceService {
       },
       activePatients,
       dischargedOutstandingPatients,
+      dischargedAdvancePatients,
       outstandingPatients,
       allPatientsForReport: allRows.map((r) => ({
         patientName: r.patientName,

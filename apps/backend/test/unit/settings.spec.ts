@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ZodValidationException } from '../../src/common/pipes/zod-validation.pipe.js';
 import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 import type { RevalidationService } from '../../src/infrastructure/revalidation/revalidation.service.js';
@@ -533,5 +537,93 @@ describe('SettingsService', () => {
         CLIENT_INFO,
       ),
     ).rejects.toThrow(/too low/i);
+  });
+
+  it('defaults site_availability to live, enforces SUPER_ADMIN-only updates, logs toggle, and revalidates', async () => {
+    const superActor: AuthenticatedUserView = {
+      ...ADMIN_ACTOR,
+      id: '22222222-2222-4222-8222-222222222222',
+      email: 'super@bsf.local',
+      roles: ['SUPER_ADMIN'],
+    };
+    const upsert = vi.fn().mockImplementation(async ({ create }) => ({
+      id: 'set-avail',
+      key: create.key,
+      valueJson: create.valueJson,
+      updatedById: create.updatedById,
+      updatedAt: new Date('2026-12-26T15:00:00.000Z'),
+    }));
+    const prisma = {
+      websiteSetting: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findUnique: vi.fn().mockResolvedValue(null),
+        upsert,
+      },
+      mediaAsset: { findMany: vi.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+    const record = vi.fn().mockResolvedValue(undefined);
+    const revalidateTags = vi.fn().mockResolvedValue(true);
+    const service = new SettingsService(
+      prisma,
+      { record } as unknown as AuditLogsService,
+      { revalidateTags } as unknown as RevalidationService,
+    );
+
+    // Zero-migration default: website is ON when no DB row exists
+    const pub = await service.getPublicSettings();
+    expect(pub.site_availability).toMatchObject({
+      maintenanceMode: false,
+      expectedBack: null,
+    });
+
+    // Non-SUPER_ADMIN (ADMIN with settings:manage) -> 403 Forbidden
+    await expect(
+      service.updateSetting(
+        'site_availability',
+        { maintenanceMode: true },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+    expect(upsert).not.toHaveBeenCalled();
+
+    // SUPER_ADMIN invalid empty title -> ZodValidationException
+    await expect(
+      service.updateSetting(
+        'site_availability',
+        { maintenanceMode: true, title: '   ' },
+        superActor,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ZodValidationException);
+
+    // SUPER_ADMIN turns Website OFF -> upserts, logs toggle, revalidates settings
+    const saved = await service.updateSetting(
+      'site_availability',
+      {
+        maintenanceMode: true,
+        title: 'Scheduled Update',
+        message: 'Back shortly.',
+        expectedBack: '6:00 PM IST',
+      },
+      superActor,
+      CLIENT_INFO,
+    );
+    expect(saved.valueJson).toMatchObject({
+      maintenanceMode: true,
+      title: 'Scheduled Update',
+      message: 'Back shortly.',
+      expectedBack: '6:00 PM IST',
+    });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'WEBSITE_MAINTENANCE_MODE_TOGGLED',
+        metadata: expect.objectContaining({
+          key: 'site_availability',
+          maintenanceMode: true,
+        }),
+      }),
+    );
+    expect(revalidateTags).toHaveBeenCalledWith(['settings']);
   });
 });

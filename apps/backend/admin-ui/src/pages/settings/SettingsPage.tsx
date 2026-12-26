@@ -7,6 +7,7 @@ import {
   MapPin,
   Megaphone,
   Plus,
+  Power,
   RefreshCw,
   Save,
   Share2,
@@ -33,6 +34,7 @@ import {
   fetchPublicSettings,
   updateAdminSetting,
 } from '@/lib/api-client';
+import { useAuth } from '@/context/auth-context';
 import { notifySiteIdentityUpdated } from '@/components/layout/AdminBrandLogo';
 import { cn } from '@/lib/utils';
 import { formatAdminTimestamp } from '@/types/cms';
@@ -43,6 +45,7 @@ import type {
   DonationBankDetails,
   DonationInfoSetting,
   SeoDefaultsSetting,
+  SiteAvailabilitySetting,
   SiteIdentitySetting,
   SocialLinksSetting,
   WebsiteSettingKey,
@@ -101,6 +104,13 @@ const SETTINGS_TABS: readonly TabDefinition[] = [
     description:
       'Site-wide top notice bar on the public website with optional call-to-action link.',
     icon: Megaphone,
+  },
+  {
+    key: 'site_availability',
+    label: 'Website ON / OFF',
+    description:
+      'Temporarily pause public website viewing & online enquiries (Maintenance Mode). /admin and health checks stay fully online.',
+    icon: Power,
   },
 ];
 
@@ -164,6 +174,15 @@ function isValidEmailAddress(value: string): boolean {
 }
 
 export function SettingsPage() {
+  const { user } = useAuth();
+  const isSuperAdmin = Boolean(user?.roles.includes('SUPER_ADMIN'));
+  const visibleTabs = React.useMemo(
+    () =>
+      SETTINGS_TABS.filter(
+        (tab) => tab.key !== 'site_availability' || isSuperAdmin,
+      ),
+    [isSuperAdmin],
+  );
   const [activeTab, setActiveTab] =
     React.useState<WebsiteSettingKey>('site_identity');
   const [loading, setLoading] = React.useState(true);
@@ -234,6 +253,16 @@ export function SettingsPage() {
       ctaUrl: null,
       backgroundImageMediaId: null,
     });
+  const [siteAvailability, setSiteAvailability] =
+    React.useState<SiteAvailabilitySetting>({
+      maintenanceMode: false,
+      title: 'Website Temporarily Under Maintenance',
+      message:
+        'We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.',
+      expectedBack: null,
+    });
+  const [savedMaintenanceMode, setSavedMaintenanceMode] = React.useState(false);
+  const [confirmOfflineOpen, setConfirmOfflineOpen] = React.useState(false);
 
   const [mediaPreviewUrls, setMediaPreviewUrls] = React.useState<
     Record<MediaTargetField, string | null>
@@ -432,6 +461,29 @@ export function SettingsPage() {
         ),
       });
 
+      const rawAvailability = rowMap.get('site_availability')?.valueJson;
+      const pubAvailability = publicSettings.site_availability;
+      const resolvedMaintenance = asBoolean(
+        rawAvailability?.maintenanceMode,
+        pubAvailability?.maintenanceMode ?? false,
+      );
+      setSiteAvailability({
+        maintenanceMode: resolvedMaintenance,
+        title: asString(
+          rawAvailability?.title,
+          pubAvailability?.title ?? 'Website Temporarily Under Maintenance',
+        ),
+        message: asString(
+          rawAvailability?.message,
+          pubAvailability?.message ??
+            'We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.',
+        ),
+        expectedBack: asNullableString(
+          rawAvailability?.expectedBack ?? pubAvailability?.expectedBack ?? null,
+        ),
+      });
+      setSavedMaintenanceMode(resolvedMaintenance);
+
       setMediaPreviewUrls({
         logoMediaId: publicSettings.site_identity.logoUrl ?? null,
         faviconMediaId: publicSettings.site_identity.faviconUrl ?? null,
@@ -546,8 +598,22 @@ export function SettingsPage() {
     setMediaPreviewUrls((prev) => ({ ...prev, [field]: null }));
   }
 
-  async function handleSaveActiveTab(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSaveActiveTab(event: React.FormEvent<HTMLFormElement>) {
+    await commitSave(event);
+  }
+
+  async function commitSave(event?: React.FormEvent) {
+    event?.preventDefault();
+    if (
+      activeTab === 'site_availability' &&
+      siteAvailability.maintenanceMode &&
+      !savedMaintenanceMode &&
+      !confirmOfflineOpen
+    ) {
+      setConfirmOfflineOpen(true);
+      return;
+    }
+    setConfirmOfflineOpen(false);
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -665,6 +731,17 @@ export function SettingsPage() {
           };
           break;
         }
+        case 'site_availability': {
+          payload = {
+            maintenanceMode: siteAvailability.maintenanceMode,
+            title:
+              siteAvailability.title.trim() ||
+              'Website Temporarily Under Maintenance',
+            message: siteAvailability.message.trim(),
+            expectedBack: siteAvailability.expectedBack?.trim() || null,
+          };
+          break;
+        }
       }
 
       const saved = await updateAdminSetting(activeTab, payload);
@@ -672,6 +749,9 @@ export function SettingsPage() {
         ...prev,
         [activeTab]: saved.updatedAt,
       }));
+      if (activeTab === 'site_availability') {
+        setSavedMaintenanceMode(siteAvailability.maintenanceMode);
+      }
       if (activeTab === 'site_identity') {
         notifySiteIdentityUpdated({
           name: siteIdentity.name.trim(),
@@ -683,7 +763,11 @@ export function SettingsPage() {
       const tabLabel =
         SETTINGS_TABS.find((t) => t.key === activeTab)?.label ?? activeTab;
       setNotice(
-        `${tabLabel} settings saved, logged to the audit trail, and queued for frontend revalidation.`,
+        activeTab === 'site_availability'
+          ? siteAvailability.maintenanceMode
+            ? 'Public website is now OFF (Maintenance Mode active). /admin, /api/v1/health, and signed Draft Preview remain online.'
+            : 'Public website is now LIVE and open to visitors.'
+          : `${tabLabel} settings saved, logged to the audit trail, and queued for frontend revalidation.`,
       );
     } catch (err) {
       setError(formatApiError(err, 'Unable to save website settings.'));
@@ -726,6 +810,14 @@ export function SettingsPage() {
         </Button>
       </div>
 
+      {savedMaintenanceMode ? (
+        <Alert variant="warning">
+          <strong>Public Website is currently OFF (Maintenance Mode).</strong>{' '}
+          Visitors see the Maintenance page and online enquiries are paused
+          (HTTP 503). The Admin Portal, health endpoint, and signed Draft
+          Preview remain fully operational.
+        </Alert>
+      ) : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
@@ -735,7 +827,7 @@ export function SettingsPage() {
         aria-label="Website settings sections"
         className="flex flex-wrap gap-2 rounded-lg border border-[#D8E3E1] bg-white p-2"
       >
-        {SETTINGS_TABS.map((tab) => {
+        {visibleTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = tab.key === activeTab;
           return (
@@ -1733,6 +1825,176 @@ export function SettingsPage() {
                     onPick={() => setPickerTarget('backgroundImageMediaId')}
                     onClear={() => handleClearMedia('backgroundImageMediaId')}
                   />
+                </div>
+              ) : null}
+
+              {activeTab === 'site_availability' && isSuperAdmin ? (
+                <div className="space-y-5">
+                  <div
+                    className={cn(
+                      'flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between',
+                      siteAvailability.maintenanceMode
+                        ? 'border-[#FCA5A5] bg-[#FEF2F2]'
+                        : 'border-[#A7F3D0] bg-[#ECFDF5]',
+                    )}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#1A2423]">
+                          Public Website Status
+                        </span>
+                        <Badge
+                          variant={
+                            siteAvailability.maintenanceMode
+                              ? 'danger'
+                              : 'success'
+                          }
+                        >
+                          {siteAvailability.maintenanceMode
+                            ? 'OFF · Maintenance Mode'
+                            : 'ON · Live to Public'}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-[#4A5D5B]">
+                        {siteAvailability.maintenanceMode
+                          ? 'Visitors will see the calm Maintenance page with verified contact links, and online enquiries are paused (HTTP 503). /admin, /api/v1/health, and signed Draft Preview remain active.'
+                          : 'The public website and online enquiry form are open to all visitors.'}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant={
+                        siteAvailability.maintenanceMode
+                          ? 'default'
+                          : 'outline'
+                      }
+                      className={cn(
+                        !siteAvailability.maintenanceMode &&
+                          'border-[#DC2626] text-[#991B1B] hover:bg-[#FEF2F2]',
+                      )}
+                      onClick={() =>
+                        setSiteAvailability((prev) => ({
+                          ...prev,
+                          maintenanceMode: !prev.maintenanceMode,
+                        }))
+                      }
+                    >
+                      <Power className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {siteAvailability.maintenanceMode
+                          ? 'Switch Website ON'
+                          : 'Switch Website OFF'}
+                      </span>
+                    </Button>
+                  </div>
+
+                  <div className="rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3.5 text-xs text-[#4A5D5B]">
+                    <p className="font-semibold text-[#1A2423]">
+                      What stays unaffected when OFF (Maintenance Mode):
+                    </p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                      <li>Admin Portal (<code>/admin</code>) and all staff workflows</li>
+                      <li>Health endpoint (<code>/api/v1/health</code>) and <code>db-keepalive.yml</code></li>
+                      <li>Signed Admin Draft Preview (inspect updates before going live)</li>
+                      <li>All PostgreSQL data, media assets, PDF invoices, and backups</li>
+                    </ul>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="maintenance-title">
+                      Maintenance Page Heading
+                    </Label>
+                    <Input
+                      id="maintenance-title"
+                      required
+                      maxLength={160}
+                      value={siteAvailability.title}
+                      onChange={(e) =>
+                        setSiteAvailability((prev) => ({
+                          ...prev,
+                          title: e.target.value,
+                        }))
+                      }
+                      placeholder="Website Temporarily Under Maintenance"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="maintenance-message">
+                      Public Message (shown to visitors)
+                    </Label>
+                    <textarea
+                      id="maintenance-message"
+                      rows={3}
+                      maxLength={1000}
+                      className={TEXTAREA_CLASSES}
+                      value={siteAvailability.message}
+                      onChange={(e) =>
+                        setSiteAvailability((prev) => ({
+                          ...prev,
+                          message: e.target.value,
+                        }))
+                      }
+                      placeholder="Explain briefly that updates are underway and the centre remains reachable by phone/email."
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="maintenance-expected-back">
+                      Expected Back Note (optional)
+                    </Label>
+                    <Input
+                      id="maintenance-expected-back"
+                      maxLength={160}
+                      value={siteAvailability.expectedBack ?? ''}
+                      onChange={(e) =>
+                        setSiteAvailability((prev) => ({
+                          ...prev,
+                          expectedBack: e.target.value || null,
+                        }))
+                      }
+                      placeholder="e.g., Back online today around 6:00 PM IST"
+                    />
+                  </div>
+
+                  {confirmOfflineOpen ? (
+                    <div
+                      role="alertdialog"
+                      aria-label="Confirm taking public website offline"
+                      className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-4"
+                    >
+                      <p className="text-sm font-semibold text-[#991B1B]">
+                        Confirm: Take the Public Website Offline?
+                      </p>
+                      <p className="mt-1 text-xs text-[#7F1D1D]">
+                        Public visitors will immediately see the Maintenance
+                        page and online enquiries will return HTTP 503. You can
+                        turn it back ON here anytime.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={saving}
+                          className="bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+                          onClick={() => void commitSave()}
+                        >
+                          {saving
+                            ? 'Applying...'
+                            : 'Yes, Turn Public Website OFF'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={saving}
+                          onClick={() => setConfirmOfflineOpen(false)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 

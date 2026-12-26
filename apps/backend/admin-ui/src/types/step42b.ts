@@ -508,12 +508,15 @@ export interface PatientFinanceOverviewResponse {
     activeSettledCount: number;
     dischargedOutstandingCount: number;
     dischargedOutstandingTotalInr: number;
+    dischargedAdvanceCount?: number;
+    dischargedAdvanceTotalInr?: number;
     totalOutstandingCount?: number;
     totalOutstandingInr?: number;
     totalPatientsCount: number;
   };
   activePatients: PatientFinanceOverviewRow[];
   dischargedOutstandingPatients: PatientFinanceOverviewRow[];
+  dischargedAdvancePatients?: PatientFinanceOverviewRow[];
   outstandingPatients?: PatientFinanceOverviewRow[];
 }
 

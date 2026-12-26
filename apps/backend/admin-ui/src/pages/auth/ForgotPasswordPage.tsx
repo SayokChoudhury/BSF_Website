@@ -49,8 +49,8 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Forgot Password"
-      subtitle="Request a single-use password reset link valid for 20 minutes."
+      title="Forgot / Change Password"
+      subtitle="Enter your email to receive a single-use password reset/change link valid for 20 minutes."
     >
       {errorMessage ? (
         <Alert variant="destructive">

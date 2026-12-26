@@ -492,6 +492,14 @@ In Hostinger hPanel, open the KVM 1 VPS details, copy its public IPv4 address, a
    sudo sysctl --system
    sudo swapon --show && free -h
    ```
+   *(Optional — recommended 2 GB emergency swap cushion on 4 GB RAM so builds slow down instead of crashing with `exit code 137`:)*
+   ```bash
+   sudo fallocate -l 2G /swapfile
+   sudo chmod 600 /swapfile
+   sudo mkswap /swapfile
+   sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
    *(Confirm `free -h` reports approximately 4 GB of physical memory. If swap was configured, `swapon --show` should list the 2 GB swap file.)*
 
 3. **Turn On Both Firewalls (Hostinger hPanel Firewall + Ubuntu UFW) — Allow Only SSH, HTTP & HTTPS:**
@@ -679,6 +687,13 @@ Log in as the `deploy` user on the VPS:
        server_name <foundation-domain>;
        server_tokens off;
 
+       # Show calm branded static maintenance page if bsf-frontend/bsf-backend crashes (502/503/504)
+       error_page 502 503 504 /maintenance.html;
+       location = /maintenance.html {
+           root /var/www/bsf-website/apps/frontend/public;
+           internal;
+       }
+
        location / {
            proxy_pass http://127.0.0.1:3000;
            proxy_http_version 1.1;
@@ -758,9 +773,10 @@ Log in as the `deploy` user on the VPS:
    - [ ] Trigger **`storage-usage-monitor.yml`** *(confirm active `SUPER_ADMIN` email receives quota alerts if triggered)*, **`invoice-retention-purge.yml` (`dry_run=true`)**, **`admission-archive-reconcile.yml` (`dry_run=true`)**, and **`finance-retention-cleanup.yml` (`dry_run=true`)** with `target_environment=production`; confirm green exit codes and zero-PII logs.
    - [ ] *(If `RESEND_WEBHOOK_SECRET` is enabled)* Confirm Resend webhook `https://admin.<foundation-domain>/api/v1/webhooks/email/resend` updates test delivery logs from `ACCEPTED` → `DELIVERED`.
    - [ ] Confirm `BSF_ACTIVE_TARGET_ENVIRONMENT=production` in GitHub Repository Variables and manually run both schedulers via GitHub **Actions** → **Run workflow** (`target_environment=production`): first **`Financial Statement Monthly Scheduler (IST)`** (`financial-statement-scheduler.yml`) and, once `COMPLETED`, **`Financial Email Monthly Dispatcher (IST)`** (`financial-email-scheduler.yml`) per **§6.2.7 F**; confirm auto-chaining cleanly executes or skips with `pendingInvoiceJobs=0` / `pendingDueEmailJobs=0`, and delete any synthetic test batch/campaign afterwards.
-   - [ ] Verify rollback procedure works (`git checkout <previous-release-tag>`, rebuild, `pm2 reload ecosystem.config.cjs --update-env`; note: keep database migrations forward-compatible / non-destructive).
-5. **Documentation & Schema Migration Verification:**
-   - [ ] Confirm the single squashed, idempotent migration **`20261230000000_init_squashed_schema`** *(consolidates all prior migrations `20261222`–`20261230`, including `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, `patient_archive_index`, `admission_archive_operations`, `system_storage_alert_states`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, `email_delivery_jobs`, `webhook_events`, `ERRCODE '23505'` hijack guard, and `SUPER_ADMIN`-only `admission:delete`)* is applied via `npx --no-install prisma migrate deploy` and all `34` RBAC permissions work for `SUPER_ADMIN` and `ADMIN`. For already-deployed DBs with legacy rows in `_prisma_migrations`, optionally run `apps/backend/prisma/preprod-squash-sync.sql` **after** `migrate deploy` succeeds to clean old history rows without touching application data.
+   - [ ] Verify rollback procedure works (tag every release first, e.g. `git tag -a v1.0.0 -m "Initial production release"`; to roll back, run `git checkout <previous-release-tag>`, rebuild, and `pm2 reload ecosystem.config.cjs --update-env`; keep database migrations forward-compatible / non-destructive).
+5. **Documentation, Pre-Deploy Audit & Schema Migration Verification:**
+   - [ ] Confirm all 3 committed migrations (`20261230000000_init_squashed_schema`, `20261231000000_episode_finance_link_and_patient_id_hardening`, and `20261231100000_episode_lifecycle_and_patient_id_hardening` — covering `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, `retired_patient_ids`, `patient_archive_index`, `admission_archive_operations`, `system_storage_alert_states`, `patient_financial_transactions`, `invoice_batches`, `patient_statements`, `email_campaigns`, `email_delivery_jobs`, `webhook_events`, `ERRCODE '23505'` hijack/retire guards, non-null `episode_id` trigger, latest-episode active trigger, and `SUPER_ADMIN`-only `admission:delete`) are applied via `npx --no-install prisma migrate deploy`, all `34` RBAC permissions work for `SUPER_ADMIN` and `ADMIN`, and all read-only queries in `apps/backend/prisma/pre-deploy-audit.sql` pass (`0` anomaly rows on queries 1–5). For already-deployed DBs with legacy rows in `_prisma_migrations`, optionally run `apps/backend/prisma/preprod-squash-sync.sql` **after** `migrate deploy` succeeds to clean old history rows without touching application data.
+   - [ ] Confirm the **`Website ON / OFF` (`site_availability`)** toggle works for `SUPER_ADMIN` under `/admin/settings`: turning it OFF shows the Maintenance page publicly, pauses `POST /api/v1/enquiries` with HTTP `503`, keeps `/admin` + `/api/v1/health` + signed Draft Preview online, and returns HTTP `403` if called by a non-`SUPER_ADMIN`; turn it back **ON** once smoke tests finish.
 
 #### Phase 2 Production Go-Live Sign-Off Record
 
@@ -773,151 +789,195 @@ Log in as the `deploy` user on the VPS:
 
 ## 6. ROUTINE UPDATES, BACKUPS & TROUBLESHOOTING
 
-### 6.1 How to Deploy Future Updates on 1 vCPU / 4 GB Hostinger KVM 1 VPS (Sequential Single-vCPU Repeat Procedure)
+### 6.1 Consolidated Update, Bug-Fix & Database Migration Playbook (Beginner Step-by-Step)
 
-> **Important on 4 GB RAM:** Stop the live PM2 apps during `npm run build` (~1–3 minutes maintenance window) so builds get the available memory and the single CPU core instead of fighting live Node processes.
-```bash
-cd /var/www/bsf-website
-git pull origin master
+> **One Single Guide for Every Future Change:** Use this section every time you push a bug fix, text/UI tweak, backend feature, or database schema change to Pre-Production or Production. Stop at the steps that match your change.
 
-# Pause running processes briefly so builds have maximum RAM
-pm2 stop all
+#### Step 1 — Quick Decision Table (Which Steps Do I Need?)
 
-# Update Backend + Admin UI
-cd /var/www/bsf-website/apps/backend
-npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund
-npx --no-install prisma generate
-NODE_OPTIONS="--max-old-space-size=1024" npm run build
-npx --no-install prisma migrate deploy
+| What Changed in GitHub | Public Website (`apps/frontend`) | Backend + Admin UI (`apps/backend`) | `prisma generate` | `prisma migrate deploy` | `prisma db seed` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Bug fix / UI change in Public Website only** (`apps/frontend/*`) | Rebuild & restart `bsf-frontend` | Skip | No | No | No |
+| **Bug fix / feature in Backend or Admin UI only** (`apps/backend/*`, incl. Step 42B Admissions/Finance — no Prisma changes) | Skip | Rebuild & restart `bsf-backend` | No | No | No |
+| **Both Frontend and Backend changed** | Rebuild & restart `bsf-frontend` | Rebuild & restart `bsf-backend` | No | No | No |
+| **Database schema changed** (`schema.prisma` + new `migrations/*/migration.sql`) | Only if frontend changed | Rebuild & restart `bsf-backend` | **Yes** | **Yes** (Pre-Prod **then** Prod) | No |
+| **New roles/permissions/seed data** (`prisma/seed.ts`) | No | No (unless code changed) | Only if schema changed | Only if schema changed | **Yes** (safe & idempotent) |
 
-# Update Public Frontend
-cd /var/www/bsf-website/apps/frontend
-npm ci --no-audit --no-fund
-NODE_OPTIONS="--max-old-space-size=1024" npm run build
+> **Two Safety Rules — Never Break These:**
+> 1. **Prisma 7 Version Pin:** Always run Prisma commands from **`apps/backend`** using **`npx --no-install prisma ...`** (never plain `npx prisma`). If it ever asks `Need to install prisma@8.x`, press **`n`** to cancel — this project is pinned to **Prisma `7.10.1`**.
+> 2. **Never run `migrate dev` or `migrate reset` on Pre-Prod or Production:** Those can erase data. Always use **`npx --no-install prisma migrate deploy`** against a **Session Pooler / Direct `:5432`** URL (never `:6543`).
 
-# Start both tuned services back up cleanly
-cd /var/www/bsf-website
-pm2 start ecosystem.config.cjs
-pm2 status
-free -h
-```
-*(If a commit only changed `apps/frontend`, only stop/rebuild/start `bsf-frontend`: `pm2 stop bsf-frontend`, run the frontend build steps, then `pm2 start bsf-frontend`. Same for `bsf-backend`!)*
+---
 
-### 6.2 Step 42B Modules (`patient_admissions` & `patient_financial_transactions`) — Backend-Only Updates
-**Step 42B** (`patient_admissions` Admission Details Portal + `patient_financial_transactions` INR Finance Ledger for `SUPER_ADMIN` & `ADMIN` with `PATIENT_NAME` PK/FK, dashboard query/edit, Simple Text `.txt` / Word `.docx` export, S3-optimized `patient_photo_url` outside the public Media Library, and `.xlsx` financial history export) is **already implemented** inside `apps/backend` + `/admin` using additive database tables:
-- **Public Website (`apps/frontend`) stays isolated** — changes to `/admin/admissions` or `/admin/finance` do not require rebuilding or touching `apps/frontend` (`bsf-frontend`).
-- **Existing Database Data stays safe** — incremental `npx --no-install prisma migrate deploy` updates `patient_admissions` and `patient_financial_transactions` without overwriting live CMS or user records, and Step 42B permissions (`admission:read`, `admission:write`, `admission:export`, `finance:read`, `finance:write`, `finance:export`) are seeded idempotently for `SUPER_ADMIN` and `ADMIN`.
-- **Backend-Only Update:** Subsequent Step 42B enhancements deploy solely via `apps/backend` (on Railway or using the Backend + `pm2 reload bsf-backend` steps in §6.1 on Hostinger KVM 1 VPS) after running full backend regression tests.
+#### Step 2 — Local Machine Check (Before Pushing Any Fix to GitHub)
 
-### 6.2.1 Repeat Runbook: Every Time You Make a Database Schema Change (Pre-Prod & Production)
-
-Use this checklist whenever you edit `apps/backend/prisma/schema.prisma`, add a folder under `apps/backend/prisma/migrations/`, or update `apps/backend/prisma/seed.ts`.
-
-#### Quick Decision Table
-
-| What Changed | `npx --no-install prisma generate` | `npx --no-install prisma migrate deploy` | `npx --no-install prisma db seed` |
-| :--- | :--- | :--- | :--- |
-| Schema change (`schema.prisma` + new `migrations/*/migration.sql`) | **Yes** (local + commit generated client) | **Yes** (Pre-Prod **and** Prod) | No |
-| New/updated roles, permissions, or seeded reference data (`prisma/seed.ts`) | Only if schema also changed | Only if schema also changed | **Yes** (Pre-Prod **and** Prod — safe & idempotent) |
-| Backend/UI code only (no Prisma changes) | No | No | No |
-
-> **Prisma 7 Version Pin Rule (Never Install Prisma 8):** This repository is pinned to **Prisma `7.10.1`** (`prisma`, `@prisma/client`, `@prisma/adapter-pg`, and `@prisma/prisma7` in `apps/backend/package.json`) with `prisma.config.ts`. Always run Prisma commands from **`apps/backend`** using **`npx --no-install prisma ...`** (or `npm run prisma:*` / `./node_modules/.bin/prisma`). If `npx` ever prompts `Need to install the following packages: prisma@8.x`, **cancel (`n`)** — that means you are outside `apps/backend` or `node_modules` is missing. If you must run against a host/container without `node_modules`, pin the exact version: `npx prisma@7.10.1 ...`.
-
-> **Connection String Rule:** `prisma migrate deploy` must run against a **Session Pooler (`:5432`)** or **Direct (`:5432`)** PostgreSQL URL — never Transaction Pooler (`:6543`). If `DATABASE_URL` uses a pooled URL (e.g., Prisma Postgres `pooled.db.prisma.io`), ensure `DIRECT_URL` is configured on the host.
-
-#### A. Local Machine (Before Pushing to GitHub)
-Run from **`D:\BSF Website\apps\backend`** in Windows PowerShell:
+Run in **Windows PowerShell** from `D:\BSF Website\apps\backend`:
 
 ```powershell
 cd "D:\BSF Website\apps\backend"
 
-# 1. Validate schema and regenerate Prisma Client types
-npx --no-install prisma validate
-npx --no-install prisma generate
+# Only if schema.prisma changed:
+npx.cmd --no-install prisma validate
+npx.cmd --no-install prisma generate
+npx.cmd --no-install prisma migrate deploy
 
-# 2. Apply pending migrations to your local dev database (bsf_db)
-npx --no-install prisma migrate deploy
-
-# 3. Apply pending migrations to your local E2E test database (bsf_test_db)
+# Apply to local E2E test DB (only if schema changed):
 $env:DATABASE_URL="postgresql://bsf:bsf_dev_pass@localhost:5432/bsf_test_db"
-npx --no-install prisma migrate deploy
+npx.cmd --no-install prisma migrate deploy
 Remove-Item Env:DATABASE_URL
 
-# 4. Run ONLY if prisma/seed.ts changed
-npx --no-install prisma db seed
+# Only if prisma/seed.ts changed:
+npx.cmd --no-install prisma db seed
 
-# 5. Verify before committing & pushing to master
+# Always verify before committing & pushing:
 npm.cmd run lint
 npm.cmd test
 npm.cmd run build
 npm.cmd run test:e2e
 ```
-*(If a migration was created manually, double-check the new `apps/backend/prisma/migrations/<timestamp>_<name>/migration.sql` is committed alongside `schema.prisma` and `src/generated/prisma/` before pushing.)*
+*(If `apps/frontend` changed, also run `npm.cmd --prefix "D:\BSF Website\apps\frontend" run build` and check for zero errors.)*
 
-#### B. Phase 1: Pre-Production (Railway CLI on Windows PowerShell)
-Run from **`D:\BSF Website\apps\backend`** in Windows PowerShell *(use **`railway.cmd`** because `.ps1` scripts may be blocked by Windows execution policy)*:
-
+Then commit & push to `master` (remember: tag Production-ready releases so rolling back later is 1 command!):
 ```powershell
-cd "D:\BSF Website\apps\backend"
-
-# One-time setup per machine (skip if already logged in & linked)
-railway.cmd login
-railway.cmd link
-
-# 1. Check which migrations are pending on Pre-Prod Supabase
-railway.cmd run npx --no-install prisma migrate status
-
-# 2. Apply pending migrations safely (does not erase existing data)
-railway.cmd run npx --no-install prisma migrate deploy
-
-# 3. Run ONLY if prisma/seed.ts changed (e.g., new permissions or roles)
-railway.cmd run npx --no-install prisma db seed
-
-# 4. Confirm everything is applied
-railway.cmd run npx --no-install prisma migrate status
+cd "D:\BSF Website"
+git add -A
+git commit -m "fix(scope): short plain-english summary"
+git push origin master
+# Optional release tag after a major update:
+# git tag -a v1.0.1 -m "Short release note"
+# git push origin v1.0.1
 ```
-- **Where it runs:** Against the **Pre-Production** `DATABASE_URL` configured in your linked Railway Backend service.
-- **Automatic option:** If your Railway service's **Start Command** is already `npx --no-install prisma migrate deploy && npm run start:prod` (§4.3), Railway runs step 2 automatically on every deploy — still verify with `railway.cmd run npx --no-install prisma migrate status` afterward if a migration is critical.
-- **Tip:** Before a risky migration, trigger **Encrypted Database Backup** (`db-backup.yml`) manually in GitHub Actions first.
 
-#### C. Phase 2: Production (Hostinger KVM 1 VPS over SSH)
-1. **Before running migrations:** Open GitHub → **Actions** → **Encrypted Database Backup** (`db-backup.yml`) → **Run workflow** and confirm a fresh verified backup lands in `bsf-db-backups-prod`.
-2. **SSH into the Hostinger KVM 1 VPS** and run:
+---
+
+#### Step 3 — Update Phase 1: Pre-Production (Vercel + Railway)
+
+1. **Auto-deploy:** Pushing to `master` automatically triggers **Vercel** (`apps/frontend`) and **Railway** (`apps/backend`). Wait until both show green **Deployed** / **Active**.
+2. **If `schema.prisma` or `seed.ts` changed:** Run from Windows PowerShell *(use `railway.cmd` if `railway.ps1` is blocked)*:
+   ```powershell
+   cd "D:\BSF Website\apps\backend"
+   railway.cmd login    # only first time on a computer
+   railway.cmd link     # only first time on a computer
+
+   railway.cmd run npx --no-install prisma migrate status
+   railway.cmd run npx --no-install prisma migrate deploy
+   # Only if prisma/seed.ts changed:
+   railway.cmd run npx --no-install prisma db seed
+   railway.cmd run npx --no-install prisma migrate status
+   ```
+   *(If Railway's Start Command already runs `prisma migrate deploy && npm run start:prod`, still run `migrate status` to confirm every migration is green.)*
+3. **Quick Pre-Prod test:** Open `https://bsf-website-woad.vercel.app/` and `https://bsf-api-preprod.up.railway.app/admin`, verify the fix works, and confirm `/api/v1/health` returns `"db":"up"`.
+
+---
+
+#### Step 4 — Update Phase 2: Production (Hostinger KVM 1 Ubuntu VPS — Step-by-Step)
+
+1. **Back up the Production database first** (mandatory before any schema change, recommended before any big release):
+   - Open GitHub → **Actions** → **Encrypted Database Backup** (`db-backup.yml`) → **Run workflow** → wait for the green checkmark.
+2. **Optional — Turn Public Website OFF (Maintenance Mode) for big updates:**
+   - Log in to `https://admin.<foundation-domain>/admin` as **`SUPER_ADMIN`** → **Website Settings → Website ON / OFF** → toggle **OFF** → save & confirm. *(Visitors see the calm Maintenance page while you update; `/admin` stays online!)*
+3. **SSH into the VPS** (or click **Browser terminal** inside Hostinger hPanel → VPS):
+   ```powershell
+   ssh deploy@<VPS_PUBLIC_IP>
+   ```
+4. **Download the latest code & record the current commit (your instant undo point):**
+   ```bash
+   cd /var/www/bsf-website
+   git rev-parse --short HEAD   # <-- WRITE THIS DOWN in case you need to undo!
+   git pull origin master
+   ```
+5. **Run ONLY the matching build block below** *(always stop PM2 first on 1 vCPU / 4 GB RAM so builds don't fight live apps for memory)*:
+
+   - **Option A — Backend or Admin UI Only (e.g. Admissions, Finance, API bug fixes — `apps/frontend` stays untouched!):**
+     ```bash
+     pm2 stop bsf-backend
+     cd /var/www/bsf-website/apps/backend
+     npm ci --no-audit --no-fund
+     npm --prefix admin-ui ci --no-audit --no-fund
+     npx --no-install prisma generate
+     NODE_OPTIONS="--max-old-space-size=1024" npm run build
+
+     # Run ONLY if schema.prisma changed:
+     npx --no-install prisma migrate status
+     npx --no-install prisma migrate deploy
+     # Run ONLY if prisma/seed.ts changed:
+     npx --no-install prisma db seed
+     npx --no-install prisma migrate status
+
+     cd /var/www/bsf-website
+     pm2 start ecosystem.config.cjs --only bsf-backend --update-env
+     ```
+
+   - **Option B — Public Website Only (`apps/frontend`):**
+     ```bash
+     pm2 stop bsf-frontend
+     cd /var/www/bsf-website/apps/frontend
+     npm ci --no-audit --no-fund
+     NODE_OPTIONS="--max-old-space-size=1024" npm run build
+     cd /var/www/bsf-website
+     pm2 start ecosystem.config.cjs --only bsf-frontend --update-env
+     ```
+
+   - **Option C — Full Update (Both Backend AND Public Website changed):**
+     ```bash
+     pm2 stop all
+
+     cd /var/www/bsf-website/apps/backend
+     npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund
+     npx --no-install prisma generate
+     NODE_OPTIONS="--max-old-space-size=1024" npm run build
+     # Run ONLY if schema.prisma changed (always safe to check status):
+     npx --no-install prisma migrate status
+     npx --no-install prisma migrate deploy
+     # Run ONLY if prisma/seed.ts changed:
+     npx --no-install prisma db seed
+
+     cd /var/www/bsf-website/apps/frontend
+     npm ci --no-audit --no-fund
+     NODE_OPTIONS="--max-old-space-size=1024" npm run build
+
+     cd /var/www/bsf-website
+     pm2 start ecosystem.config.cjs --update-env
+     ```
+   *(If you only edited `apps/backend/.env` with zero code changes, just run `pm2 reload bsf-backend --update-env`.)*
+
+6. **Verify Everything Is Healthy (takes 30 seconds):**
+   ```bash
+   pm2 status
+   free -h
+   curl -s http://127.0.0.1:4000/api/v1/health
+   curl -I http://127.0.0.1:3000
+   ```
+   - Both PM2 rows must say **`online`**, and `/api/v1/health` must print `"db":"up"`.
+   - Open `https://<foundation-domain>` and `https://admin.<foundation-domain>/admin` in a browser and confirm your fix works!
+7. **Turn Public Website Back ON** *(if you turned it OFF in Step 4.2)*:
+   - In `/admin/settings` → **Website ON / OFF** → click **Switch Website ON** → **Save**.
+
+---
+
+#### Step 5 — How to Undo / Roll Back a Bad Update on Production (Takes 2 Minutes)
+
+If a bug fix or update breaks something right after deployment, undo it immediately using the commit ID you wrote down in Step 4.4:
 
 ```bash
-ssh deploy@<VPS_PUBLIC_IP>
-
 cd /var/www/bsf-website
-git pull origin master
-
-# Pause both PM2 apps briefly so the build has memory and the single CPU core to itself
 pm2 stop all
+git checkout <PREVIOUS_COMMIT_OR_TAG>
 
-cd /var/www/bsf-website/apps/backend
-npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund
-npx --no-install prisma generate
-NODE_OPTIONS="--max-old-space-size=1024" npm run build
+# Rebuild whichever side changed (usually both to be 100% sure):
+cd /var/www/bsf-website/apps/backend && NODE_OPTIONS="--max-old-space-size=1024" npm run build
+cd /var/www/bsf-website/apps/frontend && NODE_OPTIONS="--max-old-space-size=1024" npm run build
 
-# 1. Inspect pending migrations on Production DB
-npx --no-install prisma migrate status
-
-# 2. Apply pending migrations safely (never deletes existing data)
-npx --no-install prisma migrate deploy
-
-# 3. Run ONLY if prisma/seed.ts changed
-npx --no-install prisma db seed
-
-# 4. Confirm all migrations are applied
-npx --no-install prisma migrate status
-
-# Start both apps back up and verify health
 cd /var/www/bsf-website
-pm2 start ecosystem.config.cjs
+pm2 start ecosystem.config.cjs --update-env
 pm2 status
 curl -s http://127.0.0.1:4000/api/v1/health
 ```
-- **Where it runs:** Directly inside `/var/www/bsf-website/apps/backend` on the Hostinger KVM 1 VPS, reading the **Production** `DATABASE_URL` (and `DIRECT_URL`, if set) from `apps/backend/.env`.
-- **Never** run `npx --no-install prisma migrate dev` or `npx --no-install prisma migrate reset` on Pre-Production or Production — those can drop data or prompt interactively. Always use **`npx --no-install prisma migrate deploy`**.
+*(Database note: additive migrations like adding columns/tables stay safe when rolling back code — do **not** drop tables manually. If a destructive migration ever went wrong, restore from the backup you took in Step 4.1 using **§6.2.6**.)*
+
+> **When you're ready to deploy again later:** run `git checkout master` before `git pull origin master`.
+
+*(Note on Step 42B Admissions & Finance isolation: `patient_admissions`, `patient_finance_profiles`, `admission_episodes`, and `patient_financial_transactions` live strictly inside `apps/backend` + `/admin`. Updates to them do **not** affect `apps/frontend` (`bsf-frontend`), and `npx --no-install prisma migrate deploy` preserves all live CMS, user, and patient data.)*
 
 ### 6.2.5 Free-Cost Database Keepalive Polling (Preventing Free-Tier Inactivity Pauses)
 Free managed PostgreSQL tiers (such as **Supabase Free Tier**, which pauses after 7 days of inactivity) can suspend when Next.js ISR caching serves traffic without hitting PostgreSQL:
@@ -1144,6 +1204,197 @@ All batch CPU/memory-heavy tasks stay **strictly off the Hostinger KVM 1 VPS**:
 
 ---
 
+### 6.4 Emergency Recovery Playbook: Host Crash, Database Outage, or Failed GitHub Actions (Step-by-Step for Beginners)
+
+> **First — Don't Panic. Your Data Is Safe.**
+> Even if your server completely crashes, freezes, or gets wiped, **none of your records are stored on that server**:
+> - **Patient records, CMS pages, users & enquiries** live in **Supabase PostgreSQL**.
+> - **Uploaded photos & PDF invoices** live in **Supabase Storage**.
+> - **Encrypted database backups & patient dossier/finance archives** live in **Backblaze B2**.
+>
+> You are only restarting the "front window" (website/backend) or checking the external cloud service.
+
+#### Quick Triage — Pick the Matching Scenario
+
+| What You See | Jump To |
+| :--- | :--- |
+| Pre-Production (`railway.app` / `vercel.app`) won't load or crashes | **Part A — Phase 1 (Railway + Vercel)** |
+| Production (`bolpurshantifoundation.org` / `admin.*`) is down, frozen, very slow, or SSH won't connect | **Part B — Phase 2 (Hostinger KVM 1 VPS)** |
+| Site loads, **but** login/data shows errors, `/api/v1/health` shows `"db": "down"`, or Supabase emails say project paused | **Part C — Database Crash, Pause, or Unavailability** |
+| PDFs aren't generating, emails aren't sending, or nightly backup sent a red failure email | **Part D — GitHub Actions Worker / Cron / Backup Failing** |
+| You just finished a fix and want to confirm everything is healthy | **Part E — 4-Step "Is Everything Back Online?" Checklist** |
+
+---
+
+#### Part A — Phase 1 Crash / Freeze / High CPU or RAM (Railway + Vercel)
+
+*No Linux commands needed — everything is button-based in your browser.*
+
+1. **Check the Backend (`Railway`):**
+   - Open [railway.app](https://railway.app) → sign in → click your **BSF Pre-Prod Backend** project → click the backend service card.
+   - Click the **Observability / Metrics** tab:
+     - Look at **CPU** and **RAM**. If RAM hits the limit repeatedly, the service is crashing (`OOM` / Out of Memory) and restarting in a loop.
+   - Click the **Deployments** tab → click the latest deployment → click **View Logs**:
+     - If you see `[Startup Blocked]`, scroll down to read the exact missing variable name under **Variables** and restore it.
+     - If it is frozen or stuck, click the **three dots (`...`)** on the latest deployment → click **Restart** *(or **Redeploy** if Restart does not help)*.
+   - Wait **2–3 minutes**, then open `https://<your-railway-url>/api/v1/health` in a browser. Look for `"db":"up"`.
+2. **Check the Public Website (`Vercel`):**
+   - Open [vercel.com/dashboard](https://vercel.com/dashboard) → click your **BSF Website** project → **Deployments**.
+   - If the latest deployment shows **Error**, click **`...` → Redeploy**.
+   - If the site loads with an error message saying the service is unavailable, the problem is almost always the **Backend (Step 1)** or **Database (Part C)** — not Vercel.
+3. **If Railway keeps crashing on startup:**
+   - Open **Deployments** → find the **previous green deployment** → click **`...` → Redeploy** to roll back to the last working version immediately.
+   - Screenshot the error log and share it with your developer.
+
+---
+
+#### Part B — Phase 2 Crash / Freeze / High CPU or RAM (Hostinger KVM 1 Ubuntu VPS)
+
+Follow these steps **in order**. Stop as soon as the site comes back online.
+
+##### Step B1 — Restart the Server from Hostinger's Website (No Technical Skills Needed)
+1. Log in to **Hostinger hPanel** → left menu **VPS** → click your **KVM 1** server.
+2. Check the **CPU**, **RAM**, and **Disk** graphs on the overview page:
+   - Write down (or screenshot) which graph spiked near `95–100%`.
+3. Click the **Reboot** button (at the top right of the VPS panel) → confirm **Reboot**.
+4. **Wait 2 to 3 minutes** while Ubuntu restarts.
+5. Open `https://<foundation-domain>` and `https://admin.<foundation-domain>/api/v1/health` in your browser.
+   - If both work and look normal, jump straight to **Part E** to finish checking!
+
+##### Step B2 — If It Still Won't Load After Reboot, Open the Terminal
+- **Easy Option (Browser — no app needed):** Inside Hostinger hPanel → your VPS → click **Browser terminal** (at the top right). Log in with your `deploy` user (or `root` if needed).
+- **Alternate Option (from Windows PowerShell):**
+  ```powershell
+  ssh deploy@<YOUR_VPS_IP>
+  ```
+  *(If the server is completely frozen and even Browser Terminal won't respond, click **Force Stop** in hPanel, wait 30 seconds, then click **Start**.)*
+
+##### Step B3 — Copy & Paste These 5 Check Commands (Safe — Read-Only)
+Run them one by one to see what is wrong:
+
+```bash
+pm2 status
+free -h
+df -h
+top -bn1 | head -n 20
+pm2 logs --lines 40 --nostream
+```
+
+**How to read what you see (Plain English):**
+- **`pm2 status`:** Look at the `status` column for `bsf-backend` and `bsf-frontend`. Both must say **`online`** (green). If either says **`stopped`** or **`errored`**, go to **Step B4**.
+- **`free -h`:** Look at the `available` column on the `Mem:` row. If it is very low (e.g. under `200Mi`), memory ran out.
+- **`df -h`:** Look at the `Use%` column for `/`. If it is **`90%`–`100%`**, the disk is full (see log cleanup in **Step B4**).
+- **`top`:** Shows which program is eating CPU or RAM at the top of the list (e.g. `node`, `npm`, `next-build`).
+- **`pm2 logs`:** Shows the last 40 lines of error messages. If you see `[Startup Blocked]`, a line in `.env` is missing or mistyped.
+
+##### Step B4 — Bring the Apps Back Up Safely
+Run these commands in order:
+
+```bash
+# 1. Clear giant old log files if disk was near 90-100%
+pm2 flush
+
+# 2. Restart both apps using the saved PM2 profile
+cd /var/www/bsf-website
+pm2 resurrect || pm2 start ecosystem.config.cjs
+pm2 reload ecosystem.config.cjs --update-env
+pm2 save
+
+# 3. Restart the web front door (Nginx)
+sudo nginx -t
+sudo systemctl restart nginx
+
+# 4. Confirm both apps respond locally
+curl -i http://127.0.0.1:4000/api/v1/health
+curl -I http://127.0.0.1:3000
+pm2 status
+```
+
+##### Step B5 — If CPU or RAM Spikes Immediately Again
+1. **Stop any running `npm run build` / `git pull` update** (press `Ctrl+C` in the terminal running it). Never build frontend and backend at the same time on KVM 1 (`1 vCPU / 4 GB RAM`).
+2. **Add a 2 GB emergency swap cushion** *(only if `swapon --show` printed nothing — gives Ubuntu breathing room so it slows down instead of crashing)*:
+   ```bash
+   sudo fallocate -l 2G /swapfile
+   sudo chmod 600 /swapfile
+   sudo mkswap /swapfile
+   sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   free -h
+   ```
+3. **If a recent code update caused the crash loop:** Roll back to the previous working version:
+   ```bash
+   cd /var/www/bsf-website
+   pm2 stop all
+   git log -n 5 --oneline
+   git checkout <LAST_GOOD_COMMIT_OR_TAG>
+   cd apps/backend && NODE_OPTIONS="--max-old-space-size=1024" npm run build
+   cd ../frontend && NODE_OPTIONS="--max-old-space-size=1024" npm run build
+   cd /var/www/bsf-website && pm2 start ecosystem.config.cjs && pm2 save
+   ```
+4. **If traffic genuinely outgrew 1 vCPU / 4 GB RAM:** Open Hostinger hPanel → **VPS → Upgrade** and move to **KVM 2** (2 vCPU / 8 GB RAM). Your IP, files, and settings stay intact.
+
+##### Step B6 — Worst Case: Server Completely Destroyed or Unrecoverable
+Because your database, photos, PDFs, and backups all live **outside** the VPS:
+1. Provision a fresh **Ubuntu 24.04 LTS** VPS in Hostinger hPanel (or reinstall OS from hPanel).
+2. Update your DNS `A` records (`@` and `admin`) to the new VPS IP **only if** the IP changed.
+3. Follow **§5.3 → §5.4 (skip creating new DB/buckets — reuse existing Production ones!) → §5.5 (skip `prisma db seed`!) → §5.6 → §5.7**.
+4. Your existing database records, uploaded photos, PDF invoices, and B2 archives reconnect automatically with **zero data loss**.
+
+---
+
+#### Part C — Database Crash, Free-Tier Pause, or Outage (Supabase PostgreSQL)
+
+*Symptoms: Public pages fail to load dynamic content, `/admin/login` fails, or `https://<backend-url>/api/v1/health` returns `503` / `"db":"down"`.*
+
+1. **Check if Supabase Paused Your Project (Most Common Free-Tier Cause):**
+   - Log in to [supabase.com/dashboard](https://supabase.com/dashboard) → open your project (`bsf-preprod` or `bsf-prod`).
+   - If you see a banner saying **"Project is paused"**, click **Restore project**.
+   - Wait **2–5 minutes** until status turns green (**Healthy**).
+   - Refresh `https://<backend-url>/api/v1/health` — it should switch back to `"db":"up"` automatically (no server restart needed).
+2. **Check Supabase Service Health & Quota:**
+   - Check [status.supabase.com](https://status.supabase.com) to confirm there is no regional outage (`ap-northeast-1` / `ap-south-1` / `ap-southeast-1`).
+   - Inside Supabase → **Project Settings → Usage**: confirm **Database size** is below `500 MB` (if full, run `invoice-retention-purge.yml` / `finance-retention-cleanup.yml` with `dry_run=true` first, or upgrade Supabase tier).
+3. **Verify Connection String Hasn't Changed:**
+   - Ensure `DATABASE_URL` (and `ADMISSION_ARCHIVE_LOCK_DATABASE_URL` if set) uses the **IPv4 Session Pooler (`:5432`)** with `?sslmode=require&uselibpqcompat=true` — **never `:6543`**.
+   - After changing any password in Supabase, URL-encode special characters (`@`, `#`, `$`, `%`), update Railway Variables (or VPS `apps/backend/.env`), and restart the backend (`pm2 reload ecosystem.config.cjs --update-env`).
+4. **If Data Was Accidentally Corrupted or Deleted (Full Disaster Restore):**
+   - **Never** run restore commands hastily over live production without saving a snapshot first.
+   - Follow **§6.2.6** to restore the latest encrypted `.dump.enc` snapshot from Backblaze B2 (`bsf-db-backups-preprod` or `bsf-db-backups-prod`) using your offline `BACKUP_ENCRYPTION_KEY`, verify with `npx --no-install prisma migrate status`, and switch the backend back on.
+
+---
+
+#### Part D — GitHub Actions Worker, Monthly Cron, or Backup Failing
+
+*Symptoms: Red `X` email from GitHub Actions, PDF stays `PENDING`/`FAILED`, emails aren't sent, or nightly backup didn't run.*
+
+1. **Open the Failed Run:**
+   - Go to GitHub → **Actions** tab → click the red **`X`** workflow run → click the failed job → read the red error line at the bottom.
+2. **Match the Error to the Fix:**
+
+| What the Red Log Says | Plain-English Fix |
+| :--- | :--- |
+| `secrets incomplete` / `not configured` | Go to **Settings → Environments → `preprod` (or `production`)** for `BSF_*` & `ADMISSION_ARCHIVE_*` secrets, OR **Settings → Secrets and variables → Actions → Repository secrets** for `BACKUP_*` & `BACKEND_HEALTH_URL`. Restore the missing value and click **Re-run all jobs**. |
+| `GitHub Actions dispatch token ... not configured` or `401`/`403` | Your fine-grained GitHub PAT (`GITHUB_ACTIONS_DISPATCH_TOKEN`) expired. Generate a new PAT with **Actions: Read & write** on this repo, update Railway Variables (or VPS `.env`), and restart the backend. |
+| Statement job stuck in `PROCESSING` after a crash/timeout | **Do nothing for 5 minutes** — `lock_expires_at` expires automatically after `5 minutes`. Then open `/admin/finance/batches` → click **Retry Failed** (or manually run `financial-statement-worker.yml` from GitHub **Actions**). |
+| PDF uploaded to S3 (`UPLOADING`), worker died before marking `READY` | Just click **Retry Failed** (or re-run `financial-statement-worker.yml`). The worker checks `HeadObject` checksum and promotes it directly to `READY` without re-rendering Chromium. |
+| 1st-of-month cron was skipped or delayed | Open `/admin/finance/statements` → click **Run Previous Month Batch** (once `COMPLETED`, open `/admin/finance/campaigns` → **Send Campaign**). Or trigger `financial-statement-scheduler.yml` manually in GitHub **Actions**. |
+| Resend email failed (`401`/`403` or quota reached) | Pre-Prod can only send to your Resend account owner email while using `onboarding@resend.dev`. Production uses your verified domain sender. If daily quota (`90/day` UTC) was hit, queued emails retry automatically the next day. |
+| `db-backup.yml` failed with `Network is unreachable` or `InvalidAccessKeyId` | Confirm `BACKUP_DATABASE_URL` uses **IPv4 Session Pooler (`:5432`)** and B2 Application Key has **Read & Write** on the active bucket (`bsf-db-backups-preprod` / `bsf-db-backups-prod`). Re-run `db-backup.yml` manually after fixing. |
+| `admission-archive-reconcile.yml` shows `deferredLockBusyCount > 0` | Normal when an admin is actively archiving/restoring a patient at the same moment. It will finish safely on the next scheduled run (no data lost). |
+
+---
+
+#### Part E — 4-Step "Is Everything Back Online?" Checklist
+
+Complete all 4 checks before declaring the outage resolved:
+
+- [ ] **1. Health Endpoint:** Open `https://<backend-domain>/api/v1/health` → shows HTTP `200` and `"db":"up"`.
+- [ ] **2. Public Website:** Open `https://<frontend-domain>` → homepage, services, and enquiry form load with a valid HTTPS padlock and zero error banners.
+- [ ] **3. Admin Portal:** Open `https://<backend-domain>/admin` → log in, open `/admin/admissions` and `/admin/finance/overview`, confirm records look normal.
+- [ ] **4. Background Workers (only if Part C/D happened):** Open GitHub **Actions** → confirm the latest `db-keepalive.yml` is green (and manually trigger `db-backup.yml` once if there was a database outage).
+
+---
+
 ## 7. LIVING DOCUMENT CHANGE LOG
 
 | Version | Date | Author | Summary of Changes |
@@ -1190,8 +1441,10 @@ All batch CPU/memory-heavy tasks stay **strictly off the Hostinger KVM 1 VPS**:
 | `ADMISSION_ARCHIVE_MAX_OBJECT_BYTES` / `FINANCE_ARCHIVE_MAX_OBJECT_BYTES` | Optional | Encrypted archive byte ceiling (default `67108864` = `64 MiB`). |
 | `ALLOW_UNCONFIGURED_WORKFLOW_SKIP` | Optional GitHub Variable | Defaults to `false`. Workflows (`db-backup.yml`, `db-restore-drill.yml`, `admission-archive-reconcile.yml`) **fail loudly** when required secrets are missing unless explicitly opted into skip during pre-launch setup. |
 
-### Pending Additive Migration (Apply Only via Normal Release Process)
-- `20261228000000_add_webhook_events`: creates `webhook_events` table (`event_id` unique) for Resend `svix-id` replay protection.
+### Included Schema Migrations (Consolidated Status)
+- `20261230000000_init_squashed_schema` (includes `webhook_events` previously drafted as `20261228000000_add_webhook_events`)
+- `20261231000000_episode_finance_link_and_patient_id_hardening`
+- `20261231100000_episode_lifecycle_and_patient_id_hardening`
 
 ### Operational Verification Checks Before Go-Live
 1. Verify `GET /api/v1/admin/admissions/archives/lock-status` returns `{ locked: false }` when idle and live operation metadata when busy.

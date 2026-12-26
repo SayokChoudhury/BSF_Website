@@ -47,6 +47,7 @@ export interface StatementArtifactStorage {
   ): Promise<StatementArtifactObjectHead>;
   uploadStatementPdfFile(input: StatementArtifactUploadInput): Promise<void>;
   deleteStatementObject?(bucket: string, key: string): Promise<void>;
+  deleteAndVerifyStatementObject?(bucket: string, key: string): Promise<void>;
   listStatementObjects?(
     bucket: string,
     prefix: string,

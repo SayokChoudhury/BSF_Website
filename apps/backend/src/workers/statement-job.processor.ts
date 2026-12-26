@@ -686,10 +686,15 @@ export class StatementJobProcessor {
     });
 
     // Only delete obsolete physical objects AFTER DB transaction commits & new HeadObject passed.
-    if (
-      supersededToDelete.length > 0 &&
-      typeof this.storage.deleteStatementObject === 'function'
-    ) {
+    const deleteObsolete =
+      typeof this.storage.deleteAndVerifyStatementObject === 'function'
+        ? (bucket: string, key: string) =>
+            this.storage.deleteAndVerifyStatementObject!(bucket, key)
+        : typeof this.storage.deleteStatementObject === 'function'
+          ? (bucket: string, key: string) =>
+              this.storage.deleteStatementObject!(bucket, key)
+          : null;
+    if (supersededToDelete.length > 0 && deleteObsolete) {
       const pendingPdfDeletes: Array<{
         bucket: string;
         key: string;
@@ -700,10 +705,7 @@ export class StatementJobProcessor {
         let lastErrMsg = '';
         for (let attempt = 1; attempt <= 3; attempt += 1) {
           try {
-            await this.storage.deleteStatementObject(
-              obsolete.bucket,
-              obsolete.key,
-            );
+            await deleteObsolete(obsolete.bucket, obsolete.key);
             deleted = true;
             this.logger.log(
               `Pruned superseded invoice PDF key=${obsolete.key} after new version READY`,

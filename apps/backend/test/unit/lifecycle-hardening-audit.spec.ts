@@ -13,6 +13,7 @@ import { FinanceStatementsService } from '../../src/modules/finance/finance-stat
 import { FinanceService } from '../../src/modules/finance/finance.service.js';
 import { runFinanceRetentionCleanup } from '../../src/workers/finance-retention-cleanup.util.js';
 import { runInvoiceRetentionPurge } from '../../src/workers/invoice-retention-purge.util.js';
+import { StatementJobProcessor } from '../../src/workers/statement-job.processor.js';
 
 const CLIENT = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
 const ADMIN_ACTOR: AuthenticatedUserView = {
@@ -543,5 +544,163 @@ describe('Lifecycle Hardening Audit (Q1–Q5)', () => {
       deletedStatementsCount: 1,
       deletedPdfObjectsCount: 1,
     });
+  });
+
+  it('verifies post-delete HeadObject in runFinanceRetentionCleanup (marks cleanupPending when object still exists)', async () => {
+    const dischargeDate = new Date('2025-01-01T00:00:00Z');
+    const profile = {
+      id: 'prof-head-fail',
+      patientId: 'BSF-PAT-2025-0088',
+      patientName: 'Head Fail Pt',
+      admissionStatus: 'Discharged',
+      admissionDate: new Date('2024-12-01T00:00:00Z'),
+      dischargeDate,
+      lastSettledCutoffAt: null,
+      admissions: [],
+      transactions: [
+        {
+          id: 'tx-hf-1',
+          transactionType: 'BILL',
+          transactionAmountInr: '500.00',
+          status: 'COMPLETED',
+          transactionDate: new Date('2024-12-10T05:00:00Z'),
+          createdAt: new Date('2024-12-10T05:00:00Z'),
+          updatedAt: new Date('2024-12-10T05:00:00Z'),
+        },
+      ],
+      statements: [
+        {
+          id: 'stmt-hf-1',
+          updatedAt: new Date('2024-12-15T05:00:00Z'),
+          versions: [
+            {
+              id: 'ver-hf-1',
+              versionNumber: 1,
+              storageBucket: 'bsf-preprod-invoices',
+              storageKey: 'invoices/preprod/2024/12/HeadFail/ep1/monthly-statement.pdf',
+            },
+          ],
+          invoiceJobs: [],
+        },
+      ],
+      emailDeliveries: [],
+    };
+    const deleteStatementObject = vi.fn().mockResolvedValue(undefined);
+    const headStatementObject = vi.fn().mockResolvedValue({ exists: true });
+    const createAudit = vi.fn().mockResolvedValue({});
+    const prisma = {
+      patientFinanceProfile: {
+        findMany: vi.fn().mockResolvedValue([profile]),
+        findUnique: vi.fn().mockResolvedValue(profile),
+      },
+      emailDeliveryJob: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      patientStatement: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      patientFinancialTransaction: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      auditLog: {
+        findMany: vi.fn().mockResolvedValue([]),
+        create: createAudit,
+      },
+      $transaction: vi.fn().mockImplementation((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+
+    const summary = await runFinanceRetentionCleanup(
+      prisma as never,
+      {
+        bucket: 'bsf-archive-preprod',
+        encryptionKey: Buffer.alloc(32, 9),
+        defaultInvoiceBucket: 'bsf-preprod-invoices',
+        deleteStatementObject,
+        headStatementObject,
+        uploadAndVerifyArchive: vi.fn().mockResolvedValue(undefined),
+      },
+      {
+        dryRun: false,
+        environment: 'preprod',
+        referenceDate: new Date('2026-06-01T00:00:00Z'),
+      },
+    );
+
+    expect(deleteStatementObject).toHaveBeenCalledTimes(1);
+    expect(headStatementObject).toHaveBeenCalledWith(
+      'bsf-preprod-invoices',
+      'invoices/preprod/2024/12/HeadFail/ep1/monthly-statement.pdf',
+    );
+    expect(summary.cleanedCount).toBe(0);
+    expect(summary.cleanupPendingCount).toBe(1);
+    expect(summary.pdfCleanupFailedCount).toBe(1);
+    expect(createAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'FINANCE_RETENTION_CLEANUP_PENDING',
+        }),
+      }),
+    );
+  });
+
+  it('prefers deleteAndVerifyStatementObject in StatementJobProcessor.finalizeReadyJob and records pending delete on failure', async () => {
+    const deleteAndVerifyStatementObject = vi
+      .fn()
+      .mockRejectedValue(new Error('Post-delete verification failed: still exists'));
+    const deleteStatementObject = vi.fn().mockResolvedValue(undefined);
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const prisma = {
+      patientStatementVersion: {
+        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'ver-old',
+            statementId: 'stmt-1',
+            storageBucket: 'bsf-preprod-invoices',
+            storageKey: 'invoices/preprod/2026/12/old.pdf',
+          },
+        ]),
+      },
+      patientStatement: { update: vi.fn().mockResolvedValue({}) },
+      emailDeliveryJob: { findMany: vi.fn().mockResolvedValue([]) },
+      invoiceJob: { update: vi.fn().mockResolvedValue({}), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      auditLog: { create: auditCreate },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+    const processor = new StatementJobProcessor(
+      prisma as never,
+      {} as never,
+      {} as never,
+      { deleteAndVerifyStatementObject, deleteStatementObject } as never,
+    );
+
+    await (
+      processor as unknown as {
+        finalizeReadyJob: (job: unknown, meta: unknown) => Promise<void>;
+      }
+    ).finalizeReadyJob(
+      { id: 'job-v', batchId: 'batch-v', attemptCount: 1, maxAttempts: 3 },
+      {
+        statementId: 'stmt-1',
+        statementVersionId: 'ver-new',
+        episodeId: 'ep-1',
+        periodType: 'MONTHLY',
+        isFinalSettlement: false,
+        billingYearMonth: '2026-12',
+        patientName: 'Test Pt',
+        periodStart: new Date('2026-12-01T00:00:00Z'),
+        periodEnd: new Date('2026-12-31T23:59:59Z'),
+        storageBucket: 'bsf-preprod-invoices',
+        storageKey: 'invoices/preprod/2026/12/new.pdf',
+        originalFilename: 'new.pdf',
+        sha256Checksum: 'abc',
+        fileSizeBytes: 100,
+      },
+    );
+
+    expect(deleteAndVerifyStatementObject).toHaveBeenCalledTimes(3);
+    expect(deleteStatementObject).not.toHaveBeenCalled();
+    expect(auditCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'FINANCE_STATEMENT_PDF_CLEANUP_PENDING',
+        }),
+      }),
+    );
   });
 });

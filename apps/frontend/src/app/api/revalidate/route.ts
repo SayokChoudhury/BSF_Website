@@ -1,4 +1,4 @@
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getServerEnv } from "@/lib/env";
@@ -54,6 +54,9 @@ export async function POST(request: NextRequest) {
   const uniqueTags = Array.from(new Set(parsed.data.tags));
   for (const tag of uniqueTags) {
     revalidateTag(tag, { expire: 0 });
+  }
+  if (uniqueTags.includes("settings")) {
+    revalidatePath("/", "layout");
   }
 
   return NextResponse.json({

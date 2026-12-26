@@ -1,4 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   ContactMethod,
   EnquiryCategory,
@@ -308,5 +311,38 @@ describe('EnquiriesService', () => {
       { ipAddress: '127.0.0.1', userAgent: 'vitest' },
     );
     expect(sendEnquiryAssignedEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects public enquiry submissions with HTTP 503 while Maintenance Mode is active', async () => {
+    const createTx = vi.fn();
+    const sendMail = vi.fn();
+    const prisma = {
+      websiteSetting: {
+        findUnique: vi.fn().mockResolvedValue({
+          valueJson: { maintenanceMode: true },
+        }),
+      },
+      $transaction: createTx,
+    } as unknown as PrismaService;
+    const service = new EnquiriesService(
+      prisma,
+      { sendEnquiryNotificationEmail: sendMail } as unknown as MailerService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.submitPublicEnquiry({
+        enquirerName: 'Test Family',
+        relationship: 'Brother',
+        phone: '+919876543210',
+        preferredContactMethod: ContactMethod.PHONE,
+        category: EnquiryCategory.ADMISSION,
+        message: 'Looking for help',
+        consentGiven: true,
+        website: '',
+      }),
+    ).rejects.toThrow(ServiceUnavailableException);
+    expect(createTx).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
   });
 });

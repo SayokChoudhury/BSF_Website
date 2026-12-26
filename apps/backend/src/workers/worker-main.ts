@@ -606,6 +606,11 @@ async function main(): Promise<void> {
               ? (pdfBucket, pdfKey) =>
                   statementStorage.deleteStatementObject!(pdfBucket, pdfKey)
               : undefined,
+          headStatementObject:
+            typeof statementStorage.headStatementObject === 'function'
+              ? (pdfBucket, pdfKey) =>
+                  statementStorage.headStatementObject(pdfBucket, pdfKey)
+              : undefined,
           downloadExistingArchive: async (archiveBucket, archiveKey) => {
             const maxFinanceBytes = getMaxFinanceArchiveObjectBytes();
             try {

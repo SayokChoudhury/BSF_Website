@@ -4,7 +4,8 @@ export type WebsiteSettingKey =
   | 'social_links'
   | 'seo_defaults'
   | 'donation_info'
-  | 'announcement_banner';
+  | 'announcement_banner'
+  | 'site_availability';
 
 export interface SiteIdentitySetting {
   name: string;
@@ -73,6 +74,13 @@ export interface AnnouncementBannerSetting {
   backgroundImageMediaId?: string | null;
 }
 
+export interface SiteAvailabilitySetting {
+  maintenanceMode: boolean;
+  title: string;
+  message: string;
+  expectedBack?: string | null;
+}
+
 export interface AdminWebsiteSettingView {
   id: string;
   key: WebsiteSettingKey | string;
@@ -105,6 +113,7 @@ export interface PublicSettingsPayload {
   announcement_banner: AnnouncementBannerSetting & {
     backgroundImageUrl?: string | null;
   };
+  site_availability?: SiteAvailabilitySetting;
 }
 
 export interface AdminUserSummaryView {

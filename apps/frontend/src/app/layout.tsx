@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { draftMode } from "next/headers";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import {
   AnnouncementBanner,
@@ -9,6 +10,7 @@ import {
   SiteHeader,
   SkipLink,
 } from "@/components/layout";
+import { MaintenanceScreen } from "@/components/layout/MaintenanceScreen";
 import {
   FALLBACK_PUBLIC_SETTINGS,
   getPublicSettings,
@@ -50,6 +52,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function LayoutShell({ children }: { children: React.ReactNode }) {
   const settings = await getPublicSettings();
+  const isMaintenance = Boolean(settings.site_availability?.maintenanceMode);
+  if (isMaintenance) {
+    const { isEnabled: isDraftPreview } = await draftMode();
+    if (!isDraftPreview) {
+      return <MaintenanceScreen settings={settings} />;
+    }
+  }
   const contactDetails = resolveContactDetails(settings.contact_info);
   const organizationJsonLd = buildOrganizationJsonLd(settings);
 

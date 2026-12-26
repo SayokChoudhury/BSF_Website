@@ -158,6 +158,18 @@ export function PatientFinanceOverviewPage() {
     );
   }, [data, normalizedQuery]);
 
+  const filteredDischargedAdvance = React.useMemo(() => {
+    const list = data?.dischargedAdvancePatients ?? [];
+    if (!normalizedQuery) return list;
+    return list.filter(
+      (row) =>
+        row.patientName.toLowerCase().includes(normalizedQuery) ||
+        row.patientId.toLowerCase().includes(normalizedQuery) ||
+        (row.guardianName ?? '').toLowerCase().includes(normalizedQuery) ||
+        (row.guardianPhoneNumber ?? '').toLowerCase().includes(normalizedQuery),
+    );
+  }, [data, normalizedQuery]);
+
   return (
     <div className="space-y-6">
       {/* Breadcrumb */}
@@ -185,7 +197,7 @@ export function PatientFinanceOverviewPage() {
           </h1>
           <p className="mt-1 text-sm text-[#4A5D5B]">
             Consolidated report of active and discharged patients with
-            outstanding dues (&gt; ₹0), plus active advances and settled
+            outstanding dues (&gt; ₹0) or advance credit, plus active settled
             resident balances.
           </p>
         </div>
@@ -233,7 +245,7 @@ export function PatientFinanceOverviewPage() {
 
       {/* Summary KPIs */}
       {data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <Card className="border-[#BA1A1A]/40 bg-[#FEF2F2]/60">
             <CardContent className="p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#BA1A1A]">
@@ -307,6 +319,20 @@ export function PatientFinanceOverviewPage() {
               </p>
               <p className="mt-1 text-xs text-[#4A5D5B]">
                 {data.summary.dischargedOutstandingCount} discharged patient(s)
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-[#059669]/30 bg-[#ECFDF5]/50">
+            <CardContent className="p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#065F46]">
+                Discharged w/ Advance Credit
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-[#065F46] tabular-nums">
+                {formatInr(data.summary.dischargedAdvanceTotalInr ?? 0)}
+              </p>
+              <p className="mt-1 text-xs text-[#4A5D5B]">
+                {data.summary.dischargedAdvanceCount ?? 0} discharged patient(s)
               </p>
             </CardContent>
           </Card>
@@ -505,6 +531,86 @@ export function PatientFinanceOverviewPage() {
                           >
                             <IndianRupee className="h-3.5 w-3.5" />
                             <span>Settle Ledger</span>
+                          </Link>
+                          {canViewAdmissions ? (
+                            <Link
+                              to={`/admissions/${encodeURIComponent(row.patientName)}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#D8E3E1] bg-white px-2.5 text-xs font-medium text-[#1A2423] hover:bg-[#F8FAF9]"
+                            >
+                              <UserCheck className="h-3.5 w-3.5" />
+                              <span>Dossier</span>
+                            </Link>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      ) : null}
+      {/* Discharged Patients with Advance Credit */}
+      {!loading && data && (data.dischargedAdvancePatients?.length ?? 0) > 0 ? (
+        <Card>
+          <CardHeader className="border-b border-[#F1F5F4] pb-3">
+            <CardTitle className="flex items-center justify-between text-base text-[#191C1C]">
+              <span>Discharged Patients with Advance Credit</span>
+              <span className="text-xs font-normal text-[#4A5D5B] tabular-nums">
+                {filteredDischargedAdvance.length} patient(s)
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {filteredDischargedAdvance.length === 0 ? (
+              <div className="p-8 text-center text-sm text-[#4A5D5B]">
+                No discharged patients with advance credit match your search query.
+              </div>
+            ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#D8E3E1] bg-[#F8FAF9] text-xs font-semibold uppercase tracking-wider text-[#4A5D5B]">
+                    <th className="px-4 py-3">Patient</th>
+                    <th className="px-4 py-3">Discharge Date</th>
+                    <th className="px-4 py-3">Guardian &amp; Phone</th>
+                    <th className="px-4 py-3">Advance Credit</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F4]">
+                  {filteredDischargedAdvance.map((row) => (
+                    <tr key={row.patientName} className="hover:bg-[#F8FAF9]">
+                      <td className="px-4 py-3">
+                        <span className="block font-semibold text-[#1A2423]">
+                          {row.patientName}
+                        </span>
+                        <span className="font-mono text-xs text-[#1E5F5B] tabular-nums">
+                          {row.patientId}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
+                        {formatIstDate(row.dischargeDate)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[#4A5D5B] tabular-nums">
+                        <span className="block font-medium text-[#1A2423]">
+                          {row.guardianName || '—'}
+                        </span>
+                        <span>{row.guardianPhoneNumber || '—'}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <BalanceBadge row={row} />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            to={`/admissions/${encodeURIComponent(row.patientName)}/finance`}
+                            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#1E5F5B] bg-[#EEF4F3] px-2.5 text-xs font-semibold text-[#1E5F5B] hover:bg-[#DCE9E7]"
+                          >
+                            <IndianRupee className="h-3.5 w-3.5" />
+                            <span>Ledger</span>
                           </Link>
                           {canViewAdmissions ? (
                             <Link

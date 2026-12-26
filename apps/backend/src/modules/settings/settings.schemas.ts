@@ -8,6 +8,7 @@ export const WEBSITE_SETTING_KEYS = [
   'seo_defaults',
   'donation_info',
   'announcement_banner',
+  'site_availability',
 ] as const;
 
 export type WebsiteSettingKey = (typeof WEBSITE_SETTING_KEYS)[number];
@@ -131,6 +132,22 @@ export const announcementBannerSchema = z.object({
   backgroundImageMediaId: z.uuid().nullable().optional(),
 });
 
+const nullableShortTextSchema = z.preprocess(
+  (val) => {
+    if (typeof val !== 'string') return val === undefined ? undefined : null;
+    const trimmed = val.trim();
+    return trimmed.length === 0 ? null : trimmed;
+  },
+  z.string().max(160).nullable().optional(),
+);
+
+export const siteAvailabilitySchema = z.object({
+  maintenanceMode: z.boolean(),
+  title: z.string().trim().min(1).max(160),
+  message: z.string().trim().max(1000),
+  expectedBack: nullableShortTextSchema,
+});
+
 export type SiteIdentitySetting = z.infer<typeof siteIdentitySchema>;
 export type ContactInfoSetting = z.infer<typeof contactInfoSchema>;
 export type SocialLinksSetting = z.infer<typeof socialLinksSchema>;
@@ -139,6 +156,7 @@ export type DonationInfoSetting = z.infer<typeof donationInfoSchema>;
 export type AnnouncementBannerSetting = z.infer<
   typeof announcementBannerSchema
 >;
+export type SiteAvailabilitySetting = z.infer<typeof siteAvailabilitySchema>;
 
 export const SETTING_SCHEMA_MAP: Record<WebsiteSettingKey, z.ZodType> = {
   site_identity: siteIdentitySchema,
@@ -147,6 +165,7 @@ export const SETTING_SCHEMA_MAP: Record<WebsiteSettingKey, z.ZodType> = {
   seo_defaults: seoDefaultsSchema,
   donation_info: donationInfoSchema,
   announcement_banner: announcementBannerSchema,
+  site_availability: siteAvailabilitySchema,
 };
 
 export function isWebsiteSettingKey(value: string): value is WebsiteSettingKey {
@@ -191,6 +210,7 @@ export interface PublicSettingsPayload {
   announcement_banner: AnnouncementBannerSetting & {
     backgroundImageUrl: string | null;
   };
+  site_availability?: SiteAvailabilitySetting;
 }
 
 export class UpdateSettingSwaggerDto {

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { escapeCsvCell } from '../../common/utils/csv-export.util.js';
 import { buildDateRangeFilter } from '../../common/utils/date-range.util.js';
@@ -193,6 +194,26 @@ export class EnquiriesService {
         code: 'SPAM_DETECTED',
         message: 'Enquiry submission rejected.',
       });
+    }
+
+    if (typeof this.prisma.websiteSetting?.findUnique === 'function') {
+      const availabilityRow = await this.prisma.websiteSetting.findUnique({
+        where: { key: 'site_availability' },
+        select: { valueJson: true },
+      });
+      const val = availabilityRow?.valueJson;
+      if (
+        val &&
+        typeof val === 'object' &&
+        !Array.isArray(val) &&
+        (val as Record<string, unknown>).maintenanceMode === true
+      ) {
+        throw new ServiceUnavailableException({
+          code: 'SITE_UNDER_MAINTENANCE',
+          message:
+            'The website is temporarily under maintenance and online enquiries are paused. Please contact Bolpur Shanti Foundation directly by phone or email.',
+        });
+      }
     }
 
     const now = new Date();

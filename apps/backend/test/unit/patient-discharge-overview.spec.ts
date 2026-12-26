@@ -627,6 +627,30 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
         guardianEmailVerified: false,
         transactions: [],
       },
+      {
+        patientName: 'Patient Discharged Advance',
+        patientId: 'BSF-PAT-2026-0005',
+        admissionStatus: 'Discharged',
+        admissionDate: new Date('2026-09-10T00:00:00.000Z'),
+        dischargeDate: new Date('2026-11-05T00:00:00.000Z'),
+        fatherName: 'Father E',
+        guardianName: 'Guardian Five',
+        guardianPhoneNumber: '+91 9000000005',
+        guardianEmail: 'g5@example.com',
+        guardianEmailVerified: true,
+        transactions: [
+          {
+            transactionType: 'ADVANCE',
+            transactionAmountInr: '5000.00',
+            status: 'COMPLETED',
+          },
+          {
+            transactionType: 'BILL',
+            transactionAmountInr: '3500.00',
+            status: 'PENDING',
+          },
+        ],
+      },
     ];
 
     const mailerSendMock = vi.fn().mockResolvedValue({
@@ -660,12 +684,24 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     expect(overview.summary.activeAdvanceTotalInr).toBe(2500);
     expect(overview.summary.dischargedOutstandingCount).toBe(1);
     expect(overview.summary.dischargedOutstandingTotalInr).toBe(1800);
+    expect(overview.summary.dischargedAdvanceCount).toBe(1);
+    expect(overview.summary.dischargedAdvanceTotalInr).toBe(1500);
     expect(overview.summary.totalOutstandingCount).toBe(2);
     expect(overview.summary.totalOutstandingInr).toBe(5800);
     expect(overview.outstandingPatients).toHaveLength(2);
     expect(overview.dischargedOutstandingPatients[0]?.patientName).toBe(
       'Patient Discharged Unsettled',
     );
+    expect(overview.dischargedAdvancePatients).toHaveLength(1);
+    expect(overview.dischargedAdvancePatients[0]?.patientName).toBe(
+      'Patient Discharged Advance',
+    );
+    expect(overview.dischargedAdvancePatients[0]?.advanceInr).toBe(1500);
+    expect(
+      overview.dischargedAdvancePatients.some(
+        (r) => r.patientName === 'Patient Discharged Clean',
+      ),
+    ).toBe(false);
     expect(overview.activePatients[1]?.guardianPhoneNumber).toBe(
       '+91 9000000002',
     );
@@ -677,7 +713,7 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
     expect(emailRes.sent).toBe(true);
     expect(emailRes.recipients).toEqual(['owner@bsf.local']);
     expect(mailerSendMock).toHaveBeenCalledTimes(1);
-    expect(mailerSendMock.mock.calls[0]?.[0].rows).toHaveLength(4);
+    expect(mailerSendMock.mock.calls[0]?.[0].rows).toHaveLength(5);
 
     const duesOnlyRes = await service.emailSuperAdminFinanceOverview(
       actor,

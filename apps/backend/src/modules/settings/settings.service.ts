@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -19,6 +20,7 @@ import {
   type PublicSettingsPayload,
   type SeoDefaultsSetting,
   SETTING_SCHEMA_MAP,
+  type SiteAvailabilitySetting,
   type SiteIdentitySetting,
   type SocialLinksSetting,
   WEBSITE_SETTING_KEYS,
@@ -87,6 +89,13 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     ctaUrl: null,
     backgroundImageMediaId: null,
     backgroundImageUrl: null,
+  },
+  site_availability: {
+    maintenanceMode: false,
+    title: 'Website Temporarily Under Maintenance',
+    message:
+      'We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.',
+    expectedBack: null,
   },
 };
 
@@ -175,6 +184,10 @@ export class SettingsService {
       ...DEFAULT_PUBLIC_SETTINGS.announcement_banner,
       ...rowMap.get('announcement_banner'),
     } as AnnouncementBannerSetting;
+    const siteAvailability = {
+      ...DEFAULT_PUBLIC_SETTINGS.site_availability!,
+      ...rowMap.get('site_availability'),
+    } as SiteAvailabilitySetting;
 
     const mediaIds = collectMediaIds(
       siteIdentity,
@@ -258,6 +271,12 @@ export class SettingsService {
           ? (mediaUrlById.get(announcementBanner.backgroundImageMediaId) ?? null)
           : null,
       },
+      site_availability: {
+        maintenanceMode: Boolean(siteAvailability.maintenanceMode),
+        title: siteAvailability.title,
+        message: siteAvailability.message,
+        expectedBack: siteAvailability.expectedBack ?? null,
+      },
     };
   }
 
@@ -283,6 +302,15 @@ export class SettingsService {
   ): Promise<AdminWebsiteSettingView> {
     if (!isWebsiteSettingKey(rawKey)) {
       throw new NotFoundException(`Unknown website setting key: "${rawKey}".`);
+    }
+
+    if (
+      rawKey === 'site_availability' &&
+      !actor.roles.includes('SUPER_ADMIN')
+    ) {
+      throw new ForbiddenException(
+        'Only SUPER_ADMIN can change Website Availability (Maintenance Mode).',
+      );
     }
 
     if (!isPlainRecord(payload) || Object.keys(payload).length === 0) {
@@ -341,15 +369,32 @@ export class SettingsService {
       },
     });
 
+    const previousMaintenanceMode =
+      rawKey === 'site_availability'
+        ? Boolean(baseValue.maintenanceMode)
+        : undefined;
+    const nextMaintenanceMode =
+      rawKey === 'site_availability'
+        ? Boolean(validatedValue.maintenanceMode)
+        : undefined;
+    const maintenanceModeChanged =
+      rawKey === 'site_availability' &&
+      previousMaintenanceMode !== nextMaintenanceMode;
+
     await this.auditLogs.record({
       actorId: actor.id,
       actorEmail: actor.email,
-      action: 'WEBSITE_SETTING_UPDATED',
+      action: maintenanceModeChanged
+        ? 'WEBSITE_MAINTENANCE_MODE_TOGGLED'
+        : 'WEBSITE_SETTING_UPDATED',
       resourceType: 'WEBSITE_SETTING',
       resourceId: saved.id,
       metadata: {
         key: saved.key,
         updatedFields: Object.keys(payload),
+        ...(rawKey === 'site_availability'
+          ? { maintenanceMode: nextMaintenanceMode }
+          : {}),
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,

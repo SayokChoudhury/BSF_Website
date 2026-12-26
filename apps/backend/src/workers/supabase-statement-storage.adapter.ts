@@ -66,6 +66,21 @@ export class SupabaseStatementArtifactStorage
     await deletePrivateObject(client, safeBucket, key);
   }
 
+  async deleteAndVerifyStatementObject(
+    bucket: string,
+    key: string,
+  ): Promise<void> {
+    const { client, env } = this.getClient();
+    const safeBucket = assertPrivateInvoiceBucket(bucket, env.mediaBucket);
+    await deletePrivateObject(client, safeBucket, key);
+    const after = await headPrivateStatementObject(client, safeBucket, key);
+    if (after.exists) {
+      throw new Error(
+        `Post-delete verification failed: statement PDF still exists in bucket "${safeBucket}".`,
+      );
+    }
+  }
+
   async listStatementObjects(bucket: string, prefix: string) {
     const { client, env } = this.getClient();
     const safeBucket = assertPrivateInvoiceBucket(bucket, env.mediaBucket);

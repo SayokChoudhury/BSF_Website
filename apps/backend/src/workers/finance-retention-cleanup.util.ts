@@ -75,6 +75,10 @@ export interface FinanceRetentionCleanupDeps {
   encryptionKey: Buffer;
   defaultInvoiceBucket?: string;
   deleteStatementObject?: (bucket: string, key: string) => Promise<void>;
+  headStatementObject?: (
+    bucket: string,
+    key: string,
+  ) => Promise<{ exists: boolean }>;
   /**
    * Optional reader returning the existing encrypted finance-ledger.json.enc
    * object (or `null` when none exists yet). Used to merge subsequent settled
@@ -330,6 +334,18 @@ export async function runFinanceRetentionCleanup(
     `${row.id}:${row.updatedAt ? toTimestampMs(row.updatedAt) : 0}`;
   const setsEqual = (a: Set<string>, b: Set<string>) =>
     a.size === b.size && [...a].every((item) => b.has(item));
+
+  const deleteAndVerifyPdf = async (bucket: string, key: string) => {
+    await deps.deleteStatementObject!(bucket, key);
+    if (typeof deps.headStatementObject === 'function') {
+      const after = await deps.headStatementObject(bucket, key);
+      if (after.exists) {
+        throw new Error(
+          `Post-delete verification failed: statement PDF still exists in bucket "${bucket}".`,
+        );
+      }
+    }
+  };
 
   for (const profile of candidateProfiles) {
     // Nothing left to clean if transactions, statements, and deliveries are already empty
@@ -676,7 +692,7 @@ export async function runFinanceRetentionCleanup(
             continue;
           }
           try {
-            await deps.deleteStatementObject(pdf.bucket, pdf.key);
+            await deleteAndVerifyPdf(pdf.bucket, pdf.key);
             clearedForProfile += 1;
           } catch (pdfErr) {
             if (!isS3NotFoundError(pdfErr)) {
@@ -790,7 +806,7 @@ export async function runFinanceRetentionCleanup(
         const runRetry = async () => {
           for (const target of retryTargets.values()) {
             try {
-              await deps.deleteStatementObject!(target.bucket, target.key);
+              await deleteAndVerifyPdf(target.bucket, target.key);
               summary.retriedPendingPdfsCleanedCount += 1;
             } catch (err) {
               if (!isS3NotFoundError(err)) {

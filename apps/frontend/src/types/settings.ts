@@ -70,6 +70,13 @@ export interface PublicAnnouncementBanner {
   backgroundImageUrl?: string | null;
 }
 
+export interface PublicSiteAvailability {
+  maintenanceMode: boolean;
+  title: string;
+  message: string;
+  expectedBack?: string | null;
+}
+
 export interface PublicSettingsPayload {
   site_identity: PublicSiteIdentity;
   contact_info: PublicContactInfo;
@@ -77,4 +84,5 @@ export interface PublicSettingsPayload {
   seo_defaults: PublicSeoDefaults;
   donation_info: PublicDonationInfo;
   announcement_banner: PublicAnnouncementBanner;
+  site_availability?: PublicSiteAvailability;
 }
