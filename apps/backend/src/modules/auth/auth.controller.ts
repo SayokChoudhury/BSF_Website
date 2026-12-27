@@ -39,6 +39,9 @@ import {
 } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
 
+const LOGIN_THROTTLE_LIMIT =
+  process.env.E2E_TEST_MODE === 'true' ? 10_000 : 5;
+
 function setSessionCookies(
   response: Response,
   sessionToken: string,
@@ -84,7 +87,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: LOGIN_THROTTLE_LIMIT, ttl: 60_000 } })
   @UsePipes(new ZodValidationPipe(loginSchema))
   @ApiOperation({ summary: 'Authenticate administrator and create session cookie' })
   @ApiBody({ type: LoginSwaggerDto })

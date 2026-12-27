@@ -381,6 +381,9 @@ model MediaAsset {
   sizeBytes        Int       @map("size_bytes")
   width            Int?
   height           Int?
+  focusX           Int       @default(50) @map("focus_x")
+  focusY           Int       @default(50) @map("focus_y")
+  zoom             Float     @default(1) @db.Real
   // Required for WCAG 2.2 AA accessibility on all uploaded images
   altText          String    @map("alt_text") @db.VarChar(300)
   category         String    @db.VarChar(60)

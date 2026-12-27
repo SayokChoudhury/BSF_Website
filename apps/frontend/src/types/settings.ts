@@ -8,11 +8,20 @@ export interface PublicSiteIdentity {
   faviconUrl: string | null;
   backgroundImageMediaId?: string | null;
   backgroundImageUrl?: string | null;
+  backgroundImageFocus?: PublicMediaFocus | null;
   backgroundImageDesktopMediaId?: string | null;
   backgroundImageDesktopUrl?: string | null;
+  backgroundImageDesktopFocus?: PublicMediaFocus | null;
   backgroundImageMobileMediaId?: string | null;
   backgroundImageMobileUrl?: string | null;
+  backgroundImageMobileFocus?: PublicMediaFocus | null;
   backgroundOpacity?: number;
+}
+
+export interface PublicMediaFocus {
+  focusX: number;
+  focusY: number;
+  zoom: number;
 }
 
 export interface PublicContactInfo {
@@ -68,6 +77,8 @@ export interface PublicAnnouncementBanner {
   ctaUrl: string | null;
   backgroundImageMediaId?: string | null;
   backgroundImageUrl?: string | null;
+  backgroundImageFocus?: PublicMediaFocus | null;
+  backgroundImageOpacity?: number;
 }
 
 export interface PublicSiteAvailability {

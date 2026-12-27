@@ -34,6 +34,9 @@ import { UsersRbacModule } from './modules/users-rbac/users-rbac.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
+const DEFAULT_THROTTLE_LIMIT =
+  process.env.E2E_TEST_MODE === 'true' ? 10_000 : 60;
+
 const PII_REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
@@ -87,7 +90,7 @@ const PII_REDACT_PATHS = [
       {
         name: 'default',
         ttl: 60_000,
-        limit: 60,
+        limit: DEFAULT_THROTTLE_LIMIT,
       },
     ]),
     PrismaModule,

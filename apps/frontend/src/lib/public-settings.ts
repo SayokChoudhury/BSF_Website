@@ -13,10 +13,13 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     faviconUrl: null,
     backgroundImageMediaId: null,
     backgroundImageUrl: null,
+    backgroundImageFocus: { focusX: 50, focusY: 50, zoom: 1 },
     backgroundImageDesktopMediaId: null,
     backgroundImageDesktopUrl: null,
+    backgroundImageDesktopFocus: { focusX: 50, focusY: 50, zoom: 1 },
     backgroundImageMobileMediaId: null,
     backgroundImageMobileUrl: null,
+    backgroundImageMobileFocus: { focusX: 50, focusY: 50, zoom: 1 },
     backgroundOpacity: 12,
   },
   contact_info: {
@@ -40,7 +43,8 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
     linkedin: null,
   },
   seo_defaults: {
-    defaultTitle: "Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre",
+    defaultTitle:
+      "Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre",
     titleTemplate: "%s | Bolpur Shanti Foundation",
     defaultDescription:
       "Bolpur Shanti Foundation (Estd. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal with structured rehabilitation, counselling, and recovery guidance.",
@@ -56,11 +60,13 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
   },
   announcement_banner: {
     enabled: false,
-    text: '',
+    text: "",
     ctaLabel: null,
     ctaUrl: null,
     backgroundImageMediaId: null,
     backgroundImageUrl: null,
+    backgroundImageFocus: { focusX: 50, focusY: 50, zoom: 1 },
+    backgroundImageOpacity: 25,
   },
   site_availability: {
     maintenanceMode: false,
@@ -71,7 +77,9 @@ export const FALLBACK_PUBLIC_SETTINGS: PublicSettingsPayload = {
   },
 };
 
-export function isVerifiedValue(value: string | null | undefined): value is string {
+export function isVerifiedValue(
+  value: string | null | undefined,
+): value is string {
   if (!value) return false;
   const trimmed = value.trim();
   if (!trimmed) return false;
@@ -91,7 +99,9 @@ export function toTelHref(phone: string | null | undefined): string | null {
   return cleaned ? `tel:${cleaned}` : null;
 }
 
-export function toWhatsappHref(value: string | null | undefined): string | null {
+export function toWhatsappHref(
+  value: string | null | undefined,
+): string | null {
   if (!isVerifiedValue(value)) return null;
   const digits = value.replace(/\D/g, "");
   return digits.length >= 7 ? `https://wa.me/${digits}` : null;
@@ -262,10 +272,12 @@ export interface ResolvedContactSummaryTiles {
   officeHours: string | null;
 }
 
-function toBodyRecord(
-  bodyJson: unknown,
-): Record<string, unknown> | undefined {
-  if (typeof bodyJson === "object" && bodyJson !== null && !Array.isArray(bodyJson)) {
+function toBodyRecord(bodyJson: unknown): Record<string, unknown> | undefined {
+  if (
+    typeof bodyJson === "object" &&
+    bodyJson !== null &&
+    !Array.isArray(bodyJson)
+  ) {
     return bodyJson as Record<string, unknown>;
   }
   return undefined;

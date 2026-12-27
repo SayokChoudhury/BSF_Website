@@ -8,7 +8,10 @@ import type { PrismaService } from '../../src/infrastructure/prisma/prisma.servi
 import type { ObjectStorageService } from '../../src/infrastructure/storage/object-storage.service.js';
 import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
-import { MAX_MEDIA_UPLOAD_BYTES } from '../../src/modules/media/media.schemas.js';
+import {
+  MAX_MEDIA_UPLOAD_BYTES,
+  updateMediaBodySchema,
+} from '../../src/modules/media/media.schemas.js';
 import { MediaService } from '../../src/modules/media/media.service.js';
 
 const ACTOR: AuthenticatedUserView = {
@@ -24,6 +27,67 @@ const CLIENT_INFO = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
 const ASSET_ID = '33333333-3333-4333-8333-333333333333';
 
 describe('MediaService', () => {
+  it('validates and persists image focus and zoom metadata', async () => {
+    expect(() =>
+      updateMediaBodySchema.parse({ focusX: 101, focusY: 22, zoom: 1.7 }),
+    ).toThrow();
+    expect(() => updateMediaBodySchema.parse({ zoom: 3.1 })).toThrow();
+    expect(() => updateMediaBodySchema.parse({})).toThrow();
+
+    const now = new Date();
+    const updatedAsset = {
+      id: ASSET_ID,
+      storageKey: 'media/staff/2026/12/person.webp',
+      publicUrl: 'https://media.example/person.webp',
+      originalFilename: 'person.jpg',
+      mimeType: 'image/webp',
+      sizeBytes: 1200,
+      width: 800,
+      height: 1200,
+      focusX: 46,
+      focusY: 22,
+      zoom: 1.7,
+      altText: 'Staff portrait',
+      category: 'staff',
+      consentVerified: true,
+      uploadedById: ACTOR.id,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+    const update = vi.fn().mockResolvedValue(updatedAsset);
+    const record = vi.fn();
+    const service = new MediaService(
+      {
+        mediaAsset: {
+          findFirst: vi.fn().mockResolvedValue({ id: ASSET_ID }),
+          update,
+        },
+      } as unknown as PrismaService,
+      {} as unknown as ObjectStorageService,
+      { record } as unknown as AuditLogsService,
+    );
+
+    const result = await service.updateMedia(
+      ASSET_ID,
+      updateMediaBodySchema.parse({ focusX: 46, focusY: 22, zoom: 1.7 }),
+      ACTOR,
+      CLIENT_INFO,
+    );
+
+    expect(update).toHaveBeenCalledWith({
+      where: { id: ASSET_ID },
+      data: { focusX: 46, focusY: 22, zoom: 1.7 },
+    });
+    expect(result).toMatchObject({ focusX: 46, focusY: 22, zoom: 1.7 });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'MEDIA_ASSET_UPDATED',
+        metadata: expect.objectContaining({ focusX: 46, focusY: 22, zoom: 1.7 }),
+      }),
+    );
+  });
+
   it('rejects missing files and files exceeding 5 MB with 400 BadRequestException', async () => {
     const service = new MediaService(
       {} as unknown as PrismaService,

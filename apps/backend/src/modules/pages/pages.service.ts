@@ -14,6 +14,7 @@ import type {
   UpdatePageSectionInput,
   WebsitePageView,
 } from './pages.schemas.js';
+import { sanitizePageSectionBody } from './page-section-content.util.js';
 import { signPreviewToken, verifyPreviewToken } from './preview-token.util.js';
 
 const PAGE_SELECT_INCLUDE_PUBLIC = {
@@ -132,7 +133,7 @@ function buildPublishedSnapshot(
       sectionKey: section.sectionKey,
       heading: section.heading,
       subheading: section.subheading,
-      bodyJson: section.bodyJson,
+      bodyJson: sanitizePageSectionBody(section.bodyJson),
       displayOrder: section.displayOrder,
       isVisible: section.isVisible,
     })),
@@ -147,16 +148,22 @@ function parsePublishedSnapshot(raw: unknown): PublishedPageSnapshot | null {
   if (typeof obj.title !== 'string' || !Array.isArray(obj.sections)) {
     return null;
   }
-  return raw as PublishedPageSnapshot;
+  const snapshot = raw as PublishedPageSnapshot;
+  return {
+    ...snapshot,
+    sections: snapshot.sections.map((section) => ({
+      ...section,
+      bodyJson: sanitizePageSectionBody(section.bodyJson),
+    })),
+  };
 }
 
 function mapPage(
   page: PageWithSections,
   options?: { isPreview?: boolean; includePublishedSnapshot?: boolean },
 ): WebsitePageView {
-  const publishedSnapshotRaw = (
-    page as { publishedSnapshotJson?: unknown }
-  ).publishedSnapshotJson;
+  const publishedSnapshotRaw = (page as { publishedSnapshotJson?: unknown })
+    .publishedSnapshotJson;
   const publishedSnapshot = options?.includePublishedSnapshot
     ? (parsePublishedSnapshot(publishedSnapshotRaw) ??
       (page.status === ContentStatus.PUBLISHED
@@ -180,7 +187,7 @@ function mapPage(
       sectionKey: section.sectionKey,
       heading: section.heading,
       subheading: section.subheading,
-      bodyJson: section.bodyJson,
+      bodyJson: sanitizePageSectionBody(section.bodyJson),
       displayOrder: section.displayOrder,
       isVisible: section.isVisible,
       updatedAt: section.updatedAt.toISOString(),
@@ -351,7 +358,7 @@ export class PagesService {
           sectionKey: normalizedKey,
         },
       },
-      select: { id: true },
+      select: { id: true, bodyJson: true },
     });
 
     if (!section) {
@@ -363,15 +370,22 @@ export class PagesService {
     const nextStatus = input.saveAsDraft
       ? ContentStatus.DRAFT
       : existingPage.status;
+    const bodyJson = sanitizePageSectionBody(
+      input.bodyJson !== undefined ? input.bodyJson : section.bodyJson,
+    );
 
     let nextSnapshot: Prisma.InputJsonValue | undefined;
     if (
       existingPage.status === ContentStatus.PUBLISHED &&
       nextStatus === ContentStatus.DRAFT
     ) {
-      nextSnapshot = ((existingPage as { publishedSnapshotJson?: unknown })
-        .publishedSnapshotJson ??
-        buildPublishedSnapshot(existingPage)) as Prisma.InputJsonValue;
+      nextSnapshot = (parsePublishedSnapshot(
+        (existingPage as { publishedSnapshotJson?: unknown })
+          .publishedSnapshotJson,
+      ) ??
+        buildPublishedSnapshot(
+          existingPage,
+        )) as unknown as Prisma.InputJsonValue;
     } else if (
       existingPage.status === ContentStatus.PUBLISHED &&
       nextStatus === ContentStatus.PUBLISHED
@@ -386,18 +400,13 @@ export class PagesService {
                 input.subheading !== undefined
                   ? input.subheading
                   : sec.subheading,
-              bodyJson:
-                input.bodyJson !== undefined
-                  ? (input.bodyJson as Prisma.JsonValue)
-                  : sec.bodyJson,
+              bodyJson: bodyJson as Prisma.JsonValue,
               displayOrder:
                 input.displayOrder !== undefined
                   ? input.displayOrder
                   : sec.displayOrder,
               isVisible:
-                input.isVisible !== undefined
-                  ? input.isVisible
-                  : sec.isVisible,
+                input.isVisible !== undefined ? input.isVisible : sec.isVisible,
             }
           : sec,
       );
@@ -416,9 +425,7 @@ export class PagesService {
             ...(input.subheading !== undefined
               ? { subheading: input.subheading }
               : {}),
-            ...(input.bodyJson !== undefined
-              ? { bodyJson: input.bodyJson as Prisma.InputJsonValue }
-              : {}),
+            bodyJson: bodyJson as Prisma.InputJsonValue,
             ...(input.displayOrder !== undefined
               ? { displayOrder: input.displayOrder }
               : {}),
@@ -495,9 +502,8 @@ export class PagesService {
       effectivePublishedAt,
     );
 
-    const sharedSections = existing.sections.filter(
-      (sec) =>
-        Boolean(SHARED_SECTION_PAIR_MAP[`${existing.slug}:${sec.sectionKey}`]),
+    const sharedSections = existing.sections.filter((sec) =>
+      Boolean(SHARED_SECTION_PAIR_MAP[`${existing.slug}:${sec.sectionKey}`]),
     );
 
     const syncedSlugs: string[] = [];

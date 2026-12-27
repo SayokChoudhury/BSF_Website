@@ -22,6 +22,77 @@ const ADMIN_ACTOR: AuthenticatedUserView = {
 const CLIENT_INFO = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
 
 describe('SettingsService', () => {
+  it('resolves saved crop metadata for public background and announcement images', async () => {
+    const desktopId = '10000000-0000-4000-8000-000000000001';
+    const mobileId = '10000000-0000-4000-8000-000000000002';
+    const bannerId = '10000000-0000-4000-8000-000000000003';
+    const prisma = {
+      websiteSetting: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            key: 'site_identity',
+            valueJson: {
+              backgroundImageDesktopMediaId: desktopId,
+              backgroundImageMobileMediaId: mobileId,
+            },
+          },
+          {
+            key: 'announcement_banner',
+            valueJson: { backgroundImageMediaId: bannerId },
+          },
+        ]),
+      },
+      mediaAsset: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: desktopId,
+            publicUrl: 'https://cdn.example/desktop.webp',
+            focusX: 52,
+            focusY: 21,
+            zoom: 1.4,
+          },
+          {
+            id: mobileId,
+            publicUrl: 'https://cdn.example/mobile.webp',
+            focusX: 50,
+            focusY: 14,
+            zoom: 1.8,
+          },
+          {
+            id: bannerId,
+            publicUrl: 'https://cdn.example/banner.webp',
+            focusX: 63,
+            focusY: 30,
+            zoom: 1.2,
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const pub = await service.getPublicSettings();
+    expect(pub.site_identity.backgroundImageDesktopFocus).toEqual({
+      focusX: 52,
+      focusY: 21,
+      zoom: 1.4,
+    });
+    expect(pub.site_identity.backgroundImageMobileFocus).toEqual({
+      focusX: 50,
+      focusY: 14,
+      zoom: 1.8,
+    });
+    expect(pub.announcement_banner.backgroundImageFocus).toEqual({
+      focusX: 63,
+      focusY: 30,
+      zoom: 1.2,
+    });
+  });
+
   it('masks bankDetails in public settings when bankDetailsAuthorized is false', async () => {
     const prisma = {
       websiteSetting: {
@@ -71,9 +142,11 @@ describe('SettingsService', () => {
         ]),
       },
       mediaAsset: {
-        findMany: vi.fn().mockResolvedValue([
-          { id: signatureId, publicUrl: 'https://cdn.example/authority.png' },
-        ]),
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: signatureId, publicUrl: 'https://cdn.example/authority.png' },
+          ]),
       },
     } as unknown as PrismaService;
 
@@ -166,6 +239,21 @@ describe('SettingsService', () => {
 
     await expect(
       service.updateSetting(
+        'announcement_banner',
+        {
+          enabled: true,
+          text: 'Opacity validation',
+          ctaLabel: null,
+          ctaUrl: null,
+          backgroundImageOpacity: 61,
+        },
+        ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ZodValidationException);
+
+    await expect(
+      service.updateSetting(
         'contact_info',
         {
           googleMapsEmbedUrl:
@@ -197,6 +285,7 @@ describe('SettingsService', () => {
     expect(pub.contact_info.googleMapsLink).toBe(
       'https://maps.app.goo.gl/Hx8QxezjzisvRviJ6',
     );
+    expect(pub.announcement_banner.backgroundImageOpacity).toBe(25);
   });
 
   it('rejects missing mediaAsset references on site_identity updates', async () => {
@@ -248,13 +337,15 @@ describe('SettingsService', () => {
             googleMapsLink: '',
           },
         }),
-        upsert: vi.fn(async ({ update }: { update: { valueJson: unknown } }) => ({
-          id: '55555555-5555-4555-8555-555555555555',
-          key: 'contact_info',
-          valueJson: update.valueJson,
-          updatedById: ADMIN_ACTOR.id,
-          updatedAt: now,
-        })),
+        upsert: vi.fn(
+          async ({ update }: { update: { valueJson: unknown } }) => ({
+            id: '55555555-5555-4555-8555-555555555555',
+            key: 'contact_info',
+            valueJson: update.valueJson,
+            updatedById: ADMIN_ACTOR.id,
+            updatedAt: now,
+          }),
+        ),
       },
     } as unknown as PrismaService;
 
@@ -284,13 +375,15 @@ describe('SettingsService', () => {
 
   it('accepts authority fields and canonicalizes legacy saved site identity keys', async () => {
     const now = new Date();
-    const upsert = vi.fn(async ({ update }: { update: { valueJson: unknown } }) => ({
-      id: '55555555-5555-4555-8555-555555555555',
-      key: 'site_identity',
-      valueJson: update.valueJson,
-      updatedById: ADMIN_ACTOR.id,
-      updatedAt: now,
-    }));
+    const upsert = vi.fn(
+      async ({ update }: { update: { valueJson: unknown } }) => ({
+        id: '55555555-5555-4555-8555-555555555555',
+        key: 'site_identity',
+        valueJson: update.valueJson,
+        updatedById: ADMIN_ACTOR.id,
+        updatedAt: now,
+      }),
+    );
     const prisma = {
       websiteSetting: {
         findUnique: vi.fn().mockResolvedValue({
@@ -308,7 +401,9 @@ describe('SettingsService', () => {
     const service = new SettingsService(
       prisma,
       { record: vi.fn().mockResolvedValue({}) } as unknown as AuditLogsService,
-      { revalidateTags: vi.fn().mockResolvedValue(true) } as unknown as RevalidationService,
+      {
+        revalidateTags: vi.fn().mockResolvedValue(true),
+      } as unknown as RevalidationService,
     );
 
     const saved = await service.updateSetting(
@@ -407,6 +502,7 @@ describe('SettingsService', () => {
               ctaLabel: 'Details',
               ctaUrl: '/announcements',
               backgroundImageMediaId: bannerAssetId,
+              backgroundImageOpacity: 34,
             },
           },
         ]),
@@ -433,6 +529,7 @@ describe('SettingsService', () => {
     expect(pub.announcement_banner.backgroundImageUrl).toBe(
       'https://cdn.example/banner.webp',
     );
+    expect(pub.announcement_banner.backgroundImageOpacity).toBe(34);
 
     await expect(
       service.updateSetting(

@@ -6,6 +6,7 @@ import { ArrowRight, BadgeCheck, UserRound, Users } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import { deferPrerenderOnOffline, getCachedStaff } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
+import { mediaFocusStyle } from "@/lib/media-focus";
 import { buildPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -75,6 +76,7 @@ async function TeamContent() {
                       fill
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       className="object-cover"
+                      style={mediaFocusStyle(member.photoMedia)}
                     />
                   ) : (
                     <UserRound

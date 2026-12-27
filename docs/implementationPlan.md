@@ -563,13 +563,14 @@
 ---
 
 ### Step 39 — Build Admin Media Library Screen
-- **Goal:** Let staff upload, preview, search, and tag images with mandatory `alt_text` and consent checkboxes.
+- **Goal:** Let staff upload, preview, search, and tag images with mandatory `alt_text` and consent checkboxes, and adjust saved focal position and zoom so public crops keep the intended subject in frame.
 - **Depends On:** Step 25, Step 36.
 - **Files Touched:** `apps/backend/src/admin-ui/pages/MediaLibraryPage.tsx`, `components/MediaPickerModal.tsx`
 - **Instructions:**
   1. Build drag-and-drop upload modal requiring `alt_text` and category before upload button enables.
   2. Build grid preview with copy-URL / select-media modal (`MediaPickerModal`) reusable by Services, Staff, Gallery, Blog, and Settings editors.
-- **How to Check It Worked:** Upload an image via `/admin/media` and verify it renders immediately in the media grid.
+  3. Provide a focus editor with a draggable preview, horizontal/vertical position controls, zoom, reset, and save-and-select; persist `focusX`, `focusY`, and `zoom` on `MediaAsset` and apply them to public image surfaces.
+- **How to Check It Worked:** Upload or select an image via `/admin/media`, adjust its focus and zoom, save it, and verify those values persist and the intended subject stays in frame on the public page.
 
 ---
 
@@ -900,7 +901,7 @@
 - **Depends On:** Phase A (`#5`).
 - **Files Touched:** `apps/frontend/src/components/layout/AnnouncementBanner.tsx`, `apps/frontend/tests/e2e/announcement-banner.spec.ts`, `apps/backend/src/modules/admissions/admissions.service.ts`, `admissions.controller.ts`, `apps/backend/src/scripts/migrate-patient-photos.ts`, `apps/backend/src/modules/finance/playwright-pdf-renderer.service.ts`, `apps/backend/test/`.
 - **Tasks:**
-  1. Redesigned `AnnouncementBanner.tsx` into a compact responsive strip with left/centre badge + copy + CTA and a clear right-side `object-cover` thumbnail (scaling cleanly on mobile with fallback).
+  1. Redesigned `AnnouncementBanner.tsx` as a responsive image-backed banner with translucent background imagery, adjustable opacity, a designed colour treatment when no image is set, and content-driven mobile sizing.
   2. Separated patient photos into private `STORAGE_INVOICE_BUCKET` (`patient-photos/`), added RBAC `GET /api/v1/admin/admissions/:patientName/photo` proxy + `npm run migrate:patient-photos` backfill script (`#5`).
   3. Extended `PlaywrightPdfRendererService` pipeline (`Temp PDF -> qpdf non-rasterised optimisation -> PDF structural validation -> final SHA-256 & byte size -> S3 upload -> HeadObject verify -> READY`) strictly off-VPS with `/tmp` cleanup.
 
@@ -963,7 +964,7 @@
 | :--- | :---: | ---: |
 | Guardian mobile phone continuity verification (`#11` kept `patientMobileNumber` + `guardianPhoneNumber` — zero rename migration needed) | Phases B–C | 0–2 *(verification only)* |
 | Outstanding dues report refinements, UI & email cooldown (`#10` `SUPER_ADMIN` & `ADMIN` enabled) | Phase C | 12–20 |
-| Announcement banner right-thumbnail redesign | Phase D | 4–8 |
+| Announcement banner image-background redesign and opacity controls | Phase D | 4–8 |
 | Audit remaining image upload paths & private patient-photo separation (`#5`) | Phase D | 4–8 |
 | PDF optimisation (`qpdf`/`Ghostscript`) integration & quality/size checks | Phase D | 6–10 |
 | Invoice retention (`3` cal. months, `PURGED`) & sibling monthly/discharge pruning (`#1`) | Phase E | 12–20 |

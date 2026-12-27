@@ -624,9 +624,9 @@ MUST ship with DRY_RUN=true default first.
 --------------------------------------------------------------------------------
 7.3 PHASE D — ANNOUNCEMENT BANNER, IMAGE AUDIT & PDF OPTIMISATION
 --------------------------------------------------------------------------------
-[x] Phase D.1: Redesigned `AnnouncementBanner.tsx` into a compact strip with a clear
-    right-aligned `object-cover` thumbnail (`aspect-[16/10]`) on desktop,
-    proportional mobile sizing, and graceful `onError` fallback (`announcement-banner.test.tsx`).
+[x] Phase D.1: Redesigned `AnnouncementBanner.tsx` as a responsive image-backed banner
+    with adjustable image opacity, a designed colour treatment without an image,
+    content-driven mobile sizing, and graceful `onError` fallback (`announcement-banner.test.tsx`).
 [x] Phase D.2: Standardized shared image validation + EXIF-stripped WebP pipeline
     (`image-optimization.util.ts`) across `MediaService` and `AdmissionsService`,
     closed corrupt-image & aspect-ratio test gaps (`media-storage.spec.ts`),

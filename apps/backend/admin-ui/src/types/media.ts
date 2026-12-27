@@ -7,6 +7,9 @@ export interface MediaAssetView {
   sizeBytes: number;
   width: number | null;
   height: number | null;
+  focusX: number;
+  focusY: number;
+  zoom: number;
   altText: string;
   category: string;
   consentVerified: boolean;

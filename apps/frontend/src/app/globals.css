@@ -125,3 +125,14 @@
     scroll-behavior: auto !important;
   }
 }
+.site-background-image {
+  object-position: var(--site-bg-position-mobile, 50% 50%);
+  scale: var(--site-bg-zoom-mobile, 1);
+}
+
+@media (min-width: 768px) {
+  .site-background-image {
+    object-position: var(--site-bg-position-desktop, 50% 50%);
+    scale: var(--site-bg-zoom-desktop, 1);
+  }
+}

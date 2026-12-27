@@ -57,6 +57,9 @@ export interface ActiveMediaRefView {
   altText: string;
   width: number | null;
   height: number | null;
+  focusX: number;
+  focusY: number;
+  zoom: number;
 }
 
 export interface PageSectionView {

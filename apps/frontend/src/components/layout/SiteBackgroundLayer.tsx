@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import type { PublicMediaFocus } from "@/types/settings";
 
 const DEFAULT_BACKGROUND_PATH = "/images/site-background-default.webp";
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
@@ -20,6 +21,8 @@ export interface SiteBackgroundLayerProps {
   desktopImageUrl?: string | null;
   /** Portrait background image displayed on mobile viewports (<= 767px). */
   mobileImageUrl?: string | null;
+  desktopFocus?: PublicMediaFocus | null;
+  mobileFocus?: PublicMediaFocus | null;
   opacityPercent?: number | null;
 }
 
@@ -71,6 +74,8 @@ export function SiteBackgroundLayer({
   imageUrl,
   desktopImageUrl,
   mobileImageUrl,
+  desktopFocus,
+  mobileFocus,
   opacityPercent,
 }: SiteBackgroundLayerProps) {
   const configKey = `${imageUrl ?? ""}|${desktopImageUrl ?? ""}|${mobileImageUrl ?? ""}`;
@@ -145,9 +150,13 @@ export function SiteBackgroundLayer({
                 "--site-bg-opacity-mobile": String(
                   isMobileCustom ? customOpacity : defaultOpacity,
                 ),
+                "--site-bg-position-desktop": `${desktopFocus?.focusX ?? 50}% ${desktopFocus?.focusY ?? 50}%`,
+                "--site-bg-position-mobile": `${mobileFocus?.focusX ?? desktopFocus?.focusX ?? 50}% ${mobileFocus?.focusY ?? desktopFocus?.focusY ?? 50}%`,
+                "--site-bg-zoom-desktop": String(desktopFocus?.zoom ?? 1),
+                "--site-bg-zoom-mobile": String(mobileFocus?.zoom ?? desktopFocus?.zoom ?? 1),
               } as React.CSSProperties
             }
-            className="h-full w-full select-none object-cover object-center opacity-[var(--site-bg-opacity-mobile)] transition-opacity duration-500 md:opacity-[var(--site-bg-opacity-desktop)]"
+            className="site-background-image h-full w-full select-none object-cover opacity-[var(--site-bg-opacity-mobile)] transition-opacity duration-500 md:opacity-[var(--site-bg-opacity-desktop)]"
           />
         </picture>
       ) : null}

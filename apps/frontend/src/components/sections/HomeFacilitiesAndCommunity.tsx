@@ -16,6 +16,7 @@ import type {
   PageSectionView,
   PublicTestimonialView,
 } from "@/types/api";
+import { mediaFocusStyle } from "@/lib/media-focus";
 
 interface HomeFacilitiesAndCommunityProps {
   facilitiesSection?: PageSectionView;
@@ -177,6 +178,7 @@ export function HomeFacilitiesAndCommunity({
                             fill
                             sizes="(max-width: 1024px) 30vw, 180px"
                             className="object-cover"
+                            style={mediaFocusStyle(item.media)}
                           />
                         ) : null}
                       </div>
@@ -225,6 +227,7 @@ export function HomeFacilitiesAndCommunity({
                             fill
                             sizes="(max-width: 1024px) 30vw, 180px"
                             className="object-cover"
+                            style={mediaFocusStyle(item.media)}
                           />
                         ) : null}
                       </div>

@@ -54,6 +54,9 @@ function mapMediaAsset(asset: MediaAsset): MediaAssetView {
     sizeBytes: asset.sizeBytes,
     width: asset.width,
     height: asset.height,
+    focusX: asset.focusX ?? 50,
+    focusY: asset.focusY ?? 50,
+    zoom: asset.zoom ?? 1,
     altText: asset.altText,
     category: asset.category,
     consentVerified: asset.consentVerified,
@@ -279,6 +282,9 @@ export class MediaService {
         ...(input.consentVerified !== undefined
           ? { consentVerified: input.consentVerified }
           : {}),
+        ...(input.focusX !== undefined ? { focusX: input.focusX } : {}),
+        ...(input.focusY !== undefined ? { focusY: input.focusY } : {}),
+        ...(input.zoom !== undefined ? { zoom: input.zoom } : {}),
       },
     });
 
@@ -292,6 +298,9 @@ export class MediaService {
         altText: updated.altText,
         category: updated.category,
         consentVerified: updated.consentVerified,
+        focusX: updated.focusX,
+        focusY: updated.focusY,
+        zoom: updated.zoom,
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,

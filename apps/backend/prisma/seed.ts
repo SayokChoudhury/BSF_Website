@@ -19,52 +19,208 @@ if (!connectionString) {
 const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
 
-const PERMISSIONS: Array<{ code: string; module: string; description: string }> = [
-  { code: 'dashboard:read', module: 'dashboard', description: 'View administrative dashboard metrics' },
-  { code: 'enquiry:read', module: 'enquiries', description: 'View and search submitted enquiries' },
-  { code: 'enquiry:update', module: 'enquiries', description: 'Update enquiry status, assignee, and follow-up notes' },
-  { code: 'enquiry:export', module: 'enquiries', description: 'Export enquiry records as CSV' },
-  { code: 'content:read_draft', module: 'cms', description: 'View unpublished draft CMS content and preview tokens' },
-  { code: 'content:write', module: 'cms', description: 'Create and edit CMS pages, services, gallery, blog, announcements, FAQs' },
-  { code: 'content:publish', module: 'cms', description: 'Publish or unpublish CMS content' },
-  { code: 'content:delete', module: 'cms', description: 'Soft-delete CMS content' },
-  { code: 'staff:manage', module: 'staff', description: 'Manage staff profiles and qualification verification flags' },
-  { code: 'media:upload', module: 'media', description: 'Upload images and update media metadata' },
-  { code: 'media:delete', module: 'media', description: 'Soft-delete unused media assets' },
-  { code: 'settings:manage', module: 'settings', description: 'Manage global website settings and banners' },
-  { code: 'users:manage', module: 'users', description: 'Create, update, and deactivate admin users' },
-  { code: 'roles:manage', module: 'users', description: 'View and assign RBAC roles' },
-  { code: 'audit:read', module: 'audit', description: 'View immutable administrative audit logs' },
-  { code: 'admission:read', module: 'admissions', description: 'View and search patient admission records' },
-  { code: 'admission:write', module: 'admissions', description: 'Create and update patient admission records' },
-  { code: 'admission:export', module: 'admissions', description: 'Export patient admission records as Text, Word, or CSV' },
-  { code: 'admission:archive:read', module: 'admissions', description: 'View archived patient admission dossiers in read-only Admission Archive viewer' },
-  { code: 'admission:archive:restore', module: 'admissions', description: 'Restore archived patient admission dossiers from private B2 storage' },
-  { code: 'finance:read', module: 'finance', description: 'View patient INR financial dashboards and transactions' },
-  { code: 'finance:write', module: 'finance', description: 'Record, update, check/uncheck pending, or cancel/refund patient transactions' },
-  { code: 'finance:export', module: 'finance', description: 'Export patient financial transaction history as Excel CSV' },
-  { code: 'finance:statements:read', module: 'finance', description: 'View patient monthly/discharge financial statements and versions' },
-  { code: 'finance:statements:generate', module: 'finance', description: 'Generate monthly, individual, and discharge settlement statements' },
-  { code: 'finance:statements:download', module: 'finance', description: 'Mint short-lived presigned URLs to download archived financial PDFs' },
-  { code: 'finance:statements:regenerate', module: 'finance', description: 'Issue audited regenerated financial statement versions' },
-  { code: 'finance:email:read', module: 'finance', description: 'View guardian statement email campaigns and delivery logs' },
-  { code: 'finance:email:send', module: 'finance', description: 'Create and dispatch guardian statement email campaigns' },
-  { code: 'finance:email:resend', module: 'finance', description: 'Authorize audited resends of already delivered guardian statement emails' },
-  { code: 'finance:jobs:retry', module: 'finance', description: 'Retry failed background invoice or email queue jobs' },
-  { code: 'finance:settings:manage', module: 'finance', description: 'Manage financial statement automation settings' },
-  { code: 'admission:guardian:verify', module: 'admissions', description: 'Verify guardian email addresses and manage statement email exclusions' },
-  { code: 'admission:delete', module: 'admissions', description: 'Permanently delete entire patient admission, episode, archive, and financial records with zero-trace verification' },
+const PERMISSIONS: Array<{
+  code: string;
+  module: string;
+  description: string;
+}> = [
+  {
+    code: 'dashboard:read',
+    module: 'dashboard',
+    description: 'View administrative dashboard metrics',
+  },
+  {
+    code: 'enquiry:read',
+    module: 'enquiries',
+    description: 'View and search submitted enquiries',
+  },
+  {
+    code: 'enquiry:update',
+    module: 'enquiries',
+    description: 'Update enquiry status, assignee, and follow-up notes',
+  },
+  {
+    code: 'enquiry:export',
+    module: 'enquiries',
+    description: 'Export enquiry records as CSV',
+  },
+  {
+    code: 'content:read_draft',
+    module: 'cms',
+    description: 'View unpublished draft CMS content and preview tokens',
+  },
+  {
+    code: 'content:write',
+    module: 'cms',
+    description:
+      'Create and edit CMS pages, services, gallery, blog, announcements, FAQs',
+  },
+  {
+    code: 'content:publish',
+    module: 'cms',
+    description: 'Publish or unpublish CMS content',
+  },
+  {
+    code: 'content:delete',
+    module: 'cms',
+    description: 'Soft-delete CMS content',
+  },
+  {
+    code: 'staff:manage',
+    module: 'staff',
+    description: 'Manage staff profiles and qualification verification flags',
+  },
+  {
+    code: 'media:upload',
+    module: 'media',
+    description: 'Upload images and update media metadata',
+  },
+  {
+    code: 'media:delete',
+    module: 'media',
+    description: 'Soft-delete unused media assets',
+  },
+  {
+    code: 'settings:manage',
+    module: 'settings',
+    description: 'Manage global website settings and banners',
+  },
+  {
+    code: 'users:manage',
+    module: 'users',
+    description: 'Create, update, and deactivate admin users',
+  },
+  {
+    code: 'roles:manage',
+    module: 'users',
+    description: 'View and assign RBAC roles',
+  },
+  {
+    code: 'audit:read',
+    module: 'audit',
+    description: 'View immutable administrative audit logs',
+  },
+  {
+    code: 'admission:read',
+    module: 'admissions',
+    description: 'View and search patient admission records',
+  },
+  {
+    code: 'admission:write',
+    module: 'admissions',
+    description: 'Create and update patient admission records',
+  },
+  {
+    code: 'admission:export',
+    module: 'admissions',
+    description: 'Export patient admission records as Text, Word, or CSV',
+  },
+  {
+    code: 'admission:archive:read',
+    module: 'admissions',
+    description:
+      'View archived patient admission dossiers in read-only Admission Archive viewer',
+  },
+  {
+    code: 'admission:archive:restore',
+    module: 'admissions',
+    description:
+      'Restore archived patient admission dossiers from private B2 storage',
+  },
+  {
+    code: 'finance:read',
+    module: 'finance',
+    description: 'View patient INR financial dashboards and transactions',
+  },
+  {
+    code: 'finance:write',
+    module: 'finance',
+    description:
+      'Record, update, check/uncheck pending, or cancel/refund patient transactions',
+  },
+  {
+    code: 'finance:export',
+    module: 'finance',
+    description: 'Export patient financial transaction history as Excel CSV',
+  },
+  {
+    code: 'finance:statements:read',
+    module: 'finance',
+    description:
+      'View patient monthly/discharge financial statements and versions',
+  },
+  {
+    code: 'finance:statements:generate',
+    module: 'finance',
+    description:
+      'Generate monthly, individual, and discharge settlement statements',
+  },
+  {
+    code: 'finance:statements:download',
+    module: 'finance',
+    description:
+      'Mint short-lived presigned URLs to download archived financial PDFs',
+  },
+  {
+    code: 'finance:statements:regenerate',
+    module: 'finance',
+    description: 'Issue audited regenerated financial statement versions',
+  },
+  {
+    code: 'finance:email:read',
+    module: 'finance',
+    description: 'View guardian statement email campaigns and delivery logs',
+  },
+  {
+    code: 'finance:email:send',
+    module: 'finance',
+    description: 'Create and dispatch guardian statement email campaigns',
+  },
+  {
+    code: 'finance:email:resend',
+    module: 'finance',
+    description:
+      'Authorize audited resends of already delivered guardian statement emails',
+  },
+  {
+    code: 'finance:jobs:retry',
+    module: 'finance',
+    description: 'Retry failed background invoice or email queue jobs',
+  },
+  {
+    code: 'finance:settings:manage',
+    module: 'finance',
+    description: 'Manage financial statement automation settings',
+  },
+  {
+    code: 'admission:guardian:verify',
+    module: 'admissions',
+    description:
+      'Verify guardian email addresses and manage statement email exclusions',
+  },
+  {
+    code: 'admission:delete',
+    module: 'admissions',
+    description:
+      'Permanently delete entire patient admission, episode, archive, and financial records with zero-trace verification',
+  },
 ];
 
-const ROLES: Array<{ name: string; description: string; permissions: string[] }> = [
+const ROLES: Array<{
+  name: string;
+  description: string;
+  permissions: string[];
+}> = [
   {
     name: 'SUPER_ADMIN',
-    description: 'Full system access including user/role management, configuration, and audit logs.',
+    description:
+      'Full system access including user/role management, configuration, and audit logs.',
     permissions: PERMISSIONS.map((p) => p.code),
   },
   {
     name: 'ADMIN',
-    description: 'Website content, enquiry, media, staff, FAQ, global settings, admission details, and patient finance management.',
+    description:
+      'Website content, enquiry, media, staff, FAQ, global settings, admission details, and patient finance management.',
     permissions: [
       'dashboard:read',
       'enquiry:read',
@@ -100,7 +256,8 @@ const ROLES: Array<{ name: string; description: string; permissions: string[] }>
   },
   {
     name: 'CONTENT_MANAGER',
-    description: 'Manage pages, blog articles, gallery, announcements, FAQs, and media uploads.',
+    description:
+      'Manage pages, blog articles, gallery, announcements, FAQs, and media uploads.',
     permissions: [
       'dashboard:read',
       'content:read_draft',
@@ -111,7 +268,8 @@ const ROLES: Array<{ name: string; description: string; permissions: string[] }>
   },
   {
     name: 'ENQUIRY_MANAGER',
-    description: 'View enquiries, update enquiry status, and record follow-up notes.',
+    description:
+      'View enquiries, update enquiry status, and record follow-up notes.',
     permissions: ['dashboard:read', 'enquiry:read', 'enquiry:update'],
   },
 ];
@@ -132,7 +290,11 @@ async function seedRolesAndPermissions(): Promise<Map<string, string>> {
     const role = await prisma.role.upsert({
       where: { name: roleDef.name },
       update: { description: roleDef.description, isSystem: true },
-      create: { name: roleDef.name, description: roleDef.description, isSystem: true },
+      create: {
+        name: roleDef.name,
+        description: roleDef.description,
+        isSystem: true,
+      },
     });
     roleIdByName.set(role.name, role.id);
 
@@ -150,8 +312,12 @@ async function seedRolesAndPermissions(): Promise<Map<string, string>> {
   return roleIdByName;
 }
 
-async function seedSuperAdmin(roleIdByName: Map<string, string>): Promise<string> {
-  const email = (process.env.INITIAL_SUPER_ADMIN_EMAIL ?? '').trim().toLowerCase();
+async function seedSuperAdmin(
+  roleIdByName: Map<string, string>,
+): Promise<string> {
+  const email = (process.env.INITIAL_SUPER_ADMIN_EMAIL ?? '')
+    .trim()
+    .toLowerCase();
   const password = process.env.INITIAL_SUPER_ADMIN_PASSWORD ?? '';
 
   if (!email || !password) {
@@ -187,7 +353,11 @@ async function seedSuperAdmin(roleIdByName: Map<string, string>): Promise<string
     await prisma.userRoleAssignment.upsert({
       where: { userId_roleId: { userId: user.id, roleId: superAdminRoleId } },
       update: {},
-      create: { userId: user.id, roleId: superAdminRoleId, assignedById: user.id },
+      create: {
+        userId: user.id,
+        roleId: superAdminRoleId,
+        assignedById: user.id,
+      },
     });
   }
 
@@ -235,7 +405,8 @@ async function seedWebsiteSettings(adminUserId: string): Promise<void> {
     {
       key: 'seo_defaults',
       valueJson: {
-        defaultTitle: 'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre',
+        defaultTitle:
+          'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre',
         titleTemplate: '%s | Bolpur Shanti Foundation',
         defaultDescription:
           'Bolpur Shanti Foundation (Estd. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal through structured de-addiction rehabilitation, counselling, and recovery guidance.',
@@ -259,6 +430,7 @@ async function seedWebsiteSettings(adminUserId: string): Promise<void> {
         text: '',
         ctaLabel: null,
         ctaUrl: null,
+        backgroundImageOpacity: 25,
       },
     },
   ];
@@ -296,7 +468,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
     {
       slug: 'home',
       title: 'Bolpur Shanti Foundation',
-      seoTitle: 'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre (Estd. 2018)',
+      seoTitle:
+        'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre (Estd. 2018)',
       seoDescription:
         'Compassionate, structured de-addiction rehabilitation, counselling, and family support in Bolpur, Birbhum, West Bengal since 2018.',
       sections: [
@@ -458,7 +631,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
       slug: 'about',
       title: 'About Us',
       seoTitle: 'About Us | Bolpur Shanti Foundation',
-      seoDescription: 'Learn about Bolpur Shanti Foundation, established in 2018 in Bolpur, West Bengal.',
+      seoDescription:
+        'Learn about Bolpur Shanti Foundation, established in 2018 in Bolpur, West Bengal.',
       sections: [
         {
           sectionKey: 'hero',
@@ -475,7 +649,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
           heading: 'Our History Since 2018',
           subheading: 'Serving Bolpur, Birbhum, and surrounding communities',
           bodyJson: {
-            content: '[PLACEHOLDER: Verified establishment history since 2018 and institutional background.]',
+            content:
+              '[PLACEHOLDER: Verified establishment history since 2018 and institutional background.]',
           },
           displayOrder: 2,
         },
@@ -530,7 +705,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
       slug: 'process',
       title: 'Rehabilitation Process',
       seoTitle: 'Rehabilitation Process | Bolpur Shanti Foundation',
-      seoDescription: 'Step-by-step overview of how enquiries, assessment, rehabilitation planning, and family engagement work.',
+      seoDescription:
+        'Step-by-step overview of how enquiries, assessment, rehabilitation planning, and family engagement work.',
       sections: [
         {
           sectionKey: 'hero',
@@ -581,7 +757,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
       slug: 'donate',
       title: 'Support & Donations',
       seoTitle: 'Support Our Mission | Bolpur Shanti Foundation',
-      seoDescription: 'Learn how to connect with Bolpur Shanti Foundation regarding institutional support and donations.',
+      seoDescription:
+        'Learn how to connect with Bolpur Shanti Foundation regarding institutional support and donations.',
       sections: [
         {
           sectionKey: 'hero',
@@ -631,12 +808,14 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
       slug: 'contact',
       title: 'Contact Us',
       seoTitle: 'Contact Us | Bolpur Shanti Foundation',
-      seoDescription: 'Reach Bolpur Shanti Foundation in Bolpur, Birbhum, West Bengal.',
+      seoDescription:
+        'Reach Bolpur Shanti Foundation in Bolpur, Birbhum, West Bengal.',
       sections: [
         {
           sectionKey: 'hero',
           heading: null,
-          subheading: 'Confidential and supportive communication for individuals and families',
+          subheading:
+            'Confidential and supportive communication for individuals and families',
           bodyJson: {
             badgeText: 'Bolpur, Birbhum, West Bengal',
           },
@@ -645,7 +824,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
         {
           sectionKey: 'intro',
           heading: 'Get in Touch',
-          subheading: 'Confidential and supportive communication for individuals and families',
+          subheading:
+            'Confidential and supportive communication for individuals and families',
           bodyJson: {
             content:
               '[PLACEHOLDER: Verified guidance for reaching our office by telephone, WhatsApp, email, or in person.]',
@@ -666,7 +846,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
       slug: 'privacy-policy',
       title: 'Privacy Policy',
       seoTitle: 'Privacy Policy | Bolpur Shanti Foundation',
-      seoDescription: 'How Bolpur Shanti Foundation handles enquiry details, consent, and data privacy.',
+      seoDescription:
+        'How Bolpur Shanti Foundation handles enquiry details, consent, and data privacy.',
       sections: [
         {
           sectionKey: 'hero',
@@ -744,7 +925,8 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
       slug: 'terms',
       title: 'Terms & Disclaimers',
       seoTitle: 'Terms & Disclaimers | Bolpur Shanti Foundation',
-      seoDescription: 'Website terms of use and informational disclaimers for Bolpur Shanti Foundation.',
+      seoDescription:
+        'Website terms of use and informational disclaimers for Bolpur Shanti Foundation.',
       sections: [
         {
           sectionKey: 'hero',
@@ -827,7 +1009,9 @@ async function seedWebsitePages(adminUserId: string): Promise<void> {
 
     for (const sec of pageDef.sections) {
       await prisma.pageSection.upsert({
-        where: { pageId_sectionKey: { pageId: page.id, sectionKey: sec.sectionKey } },
+        where: {
+          pageId_sectionKey: { pageId: page.id, sectionKey: sec.sectionKey },
+        },
         update: {},
         create: {
           pageId: page.id,

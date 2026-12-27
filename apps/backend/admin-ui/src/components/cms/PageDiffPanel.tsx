@@ -5,6 +5,7 @@ import type {
   PublishedPageSectionSnapshot,
   PublishedPageSnapshot,
 } from '@/types/cms';
+import { sanitizePageSectionBody } from '../../../../src/modules/pages/page-section-content.util.js';
 
 export interface FieldComparisonRow {
   key: string;
@@ -83,9 +84,7 @@ export function formatDiffDisplay(value: unknown): string {
   }
   if (Array.isArray(value)) {
     if (value.length === 0) return '(empty list)';
-    return value
-      .map((item, idx) => `${idx + 1}. ${String(item)}`)
-      .join('\n');
+    return value.map((item, idx) => `${idx + 1}. ${String(item)}`).join('\n');
   }
   if (isPlainRecord(value)) {
     return JSON.stringify(value, null, 2);
@@ -105,7 +104,12 @@ export function computePageMetaComparison(
     pub: unknown;
     cur: unknown;
   }> = [
-    { key: 'title', label: 'Page Title', pub: published.title, cur: current.title },
+    {
+      key: 'title',
+      label: 'Page Title',
+      pub: published.title,
+      cur: current.title,
+    },
     {
       key: 'seoTitle',
       label: 'SEO Title',
@@ -170,8 +174,8 @@ export function computeSectionComparison(
     },
   ];
 
-  const pubBody = isPlainRecord(published.bodyJson) ? published.bodyJson : {};
-  const curBody = isPlainRecord(current.bodyJson) ? current.bodyJson : {};
+  const pubBody = sanitizePageSectionBody(published.bodyJson);
+  const curBody = sanitizePageSectionBody(current.bodyJson);
   const bodyKeys = Array.from(
     new Set([...Object.keys(pubBody), ...Object.keys(curBody)]),
   );
@@ -225,7 +229,7 @@ export function computeDraftOnlySectionRows(
     },
   ];
 
-  const curBody = isPlainRecord(current.bodyJson) ? current.bodyJson : {};
+  const curBody = sanitizePageSectionBody(current.bodyJson);
   for (const fieldKey of Object.keys(curBody)) {
     rows.push({
       key: `body:${fieldKey}`,
@@ -269,9 +273,7 @@ export function SectionDiffSummaryCard({
     [rows],
   );
   const [showAll, setShowAll] = React.useState(false);
-  const [open, setOpen] = React.useState(
-    defaultOpen ?? changedRows.length > 0,
-  );
+  const [open, setOpen] = React.useState(defaultOpen ?? changedRows.length > 0);
 
   React.useEffect(() => {
     if (changedRows.length > 0) {

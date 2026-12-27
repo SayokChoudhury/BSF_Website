@@ -472,6 +472,9 @@ export async function updateMediaAsset(
     altText?: string;
     category?: string;
     consentVerified?: boolean;
+    focusX?: number;
+    focusY?: number;
+    zoom?: number;
   },
 ): Promise<MediaAssetView> {
   const res = await apiFetch<MediaAssetView>(`/api/v1/admin/media/${id}`, {

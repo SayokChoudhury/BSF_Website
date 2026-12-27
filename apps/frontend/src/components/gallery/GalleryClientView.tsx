@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { mediaFocusStyle } from "@/lib/media-focus";
 import type { GalleryCategory, GalleryItemView } from "@/types/api";
 
 interface GalleryFilterTab {
@@ -294,6 +295,7 @@ export function GalleryClientView({
                       fill
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       className="object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                      style={mediaFocusStyle(item.media)}
                     />
                   </button>
                 ) : (

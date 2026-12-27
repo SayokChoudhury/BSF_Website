@@ -4,12 +4,14 @@ import {
   ChevronLeft,
   ChevronRight,
   CloudUpload,
+  Focus,
   RotateCcw,
   Search,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { UploadMediaModal } from '@/components/media/UploadMediaModal';
+import { MediaFocusEditorModal } from '@/components/media/MediaFocusEditorModal';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -61,6 +63,7 @@ export function MediaPickerModal({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = React.useState(false);
+  const [adjustingAsset, setAdjustingAsset] = React.useState<MediaAssetView | null>(null);
   const requestSeqRef = React.useRef(0);
   const normalizedUploadCategory = normalizeMediaCategory(defaultCategory);
 
@@ -107,6 +110,7 @@ export function MediaPickerModal({
       setConsentOnly(requireConsentVerified);
       setPage(1);
       setError(null);
+      setAdjustingAsset(null);
       return;
     }
     void loadAssets();
@@ -251,26 +255,35 @@ export function MediaPickerModal({
                 {assets.map((asset) => {
                   const isSelected = asset.id === selectedMediaId;
                   return (
-                    <button
+                    <article
                       key={asset.id}
-                      type="button"
-                      onClick={() => {
-                        onSelect(asset);
-                        onClose();
-                      }}
                       className={cn(
-                        'group flex flex-col overflow-hidden rounded-lg border text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5F5B] cursor-pointer',
+                        'group flex flex-col overflow-hidden rounded-lg border text-left transition-all',
                         isSelected
                           ? 'border-[#1E5F5B] ring-2 ring-[#1E5F5B]/30 bg-[#EEF4F3]/40'
                           : 'border-[#D8E3E1] bg-white hover:border-[#1E5F5B]',
                       )}
                     >
                       <div className="relative aspect-video w-full overflow-hidden bg-[#EEF4F3]">
-                        <img
-                          src={asset.publicUrl}
-                          alt={asset.altText}
-                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelect(asset);
+                            onClose();
+                          }}
+                          aria-label={`Select ${asset.originalFilename}`}
+                          className="h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1E5F5B]"
+                        >
+                          <img
+                            src={asset.publicUrl}
+                            alt={asset.altText}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                            style={{
+                              objectPosition: `${asset.focusX ?? 50}% ${asset.focusY ?? 50}%`,
+                              scale: String(asset.zoom ?? 1),
+                            }}
+                          />
+                        </button>
                         {isSelected ? (
                           <span className="absolute right-2 top-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#1E5F5B] text-white shadow">
                             <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -300,8 +313,32 @@ export function MediaPickerModal({
                             </Badge>
                           ) : null}
                         </div>
+                        <div className="flex items-center justify-between gap-2 pt-2">
+                          {canUpload ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setAdjustingAsset(asset)}
+                              aria-label={`Adjust focus for ${asset.originalFilename}`}
+                            >
+                              <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Adjust focus</span>
+                            </Button>
+                          ) : null}
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              onSelect(asset);
+                              onClose();
+                            }}
+                          >
+                            Select
+                          </Button>
+                        </div>
                       </div>
-                    </button>
+                    </article>
                   );
                 })}
               </div>
@@ -343,10 +380,23 @@ export function MediaPickerModal({
         defaultCategory={category || normalizedUploadCategory}
         onClose={() => setUploadOpen(false)}
         onUploaded={(created) => {
-          onSelect(created);
-          onClose();
+          setUploadOpen(false);
+          setAssets((current) => [created, ...current.filter((asset) => asset.id !== created.id)]);
+          setAdjustingAsset(created);
         }}
       />
+      {adjustingAsset ? (
+        <MediaFocusEditorModal
+          key={adjustingAsset.id}
+          asset={adjustingAsset}
+          onCancel={() => setAdjustingAsset(null)}
+          onSaved={(updated) => {
+            onSelect(updated);
+            setAdjustingAsset(null);
+            onClose();
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -14,6 +14,7 @@ import {
   resolveSafeCtaHref,
 } from "@/lib/cms-data";
 import type { PageSectionView, ServiceView } from "@/types/api";
+import { mediaFocusStyle } from "@/lib/media-focus";
 
 interface HomeServicesAndApproachProps {
   services: ServiceView[];
@@ -191,6 +192,7 @@ export function HomeServicesAndApproach({
                         fill
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                        style={mediaFocusStyle(service.coverMedia)}
                       />
                     </div>
                   ) : null}

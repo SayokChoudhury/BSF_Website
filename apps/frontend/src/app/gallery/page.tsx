@@ -91,9 +91,9 @@ export default function GalleryPage({
             </h1>
 
             <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
-              Approved highlights from community awareness programmes, campus
-              facilities, and foundation events published strictly with verified
-              consent.
+              Explore moments from our journey, featuring community awareness
+              initiatives, centre activities, special events, and glimpses of
+              the positive change we strive to create through recovery and compassion.
             </p>
           </div>
         </div>

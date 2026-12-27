@@ -1,8 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { adminFetchJson, BACKEND_ORIGIN, loginToAdminPortal } from "./helpers/admin-auth";
+import {
+  adminFetchJson,
+  BACKEND_ORIGIN,
+  loginToAdminPortal,
+} from "./helpers/admin-auth";
 
-test.describe("Phase D — Announcement Banner Thumbnail Layout (E2E)", () => {
-  test("renders compact announcement banner with clear right-aligned thumbnail when backgroundImageMediaId is set, then restores original banner", async ({
+test.describe("Announcement Banner Background Layout (E2E)", () => {
+  test("renders an image-backed announcement with the saved opacity, then restores original banner", async ({
     page,
   }) => {
     await loginToAdminPortal(page);
@@ -10,42 +14,66 @@ test.describe("Phase D — Announcement Banner Thumbnail Layout (E2E)", () => {
 
     // 1. Snapshot original settings + find or upload a valid media image
     const settingsRes = await adminFetchJson<{
-      data: {
-        settings?: Record<string, { valueJson?: Record<string, unknown> }>;
-      };
+      data?: Array<{ key: string; valueJson?: Record<string, unknown> }>;
     }>(page, "/api/v1/admin/settings");
 
-    const originalBanner =
-      settingsRes.payload.data?.settings?.announcement_banner?.valueJson ?? {
-        enabled: false,
-        text: "",
-        ctaLabel: null,
-        ctaUrl: null,
-        backgroundImageMediaId: null,
-      };
+    const originalBanner = settingsRes.payload.data?.find(
+      (setting) => setting.key === "announcement_banner",
+    )?.valueJson ?? {
+      enabled: false,
+      text: "",
+      ctaLabel: null,
+      ctaUrl: null,
+      backgroundImageMediaId: null,
+      backgroundImageOpacity: 25,
+    };
 
     const mediaRes = await adminFetchJson<{
       data?: Array<{ id: string }>;
     }>(page, "/api/v1/admin/media?limit=1");
     const mediaId = mediaRes.payload.data?.[0]?.id ?? null;
 
+    await page.getByRole("tab", { name: "Announcement Banner" }).click();
+    await expect(page.getByLabel("Background Image Opacity")).toBeVisible();
+
     const e2eBannerText = `Playwright Phase D Banner Notice ${Date.now()}`;
 
     try {
-      await adminFetchJson(page, "/api/v1/admin/settings", {
-        method: "PUT",
-        body: {
-          announcement_banner: {
+      const opacitySlider = page.getByLabel("Background Image Opacity");
+      await opacitySlider.focus();
+      await opacitySlider.press("End");
+      await expect(opacitySlider).toHaveValue("60");
+      await page
+        .getByRole("button", { name: "Save Announcement Banner" })
+        .click();
+
+      const sliderSettings = await adminFetchJson<{
+        data?: Array<{ key: string; valueJson?: Record<string, unknown> }>;
+      }>(page, "/api/v1/admin/settings");
+      expect(
+        sliderSettings.payload.data?.find(
+          (setting) => setting.key === "announcement_banner",
+        )?.valueJson?.backgroundImageOpacity,
+      ).toBe(60);
+
+      const savedBanner = await adminFetchJson(
+        page,
+        "/api/v1/admin/settings/announcement_banner",
+        {
+          method: "PATCH",
+          body: {
             enabled: true,
             text: e2eBannerText,
             ctaLabel: "Read Notice",
             ctaUrl: "/announcements",
             backgroundImageMediaId: mediaId,
+            backgroundImageOpacity: 32,
           },
         },
-      });
+      );
+      expect(savedBanner.status).toBe(200);
 
-      await page.goto("/");
+      await page.goto("http://localhost:3000/");
       await expect(async () => {
         await page.reload();
         await expect(page.getByText(e2eBannerText)).toBeVisible();
@@ -56,16 +84,21 @@ test.describe("Phase D — Announcement Banner Thumbnail Layout (E2E)", () => {
       });
       await expect(region).toBeVisible();
       if (mediaId) {
-        const thumb = region.getByAltText("Announcement notice thumbnail");
-        await expect(thumb).toBeVisible();
+        const background = region.getByTestId("announcement-banner-background");
+        await expect(background).toBeVisible();
+        await expect(background).toHaveAttribute("alt", "");
+        await expect(background).toHaveCSS("opacity", "0.32");
+        await expect(background).toHaveCSS("object-fit", "cover");
       }
-      await expect(region.getByRole("link", { name: "Read Notice" })).toBeVisible();
+      await expect(
+        region.getByRole("link", { name: "Read Notice" }),
+      ).toBeVisible();
     } finally {
       await page.goto(`${BACKEND_ORIGIN}/admin/settings`);
-      await adminFetchJson(page, "/api/v1/admin/settings", {
-        method: "PUT",
+      await adminFetchJson(page, "/api/v1/admin/settings/announcement_banner", {
+        method: "PATCH",
         body: {
-          announcement_banner: originalBanner,
+          ...originalBanner,
         },
       });
     }

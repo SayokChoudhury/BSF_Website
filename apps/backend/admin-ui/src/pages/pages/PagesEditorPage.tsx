@@ -39,6 +39,7 @@ import {
   updateAdminPageSection,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { sanitizePageSectionBody } from '../../../../src/modules/pages/page-section-content.util.js';
 import {
   formatAdminTimestamp,
   type PageSectionView,
@@ -104,7 +105,7 @@ function isStringArray(value: unknown): value is string[] {
 }
 
 function buildSectionDraft(section: PageSectionView): SectionDraft {
-  const bodyObject = isPlainRecord(section.bodyJson) ? section.bodyJson : {};
+  const bodyObject = sanitizePageSectionBody(section.bodyJson);
   return {
     heading: section.heading ?? '',
     subheading: section.subheading ?? '',
@@ -127,12 +128,14 @@ function buildPageMetaDraft(page: WebsitePageView): PageMetaDraft {
 function resolveSectionBodyForComparison(
   draft: SectionDraft,
 ): Record<string, unknown> {
-  if (!draft.rawMode) return draft.bodyObject;
+  if (!draft.rawMode) return sanitizePageSectionBody(draft.bodyObject);
   try {
     const parsed = JSON.parse(draft.rawJson) as unknown;
-    return isPlainRecord(parsed) ? parsed : draft.bodyObject;
+    return isPlainRecord(parsed)
+      ? sanitizePageSectionBody(parsed)
+      : sanitizePageSectionBody(draft.bodyObject);
   } catch {
-    return draft.bodyObject;
+    return sanitizePageSectionBody(draft.bodyObject);
   }
 }
 
@@ -296,10 +299,10 @@ export function PagesEditorPage() {
 
   const isPublishedAndSynced = Boolean(
     selectedPage &&
-      selectedPage.status === 'PUBLISHED' &&
-      changedMetaRows.length === 0 &&
-      modifiedSections.length === 0 &&
-      totalUnsavedEdits === 0,
+    selectedPage.status === 'PUBLISHED' &&
+    changedMetaRows.length === 0 &&
+    modifiedSections.length === 0 &&
+    totalUnsavedEdits === 0,
   );
 
   const hydrateDraftsFromPage = React.useCallback((page: WebsitePageView) => {
@@ -559,7 +562,9 @@ export function PagesEditorPage() {
           rawMode: false,
         }));
       } catch {
-        setError('Fix invalid JSON syntax before switching back to fields view.');
+        setError(
+          'Fix invalid JSON syntax before switching back to fields view.',
+        );
       }
     } else {
       updateDraft(sectionKey, (prev) => ({
@@ -583,7 +588,7 @@ export function PagesEditorPage() {
           setError('Section body JSON must be a valid JSON object.');
           return;
         }
-        bodyJson = parsed;
+        bodyJson = sanitizePageSectionBody(parsed);
       } catch {
         setError(`Section "${sectionKey}" contains invalid JSON.`);
         return;
@@ -957,7 +962,9 @@ export function PagesEditorPage() {
                           Published Version (Live Website)
                         </span>
                         {selectedPage.status === 'PUBLISHED' ? (
-                          <Badge variant="success">Live on /{selectedPage.slug}</Badge>
+                          <Badge variant="success">
+                            Live on /{selectedPage.slug}
+                          </Badge>
                         ) : selectedPage.status === 'DRAFT' ? (
                           <Badge variant="warning">Paused in Draft Mode</Badge>
                         ) : (
@@ -1047,8 +1054,8 @@ export function PagesEditorPage() {
                           }}
                           className="cursor-pointer rounded-full border border-[#F59E0B]/40 bg-white px-2.5 py-0.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
                         >
-                          {formatFieldLabel(mod.sectionKey)} (
-                          {mod.changedCount} modified
+                          {formatFieldLabel(mod.sectionKey)} ({mod.changedCount}{' '}
+                          modified
                           {mod.hasUnsavedEdits ? ' · unsaved' : ''})
                         </button>
                       ))}
@@ -1289,7 +1296,9 @@ export function PagesEditorPage() {
                               `${formatFieldLabel(section.sectionKey)} Section`}
                           </span>
                           {sharedNotice ? (
-                            <Badge variant="neutral">{sharedNotice.badge}</Badge>
+                            <Badge variant="neutral">
+                              {sharedNotice.badge}
+                            </Badge>
                           ) : null}
                           {modifiedCount > 0 ? (
                             <Badge variant="warning">
@@ -1466,7 +1475,9 @@ export function PagesEditorPage() {
                                   }
                                 >
                                   <Code2 className="h-3.5 w-3.5" />
-                                  {draft.rawMode ? 'Structured View' : 'Raw JSON'}
+                                  {draft.rawMode
+                                    ? 'Structured View'
+                                    : 'Raw JSON'}
                                 </Button>
                               </div>
                             </div>
@@ -1597,7 +1608,9 @@ export function PagesEditorPage() {
                                                 <Input
                                                   value={item}
                                                   onChange={(e) => {
-                                                    const next = [...fieldValue];
+                                                    const next = [
+                                                      ...fieldValue,
+                                                    ];
                                                     next[idx] = e.target.value;
                                                     handleBodyFieldChange(
                                                       section.sectionKey,
@@ -1619,11 +1632,13 @@ export function PagesEditorPage() {
                                                         const next = [
                                                           ...fieldValue,
                                                         ];
-                                                        [next[idx - 1], next[idx]] =
-                                                          [
-                                                            next[idx],
-                                                            next[idx - 1],
-                                                          ];
+                                                        [
+                                                          next[idx - 1],
+                                                          next[idx],
+                                                        ] = [
+                                                          next[idx],
+                                                          next[idx - 1],
+                                                        ];
                                                         handleBodyFieldChange(
                                                           section.sectionKey,
                                                           fieldKey,
@@ -1646,11 +1661,13 @@ export function PagesEditorPage() {
                                                         const next = [
                                                           ...fieldValue,
                                                         ];
-                                                        [next[idx + 1], next[idx]] =
-                                                          [
-                                                            next[idx],
-                                                            next[idx + 1],
-                                                          ];
+                                                        [
+                                                          next[idx + 1],
+                                                          next[idx],
+                                                        ] = [
+                                                          next[idx],
+                                                          next[idx + 1],
+                                                        ];
                                                         handleBodyFieldChange(
                                                           section.sectionKey,
                                                           fieldKey,

@@ -344,6 +344,9 @@ export function GalleryAdminPage() {
         altText: asset.altText,
         width: asset.width,
         height: asset.height,
+        focusX: asset.focusX,
+        focusY: asset.focusY,
+        zoom: asset.zoom,
       },
       // Convenience: inherit verified consent if media asset already has it
       consentVerified: prev.consentVerified || asset.consentVerified,

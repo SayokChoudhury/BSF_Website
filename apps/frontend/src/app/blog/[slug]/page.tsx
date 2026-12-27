@@ -15,6 +15,7 @@ import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 import { deferPrerenderOnOffline, getCachedBlogArticleBySlug } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
+import { mediaFocusStyle } from "@/lib/media-focus";
 import { buildPageMetadata } from "@/lib/seo";
 
 interface BlogArticlePageProps {
@@ -159,6 +160,7 @@ async function BlogArticleContent({
                 priority
                 sizes="(max-width: 768px) 100vw, 768px"
                 className="object-cover"
+                style={mediaFocusStyle(article.coverMedia)}
               />
             </div>
           ) : null}

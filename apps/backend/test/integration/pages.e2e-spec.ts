@@ -6,15 +6,22 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
 import { loadAndValidateEnv } from '../../src/config/env.schema.js';
-import type { ContentStatus, Prisma } from '../../src/generated/prisma/client.js';
+import type {
+  ContentStatus,
+  Prisma,
+} from '../../src/generated/prisma/client.js';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 
 function extractCsrfValue(setCookies: string[]): string {
-  const csrfCookie = setCookies.find((cookie) => cookie.startsWith('bsf_csrf='));
+  const csrfCookie = setCookies.find((cookie) =>
+    cookie.startsWith('bsf_csrf='),
+  );
   if (!csrfCookie) {
     throw new Error('Expected bsf_csrf cookie in response headers.');
   }
-  return decodeURIComponent(csrfCookie.split(';')[0].split('=').slice(1).join('='));
+  return decodeURIComponent(
+    csrfCookie.split(';')[0].split('=').slice(1).join('='),
+  );
 }
 
 describe('Pages, Sections & Preview Token Integration (e2e)', () => {
@@ -270,7 +277,18 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
       .set('X-CSRF-Token', cmCsrf)
       .send({
         heading: draftHeading,
-        bodyJson: { content: 'Draft history text under editorial review.' },
+        bodyJson: {
+          content: 'Draft history text under editorial review.',
+          imageAlt: 'Legacy history image description',
+          imageUrl: 'https://example.test/legacy-history.webp',
+          timeline: [
+            {
+              heading: 'Foundation established',
+              imageAlt: 'Nested legacy image description',
+              imageUrl: 'https://example.test/nested-legacy.webp',
+            },
+          ],
+        },
         saveAsDraft: true,
       })
       .expect(200);
@@ -290,6 +308,13 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
           s.sectionKey === 'history' && s.heading === draftHeading,
       ),
     ).toBe(true);
+    const savedHistorySection = draftPatchRes.body.data.sections.find(
+      (s: { sectionKey: string }) => s.sectionKey === 'history',
+    );
+    expect(savedHistorySection.bodyJson).toEqual({
+      content: 'Draft history text under editorial review.',
+      timeline: [{ heading: 'Foundation established' }],
+    });
 
     // Draft page must NOT be exposed on public GET /api/v1/pages/about
     await request(app.getHttpServer()).get('/api/v1/pages/about').expect(404);
@@ -308,12 +333,16 @@ describe('Pages, Sections & Preview Token Integration (e2e)', () => {
 
     // Token for "about" rejected on "home"
     await request(app.getHttpServer())
-      .get(`/api/v1/pages/home/preview?token=${encodeURIComponent(previewToken)}`)
+      .get(
+        `/api/v1/pages/home/preview?token=${encodeURIComponent(previewToken)}`,
+      )
       .expect(401);
 
     // Valid token returns DRAFT content
     const previewRes = await request(app.getHttpServer())
-      .get(`/api/v1/pages/about/preview?token=${encodeURIComponent(previewToken)}`)
+      .get(
+        `/api/v1/pages/about/preview?token=${encodeURIComponent(previewToken)}`,
+      )
       .expect(200);
     expect(previewRes.body.data.status).toBe('DRAFT');
     expect(previewRes.body.data.isPreview).toBe(true);

@@ -178,9 +178,29 @@ describe('Media Upload & Object Storage Integration (e2e)', () => {
       .set('Cookie', cmCookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', cmCsrf)
-      .send({ altText: 'Updated campus photo alt text' })
+      .send({
+        altText: 'Updated campus photo alt text',
+        focusX: 48,
+        focusY: 22,
+        zoom: 1.6,
+      })
       .expect(200);
     expect(patchRes.body.data.altText).toBe('Updated campus photo alt text');
+    expect(patchRes.body.data).toMatchObject({
+      focusX: 48,
+      focusY: 22,
+      zoom: 1.6,
+    });
+
+    const updatedListRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/media?category=e2e-media-test')
+      .set('Cookie', cmCookies)
+      .expect(200);
+    expect(
+      updatedListRes.body.data.find(
+        (item: { id: string }) => item.id === uploadedAsset.id,
+      ),
+    ).toMatchObject({ focusX: 48, focusY: 22, zoom: 1.6 });
 
     // 4. CONTENT_MANAGER lacks media:delete -> 403 Forbidden
     await request(app.getHttpServer())

@@ -18,6 +18,7 @@ import {
   type DonationInfoSetting,
   isWebsiteSettingKey,
   type PublicSettingsPayload,
+  type PublicMediaFocusView,
   type SeoDefaultsSetting,
   SETTING_SCHEMA_MAP,
   type SiteAvailabilitySetting,
@@ -45,8 +46,11 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     faviconUrl: null,
     authoritySignatureUrl: null,
     backgroundImageUrl: null,
+    backgroundImageFocus: { focusX: 50, focusY: 50, zoom: 1 },
     backgroundImageDesktopUrl: null,
+    backgroundImageDesktopFocus: { focusX: 50, focusY: 50, zoom: 1 },
     backgroundImageMobileUrl: null,
+    backgroundImageMobileFocus: { focusX: 50, focusY: 50, zoom: 1 },
   },
   contact_info: {
     address:
@@ -69,7 +73,8 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     linkedin: null,
   },
   seo_defaults: {
-    defaultTitle: 'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre',
+    defaultTitle:
+      'Bolpur Shanti Foundation | De-addiction & Rehabilitation Centre',
     titleTemplate: '%s | Bolpur Shanti Foundation',
     defaultDescription:
       'Bolpur Shanti Foundation (Estd. 2018) supports individuals and families in Bolpur, Birbhum, West Bengal.',
@@ -89,7 +94,9 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     ctaLabel: null,
     ctaUrl: null,
     backgroundImageMediaId: null,
+    backgroundImageOpacity: 25,
     backgroundImageUrl: null,
+    backgroundImageFocus: { focusX: 50, focusY: 50, zoom: 1 },
   },
   site_availability: {
     maintenanceMode: false,
@@ -161,7 +168,7 @@ export class SettingsService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly revalidation: RevalidationService,
-  ) { }
+  ) {}
 
   async getPublicSettings(): Promise<PublicSettingsPayload> {
     const rows = await this.prisma.websiteSetting.findMany({
@@ -222,26 +229,36 @@ export class SettingsService {
       donationInfo,
       announcementBanner,
     );
-    const mediaUrlById = new Map<string, string>();
+    const mediaById = new Map<
+      string,
+      { publicUrl: string; focusX: number; focusY: number; zoom: number }
+    >();
     if (mediaIds.length > 0) {
       const assets = await this.prisma.mediaAsset.findMany({
         where: { id: { in: mediaIds }, deletedAt: null },
-        select: { id: true, publicUrl: true },
+        select: { id: true, publicUrl: true, focusX: true, focusY: true, zoom: true },
       });
       for (const asset of assets) {
-        mediaUrlById.set(asset.id, asset.publicUrl);
+        mediaById.set(asset.id, asset);
       }
     }
+
+    const mediaUrl = (id: string | null | undefined) =>
+      id ? (mediaById.get(id)?.publicUrl ?? null) : null;
+    const mediaFocus = (id: string | null | undefined): PublicMediaFocusView => {
+      const asset = id ? mediaById.get(id) : undefined;
+      return asset
+        ? { focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom }
+        : { focusX: 50, focusY: 50, zoom: 1 };
+    };
 
     const resolvedDonationBankDetails =
       donationInfo.bankDetailsAuthorized && donationInfo.bankDetails
         ? {
-          ...donationInfo.bankDetails,
-          upiQrMediaId: donationInfo.bankDetails.upiQrMediaId ?? null,
-          upiQrImageUrl: donationInfo.bankDetails.upiQrMediaId
-            ? (mediaUrlById.get(donationInfo.bankDetails.upiQrMediaId) ?? null)
-            : null,
-        }
+            ...donationInfo.bankDetails,
+            upiQrMediaId: donationInfo.bankDetails.upiQrMediaId ?? null,
+            upiQrImageUrl: mediaUrl(donationInfo.bankDetails.upiQrMediaId),
+          }
         : null;
 
     return {
@@ -249,34 +266,37 @@ export class SettingsService {
         ...siteIdentity,
         authorityName: siteIdentity.authorityName ?? null,
         authorityDesignation: siteIdentity.authorityDesignation ?? null,
-        authoritySignatureMediaId: siteIdentity.authoritySignatureMediaId ?? null,
-        logoUrl: siteIdentity.logoMediaId
-          ? (mediaUrlById.get(siteIdentity.logoMediaId) ?? null)
-          : null,
-        faviconUrl: siteIdentity.faviconMediaId
-          ? (mediaUrlById.get(siteIdentity.faviconMediaId) ?? null)
-          : null,
+        authoritySignatureMediaId:
+          siteIdentity.authoritySignatureMediaId ?? null,
+        logoUrl: mediaUrl(siteIdentity.logoMediaId),
+        faviconUrl: mediaUrl(siteIdentity.faviconMediaId),
         authoritySignatureUrl: siteIdentity.authoritySignatureMediaId
-          ? (mediaUrlById.get(siteIdentity.authoritySignatureMediaId) ?? null)
+          ? mediaUrl(siteIdentity.authoritySignatureMediaId)
           : null,
         backgroundImageMediaId: siteIdentity.backgroundImageMediaId ?? null,
-        backgroundImageUrl: siteIdentity.backgroundImageMediaId
-          ? (mediaUrlById.get(siteIdentity.backgroundImageMediaId) ?? null)
-          : null,
+        backgroundImageUrl: mediaUrl(siteIdentity.backgroundImageMediaId),
+        backgroundImageFocus: mediaFocus(siteIdentity.backgroundImageMediaId),
         backgroundImageDesktopMediaId:
           siteIdentity.backgroundImageDesktopMediaId ?? null,
         backgroundImageDesktopUrl: siteIdentity.backgroundImageDesktopMediaId
-          ? (mediaUrlById.get(siteIdentity.backgroundImageDesktopMediaId) ??
-            null)
+          ? mediaUrl(siteIdentity.backgroundImageDesktopMediaId)
           : siteIdentity.backgroundImageMediaId
-            ? (mediaUrlById.get(siteIdentity.backgroundImageMediaId) ?? null)
+            ? mediaUrl(siteIdentity.backgroundImageMediaId)
             : null,
+        backgroundImageDesktopFocus: mediaFocus(
+          siteIdentity.backgroundImageDesktopMediaId ??
+            siteIdentity.backgroundImageMediaId,
+        ),
         backgroundImageMobileMediaId:
           siteIdentity.backgroundImageMobileMediaId ?? null,
         backgroundImageMobileUrl: siteIdentity.backgroundImageMobileMediaId
-          ? (mediaUrlById.get(siteIdentity.backgroundImageMobileMediaId) ??
-            null)
+          ? mediaUrl(siteIdentity.backgroundImageMobileMediaId)
           : null,
+        backgroundImageMobileFocus: mediaFocus(
+          siteIdentity.backgroundImageMobileMediaId ??
+            siteIdentity.backgroundImageDesktopMediaId ??
+            siteIdentity.backgroundImageMediaId,
+        ),
         backgroundOpacity: siteIdentity.backgroundOpacity ?? 12,
       },
       contact_info: contactInfo,
@@ -284,7 +304,7 @@ export class SettingsService {
       seo_defaults: {
         ...seoDefaults,
         ogImageUrl: seoDefaults.ogImageMediaId
-          ? (mediaUrlById.get(seoDefaults.ogImageMediaId) ?? null)
+          ? mediaUrl(seoDefaults.ogImageMediaId)
           : null,
       },
       donation_info: {
@@ -295,9 +315,20 @@ export class SettingsService {
         ...announcementBanner,
         backgroundImageMediaId:
           announcementBanner.backgroundImageMediaId ?? null,
+        backgroundImageOpacity:
+          typeof announcementBanner.backgroundImageOpacity === 'number' &&
+          Number.isFinite(announcementBanner.backgroundImageOpacity)
+            ? Math.min(
+                60,
+                Math.max(0, announcementBanner.backgroundImageOpacity),
+              )
+            : 25,
         backgroundImageUrl: announcementBanner.backgroundImageMediaId
-          ? (mediaUrlById.get(announcementBanner.backgroundImageMediaId) ?? null)
+          ? mediaUrl(announcementBanner.backgroundImageMediaId)
           : null,
+        backgroundImageFocus: mediaFocus(
+          announcementBanner.backgroundImageMediaId,
+        ),
       },
       site_availability: {
         maintenanceMode: Boolean(siteAvailability.maintenanceMode),
@@ -482,25 +513,25 @@ export class SettingsService {
     const candidateIds =
       key === 'donation_info'
         ? (() => {
-          const bank = isPlainRecord(valueJson.bankDetails)
-            ? valueJson.bankDetails
-            : null;
-          const qrId = bank?.upiQrMediaId;
-          return typeof qrId === 'string' && qrId.length > 0 ? [qrId] : [];
-        })()
+            const bank = isPlainRecord(valueJson.bankDetails)
+              ? valueJson.bankDetails
+              : null;
+            const qrId = bank?.upiQrMediaId;
+            return typeof qrId === 'string' && qrId.length > 0 ? [qrId] : [];
+          })()
         : [
-          'logoMediaId',
-          'faviconMediaId',
-          'authoritySignatureMediaId',
-          'ogImageMediaId',
-          'backgroundImageMediaId',
-          'backgroundImageDesktopMediaId',
-          'backgroundImageMobileMediaId',
-        ]
-          .map((field) => valueJson[field])
-          .filter(
-            (id): id is string => typeof id === 'string' && id.length > 0,
-          );
+            'logoMediaId',
+            'faviconMediaId',
+            'authoritySignatureMediaId',
+            'ogImageMediaId',
+            'backgroundImageMediaId',
+            'backgroundImageDesktopMediaId',
+            'backgroundImageMobileMediaId',
+          ]
+            .map((field) => valueJson[field])
+            .filter(
+              (id): id is string => typeof id === 'string' && id.length > 0,
+            );
 
     if (candidateIds.length === 0) {
       return;
@@ -548,15 +579,15 @@ export class SettingsService {
             `Selected ${options.label} (${String(asset.width)}×${String(asset.height)}px) must use landscape orientation.`,
           );
         }
-        if (
-          options.orientation === 'portrait' &&
-          asset.height <= asset.width
-        ) {
+        if (options.orientation === 'portrait' && asset.height <= asset.width) {
           throw new BadRequestException(
             `Selected ${options.label} (${String(asset.width)}×${String(asset.height)}px) must use portrait orientation.`,
           );
         }
-        if (asset.width < options.minWidth || asset.height < options.minHeight) {
+        if (
+          asset.width < options.minWidth ||
+          asset.height < options.minHeight
+        ) {
           throw new BadRequestException(
             `Selected ${options.label} resolution (${String(asset.width)}×${String(asset.height)}px) is too low for a full-viewport website background. Upload an image of at least ${String(options.minWidth)}×${String(options.minHeight)}px (recommended ${options.recommended}).`,
           );

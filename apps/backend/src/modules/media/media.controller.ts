@@ -119,7 +119,10 @@ export class MediaController {
 
   @Patch(':id')
   @RequirePermissions('media:upload')
-  @ApiOperation({ summary: 'Update media asset alt text, category, or consent flag' })
+  @ApiOperation({
+    summary:
+      'Update media asset metadata, consent, or the image focus crop',
+  })
   @ApiBody({ type: UpdateMediaSwaggerDto })
   @ApiResponse({ status: 200, description: 'Media metadata updated' })
   @ApiResponse({ status: 404, description: 'Media asset not found' })

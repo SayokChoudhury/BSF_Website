@@ -30,12 +30,18 @@ export type MediaAssetAvgAggregateOutputType = {
   sizeBytes: number | null
   width: number | null
   height: number | null
+  focusX: number | null
+  focusY: number | null
+  zoom: number | null
 }
 
 export type MediaAssetSumAggregateOutputType = {
   sizeBytes: number | null
   width: number | null
   height: number | null
+  focusX: number | null
+  focusY: number | null
+  zoom: number | null
 }
 
 export type MediaAssetMinAggregateOutputType = {
@@ -47,6 +53,9 @@ export type MediaAssetMinAggregateOutputType = {
   sizeBytes: number | null
   width: number | null
   height: number | null
+  focusX: number | null
+  focusY: number | null
+  zoom: number | null
   altText: string | null
   category: string | null
   consentVerified: boolean | null
@@ -65,6 +74,9 @@ export type MediaAssetMaxAggregateOutputType = {
   sizeBytes: number | null
   width: number | null
   height: number | null
+  focusX: number | null
+  focusY: number | null
+  zoom: number | null
   altText: string | null
   category: string | null
   consentVerified: boolean | null
@@ -83,6 +95,9 @@ export type MediaAssetCountAggregateOutputType = {
   sizeBytes: number
   width: number
   height: number
+  focusX: number
+  focusY: number
+  zoom: number
   altText: number
   category: number
   consentVerified: number
@@ -98,12 +113,18 @@ export type MediaAssetAvgAggregateInputType = {
   sizeBytes?: true
   width?: true
   height?: true
+  focusX?: true
+  focusY?: true
+  zoom?: true
 }
 
 export type MediaAssetSumAggregateInputType = {
   sizeBytes?: true
   width?: true
   height?: true
+  focusX?: true
+  focusY?: true
+  zoom?: true
 }
 
 export type MediaAssetMinAggregateInputType = {
@@ -115,6 +136,9 @@ export type MediaAssetMinAggregateInputType = {
   sizeBytes?: true
   width?: true
   height?: true
+  focusX?: true
+  focusY?: true
+  zoom?: true
   altText?: true
   category?: true
   consentVerified?: true
@@ -133,6 +157,9 @@ export type MediaAssetMaxAggregateInputType = {
   sizeBytes?: true
   width?: true
   height?: true
+  focusX?: true
+  focusY?: true
+  zoom?: true
   altText?: true
   category?: true
   consentVerified?: true
@@ -151,6 +178,9 @@ export type MediaAssetCountAggregateInputType = {
   sizeBytes?: true
   width?: true
   height?: true
+  focusX?: true
+  focusY?: true
+  zoom?: true
   altText?: true
   category?: true
   consentVerified?: true
@@ -256,6 +286,9 @@ export type MediaAssetGroupByOutputType = {
   sizeBytes: number
   width: number | null
   height: number | null
+  focusX: number
+  focusY: number
+  zoom: number
   altText: string
   category: string
   consentVerified: boolean
@@ -297,6 +330,9 @@ export type MediaAssetWhereInput = {
   sizeBytes?: Prisma.IntFilter<"MediaAsset"> | number
   width?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
   height?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
+  focusX?: Prisma.IntFilter<"MediaAsset"> | number
+  focusY?: Prisma.IntFilter<"MediaAsset"> | number
+  zoom?: Prisma.FloatFilter<"MediaAsset"> | number
   altText?: Prisma.StringFilter<"MediaAsset"> | string
   category?: Prisma.StringFilter<"MediaAsset"> | string
   consentVerified?: Prisma.BoolFilter<"MediaAsset"> | boolean
@@ -321,6 +357,9 @@ export type MediaAssetOrderByWithRelationInput = {
   sizeBytes?: Prisma.SortOrder
   width?: Prisma.SortOrderInput | Prisma.SortOrder
   height?: Prisma.SortOrderInput | Prisma.SortOrder
+  focusX?: Prisma.SortOrder
+  focusY?: Prisma.SortOrder
+  zoom?: Prisma.SortOrder
   altText?: Prisma.SortOrder
   category?: Prisma.SortOrder
   consentVerified?: Prisma.SortOrder
@@ -348,6 +387,9 @@ export type MediaAssetWhereUniqueInput = Prisma.AtLeast<{
   sizeBytes?: Prisma.IntFilter<"MediaAsset"> | number
   width?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
   height?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
+  focusX?: Prisma.IntFilter<"MediaAsset"> | number
+  focusY?: Prisma.IntFilter<"MediaAsset"> | number
+  zoom?: Prisma.FloatFilter<"MediaAsset"> | number
   altText?: Prisma.StringFilter<"MediaAsset"> | string
   category?: Prisma.StringFilter<"MediaAsset"> | string
   consentVerified?: Prisma.BoolFilter<"MediaAsset"> | boolean
@@ -372,6 +414,9 @@ export type MediaAssetOrderByWithAggregationInput = {
   sizeBytes?: Prisma.SortOrder
   width?: Prisma.SortOrderInput | Prisma.SortOrder
   height?: Prisma.SortOrderInput | Prisma.SortOrder
+  focusX?: Prisma.SortOrder
+  focusY?: Prisma.SortOrder
+  zoom?: Prisma.SortOrder
   altText?: Prisma.SortOrder
   category?: Prisma.SortOrder
   consentVerified?: Prisma.SortOrder
@@ -398,6 +443,9 @@ export type MediaAssetScalarWhereWithAggregatesInput = {
   sizeBytes?: Prisma.IntWithAggregatesFilter<"MediaAsset"> | number
   width?: Prisma.IntNullableWithAggregatesFilter<"MediaAsset"> | number | null
   height?: Prisma.IntNullableWithAggregatesFilter<"MediaAsset"> | number | null
+  focusX?: Prisma.IntWithAggregatesFilter<"MediaAsset"> | number
+  focusY?: Prisma.IntWithAggregatesFilter<"MediaAsset"> | number
+  zoom?: Prisma.FloatWithAggregatesFilter<"MediaAsset"> | number
   altText?: Prisma.StringWithAggregatesFilter<"MediaAsset"> | string
   category?: Prisma.StringWithAggregatesFilter<"MediaAsset"> | string
   consentVerified?: Prisma.BoolWithAggregatesFilter<"MediaAsset"> | boolean
@@ -416,6 +464,9 @@ export type MediaAssetCreateInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -439,6 +490,9 @@ export type MediaAssetUncheckedCreateInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -462,6 +516,9 @@ export type MediaAssetUpdateInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -485,6 +542,9 @@ export type MediaAssetUncheckedUpdateInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -508,6 +568,9 @@ export type MediaAssetCreateManyInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -526,6 +589,9 @@ export type MediaAssetUpdateManyMutationInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -543,6 +609,9 @@ export type MediaAssetUncheckedUpdateManyInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -571,6 +640,9 @@ export type MediaAssetCountOrderByAggregateInput = {
   sizeBytes?: Prisma.SortOrder
   width?: Prisma.SortOrder
   height?: Prisma.SortOrder
+  focusX?: Prisma.SortOrder
+  focusY?: Prisma.SortOrder
+  zoom?: Prisma.SortOrder
   altText?: Prisma.SortOrder
   category?: Prisma.SortOrder
   consentVerified?: Prisma.SortOrder
@@ -584,6 +656,9 @@ export type MediaAssetAvgOrderByAggregateInput = {
   sizeBytes?: Prisma.SortOrder
   width?: Prisma.SortOrder
   height?: Prisma.SortOrder
+  focusX?: Prisma.SortOrder
+  focusY?: Prisma.SortOrder
+  zoom?: Prisma.SortOrder
 }
 
 export type MediaAssetMaxOrderByAggregateInput = {
@@ -595,6 +670,9 @@ export type MediaAssetMaxOrderByAggregateInput = {
   sizeBytes?: Prisma.SortOrder
   width?: Prisma.SortOrder
   height?: Prisma.SortOrder
+  focusX?: Prisma.SortOrder
+  focusY?: Prisma.SortOrder
+  zoom?: Prisma.SortOrder
   altText?: Prisma.SortOrder
   category?: Prisma.SortOrder
   consentVerified?: Prisma.SortOrder
@@ -613,6 +691,9 @@ export type MediaAssetMinOrderByAggregateInput = {
   sizeBytes?: Prisma.SortOrder
   width?: Prisma.SortOrder
   height?: Prisma.SortOrder
+  focusX?: Prisma.SortOrder
+  focusY?: Prisma.SortOrder
+  zoom?: Prisma.SortOrder
   altText?: Prisma.SortOrder
   category?: Prisma.SortOrder
   consentVerified?: Prisma.SortOrder
@@ -626,6 +707,9 @@ export type MediaAssetSumOrderByAggregateInput = {
   sizeBytes?: Prisma.SortOrder
   width?: Prisma.SortOrder
   height?: Prisma.SortOrder
+  focusX?: Prisma.SortOrder
+  focusY?: Prisma.SortOrder
+  zoom?: Prisma.SortOrder
 }
 
 export type MediaAssetNullableScalarRelationFilter = {
@@ -677,6 +761,14 @@ export type MediaAssetUncheckedUpdateManyWithoutUploadedByNestedInput = {
 
 export type NullableIntFieldUpdateOperationsInput = {
   set?: number | null
+  increment?: number
+  decrement?: number
+  multiply?: number
+  divide?: number
+}
+
+export type FloatFieldUpdateOperationsInput = {
+  set?: number
   increment?: number
   decrement?: number
   multiply?: number
@@ -772,6 +864,9 @@ export type MediaAssetCreateWithoutUploadedByInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -794,6 +889,9 @@ export type MediaAssetUncheckedCreateWithoutUploadedByInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -845,6 +943,9 @@ export type MediaAssetScalarWhereInput = {
   sizeBytes?: Prisma.IntFilter<"MediaAsset"> | number
   width?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
   height?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
+  focusX?: Prisma.IntFilter<"MediaAsset"> | number
+  focusY?: Prisma.IntFilter<"MediaAsset"> | number
+  zoom?: Prisma.FloatFilter<"MediaAsset"> | number
   altText?: Prisma.StringFilter<"MediaAsset"> | string
   category?: Prisma.StringFilter<"MediaAsset"> | string
   consentVerified?: Prisma.BoolFilter<"MediaAsset"> | boolean
@@ -863,6 +964,9 @@ export type MediaAssetCreateWithoutServiceCoversInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -885,6 +989,9 @@ export type MediaAssetUncheckedCreateWithoutServiceCoversInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -923,6 +1030,9 @@ export type MediaAssetUpdateWithoutServiceCoversInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -945,6 +1055,9 @@ export type MediaAssetUncheckedUpdateWithoutServiceCoversInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -967,6 +1080,9 @@ export type MediaAssetCreateWithoutStaffPhotosInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -989,6 +1105,9 @@ export type MediaAssetUncheckedCreateWithoutStaffPhotosInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1027,6 +1146,9 @@ export type MediaAssetUpdateWithoutStaffPhotosInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1049,6 +1171,9 @@ export type MediaAssetUncheckedUpdateWithoutStaffPhotosInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1071,6 +1196,9 @@ export type MediaAssetCreateWithoutGalleryItemsInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1093,6 +1221,9 @@ export type MediaAssetUncheckedCreateWithoutGalleryItemsInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1131,6 +1262,9 @@ export type MediaAssetUpdateWithoutGalleryItemsInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1153,6 +1287,9 @@ export type MediaAssetUncheckedUpdateWithoutGalleryItemsInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1175,6 +1312,9 @@ export type MediaAssetCreateWithoutAnnouncementCoversInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1197,6 +1337,9 @@ export type MediaAssetUncheckedCreateWithoutAnnouncementCoversInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1235,6 +1378,9 @@ export type MediaAssetUpdateWithoutAnnouncementCoversInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1257,6 +1403,9 @@ export type MediaAssetUncheckedUpdateWithoutAnnouncementCoversInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1279,6 +1428,9 @@ export type MediaAssetCreateWithoutBlogCoversInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1301,6 +1453,9 @@ export type MediaAssetUncheckedCreateWithoutBlogCoversInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1339,6 +1494,9 @@ export type MediaAssetUpdateWithoutBlogCoversInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1361,6 +1519,9 @@ export type MediaAssetUncheckedUpdateWithoutBlogCoversInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1383,6 +1544,9 @@ export type MediaAssetCreateManyUploadedByInput = {
   sizeBytes: number
   width?: number | null
   height?: number | null
+  focusX?: number
+  focusY?: number
+  zoom?: number
   altText: string
   category: string
   consentVerified?: boolean
@@ -1400,6 +1564,9 @@ export type MediaAssetUpdateWithoutUploadedByInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1422,6 +1589,9 @@ export type MediaAssetUncheckedUpdateWithoutUploadedByInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1444,6 +1614,9 @@ export type MediaAssetUncheckedUpdateManyWithoutUploadedByInput = {
   sizeBytes?: Prisma.IntFieldUpdateOperationsInput | number
   width?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   height?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  focusX?: Prisma.IntFieldUpdateOperationsInput | number
+  focusY?: Prisma.IntFieldUpdateOperationsInput | number
+  zoom?: Prisma.FloatFieldUpdateOperationsInput | number
   altText?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   consentVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1528,6 +1701,9 @@ export type MediaAssetSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   sizeBytes?: boolean
   width?: boolean
   height?: boolean
+  focusX?: boolean
+  focusY?: boolean
+  zoom?: boolean
   altText?: boolean
   category?: boolean
   consentVerified?: boolean
@@ -1553,6 +1729,9 @@ export type MediaAssetSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   sizeBytes?: boolean
   width?: boolean
   height?: boolean
+  focusX?: boolean
+  focusY?: boolean
+  zoom?: boolean
   altText?: boolean
   category?: boolean
   consentVerified?: boolean
@@ -1572,6 +1751,9 @@ export type MediaAssetSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   sizeBytes?: boolean
   width?: boolean
   height?: boolean
+  focusX?: boolean
+  focusY?: boolean
+  zoom?: boolean
   altText?: boolean
   category?: boolean
   consentVerified?: boolean
@@ -1591,6 +1773,9 @@ export type MediaAssetSelectScalar = {
   sizeBytes?: boolean
   width?: boolean
   height?: boolean
+  focusX?: boolean
+  focusY?: boolean
+  zoom?: boolean
   altText?: boolean
   category?: boolean
   consentVerified?: boolean
@@ -1600,7 +1785,7 @@ export type MediaAssetSelectScalar = {
   deletedAt?: boolean
 }
 
-export type MediaAssetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "storageKey" | "publicUrl" | "originalFilename" | "mimeType" | "sizeBytes" | "width" | "height" | "altText" | "category" | "consentVerified" | "uploadedById" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["mediaAsset"]>
+export type MediaAssetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "storageKey" | "publicUrl" | "originalFilename" | "mimeType" | "sizeBytes" | "width" | "height" | "focusX" | "focusY" | "zoom" | "altText" | "category" | "consentVerified" | "uploadedById" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["mediaAsset"]>
 export type MediaAssetInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   uploadedBy?: boolean | Prisma.MediaAsset$uploadedByArgs<ExtArgs>
   serviceCovers?: boolean | Prisma.MediaAsset$serviceCoversArgs<ExtArgs>
@@ -1636,6 +1821,9 @@ export type $MediaAssetPayload<ExtArgs extends runtime.Types.Extensions.Internal
     sizeBytes: number
     width: number | null
     height: number | null
+    focusX: number
+    focusY: number
+    zoom: number
     altText: string
     category: string
     consentVerified: boolean
@@ -2080,6 +2268,9 @@ export interface MediaAssetFieldRefs {
   readonly sizeBytes: Prisma.FieldRef<"MediaAsset", 'Int'>
   readonly width: Prisma.FieldRef<"MediaAsset", 'Int'>
   readonly height: Prisma.FieldRef<"MediaAsset", 'Int'>
+  readonly focusX: Prisma.FieldRef<"MediaAsset", 'Int'>
+  readonly focusY: Prisma.FieldRef<"MediaAsset", 'Int'>
+  readonly zoom: Prisma.FieldRef<"MediaAsset", 'Float'>
   readonly altText: Prisma.FieldRef<"MediaAsset", 'String'>
   readonly category: Prisma.FieldRef<"MediaAsset", 'String'>
   readonly consentVerified: Prisma.FieldRef<"MediaAsset", 'Boolean'>

@@ -73,6 +73,7 @@ export interface AnnouncementBannerSetting {
   ctaLabel: string | null;
   ctaUrl: string | null;
   backgroundImageMediaId?: string | null;
+  backgroundImageOpacity?: number;
 }
 
 export interface SiteAvailabilitySetting {

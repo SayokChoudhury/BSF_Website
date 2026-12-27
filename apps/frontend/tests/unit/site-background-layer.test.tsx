@@ -119,6 +119,27 @@ describe("SiteBackgroundLayer", () => {
     expect(img.style.getPropertyValue("--site-bg-opacity-mobile")).toBe("0.6");
   });
 
+  it("applies separate saved crop positions and zoom for desktop and mobile backgrounds", () => {
+    const { container } = render(
+      <SiteBackgroundLayer
+        desktopImageUrl={DESKTOP_URL}
+        mobileImageUrl={MOBILE_URL}
+        desktopFocus={{ focusX: 51, focusY: 28, zoom: 1.4 }}
+        mobileFocus={{ focusX: 44, focusY: 16, zoom: 1.8 }}
+      />,
+    );
+
+    const img = container.querySelector("picture img") as HTMLImageElement;
+    expect(img.style.getPropertyValue("--site-bg-position-desktop")).toBe(
+      "51% 28%",
+    );
+    expect(img.style.getPropertyValue("--site-bg-position-mobile")).toBe(
+      "44% 16%",
+    );
+    expect(img.style.getPropertyValue("--site-bg-zoom-desktop")).toBe("1.4");
+    expect(img.style.getPropertyValue("--site-bg-zoom-mobile")).toBe("1.8");
+  });
+
   it("omits <source> when mobile falls back to desktop and falls back per-URL on error", () => {
     const { container } = render(
       <SiteBackgroundLayer

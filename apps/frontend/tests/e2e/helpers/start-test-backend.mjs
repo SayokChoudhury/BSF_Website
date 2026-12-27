@@ -21,6 +21,7 @@ if (process.env.TEST_DATABASE_URL) {
 }
 
 process.env.NODE_ENV = process.env.E2E_BACKEND_NODE_ENV || "development";
+process.env.E2E_TEST_MODE = "true";
 process.env.PORT = "4000";
 
 const child = spawn(process.execPath, ["dist/main.js"], {

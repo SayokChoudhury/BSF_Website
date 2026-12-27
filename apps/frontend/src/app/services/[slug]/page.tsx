@@ -17,6 +17,7 @@ import {
   getCachedServices,
 } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
+import { mediaFocusStyle } from "@/lib/media-focus";
 import { buildPageMetadata } from "@/lib/seo";
 
 interface ServiceDetailPageProps {
@@ -146,6 +147,7 @@ async function ServiceDetailContent({
                   priority
                   sizes="(max-width: 1024px) 100vw, 760px"
                   className="object-cover"
+                  style={mediaFocusStyle(service.coverMedia)}
                 />
               </div>
             ) : null}

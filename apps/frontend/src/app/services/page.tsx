@@ -6,6 +6,7 @@ import { ArrowRight, BriefcaseMedical, ShieldCheck } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import { deferPrerenderOnOffline, getCachedServices } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
+import { mediaFocusStyle } from "@/lib/media-focus";
 import { buildPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -131,6 +132,7 @@ async function ServicesListContent({
                     fill
                     sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                     className="object-cover"
+                    style={mediaFocusStyle(service.coverMedia)}
                   />
                 </div>
               ) : null}

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { AnnouncementBanner } from "@/components/layout/AnnouncementBanner";
 
 describe("AnnouncementBanner", () => {
-  it("renders banner text and CTA cleanly without an announcement thumbnail", () => {
+  it("renders banner text and CTA over the branded background without an image", () => {
     render(
       <AnnouncementBanner
         banner={{
@@ -24,11 +24,12 @@ describe("AnnouncementBanner", () => {
       "/announcements",
     );
     expect(
-      screen.queryByAltText("Announcement notice thumbnail"),
+      screen.queryByTestId("announcement-banner-background"),
     ).not.toBeInTheDocument();
+    expect(screen.getByRole("region")).toHaveClass("md:min-h-[144px]");
   });
 
-  it("renders a crisp right-aligned object-cover thumbnail and falls back cleanly on image load error", () => {
+  it("renders a translucent cover background and falls back cleanly on image load error", () => {
     render(
       <AnnouncementBanner
         banner={{
@@ -38,6 +39,8 @@ describe("AnnouncementBanner", () => {
           ctaUrl: null,
           backgroundImageMediaId: "11111111-1111-4111-8111-111111111111",
           backgroundImageUrl: "https://cdn.example/banner.webp",
+          backgroundImageOpacity: 30,
+          backgroundImageFocus: { focusX: 46, focusY: 19, zoom: 1.6 },
         }}
       />,
     );
@@ -45,15 +48,23 @@ describe("AnnouncementBanner", () => {
     expect(
       screen.getByText("Admissions Desk Open 9 AM - 6 PM"),
     ).toBeInTheDocument();
-    const thumbnail = screen.getByAltText("Announcement notice thumbnail");
-    expect(thumbnail).toBeInTheDocument();
-    expect(thumbnail).toHaveAttribute("src", "https://cdn.example/banner.webp");
-    expect(thumbnail).toHaveClass("object-cover");
-    expect(thumbnail).not.toHaveClass("opacity-25");
+    const background = screen.getByTestId("announcement-banner-background");
+    expect(background).toBeInTheDocument();
+    expect(background).toHaveAttribute(
+      "src",
+      "https://cdn.example/banner.webp",
+    );
+    expect(background).toHaveClass("object-cover");
+    expect(background).toHaveAttribute("alt", "");
+    expect(background).toHaveStyle({ opacity: "0.3" });
+    expect(background).toHaveStyle({
+      objectPosition: "46% 19%",
+      scale: "1.6",
+    });
 
-    fireEvent.error(thumbnail);
+    fireEvent.error(background);
     expect(
-      screen.queryByAltText("Announcement notice thumbnail"),
+      screen.queryByTestId("announcement-banner-background"),
     ).not.toBeInTheDocument();
   });
 });

@@ -26,6 +26,9 @@ const SERVICE_INCLUDE = {
       altText: true,
       width: true,
       height: true,
+      focusX: true,
+      focusY: true,
+      zoom: true,
       deletedAt: true,
     },
   },
@@ -44,6 +47,9 @@ function mapService(row: ServiceWithMedia): ServiceView {
           altText: row.coverMedia.altText,
           width: row.coverMedia.width,
           height: row.coverMedia.height,
+          focusX: row.coverMedia.focusX ?? 50,
+          focusY: row.coverMedia.focusY ?? 50,
+          zoom: row.coverMedia.zoom ?? 1,
         }
       : null;
 

@@ -389,6 +389,9 @@ export function AnnouncementsAdminPage() {
         altText: asset.altText,
         width: asset.width,
         height: asset.height,
+        focusX: asset.focusX,
+        focusY: asset.focusY,
+        zoom: asset.zoom,
       },
     }));
     setPickerOpen(false);

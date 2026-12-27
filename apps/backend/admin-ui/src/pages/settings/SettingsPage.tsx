@@ -137,9 +137,7 @@ const EMPTY_BANK_DETAILS: DonationBankDetails = {
 function formatApiError(err: unknown, fallback: string): string {
   if (err instanceof ApiClientError) {
     if (err.details && err.details.length > 0) {
-      return `${err.message} (${err.details
-        .map((d) => `${d.field}: ${d.message}`)
-        .join('; ')})`;
+      return `${err.message} (${err.details.map((d) => `${d.field}: ${d.message}`).join('; ')})`;
     }
     return err.message;
   }
@@ -253,6 +251,7 @@ export function SettingsPage() {
       ctaLabel: null,
       ctaUrl: null,
       backgroundImageMediaId: null,
+      backgroundImageOpacity: 25,
     });
   const [siteAvailability, setSiteAvailability] =
     React.useState<SiteAvailabilitySetting>({
@@ -313,22 +312,22 @@ export function SettingsPage() {
         ),
         faviconMediaId: asNullableString(
           rawSite?.faviconMediaId ??
-          publicSettings.site_identity.faviconMediaId,
+            publicSettings.site_identity.faviconMediaId,
         ),
         authorityName: asNullableString(
           rawSite?.authorityName ?? publicSettings.site_identity.authorityName,
         ),
         authorityDesignation: asNullableString(
           rawSite?.authorityDesignation ??
-          publicSettings.site_identity.authorityDesignation,
+            publicSettings.site_identity.authorityDesignation,
         ),
         authoritySignatureMediaId: asNullableString(
           rawSite?.authoritySignatureMediaId ??
-          publicSettings.site_identity.authoritySignatureMediaId,
+            publicSettings.site_identity.authoritySignatureMediaId,
         ),
         backgroundImageMediaId: asNullableString(
           rawSite?.backgroundImageMediaId ??
-          publicSettings.site_identity.backgroundImageMediaId,
+            publicSettings.site_identity.backgroundImageMediaId,
         ),
         backgroundImageDesktopMediaId: asNullableString(
           rawSite?.backgroundImageDesktopMediaId,
@@ -338,7 +337,7 @@ export function SettingsPage() {
         ),
         backgroundOpacity: asNumber(
           rawSite?.backgroundOpacity ??
-          publicSettings.site_identity.backgroundOpacity,
+            publicSettings.site_identity.backgroundOpacity,
           12,
         ),
       });
@@ -436,14 +435,14 @@ export function SettingsPage() {
       setBankDraft(
         rawBank
           ? {
-            accountName: rawBank.accountName ?? '',
-            accountNumber: rawBank.accountNumber ?? '',
-            ifscCode: rawBank.ifscCode ?? '',
-            bankName: rawBank.bankName ?? '',
-            branch: rawBank.branch ?? '',
-            upiId: rawBank.upiId ?? '',
-            upiQrMediaId: rawBank.upiQrMediaId ?? null,
-          }
+              accountName: rawBank.accountName ?? '',
+              accountNumber: rawBank.accountNumber ?? '',
+              ifscCode: rawBank.ifscCode ?? '',
+              bankName: rawBank.bankName ?? '',
+              branch: rawBank.branch ?? '',
+              upiId: rawBank.upiId ?? '',
+              upiQrMediaId: rawBank.upiQrMediaId ?? null,
+            }
           : EMPTY_BANK_DETAILS,
       );
 
@@ -453,7 +452,10 @@ export function SettingsPage() {
           rawBanner?.enabled,
           publicSettings.announcement_banner.enabled,
         ),
-        text: asString(rawBanner?.text, publicSettings.announcement_banner.text),
+        text: asString(
+          rawBanner?.text,
+          publicSettings.announcement_banner.text,
+        ),
         ctaLabel: asNullableString(
           rawBanner?.ctaLabel ?? publicSettings.announcement_banner.ctaLabel,
         ),
@@ -462,7 +464,17 @@ export function SettingsPage() {
         ),
         backgroundImageMediaId: asNullableString(
           rawBanner?.backgroundImageMediaId ??
-          publicSettings.announcement_banner.backgroundImageMediaId,
+            publicSettings.announcement_banner.backgroundImageMediaId,
+        ),
+        backgroundImageOpacity: Math.min(
+          60,
+          Math.max(
+            0,
+            asNumber(
+              rawBanner?.backgroundImageOpacity,
+              publicSettings.announcement_banner.backgroundImageOpacity ?? 25,
+            ),
+          ),
         ),
       });
 
@@ -481,10 +493,12 @@ export function SettingsPage() {
         message: asString(
           rawAvailability?.message,
           pubAvailability?.message ??
-          'We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.',
+            'We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.',
         ),
         expectedBack: asNullableString(
-          rawAvailability?.expectedBack ?? pubAvailability?.expectedBack ?? null,
+          rawAvailability?.expectedBack ??
+            pubAvailability?.expectedBack ??
+            null,
         ),
       });
       setSavedMaintenanceMode(resolvedMaintenance);
@@ -668,7 +682,9 @@ export function SettingsPage() {
             isVerifiedContactEntry(emailTrimmed) &&
             !isValidEmailAddress(emailTrimmed)
           ) {
-            setError('Enter a valid Official Email address (for example: contact@bolpurshantifoundation.org).');
+            setError(
+              'Enter a valid Official Email address (for example: contact@bolpurshantifoundation.org).',
+            );
             setSaving(false);
             return;
           }
@@ -711,18 +727,18 @@ export function SettingsPage() {
             bankDetailsAuthorized: donationInfo.bankDetailsAuthorized,
             bankDetails: donationInfo.bankDetailsAuthorized
               ? {
-                accountName: bankDraft.accountName.trim(),
-                accountNumber: bankDraft.accountNumber.trim(),
-                ifscCode: bankDraft.ifscCode.trim(),
-                bankName: bankDraft.bankName.trim(),
-                ...(bankDraft.branch?.trim()
-                  ? { branch: bankDraft.branch.trim() }
-                  : {}),
-                ...(bankDraft.upiId?.trim()
-                  ? { upiId: bankDraft.upiId.trim() }
-                  : {}),
-                upiQrMediaId: bankDraft.upiQrMediaId ?? null,
-              }
+                  accountName: bankDraft.accountName.trim(),
+                  accountNumber: bankDraft.accountNumber.trim(),
+                  ifscCode: bankDraft.ifscCode.trim(),
+                  bankName: bankDraft.bankName.trim(),
+                  ...(bankDraft.branch?.trim()
+                    ? { branch: bankDraft.branch.trim() }
+                    : {}),
+                  ...(bankDraft.upiId?.trim()
+                    ? { upiId: bankDraft.upiId.trim() }
+                    : {}),
+                  upiQrMediaId: bankDraft.upiQrMediaId ?? null,
+                }
               : null,
           };
           break;
@@ -735,6 +751,13 @@ export function SettingsPage() {
             ctaUrl: announcementBanner.ctaUrl?.trim() || null,
             backgroundImageMediaId:
               announcementBanner.backgroundImageMediaId ?? null,
+            backgroundImageOpacity: Math.min(
+              60,
+              Math.max(
+                0,
+                Number(announcementBanner.backgroundImageOpacity ?? 25),
+              ),
+            ),
           };
           break;
         }
@@ -971,11 +994,11 @@ export function SettingsPage() {
                         Responsive Website Background Images
                       </p>
                       <p className="text-xs text-[#4A5D5B]">
-                        Upload separate background images for desktop and mobile.
-                        Desktop views (&ge; 768px) use the landscape image; mobile
-                        views (&le; 767px) use the portrait image (falling back to
-                        the desktop image if unset). Leave both empty to display
-                        the built-in sanctuary background.
+                        Upload separate background images for desktop and
+                        mobile. Desktop views (&ge; 768px) use the landscape
+                        image; mobile views (&le; 767px) use the portrait image
+                        (falling back to the desktop image if unset). Leave both
+                        empty to display the built-in sanctuary background.
                       </p>
                     </div>
                     <div className="grid gap-4 lg:grid-cols-2">
@@ -999,10 +1022,10 @@ export function SettingsPage() {
                           }
                         />
                         {siteBgMeta.desktop.width &&
-                          siteBgMeta.desktop.height &&
-                          (siteBgMeta.desktop.width <=
-                            siteBgMeta.desktop.height ||
-                            siteBgMeta.desktop.width < 1280) ? (
+                        siteBgMeta.desktop.height &&
+                        (siteBgMeta.desktop.width <=
+                          siteBgMeta.desktop.height ||
+                          siteBgMeta.desktop.width < 1280) ? (
                           <Alert variant="warning">
                             Selected desktop image is {siteBgMeta.desktop.width}
                             &times;{siteBgMeta.desktop.height}px. A landscape
@@ -1028,10 +1051,9 @@ export function SettingsPage() {
                           }
                         />
                         {siteBgMeta.mobile.width &&
-                          siteBgMeta.mobile.height &&
-                          (siteBgMeta.mobile.height <=
-                            siteBgMeta.mobile.width ||
-                            siteBgMeta.mobile.height < 1280) ? (
+                        siteBgMeta.mobile.height &&
+                        (siteBgMeta.mobile.height <= siteBgMeta.mobile.width ||
+                          siteBgMeta.mobile.height < 1280) ? (
                           <Alert variant="warning">
                             Selected mobile image is {siteBgMeta.mobile.width}
                             &times;{siteBgMeta.mobile.height}px. A portrait
@@ -1098,7 +1120,7 @@ export function SettingsPage() {
                         </div>
                         <div className="relative mx-auto aspect-[9/16] w-full max-w-[110px] overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9]">
                           {mediaPreviewUrls.siteBackgroundMobileMediaId ||
-                            mediaPreviewUrls.siteBackgroundDesktopMediaId ? (
+                          mediaPreviewUrls.siteBackgroundDesktopMediaId ? (
                             <img
                               src={
                                 mediaPreviewUrls.siteBackgroundMobileMediaId ??
@@ -1172,7 +1194,9 @@ export function SettingsPage() {
                       helperText="Upload or pick a clean signature image (PNG/WebP/JPEG) from Media Library."
                       mediaId={siteIdentity.authoritySignatureMediaId ?? null}
                       previewUrl={mediaPreviewUrls.authoritySignatureMediaId}
-                      onPick={() => setPickerTarget('authoritySignatureMediaId')}
+                      onPick={() =>
+                        setPickerTarget('authoritySignatureMediaId')
+                      }
                       onClear={() =>
                         handleClearMedia('authoritySignatureMediaId')
                       }
@@ -1189,8 +1213,8 @@ export function SettingsPage() {
                       and location details saved here populate the Site Header,
                       Footer, Homepage Contact Summary tiles,{' '}
                       <code>/contact</code>, and <code>/enquire</code>. Entries
-                      starting with <code>[PLACEHOLDER</code> stay hidden on
-                      the public website until replaced.
+                      starting with <code>[PLACEHOLDER</code> stay hidden on the
+                      public website until replaced.
                     </span>
                   </Alert>
 
@@ -1201,7 +1225,7 @@ export function SettingsPage() {
                     <Badge
                       variant={
                         isVerifiedContactEntry(contactInfo.address) &&
-                          isVerifiedContactEntry(contactInfo.city)
+                        isVerifiedContactEntry(contactInfo.city)
                           ? 'success'
                           : 'warning'
                       }
@@ -1213,7 +1237,9 @@ export function SettingsPage() {
                     </Badge>
                     <Badge
                       variant={
-                        contactInfo.phones.some((p) => isVerifiedContactEntry(p))
+                        contactInfo.phones.some((p) =>
+                          isVerifiedContactEntry(p),
+                        )
                           ? 'success'
                           : 'warning'
                       }
@@ -1238,14 +1264,14 @@ export function SettingsPage() {
                     <Badge
                       variant={
                         isVerifiedContactEntry(contactInfo.email) &&
-                          isValidEmailAddress(contactInfo.email)
+                        isValidEmailAddress(contactInfo.email)
                           ? 'success'
                           : 'warning'
                       }
                     >
                       Email:{' '}
                       {isVerifiedContactEntry(contactInfo.email) &&
-                        isValidEmailAddress(contactInfo.email)
+                      isValidEmailAddress(contactInfo.email)
                         ? 'Verified'
                         : 'Placeholder'}
                     </Badge>
@@ -1393,7 +1419,9 @@ export function SettingsPage() {
 
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="contact-whatsapp">WhatsApp Number *</Label>
+                      <Label htmlFor="contact-whatsapp">
+                        WhatsApp Number *
+                      </Label>
                       <Input
                         id="contact-whatsapp"
                         placeholder="+91 ..."
@@ -1845,12 +1873,42 @@ export function SettingsPage() {
 
                   <MediaSlotField
                     label="Banner Background Image (optional)"
-                    helperText="Displayed softly at mild transparency behind the announcement text across the public website. Text still displays cleanly when no image is chosen."
+                    helperText="The selected image fills the banner background. The opacity control below adjusts its visibility while the text stays readable."
                     mediaId={announcementBanner.backgroundImageMediaId ?? null}
                     previewUrl={mediaPreviewUrls.backgroundImageMediaId}
                     onPick={() => setPickerTarget('backgroundImageMediaId')}
                     onClear={() => handleClearMedia('backgroundImageMediaId')}
                   />
+
+                  <div className="space-y-2 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                    <div className="flex items-center justify-between gap-3 text-sm font-medium text-[#1A2423]">
+                      <Label htmlFor="announcement-image-opacity">
+                        Background Image Opacity
+                      </Label>
+                      <span className="font-mono text-[#1E5F5B] tabular-nums">
+                        {announcementBanner.backgroundImageOpacity ?? 25}%
+                      </span>
+                    </div>
+                    <input
+                      id="announcement-image-opacity"
+                      type="range"
+                      min={0}
+                      max={60}
+                      step={1}
+                      value={announcementBanner.backgroundImageOpacity ?? 25}
+                      onChange={(e) =>
+                        setAnnouncementBanner((prev) => ({
+                          ...prev,
+                          backgroundImageOpacity: Number(e.target.value),
+                        }))
+                      }
+                      className="h-2 w-full cursor-pointer accent-[#1E5F5B]"
+                    />
+                    <p className="text-xs leading-relaxed text-[#4A5D5B]">
+                      0% hides the image; higher values show more detail. The
+                      default is 25%.
+                    </p>
+                  </div>
                 </div>
               ) : null}
 
@@ -1890,13 +1948,11 @@ export function SettingsPage() {
                     <Button
                       type="button"
                       variant={
-                        siteAvailability.maintenanceMode
-                          ? 'default'
-                          : 'outline'
+                        siteAvailability.maintenanceMode ? 'default' : 'outline'
                       }
                       className={cn(
                         !siteAvailability.maintenanceMode &&
-                        'border-[#DC2626] text-[#991B1B] hover:bg-[#FEF2F2]',
+                          'border-[#DC2626] text-[#991B1B] hover:bg-[#FEF2F2]',
                       )}
                       onClick={() =>
                         setSiteAvailability((prev) => ({
@@ -1919,10 +1975,22 @@ export function SettingsPage() {
                       What stays unaffected when OFF (Maintenance Mode):
                     </p>
                     <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                      <li>Admin Portal (<code>/admin</code>) and all staff workflows</li>
-                      <li>Health endpoint (<code>/api/v1/health</code>) and <code>db-keepalive.yml</code></li>
-                      <li>Signed Admin Draft Preview (inspect updates before going live)</li>
-                      <li>All PostgreSQL data, media assets, PDF invoices, and backups</li>
+                      <li>
+                        Admin Portal (<code>/admin</code>) and all staff
+                        workflows
+                      </li>
+                      <li>
+                        Health endpoint (<code>/api/v1/health</code>) and{' '}
+                        <code>db-keepalive.yml</code>
+                      </li>
+                      <li>
+                        Signed Admin Draft Preview (inspect updates before going
+                        live)
+                      </li>
+                      <li>
+                        All PostgreSQL data, media assets, PDF invoices, and
+                        backups
+                      </li>
                     </ul>
                   </div>
 
@@ -2134,7 +2202,9 @@ function MediaSlotField({
           </span>
         </div>
       ) : (
-        <p className="mt-2.5 text-xs text-[#7A8C89]">No media asset selected.</p>
+        <p className="mt-2.5 text-xs text-[#7A8C89]">
+          No media asset selected.
+        </p>
       )}
     </div>
   );

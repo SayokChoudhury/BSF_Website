@@ -40,14 +40,11 @@ const safeHrefOrPathNullableSchema = z
   })
   .nullable();
 
-const nullableAuthorityNameSchema = z.preprocess(
-  (val) => {
-    if (typeof val !== 'string') return val === undefined ? undefined : null;
-    const trimmed = val.trim();
-    return trimmed.length === 0 ? null : trimmed;
-  },
-  z.string().max(160).nullable().optional(),
-);
+const nullableAuthorityNameSchema = z.preprocess((val) => {
+  if (typeof val !== 'string') return val === undefined ? undefined : null;
+  const trimmed = val.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}, z.string().max(160).nullable().optional());
 
 export const siteIdentitySchema = z.object({
   name: z.string().trim().min(1).max(160),
@@ -108,22 +105,15 @@ export const donationInfoSchema = z
     bankDetailsAuthorized: z.boolean(),
     bankDetails: bankDetailsSchema.nullable(),
   })
-  .refine(
-    (data) => data.bankDetailsAuthorized || data.bankDetails === null,
-    {
-      message:
-        'bankDetails must be null unless bankDetailsAuthorized is true.',
-      path: ['bankDetails'],
-    },
-  )
-  .refine(
-    (data) => !data.bankDetailsAuthorized || data.bankDetails !== null,
-    {
-      message:
-        'bankDetails are required when bankDetailsAuthorized is set to true.',
-      path: ['bankDetails'],
-    },
-  );
+  .refine((data) => data.bankDetailsAuthorized || data.bankDetails === null, {
+    message: 'bankDetails must be null unless bankDetailsAuthorized is true.',
+    path: ['bankDetails'],
+  })
+  .refine((data) => !data.bankDetailsAuthorized || data.bankDetails !== null, {
+    message:
+      'bankDetails are required when bankDetailsAuthorized is set to true.',
+    path: ['bankDetails'],
+  });
 
 export const announcementBannerSchema = z.object({
   enabled: z.boolean(),
@@ -131,16 +121,14 @@ export const announcementBannerSchema = z.object({
   ctaLabel: z.string().trim().min(1).max(80).nullable(),
   ctaUrl: safeHrefOrPathNullableSchema,
   backgroundImageMediaId: z.uuid().nullable().optional(),
+  backgroundImageOpacity: z.coerce.number().int().min(0).max(60).optional(),
 });
 
-const nullableShortTextSchema = z.preprocess(
-  (val) => {
-    if (typeof val !== 'string') return val === undefined ? undefined : null;
-    const trimmed = val.trim();
-    return trimmed.length === 0 ? null : trimmed;
-  },
-  z.string().max(160).nullable().optional(),
-);
+const nullableShortTextSchema = z.preprocess((val) => {
+  if (typeof val !== 'string') return val === undefined ? undefined : null;
+  const trimmed = val.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}, z.string().max(160).nullable().optional());
 
 export const siteAvailabilitySchema = z.object({
   maintenanceMode: z.boolean(),
@@ -191,10 +179,13 @@ export interface PublicSettingsPayload {
     authoritySignatureUrl?: string | null;
     backgroundImageMediaId?: string | null;
     backgroundImageUrl?: string | null;
+    backgroundImageFocus: PublicMediaFocusView;
     backgroundImageDesktopMediaId: string | null;
     backgroundImageDesktopUrl: string | null;
+    backgroundImageDesktopFocus: PublicMediaFocusView;
     backgroundImageMobileMediaId: string | null;
     backgroundImageMobileUrl: string | null;
+    backgroundImageMobileFocus: PublicMediaFocusView;
     backgroundOpacity?: number;
   };
   contact_info: ContactInfoSetting;
@@ -204,15 +195,22 @@ export interface PublicSettingsPayload {
   };
   donation_info: DonationInfoSetting & {
     bankDetails:
-    | (NonNullable<DonationInfoSetting['bankDetails']> & {
-      upiQrImageUrl?: string | null;
-    })
-    | null;
+      | (NonNullable<DonationInfoSetting['bankDetails']> & {
+          upiQrImageUrl?: string | null;
+        })
+      | null;
   };
   announcement_banner: AnnouncementBannerSetting & {
     backgroundImageUrl: string | null;
+    backgroundImageFocus: PublicMediaFocusView;
   };
   site_availability?: SiteAvailabilitySetting;
+}
+
+export interface PublicMediaFocusView {
+  focusX: number;
+  focusY: number;
+  zoom: number;
 }
 
 export class UpdateSettingSwaggerDto {

@@ -10,6 +10,9 @@ export const ACTIVE_MEDIA_REF_SELECT = {
   altText: true,
   width: true,
   height: true,
+  focusX: true,
+  focusY: true,
+  zoom: true,
   deletedAt: true,
 } as const;
 
@@ -19,6 +22,9 @@ export interface ActiveMediaRefView {
   altText: string;
   width: number | null;
   height: number | null;
+  focusX: number;
+  focusY: number;
+  zoom: number;
 }
 
 export function mapActiveMediaRef(
@@ -29,6 +35,9 @@ export function mapActiveMediaRef(
         altText: string;
         width: number | null;
         height: number | null;
+        focusX: number;
+        focusY: number;
+        zoom: number;
         deletedAt: Date | null;
       }
     | null
@@ -43,6 +52,9 @@ export function mapActiveMediaRef(
     altText: media.altText,
     width: media.width,
     height: media.height,
+    focusX: media.focusX ?? 50,
+    focusY: media.focusY ?? 50,
+    zoom: media.zoom ?? 1,
   };
 }
 

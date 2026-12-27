@@ -66,12 +66,16 @@ export const updateMediaBodySchema = z
       .max(60, 'category must not exceed 60 characters.')
       .optional(),
     consentVerified: z.boolean().optional(),
+    focusX: z.number().int().min(0).max(100).optional(),
+    focusY: z.number().int().min(0).max(100).optional(),
+    zoom: z.number().min(1).max(3).optional(),
   })
   .refine(
     (data) =>
       data.altText !== undefined ||
       data.category !== undefined ||
-      data.consentVerified !== undefined,
+      data.consentVerified !== undefined ||
+      data.focusX !== undefined || data.focusY !== undefined || data.zoom !== undefined,
     { message: 'Provide at least one field to update.' },
   );
 
@@ -88,6 +92,9 @@ export interface MediaAssetView {
   sizeBytes: number;
   width: number | null;
   height: number | null;
+  focusX: number;
+  focusY: number;
+  zoom: number;
   altText: string;
   category: string;
   consentVerified: boolean;
@@ -105,4 +112,13 @@ export class UpdateMediaSwaggerDto {
 
   @ApiPropertyOptional({ example: true })
   consentVerified?: boolean;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 100, example: 50 })
+  focusX?: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 100, example: 50 })
+  focusY?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 3, example: 1.2 })
+  zoom?: number;
 }

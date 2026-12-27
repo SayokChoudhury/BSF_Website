@@ -76,6 +76,15 @@ async function LayoutShell({ children }: { children: React.ReactNode }) {
           settings.site_identity.backgroundImageUrl
         }
         mobileImageUrl={settings.site_identity.backgroundImageMobileUrl}
+        desktopFocus={
+          settings.site_identity.backgroundImageDesktopFocus ??
+          settings.site_identity.backgroundImageFocus
+        }
+        mobileFocus={
+          settings.site_identity.backgroundImageMobileFocus ??
+          settings.site_identity.backgroundImageDesktopFocus ??
+          settings.site_identity.backgroundImageFocus
+        }
         opacityPercent={settings.site_identity.backgroundOpacity}
       />
       <DraftPreviewBanner />
