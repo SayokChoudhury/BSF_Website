@@ -146,9 +146,9 @@ export class StatementJobProcessor {
     let cleanupPdf: (() => Promise<void>) | null = null;
     const heartbeat = job.workerId
       ? startWorkerLeaseHeartbeat(
-          () => this.renewJobLease(job.id, job.workerId!, lockTtlMinutes),
-          { lockTtlMinutes },
-        )
+        () => this.renewJobLease(job.id, job.workerId!, lockTtlMinutes),
+        { lockTtlMinutes },
+      )
       : null;
 
     try {
@@ -266,12 +266,14 @@ export class StatementJobProcessor {
       let patientPhotoDataUri: string | null = null;
       let branding: {
         faviconLogoDataUri: string | null;
-        chairmanName: string | null;
-        chairmanSignatureDataUri: string | null;
+        authorityName: string | null;
+        authorityDesignation: string | null;
+        authoritySignatureDataUri: string | null;
       } = {
         faviconLogoDataUri: null,
-        chairmanName: null,
-        chairmanSignatureDataUri: null,
+        authorityName: null,
+        authorityDesignation: null,
+        authoritySignatureDataUri: null,
       };
       if (this.storage.fetchPatientPhotoDataUri) {
         const fetchPhoto = this.storage.fetchPatientPhotoDataUri.bind(
@@ -290,24 +292,25 @@ export class StatementJobProcessor {
         snapshot,
         patientPhotoDataUri,
         faviconLogoDataUri: branding.faviconLogoDataUri,
-        chairmanName: branding.chairmanName,
-        chairmanSignatureDataUri: branding.chairmanSignatureDataUri,
+        authorityName: branding.authorityName,
+        authorityDesignation: branding.authorityDesignation,
+        authoritySignatureDataUri: branding.authoritySignatureDataUri,
       });
       cleanupPdf = artifact.cleanup;
 
       const filename =
         version.statement.patient.patientName &&
-        version.statement.patient.patientId
+          version.statement.patient.patientId
           ? buildInvoiceStatementPdfFilename({
-              patientName: version.statement.patient.patientName,
-              patientId: version.statement.patient.patientId,
-              episodeSequence,
-              billingYearMonth: version.statement.billingYearMonth,
-              periodEnd: version.statement.periodEnd,
-              periodType: version.statement.periodType,
-              isFinalSettlement: version.statement.isFinalSettlement,
-              versionNumber: version.versionNumber,
-            })
+            patientName: version.statement.patient.patientName,
+            patientId: version.statement.patient.patientId,
+            episodeSequence,
+            billingYearMonth: version.statement.billingYearMonth,
+            periodEnd: version.statement.periodEnd,
+            periodType: version.statement.periodType,
+            isFinalSettlement: version.statement.isFinalSettlement,
+            versionNumber: version.versionNumber,
+          })
           : `${version.statement.statementNumber}-v${String(version.versionNumber)}.pdf`;
 
       await this.prisma.patientStatementVersion.update({
@@ -553,28 +556,28 @@ export class StatementJobProcessor {
               { statementId: meta.statementId },
               ...(isMonthlyKind
                 ? [
-                    {
-                      statement: {
-                        patientName: meta.patientName,
-                        billingYearMonth: meta.billingYearMonth,
-                        isFinalSettlement: false,
-                        ...periodTypeScope,
-                        ...episodeScope,
-                      },
+                  {
+                    statement: {
+                      patientName: meta.patientName,
+                      billingYearMonth: meta.billingYearMonth,
+                      isFinalSettlement: false,
+                      ...periodTypeScope,
+                      ...episodeScope,
                     },
-                  ]
+                  },
+                ]
                 : [
-                    {
-                      statement: {
-                        patientName: meta.patientName,
-                        isFinalSettlement: meta.isFinalSettlement,
-                        ...periodTypeScope,
-                        periodStart: meta.periodStart,
-                        periodEnd: meta.periodEnd,
-                        ...episodeScope,
-                      },
+                  {
+                    statement: {
+                      patientName: meta.patientName,
+                      isFinalSettlement: meta.isFinalSettlement,
+                      ...periodTypeScope,
+                      periodStart: meta.periodStart,
+                      periodEnd: meta.periodEnd,
+                      ...episodeScope,
                     },
-                  ]),
+                  },
+                ]),
             ],
           },
           select: {
@@ -689,10 +692,10 @@ export class StatementJobProcessor {
     const deleteObsolete =
       typeof this.storage.deleteAndVerifyStatementObject === 'function'
         ? (bucket: string, key: string) =>
-            this.storage.deleteAndVerifyStatementObject!(bucket, key)
+          this.storage.deleteAndVerifyStatementObject!(bucket, key)
         : typeof this.storage.deleteStatementObject === 'function'
           ? (bucket: string, key: string) =>
-              this.storage.deleteStatementObject!(bucket, key)
+            this.storage.deleteStatementObject!(bucket, key)
           : null;
     if (supersededToDelete.length > 0 && deleteObsolete) {
       const pendingPdfDeletes: Array<{

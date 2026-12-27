@@ -55,6 +55,46 @@ describe('SettingsService', () => {
     expect(pub.donation_info.bankDetails).toBeNull();
   });
 
+  it('publishes authority fields when saved site identity uses legacy chairman keys', async () => {
+    const signatureId = '77777777-7777-4777-8777-777777777777';
+    const prisma = {
+      websiteSetting: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            key: 'site_identity',
+            valueJson: {
+              chairmanName: 'Dr. Legacy Name',
+              chairmanDesignation: 'Director',
+              chairmanSignatureMediaId: signatureId,
+            },
+          },
+        ]),
+      },
+      mediaAsset: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: signatureId, publicUrl: 'https://cdn.example/authority.png' },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const pub = await service.getPublicSettings();
+    expect(pub.site_identity.authorityName).toBe('Dr. Legacy Name');
+    expect(pub.site_identity.authorityDesignation).toBe('Director');
+    expect(pub.site_identity.authoritySignatureMediaId).toBe(signatureId);
+    expect(pub.site_identity.authoritySignatureUrl).toBe(
+      'https://cdn.example/authority.png',
+    );
+    expect(pub.site_identity).not.toHaveProperty('chairmanName');
+    expect(pub.site_identity).not.toHaveProperty('chairmanDesignation');
+    expect(pub.site_identity).not.toHaveProperty('chairmanSignatureMediaId');
+  });
+
   it('throws 404 NotFoundException for unknown setting key', async () => {
     const service = new SettingsService(
       {} as unknown as PrismaService,
@@ -240,6 +280,51 @@ describe('SettingsService', () => {
       }),
     );
     expect(revalidateTags).toHaveBeenCalledWith(['settings']);
+  });
+
+  it('accepts authority fields and canonicalizes legacy saved site identity keys', async () => {
+    const now = new Date();
+    const upsert = vi.fn(async ({ update }: { update: { valueJson: unknown } }) => ({
+      id: '55555555-5555-4555-8555-555555555555',
+      key: 'site_identity',
+      valueJson: update.valueJson,
+      updatedById: ADMIN_ACTOR.id,
+      updatedAt: now,
+    }));
+    const prisma = {
+      websiteSetting: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: '55555555-5555-4555-8555-555555555555',
+          key: 'site_identity',
+          valueJson: {
+            chairmanName: 'Dr. Legacy Name',
+            chairmanDesignation: 'Director',
+            chairmanSignatureMediaId: null,
+          },
+        }),
+        upsert,
+      },
+    } as unknown as PrismaService;
+    const service = new SettingsService(
+      prisma,
+      { record: vi.fn().mockResolvedValue({}) } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn().mockResolvedValue(true) } as unknown as RevalidationService,
+    );
+
+    const saved = await service.updateSetting(
+      'site_identity',
+      { authorityDesignation: 'Executive Director' },
+      ADMIN_ACTOR,
+      CLIENT_INFO,
+    );
+
+    expect(saved.valueJson.authorityName).toBe('Dr. Legacy Name');
+    expect(saved.valueJson.authorityDesignation).toBe('Executive Director');
+    expect(saved.valueJson.authoritySignatureMediaId).toBeNull();
+    expect(saved.valueJson).not.toHaveProperty('chairmanName');
+    expect(saved.valueJson).not.toHaveProperty('chairmanDesignation');
+    expect(saved.valueJson).not.toHaveProperty('chairmanSignatureMediaId');
+    expect(upsert).toHaveBeenCalledOnce();
   });
 
   it('resolves upiQrImageUrl when bankDetailsAuthorized is true and validates upiQrMediaId asset existence', async () => {

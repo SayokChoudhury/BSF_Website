@@ -138,7 +138,7 @@ Every incoming request to `/api/v1/*` passes through a deterministic middleware/
 
 | Storage Class | Purpose & Sensitivity | Current Implementation State | Target / Active Boundary |
 | :--- | :--- | :--- | :--- |
-| **1. Public CMS Media** | Announcements, Hero, Gallery, Services, Staff, Blog, Logo/Favicon/Chairman Signature | `CURRENTLY IMPLEMENTED`: `STORAGE_BUCKET` (`bsf-preprod-media` / `bsf-prod-media`, public CDN) | **RETAINED** on Supabase Storage (`DEC-08`) |
+| **1. Public CMS Media** | Announcements, Hero, Gallery, Services, Staff, Blog, Logo/Favicon/Authority Signature | `CURRENTLY IMPLEMENTED`: `STORAGE_BUCKET` (`bsf-preprod-media` / `bsf-prod-media`, public CDN) | **RETAINED** on Supabase Storage (`DEC-08`) |
 | **2. Patient Photographs** | Admission intake face portraits (`patient_photo_key`/`url`) — **Sensitive PII** | `CURRENTLY IMPLEMENTED` (`Phase D`, `#5`): Private `STORAGE_INVOICE_BUCKET` (`patient-photos/{year}/{uuid}.webp`), RBAC proxy `GET /api/v1/admin/admissions/:patientName/photo` + `migrate:patient-photos` | Strictly private bucket; zero public CDN access |
 | **3. Financial Statement PDFs** | Monthly & Discharge `SF-REP-04` PDFs — **Sensitive PII/Finance** | `CURRENTLY IMPLEMENTED` in private `STORAGE_INVOICE_BUCKET` (`bsf-preprod-invoices` / `bsf-prod-invoices`, enforced by `assertPrivateInvoiceBucket`) | Patient-scoped path (`Phase E`), `qpdf` optimisation (`Phase D`), 1 PDF/patient/month pruning, and `3-calendar-month` expiry (`PURGED`) **implemented** |
 | **4. Other Private Documents** | Exports (`.xlsx`, `.txt`, `.docx`, `.csv`) & temporary assets | `CURRENTLY IMPLEMENTED` as ephemeral in-memory HTTP streams (`Cache-Control: no-store`); never stored in public S3 or VPS disk | Keep ephemeral streamed responses |
@@ -267,7 +267,7 @@ erDiagram
 20. **`website_settings`**
     - `id` UUID PK, `key` VARCHAR(100) UNIQUE NOT NULL, `value_json` JSONB NOT NULL, `updated_by` UUID FK -> `admin_users.id` (`ON DELETE SET NULL`), `updated_at` TIMESTAMPTZ.
     - *Standard Setting Keys & `value_json` Shapes:*
-      - `site_identity`: `{ "name": string, "tagline": string, "establishedYear": 2018, "logoMediaId": uuid|null, "faviconMediaId": uuid|null, "chairmanName": string|null, "chairmanSignatureMediaId": uuid|null }` *(Chairman name & signature render on `SF-REP-04` PDF footer above `Authorised by`)*
+      - `site_identity`: `{ "name": string, "tagline": string, "establishedYear": 2018, "logoMediaId": uuid|null, "faviconMediaId": uuid|null, "authorityName": string|null, "authorityDesignation": string|null, "authoritySignatureMediaId": uuid|null }` *(Invoice Signatory (Authority) name and signature render on the `SF-REP-04` PDF footer above `Authorised by`; designation renders on its own line directly below the name.)*
       - `contact_info`: `{ "address": string, "city": "Bolpur", "district": "Birbhum", "state": "West Bengal", "phones": string[], "whatsappNumber": string, "email": string, "officeHours": string, "googleMapsEmbedUrl": string, "googleMapsLink": string }`
       - `social_links`: `{ "facebook": string|null, "instagram": string|null, "youtube": string|null, "linkedin": string|null }`
       - `seo_defaults`: `{ "defaultTitle": string, "titleTemplate": string, "defaultDescription": string, "ogImageMediaId": uuid|null }`

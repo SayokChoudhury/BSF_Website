@@ -13,8 +13,9 @@ export interface SiteIdentitySetting {
   establishedYear: number;
   logoMediaId: string | null;
   faviconMediaId: string | null;
-  chairmanName?: string | null;
-  chairmanSignatureMediaId?: string | null;
+  authorityName?: string | null;
+  authorityDesignation?: string | null;
+  authoritySignatureMediaId?: string | null;
   backgroundImageMediaId?: string | null;
   backgroundImageDesktopMediaId?: string | null;
   backgroundImageMobileMediaId?: string | null;
@@ -93,9 +94,10 @@ export interface PublicSettingsPayload {
   site_identity: SiteIdentitySetting & {
     logoUrl: string | null;
     faviconUrl: string | null;
-    chairmanName?: string | null;
-    chairmanSignatureMediaId?: string | null;
-    chairmanSignatureUrl?: string | null;
+    authorityName?: string | null;
+    authorityDesignation?: string | null;
+    authoritySignatureMediaId?: string | null;
+    authoritySignatureUrl?: string | null;
     backgroundImageMediaId?: string | null;
     backgroundImageUrl?: string | null;
     backgroundImageDesktopMediaId?: string | null;

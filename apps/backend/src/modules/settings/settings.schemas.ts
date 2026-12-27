@@ -40,7 +40,7 @@ const safeHrefOrPathNullableSchema = z
   })
   .nullable();
 
-const nullableChairmanNameSchema = z.preprocess(
+const nullableAuthorityNameSchema = z.preprocess(
   (val) => {
     if (typeof val !== 'string') return val === undefined ? undefined : null;
     const trimmed = val.trim();
@@ -55,8 +55,9 @@ export const siteIdentitySchema = z.object({
   establishedYear: z.coerce.number().int().min(1900).max(2100),
   logoMediaId: z.uuid().nullable(),
   faviconMediaId: z.uuid().nullable(),
-  chairmanName: nullableChairmanNameSchema,
-  chairmanSignatureMediaId: z.uuid().nullable().optional(),
+  authorityName: nullableAuthorityNameSchema,
+  authorityDesignation: nullableAuthorityNameSchema,
+  authoritySignatureMediaId: z.uuid().nullable().optional(),
   backgroundImageMediaId: z.uuid().nullable().optional(),
   backgroundImageDesktopMediaId: z.uuid().nullable().optional(),
   backgroundImageMobileMediaId: z.uuid().nullable().optional(),
@@ -184,9 +185,10 @@ export interface PublicSettingsPayload {
   site_identity: SiteIdentitySetting & {
     logoUrl: string | null;
     faviconUrl: string | null;
-    chairmanName?: string | null;
-    chairmanSignatureMediaId?: string | null;
-    chairmanSignatureUrl?: string | null;
+    authorityName?: string | null;
+    authorityDesignation?: string | null;
+    authoritySignatureMediaId?: string | null;
+    authoritySignatureUrl?: string | null;
     backgroundImageMediaId?: string | null;
     backgroundImageUrl?: string | null;
     backgroundImageDesktopMediaId: string | null;
@@ -202,10 +204,10 @@ export interface PublicSettingsPayload {
   };
   donation_info: DonationInfoSetting & {
     bankDetails:
-      | (NonNullable<DonationInfoSetting['bankDetails']> & {
-          upiQrImageUrl?: string | null;
-        })
-      | null;
+    | (NonNullable<DonationInfoSetting['bankDetails']> & {
+      upiQrImageUrl?: string | null;
+    })
+    | null;
   };
   announcement_banner: AnnouncementBannerSetting & {
     backgroundImageUrl: string | null;

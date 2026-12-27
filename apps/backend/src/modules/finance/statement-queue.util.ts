@@ -274,13 +274,14 @@ export interface SingleStatementQueueResult {
 
 export interface StatementBrandingData {
   faviconLogoDataUri: string | null;
-  chairmanName: string | null;
-  chairmanSignatureDataUri: string | null;
+  authorityName: string | null;
+  authorityDesignation: string | null;
+  authoritySignatureDataUri: string | null;
 }
 
 /**
  * Shared site branding loader for both Playwright PDF rendering and Admin HTML preview.
- * Reads `website_settings` (`site_identity`) for favicon/logo, chairmanName, and chairmanSignatureMediaId.
+ * Reads `website_settings` (`site_identity`) for favicon/logo, authorityName, authorityDesignation, and authoritySignatureMediaId.
  */
 export async function loadStatementBrandingData(
   prisma: PrismaClient,
@@ -306,15 +307,33 @@ export async function loadStatementBrandingData(
           ? value.logoMediaId
           : null;
 
-    const chairmanName =
-      typeof value?.chairmanName === 'string' && value.chairmanName.trim()
-        ? value.chairmanName.trim()
+    const rawAuthorityName =
+      value && Object.hasOwn(value, 'authorityName')
+        ? value.authorityName
+        : value?.chairmanName;
+    const authorityName =
+      typeof rawAuthorityName === 'string' && rawAuthorityName.trim()
+        ? rawAuthorityName.trim()
         : null;
 
+    const rawAuthorityDesignation =
+      value && Object.hasOwn(value, 'authorityDesignation')
+        ? value.authorityDesignation
+        : value?.chairmanDesignation;
+    const authorityDesignation =
+      typeof rawAuthorityDesignation === 'string' &&
+        rawAuthorityDesignation.trim()
+        ? rawAuthorityDesignation.trim()
+        : null;
+
+    const rawAuthoritySignatureMediaId =
+      value && Object.hasOwn(value, 'authoritySignatureMediaId')
+        ? value.authoritySignatureMediaId
+        : value?.chairmanSignatureMediaId;
     const signatureId =
-      typeof value?.chairmanSignatureMediaId === 'string' &&
-      value.chairmanSignatureMediaId
-        ? value.chairmanSignatureMediaId
+      typeof rawAuthoritySignatureMediaId === 'string' &&
+        rawAuthoritySignatureMediaId
+        ? rawAuthoritySignatureMediaId
         : null;
 
     const mediaIds = [faviconId, signatureId].filter(
@@ -352,15 +371,16 @@ export async function loadStatementBrandingData(
       return fetchMediaDataUri(asset.storageKey, asset.publicUrl);
     };
 
-    const [faviconLogoDataUri, chairmanSignatureDataUri] = await Promise.all([
+    const [faviconLogoDataUri, authoritySignatureDataUri] = await Promise.all([
       loadAsset(faviconId, 'favicon/logo'),
-      loadAsset(signatureId, 'chairman signature'),
+      loadAsset(signatureId, 'authority signature'),
     ]);
 
     return {
       faviconLogoDataUri,
-      chairmanName,
-      chairmanSignatureDataUri,
+      authorityName,
+      authorityDesignation,
+      authoritySignatureDataUri,
     };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -369,8 +389,9 @@ export async function loadStatementBrandingData(
     );
     return {
       faviconLogoDataUri: null,
-      chairmanName: null,
-      chairmanSignatureDataUri: null,
+      authorityName: null,
+      authorityDesignation: null,
+      authoritySignatureDataUri: null,
     };
   }
 }
@@ -818,147 +839,147 @@ export async function ensureMonthlyBatchInDb(
         : [allEpisodes[allEpisodes.length - 1] ?? null];
 
     for (const targetEpisode of episodesToEvaluate) {
-    let transactions: typeof rawTransactions;
-    let priorEpisodeAdvancePaise = 0n;
-    let priorEpisodeDuePaise = 0n;
-    if (targetEpisode) {
-      const partitioned = partitionTransactionsForEpisode(
-        rawTransactions,
-        targetEpisode,
-        allEpisodes,
-      );
-      transactions = partitioned.episodeTransactions;
-      const carry = computePriorEpisodeCarryOverPaise(
-        partitioned.priorEpisodeTransactions,
-      );
-      priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
-      priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
-    } else {
-      const cutoff = resolveSameMonthReadmissionCutoff(patient);
-      if (cutoff && periodEndDateOnly >= cutoff.currentAdmissionIso) {
-        const priorRows = rawTransactions.filter(
-          (tx) => tx.transactionDate.getTime() < cutoff.currentAdmissionStart.getTime(),
+      let transactions: typeof rawTransactions;
+      let priorEpisodeAdvancePaise = 0n;
+      let priorEpisodeDuePaise = 0n;
+      if (targetEpisode) {
+        const partitioned = partitionTransactionsForEpisode(
+          rawTransactions,
+          targetEpisode,
+          allEpisodes,
         );
-        const carry = computePriorEpisodeCarryOverPaise(priorRows);
+        transactions = partitioned.episodeTransactions;
+        const carry = computePriorEpisodeCarryOverPaise(
+          partitioned.priorEpisodeTransactions,
+        );
         priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
         priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
+      } else {
+        const cutoff = resolveSameMonthReadmissionCutoff(patient);
+        if (cutoff && periodEndDateOnly >= cutoff.currentAdmissionIso) {
+          const priorRows = rawTransactions.filter(
+            (tx) => tx.transactionDate.getTime() < cutoff.currentAdmissionStart.getTime(),
+          );
+          const carry = computePriorEpisodeCarryOverPaise(priorRows);
+          priorEpisodeAdvancePaise = carry.priorEpisodeAdvancePaise;
+          priorEpisodeDuePaise = carry.priorEpisodeDuePaise;
+        }
+        transactions = filterTransactionsForStatement(
+          rawTransactions,
+          patient,
+          period,
+        );
       }
-      transactions = filterTransactionsForStatement(
-        rawTransactions,
-        patient,
-        period,
-      );
-    }
 
-    const isCurrentEpisodeTarget =
-      !targetEpisode ||
-      targetEpisode.id === allEpisodes[allEpisodes.length - 1]?.id;
-    const admissionDateOnly = (
-      targetEpisode ? targetEpisode.admissionDate : patient.admissionDate
-    )
-      .toISOString()
-      .slice(0, 10);
-    if (admissionDateOnly > periodEndDateOnly) {
-      const hasTxInPeriod = transactions.some(
+      const isCurrentEpisodeTarget =
+        !targetEpisode ||
+        targetEpisode.id === allEpisodes[allEpisodes.length - 1]?.id;
+      const admissionDateOnly = (
+        targetEpisode ? targetEpisode.admissionDate : patient.admissionDate
+      )
+        .toISOString()
+        .slice(0, 10);
+      if (admissionDateOnly > periodEndDateOnly) {
+        const hasTxInPeriod = transactions.some(
+          (tx) =>
+            tx.transactionDate >= period.periodStart &&
+            tx.transactionDate <= period.periodEnd,
+        );
+        if (!hasTxInPeriod) {
+          if (isCurrentEpisodeTarget) skippedPostPeriodAdmission += 1;
+          continue;
+        }
+      }
+
+      const isActiveCohort =
+        isCurrentEpisodeTarget && isActiveEligibleStatus(patient.admissionStatus);
+      const hasAnyTransactionUpToPeriodEnd =
+        transactions.some((tx) => tx.transactionDate <= period.periodEnd) ||
+        priorEpisodeAdvancePaise > 0n ||
+        priorEpisodeDuePaise > 0n;
+
+      const hasTxInTargetMonth = transactions.some(
         (tx) =>
           tx.transactionDate >= period.periodStart &&
           tx.transactionDate <= period.periodEnd,
       );
-      if (!hasTxInPeriod) {
-        if (isCurrentEpisodeTarget) skippedPostPeriodAdmission += 1;
-        continue;
-      }
-    }
-
-    const isActiveCohort =
-      isCurrentEpisodeTarget && isActiveEligibleStatus(patient.admissionStatus);
-    const hasAnyTransactionUpToPeriodEnd =
-      transactions.some((tx) => tx.transactionDate <= period.periodEnd) ||
-      priorEpisodeAdvancePaise > 0n ||
-      priorEpisodeDuePaise > 0n;
-
-    const hasTxInTargetMonth = transactions.some(
-      (tx) =>
-        tx.transactionDate >= period.periodStart &&
-        tx.transactionDate <= period.periodEnd,
-    );
-    const hasPostDischargeActivity =
-      !isCurrentEpisodeTarget
-        ? hasTxInTargetMonth
-        : patient.lastSettledCutoffAt === null
+      const hasPostDischargeActivity =
+        !isCurrentEpisodeTarget
           ? hasTxInTargetMonth
-          : transactions.some(
+          : patient.lastSettledCutoffAt === null
+            ? hasTxInTargetMonth
+            : transactions.some(
               (tx) =>
                 tx.transactionDate > patient.lastSettledCutoffAt! &&
                 tx.transactionDate <= period.periodEnd,
             );
 
-    const effectiveMonthlyPeriod = targetEpisode
-      ? clampPeriodToEpisode(period, targetEpisode)
-      : period;
+      const effectiveMonthlyPeriod = targetEpisode
+        ? clampPeriodToEpisode(period, targetEpisode)
+        : period;
 
-    const snapshot = calculatePatientStatementSnapshot({
-      statementNumber: buildStatementNumber(
-        'STMT',
-        billingYearMonth,
-        patient.patientId,
-      ),
-      versionNumber: 1,
-      generatedAt: referenceDate,
-      isFinalSettlement: false,
-      episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
-      priorEpisodeAdvancePaise,
-      priorEpisodeDuePaise,
-      patient,
-      period: effectiveMonthlyPeriod,
-      transactions,
-    });
+      const snapshot = calculatePatientStatementSnapshot({
+        statementNumber: buildStatementNumber(
+          'STMT',
+          billingYearMonth,
+          patient.patientId,
+        ),
+        versionNumber: 1,
+        generatedAt: referenceDate,
+        isFinalSettlement: false,
+        episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
+        priorEpisodeAdvancePaise,
+        priorEpisodeDuePaise,
+        patient,
+        period: effectiveMonthlyPeriod,
+        transactions,
+      });
 
-    const shouldInclude = isActiveCohort
-      ? hasAnyTransactionUpToPeriodEnd
-      : snapshot.totals.outstandingAmountPaise > 0n || hasPostDischargeActivity;
+      const shouldInclude = isActiveCohort
+        ? hasAnyTransactionUpToPeriodEnd
+        : snapshot.totals.outstandingAmountPaise > 0n || hasPostDischargeActivity;
 
-    if (!shouldInclude) {
-      if (isActiveCohort) {
-        skippedNoTransactions += 1;
-      } else {
-        skippedIneligibleCohort += 1;
+      if (!shouldInclude) {
+        if (isActiveCohort) {
+          skippedNoTransactions += 1;
+        } else {
+          skippedIneligibleCohort += 1;
+        }
+        continue;
       }
-      continue;
-    }
 
-    eligibleInPeriod += 1;
+      eligibleInPeriod += 1;
 
-    const epKeySuffix = targetEpisode
-      ? `:EP${String(targetEpisode.episodeSequence)}`
-      : '';
-    const stmtIdempotencyKey = `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}${epKeySuffix}`;
-    const existingStatement =
-      (await prisma.patientStatement.findUnique({
-        where: { idempotencyKey: stmtIdempotencyKey },
-        include: {
-          versions: {
-            orderBy: { versionNumber: 'desc' },
-            take: 1,
-            select: { versionNumber: true, artifactStatus: true },
-          },
-          invoiceJobs: {
-            where: {
-              status: {
-                in: [
-                  JobQueueStatus.PENDING,
-                  JobQueueStatus.PROCESSING,
-                  JobQueueStatus.RETRY,
-                ],
-              },
+      const epKeySuffix = targetEpisode
+        ? `:EP${String(targetEpisode.episodeSequence)}`
+        : '';
+      const stmtIdempotencyKey = `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}${epKeySuffix}`;
+      const existingStatement =
+        (await prisma.patientStatement.findUnique({
+          where: { idempotencyKey: stmtIdempotencyKey },
+          include: {
+            versions: {
+              orderBy: { versionNumber: 'desc' },
+              take: 1,
+              select: { versionNumber: true, artifactStatus: true },
             },
-            take: 1,
-            select: { id: true },
+            invoiceJobs: {
+              where: {
+                status: {
+                  in: [
+                    JobQueueStatus.PENDING,
+                    JobQueueStatus.PROCESSING,
+                    JobQueueStatus.RETRY,
+                  ],
+                },
+              },
+              take: 1,
+              select: { id: true },
+            },
           },
-        },
-      })) ??
-      (epKeySuffix && !input?.reissueExisting
-        ? await prisma.patientStatement.findUnique({
+        })) ??
+        (epKeySuffix && !input?.reissueExisting
+          ? await prisma.patientStatement.findUnique({
             where: {
               idempotencyKey: `STMT:MONTHLY:${billingYearMonth}:${patient.patientId}`,
             },
@@ -983,99 +1004,99 @@ export async function ensureMonthlyBatchInDb(
               },
             },
           })
-        : null);
-    if (existingStatement) {
-      if (!input?.reissueExisting) {
-        skippedAlreadyStatemented += 1;
+          : null);
+      if (existingStatement) {
+        if (!input?.reissueExisting) {
+          skippedAlreadyStatemented += 1;
+          continue;
+        }
+
+        const latestVersion = existingStatement.versions?.[0];
+        const latestArtifact = latestVersion?.artifactStatus;
+        const hasInFlightJob =
+          (existingStatement.invoiceJobs?.length ?? 0) > 0 ||
+          latestArtifact === StatementArtifactStatus.PENDING ||
+          latestArtifact === StatementArtifactStatus.GENERATING ||
+          latestArtifact === StatementArtifactStatus.UPLOADING;
+
+        if (hasInFlightJob) {
+          skippedAlreadyStatemented += 1;
+          continue;
+        }
+
+        const nextVersionNumber =
+          (latestVersion?.versionNumber ?? existingStatement.currentVersion ?? 1) +
+          1;
+        const reissuedSnapshot = calculatePatientStatementSnapshot({
+          statementNumber: existingStatement.statementNumber,
+          versionNumber: nextVersionNumber,
+          generatedAt: referenceDate,
+          isFinalSettlement: false,
+          episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
+          priorEpisodeAdvancePaise,
+          priorEpisodeDuePaise,
+          patient,
+          period: effectiveMonthlyPeriod,
+          transactions,
+        });
+
+        await prisma.$transaction(async (tx) => {
+          const newVersion = await tx.patientStatementVersion.create({
+            data: {
+              statementId: existingStatement.id,
+              versionNumber: nextVersionNumber,
+              regenerationReason: `Reissued monthly statement run (${billingYearMonth})`,
+              triggerSource,
+              generatedById: triggeredById,
+              ...buildStatementVersionDecimalFields(reissuedSnapshot),
+            },
+          });
+
+          await tx.patientStatement.update({
+            where: { id: existingStatement.id },
+            data: {
+              currentVersion: nextVersionNumber,
+              ...(targetEpisode && !existingStatement.episodeId
+                ? { episodeId: targetEpisode.id }
+                : {}),
+            },
+          });
+
+          await tx.invoiceJob.create({
+            data: {
+              jobType: 'GENERATE_STATEMENT',
+              batchId: targetBatch.id,
+              statementId: existingStatement.id,
+              statementVersionId: newVersion.id,
+              idempotencyKey: `JOB:STATEMENT:${newVersion.id}`,
+            },
+          });
+        });
+
+        newlyQueuedCount += 1;
+        reissuedCount += 1;
         continue;
       }
 
-      const latestVersion = existingStatement.versions?.[0];
-      const latestArtifact = latestVersion?.artifactStatus;
-      const hasInFlightJob =
-        (existingStatement.invoiceJobs?.length ?? 0) > 0 ||
-        latestArtifact === StatementArtifactStatus.PENDING ||
-        latestArtifact === StatementArtifactStatus.GENERATING ||
-        latestArtifact === StatementArtifactStatus.UPLOADING;
-
-      if (hasInFlightJob) {
+      try {
+        await persistStatementAndJob(prisma, {
+          batchId: targetBatch.id,
+          jobType: 'GENERATE_STATEMENT',
+          statementPeriodType: StatementPeriodType.MONTHLY,
+          stmtIdempotencyKey,
+          episodeId: targetEpisode?.id ?? null,
+          patientAccountId: patient.patientAccountId ?? null,
+          snapshot,
+          triggerSource,
+          generatedById: triggeredById,
+        });
+        newlyQueuedCount += 1;
+      } catch (err) {
+        if (!isPrismaUniqueViolation(err)) {
+          throw err;
+        }
         skippedAlreadyStatemented += 1;
-        continue;
       }
-
-      const nextVersionNumber =
-        (latestVersion?.versionNumber ?? existingStatement.currentVersion ?? 1) +
-        1;
-      const reissuedSnapshot = calculatePatientStatementSnapshot({
-        statementNumber: existingStatement.statementNumber,
-        versionNumber: nextVersionNumber,
-        generatedAt: referenceDate,
-        isFinalSettlement: false,
-        episode: targetEpisode ? toStatementEpisodeSnapshot(targetEpisode) : null,
-        priorEpisodeAdvancePaise,
-        priorEpisodeDuePaise,
-        patient,
-        period: effectiveMonthlyPeriod,
-        transactions,
-      });
-
-      await prisma.$transaction(async (tx) => {
-        const newVersion = await tx.patientStatementVersion.create({
-          data: {
-            statementId: existingStatement.id,
-            versionNumber: nextVersionNumber,
-            regenerationReason: `Reissued monthly statement run (${billingYearMonth})`,
-            triggerSource,
-            generatedById: triggeredById,
-            ...buildStatementVersionDecimalFields(reissuedSnapshot),
-          },
-        });
-
-        await tx.patientStatement.update({
-          where: { id: existingStatement.id },
-          data: {
-            currentVersion: nextVersionNumber,
-            ...(targetEpisode && !existingStatement.episodeId
-              ? { episodeId: targetEpisode.id }
-              : {}),
-          },
-        });
-
-        await tx.invoiceJob.create({
-          data: {
-            jobType: 'GENERATE_STATEMENT',
-            batchId: targetBatch.id,
-            statementId: existingStatement.id,
-            statementVersionId: newVersion.id,
-            idempotencyKey: `JOB:STATEMENT:${newVersion.id}`,
-          },
-        });
-      });
-
-      newlyQueuedCount += 1;
-      reissuedCount += 1;
-      continue;
-    }
-
-    try {
-      await persistStatementAndJob(prisma, {
-        batchId: targetBatch.id,
-        jobType: 'GENERATE_STATEMENT',
-        statementPeriodType: StatementPeriodType.MONTHLY,
-        stmtIdempotencyKey,
-        episodeId: targetEpisode?.id ?? null,
-        patientAccountId: patient.patientAccountId ?? null,
-        snapshot,
-        triggerSource,
-        generatedById: triggeredById,
-      });
-      newlyQueuedCount += 1;
-    } catch (err) {
-      if (!isPrismaUniqueViolation(err)) {
-        throw err;
-      }
-      skippedAlreadyStatemented += 1;
-    }
     }
   }
 
@@ -1352,38 +1373,38 @@ export async function createSinglePatientStatementJobInDb(
   const targetEpisode = isCurrentEpisodeOnlyPreset
     ? (allEpisodes[allEpisodes.length - 1] ?? null)
     : (() => {
-        const overlapping = allEpisodes.filter((ep) => {
-          const epAdm = ep.admissionDate.toISOString().slice(0, 10);
-          const epDis = ep.dischargeDate
-            ? ep.dischargeDate.toISOString().slice(0, 10)
-            : '9999-12-31';
-          return epAdm <= periodEndRawIso && periodStartRawIso <= epDis;
-        });
-        return overlapping[overlapping.length - 1] ?? null;
-      })();
+      const overlapping = allEpisodes.filter((ep) => {
+        const epAdm = ep.admissionDate.toISOString().slice(0, 10);
+        const epDis = ep.dischargeDate
+          ? ep.dischargeDate.toISOString().slice(0, 10)
+          : '9999-12-31';
+        return epAdm <= periodEndRawIso && periodStartRawIso <= epDis;
+      });
+      return overlapping[overlapping.length - 1] ?? null;
+    })();
 
   const baseEffectivePeriod: ResolvedStatementPeriod =
     isFinalSettlement &&
-    isReadmittedPatient &&
-    period.periodStart.getTime() < currentEpisodeStart.getTime()
+      isReadmittedPatient &&
+      period.periodStart.getTime() < currentEpisodeStart.getTime()
       ? {
-          ...period,
-          periodStart: currentEpisodeStart,
-          periodLabel: `${formatIstDateMedium(currentEpisodeStart)} – ${formatIstDateMedium(period.periodEnd)}`,
-        }
+        ...period,
+        periodStart: currentEpisodeStart,
+        periodLabel: `${formatIstDateMedium(currentEpisodeStart)} – ${formatIstDateMedium(period.periodEnd)}`,
+      }
       : period;
   const effectivePeriod =
     targetEpisode && !isFinalSettlement
       ? clampPeriodToEpisode(baseEffectivePeriod, targetEpisode)
       : targetEpisode && isFinalSettlement
         ? {
-            ...baseEffectivePeriod,
-            periodStart: parseIstDateBoundary(
-              targetEpisode.admissionDate.toISOString().slice(0, 10),
-              false,
-            ),
-            periodLabel: `${formatIstDateMedium(parseIstDateBoundary(targetEpisode.admissionDate.toISOString().slice(0, 10), false))} – ${formatIstDateMedium(baseEffectivePeriod.periodEnd)}`,
-          }
+          ...baseEffectivePeriod,
+          periodStart: parseIstDateBoundary(
+            targetEpisode.admissionDate.toISOString().slice(0, 10),
+            false,
+          ),
+          periodLabel: `${formatIstDateMedium(parseIstDateBoundary(targetEpisode.admissionDate.toISOString().slice(0, 10), false))} – ${formatIstDateMedium(baseEffectivePeriod.periodEnd)}`,
+        }
         : baseEffectivePeriod;
 
   const periodStartDateOnly = formatIstYyyyMmDd(effectivePeriod.periodStart);

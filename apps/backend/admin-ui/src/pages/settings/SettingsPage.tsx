@@ -117,7 +117,7 @@ const SETTINGS_TABS: readonly TabDefinition[] = [
 type MediaTargetField =
   | 'logoMediaId'
   | 'faviconMediaId'
-  | 'chairmanSignatureMediaId'
+  | 'authoritySignatureMediaId'
   | 'siteBackgroundDesktopMediaId'
   | 'siteBackgroundMobileMediaId'
   | 'ogImageMediaId'
@@ -199,8 +199,9 @@ export function SettingsPage() {
     establishedYear: 2018,
     logoMediaId: null,
     faviconMediaId: null,
-    chairmanName: null,
-    chairmanSignatureMediaId: null,
+    authorityName: null,
+    authorityDesignation: null,
+    authoritySignatureMediaId: null,
     backgroundImageMediaId: null,
     backgroundImageDesktopMediaId: null,
     backgroundImageMobileMediaId: null,
@@ -269,7 +270,7 @@ export function SettingsPage() {
   >({
     logoMediaId: null,
     faviconMediaId: null,
-    chairmanSignatureMediaId: null,
+    authoritySignatureMediaId: null,
     siteBackgroundDesktopMediaId: null,
     siteBackgroundMobileMediaId: null,
     ogImageMediaId: null,
@@ -312,18 +313,22 @@ export function SettingsPage() {
         ),
         faviconMediaId: asNullableString(
           rawSite?.faviconMediaId ??
-            publicSettings.site_identity.faviconMediaId,
+          publicSettings.site_identity.faviconMediaId,
         ),
-        chairmanName: asNullableString(
-          rawSite?.chairmanName ?? publicSettings.site_identity.chairmanName,
+        authorityName: asNullableString(
+          rawSite?.authorityName ?? publicSettings.site_identity.authorityName,
         ),
-        chairmanSignatureMediaId: asNullableString(
-          rawSite?.chairmanSignatureMediaId ??
-            publicSettings.site_identity.chairmanSignatureMediaId,
+        authorityDesignation: asNullableString(
+          rawSite?.authorityDesignation ??
+          publicSettings.site_identity.authorityDesignation,
+        ),
+        authoritySignatureMediaId: asNullableString(
+          rawSite?.authoritySignatureMediaId ??
+          publicSettings.site_identity.authoritySignatureMediaId,
         ),
         backgroundImageMediaId: asNullableString(
           rawSite?.backgroundImageMediaId ??
-            publicSettings.site_identity.backgroundImageMediaId,
+          publicSettings.site_identity.backgroundImageMediaId,
         ),
         backgroundImageDesktopMediaId: asNullableString(
           rawSite?.backgroundImageDesktopMediaId,
@@ -333,7 +338,7 @@ export function SettingsPage() {
         ),
         backgroundOpacity: asNumber(
           rawSite?.backgroundOpacity ??
-            publicSettings.site_identity.backgroundOpacity,
+          publicSettings.site_identity.backgroundOpacity,
           12,
         ),
       });
@@ -431,14 +436,14 @@ export function SettingsPage() {
       setBankDraft(
         rawBank
           ? {
-              accountName: rawBank.accountName ?? '',
-              accountNumber: rawBank.accountNumber ?? '',
-              ifscCode: rawBank.ifscCode ?? '',
-              bankName: rawBank.bankName ?? '',
-              branch: rawBank.branch ?? '',
-              upiId: rawBank.upiId ?? '',
-              upiQrMediaId: rawBank.upiQrMediaId ?? null,
-            }
+            accountName: rawBank.accountName ?? '',
+            accountNumber: rawBank.accountNumber ?? '',
+            ifscCode: rawBank.ifscCode ?? '',
+            bankName: rawBank.bankName ?? '',
+            branch: rawBank.branch ?? '',
+            upiId: rawBank.upiId ?? '',
+            upiQrMediaId: rawBank.upiQrMediaId ?? null,
+          }
           : EMPTY_BANK_DETAILS,
       );
 
@@ -457,7 +462,7 @@ export function SettingsPage() {
         ),
         backgroundImageMediaId: asNullableString(
           rawBanner?.backgroundImageMediaId ??
-            publicSettings.announcement_banner.backgroundImageMediaId,
+          publicSettings.announcement_banner.backgroundImageMediaId,
         ),
       });
 
@@ -476,7 +481,7 @@ export function SettingsPage() {
         message: asString(
           rawAvailability?.message,
           pubAvailability?.message ??
-            'We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.',
+          'We are currently performing brief updates to serve you better. Our rehabilitation centre in Bolpur remains open and reachable by phone or email.',
         ),
         expectedBack: asNullableString(
           rawAvailability?.expectedBack ?? pubAvailability?.expectedBack ?? null,
@@ -487,8 +492,8 @@ export function SettingsPage() {
       setMediaPreviewUrls({
         logoMediaId: publicSettings.site_identity.logoUrl ?? null,
         faviconMediaId: publicSettings.site_identity.faviconUrl ?? null,
-        chairmanSignatureMediaId:
-          publicSettings.site_identity.chairmanSignatureUrl ?? null,
+        authoritySignatureMediaId:
+          publicSettings.site_identity.authoritySignatureUrl ?? null,
         siteBackgroundDesktopMediaId:
           publicSettings.site_identity.backgroundImageDesktopUrl ??
           publicSettings.site_identity.backgroundImageUrl ??
@@ -518,10 +523,10 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, logoMediaId: asset.id }));
     } else if (pickerTarget === 'faviconMediaId') {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: asset.id }));
-    } else if (pickerTarget === 'chairmanSignatureMediaId') {
+    } else if (pickerTarget === 'authoritySignatureMediaId') {
       setSiteIdentity((prev) => ({
         ...prev,
-        chairmanSignatureMediaId: asset.id,
+        authoritySignatureMediaId: asset.id,
       }));
     } else if (pickerTarget === 'siteBackgroundDesktopMediaId') {
       setSiteIdentity((prev) => ({
@@ -564,8 +569,8 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, logoMediaId: null }));
     } else if (field === 'faviconMediaId') {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: null }));
-    } else if (field === 'chairmanSignatureMediaId') {
-      setSiteIdentity((prev) => ({ ...prev, chairmanSignatureMediaId: null }));
+    } else if (field === 'authoritySignatureMediaId') {
+      setSiteIdentity((prev) => ({ ...prev, authoritySignatureMediaId: null }));
     } else if (field === 'siteBackgroundDesktopMediaId') {
       setSiteIdentity((prev) => ({
         ...prev,
@@ -629,9 +634,11 @@ export function SettingsPage() {
             establishedYear: Number(siteIdentity.establishedYear),
             logoMediaId: siteIdentity.logoMediaId,
             faviconMediaId: siteIdentity.faviconMediaId,
-            chairmanName: siteIdentity.chairmanName?.trim() || null,
-            chairmanSignatureMediaId:
-              siteIdentity.chairmanSignatureMediaId ?? null,
+            authorityName: siteIdentity.authorityName?.trim() || null,
+            authorityDesignation:
+              siteIdentity.authorityDesignation?.trim() || null,
+            authoritySignatureMediaId:
+              siteIdentity.authoritySignatureMediaId ?? null,
             backgroundImageMediaId:
               siteIdentity.backgroundImageDesktopMediaId ??
               siteIdentity.backgroundImageMediaId ??
@@ -704,18 +711,18 @@ export function SettingsPage() {
             bankDetailsAuthorized: donationInfo.bankDetailsAuthorized,
             bankDetails: donationInfo.bankDetailsAuthorized
               ? {
-                  accountName: bankDraft.accountName.trim(),
-                  accountNumber: bankDraft.accountNumber.trim(),
-                  ifscCode: bankDraft.ifscCode.trim(),
-                  bankName: bankDraft.bankName.trim(),
-                  ...(bankDraft.branch?.trim()
-                    ? { branch: bankDraft.branch.trim() }
-                    : {}),
-                  ...(bankDraft.upiId?.trim()
-                    ? { upiId: bankDraft.upiId.trim() }
-                    : {}),
-                  upiQrMediaId: bankDraft.upiQrMediaId ?? null,
-                }
+                accountName: bankDraft.accountName.trim(),
+                accountNumber: bankDraft.accountNumber.trim(),
+                ifscCode: bankDraft.ifscCode.trim(),
+                bankName: bankDraft.bankName.trim(),
+                ...(bankDraft.branch?.trim()
+                  ? { branch: bankDraft.branch.trim() }
+                  : {}),
+                ...(bankDraft.upiId?.trim()
+                  ? { upiId: bankDraft.upiId.trim() }
+                  : {}),
+                upiQrMediaId: bankDraft.upiQrMediaId ?? null,
+              }
               : null,
           };
           break;
@@ -992,10 +999,10 @@ export function SettingsPage() {
                           }
                         />
                         {siteBgMeta.desktop.width &&
-                        siteBgMeta.desktop.height &&
-                        (siteBgMeta.desktop.width <=
-                          siteBgMeta.desktop.height ||
-                          siteBgMeta.desktop.width < 1280) ? (
+                          siteBgMeta.desktop.height &&
+                          (siteBgMeta.desktop.width <=
+                            siteBgMeta.desktop.height ||
+                            siteBgMeta.desktop.width < 1280) ? (
                           <Alert variant="warning">
                             Selected desktop image is {siteBgMeta.desktop.width}
                             &times;{siteBgMeta.desktop.height}px. A landscape
@@ -1021,10 +1028,10 @@ export function SettingsPage() {
                           }
                         />
                         {siteBgMeta.mobile.width &&
-                        siteBgMeta.mobile.height &&
-                        (siteBgMeta.mobile.height <=
-                          siteBgMeta.mobile.width ||
-                          siteBgMeta.mobile.height < 1280) ? (
+                          siteBgMeta.mobile.height &&
+                          (siteBgMeta.mobile.height <=
+                            siteBgMeta.mobile.width ||
+                            siteBgMeta.mobile.height < 1280) ? (
                           <Alert variant="warning">
                             Selected mobile image is {siteBgMeta.mobile.width}
                             &times;{siteBgMeta.mobile.height}px. A portrait
@@ -1091,7 +1098,7 @@ export function SettingsPage() {
                         </div>
                         <div className="relative mx-auto aspect-[9/16] w-full max-w-[110px] overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9]">
                           {mediaPreviewUrls.siteBackgroundMobileMediaId ||
-                          mediaPreviewUrls.siteBackgroundDesktopMediaId ? (
+                            mediaPreviewUrls.siteBackgroundDesktopMediaId ? (
                             <img
                               src={
                                 mediaPreviewUrls.siteBackgroundMobileMediaId ??
@@ -1117,38 +1124,57 @@ export function SettingsPage() {
                   <div className="space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
                     <div>
                       <p className="text-sm font-semibold text-[#1A2423]">
-                        Invoice Signatory (Chairman)
+                        Invoice Signatory (Authority)
                       </p>
                       <p className="text-xs text-[#4A5D5B]">
                         Printed above &ldquo;Authorised by&rdquo; on generated
                         SF-REP-04 patient invoices when provided.
                       </p>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="site-chairman-name">
-                        Name of the Chairman
-                      </Label>
-                      <Input
-                        id="site-chairman-name"
-                        placeholder="e.g. Dr. Anirban Sen, Chairman"
-                        value={siteIdentity.chairmanName ?? ''}
-                        onChange={(e) =>
-                          setSiteIdentity((prev) => ({
-                            ...prev,
-                            chairmanName: e.target.value,
-                          }))
-                        }
-                        maxLength={160}
-                      />
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="site-authority-name">
+                          Name of Authority
+                        </Label>
+                        <Input
+                          id="site-authority-name"
+                          placeholder="e.g. Dr. Anirban Sen"
+                          value={siteIdentity.authorityName ?? ''}
+                          onChange={(e) =>
+                            setSiteIdentity((prev) => ({
+                              ...prev,
+                              authorityName: e.target.value,
+                            }))
+                          }
+                          maxLength={160}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="site-authority-designation">
+                          Designation
+                        </Label>
+                        <Input
+                          id="site-authority-designation"
+                          placeholder="e.g. Chairman"
+                          value={siteIdentity.authorityDesignation ?? ''}
+                          onChange={(e) =>
+                            setSiteIdentity((prev) => ({
+                              ...prev,
+                              authorityDesignation: e.target.value,
+                            }))
+                          }
+                          maxLength={160}
+                        />
+                      </div>
                     </div>
                     <MediaSlotField
-                      label="Signature of the Chairman"
+                      label="Signature of the Authority"
                       helperText="Upload or pick a clean signature image (PNG/WebP/JPEG) from Media Library."
-                      mediaId={siteIdentity.chairmanSignatureMediaId ?? null}
-                      previewUrl={mediaPreviewUrls.chairmanSignatureMediaId}
-                      onPick={() => setPickerTarget('chairmanSignatureMediaId')}
+                      mediaId={siteIdentity.authoritySignatureMediaId ?? null}
+                      previewUrl={mediaPreviewUrls.authoritySignatureMediaId}
+                      onPick={() => setPickerTarget('authoritySignatureMediaId')}
                       onClear={() =>
-                        handleClearMedia('chairmanSignatureMediaId')
+                        handleClearMedia('authoritySignatureMediaId')
                       }
                     />
                   </div>
@@ -1175,7 +1201,7 @@ export function SettingsPage() {
                     <Badge
                       variant={
                         isVerifiedContactEntry(contactInfo.address) &&
-                        isVerifiedContactEntry(contactInfo.city)
+                          isVerifiedContactEntry(contactInfo.city)
                           ? 'success'
                           : 'warning'
                       }
@@ -1212,14 +1238,14 @@ export function SettingsPage() {
                     <Badge
                       variant={
                         isVerifiedContactEntry(contactInfo.email) &&
-                        isValidEmailAddress(contactInfo.email)
+                          isValidEmailAddress(contactInfo.email)
                           ? 'success'
                           : 'warning'
                       }
                     >
                       Email:{' '}
                       {isVerifiedContactEntry(contactInfo.email) &&
-                      isValidEmailAddress(contactInfo.email)
+                        isValidEmailAddress(contactInfo.email)
                         ? 'Verified'
                         : 'Placeholder'}
                     </Badge>
@@ -1870,7 +1896,7 @@ export function SettingsPage() {
                       }
                       className={cn(
                         !siteAvailability.maintenanceMode &&
-                          'border-[#DC2626] text-[#991B1B] hover:bg-[#FEF2F2]',
+                        'border-[#DC2626] text-[#991B1B] hover:bg-[#FEF2F2]',
                       )}
                       onClick={() =>
                         setSiteAvailability((prev) => ({
@@ -2020,8 +2046,8 @@ export function SettingsPage() {
             ? siteIdentity.logoMediaId
             : pickerTarget === 'faviconMediaId'
               ? siteIdentity.faviconMediaId
-              : pickerTarget === 'chairmanSignatureMediaId'
-                ? (siteIdentity.chairmanSignatureMediaId ?? null)
+              : pickerTarget === 'authoritySignatureMediaId'
+                ? (siteIdentity.authoritySignatureMediaId ?? null)
                 : pickerTarget === 'siteBackgroundDesktopMediaId'
                   ? (siteIdentity.backgroundImageDesktopMediaId ??
                     siteIdentity.backgroundImageMediaId ??
@@ -2029,10 +2055,10 @@ export function SettingsPage() {
                   : pickerTarget === 'siteBackgroundMobileMediaId'
                     ? (siteIdentity.backgroundImageMobileMediaId ?? null)
                     : pickerTarget === 'upiQrMediaId'
-                    ? (bankDraft.upiQrMediaId ?? null)
-                    : pickerTarget === 'backgroundImageMediaId'
-                      ? (announcementBanner.backgroundImageMediaId ?? null)
-                      : seoDefaults.ogImageMediaId
+                      ? (bankDraft.upiQrMediaId ?? null)
+                      : pickerTarget === 'backgroundImageMediaId'
+                        ? (announcementBanner.backgroundImageMediaId ?? null)
+                        : seoDefaults.ogImageMediaId
         }
         defaultCategory={
           pickerTarget === 'upiQrMediaId'

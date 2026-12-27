@@ -34,15 +34,16 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     establishedYear: 2018,
     logoMediaId: null,
     faviconMediaId: null,
-    chairmanName: null,
-    chairmanSignatureMediaId: null,
+    authorityName: null,
+    authorityDesignation: null,
+    authoritySignatureMediaId: null,
     backgroundImageMediaId: null,
     backgroundImageDesktopMediaId: null,
     backgroundImageMobileMediaId: null,
     backgroundOpacity: 12,
     logoUrl: null,
     faviconUrl: null,
-    chairmanSignatureUrl: null,
+    authoritySignatureUrl: null,
     backgroundImageUrl: null,
     backgroundImageDesktopUrl: null,
     backgroundImageMobileUrl: null,
@@ -103,6 +104,32 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function normalizeSiteIdentityValue(value: unknown): Record<string, unknown> {
+  const normalized = isPlainRecord(value) ? { ...value } : {};
+  if (
+    !Object.hasOwn(normalized, 'authorityName') &&
+    Object.hasOwn(normalized, 'chairmanName')
+  ) {
+    normalized.authorityName = normalized.chairmanName;
+  }
+  if (
+    !Object.hasOwn(normalized, 'authorityDesignation') &&
+    Object.hasOwn(normalized, 'chairmanDesignation')
+  ) {
+    normalized.authorityDesignation = normalized.chairmanDesignation;
+  }
+  if (
+    !Object.hasOwn(normalized, 'authoritySignatureMediaId') &&
+    Object.hasOwn(normalized, 'chairmanSignatureMediaId')
+  ) {
+    normalized.authoritySignatureMediaId = normalized.chairmanSignatureMediaId;
+  }
+  delete normalized.chairmanName;
+  delete normalized.chairmanDesignation;
+  delete normalized.chairmanSignatureMediaId;
+  return normalized;
+}
+
 function collectMediaIds(
   siteIdentity: SiteIdentitySetting,
   seoDefaults: SeoDefaultsSetting,
@@ -112,7 +139,7 @@ function collectMediaIds(
   return [
     siteIdentity.logoMediaId,
     siteIdentity.faviconMediaId,
-    siteIdentity.chairmanSignatureMediaId ?? null,
+    siteIdentity.authoritySignatureMediaId ?? null,
     siteIdentity.backgroundImageMediaId ?? null,
     siteIdentity.backgroundImageDesktopMediaId ?? null,
     siteIdentity.backgroundImageMobileMediaId ?? null,
@@ -134,7 +161,7 @@ export class SettingsService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly revalidation: RevalidationService,
-  ) {}
+  ) { }
 
   async getPublicSettings(): Promise<PublicSettingsPayload> {
     const rows = await this.prisma.websiteSetting.findMany({
@@ -156,7 +183,7 @@ export class SettingsService {
 
     const siteIdentity = {
       ...DEFAULT_PUBLIC_SETTINGS.site_identity,
-      ...rowMap.get('site_identity'),
+      ...normalizeSiteIdentityValue(rowMap.get('site_identity')),
     } as SiteIdentitySetting;
     const contactInfo = {
       ...DEFAULT_PUBLIC_SETTINGS.contact_info,
@@ -209,27 +236,28 @@ export class SettingsService {
     const resolvedDonationBankDetails =
       donationInfo.bankDetailsAuthorized && donationInfo.bankDetails
         ? {
-            ...donationInfo.bankDetails,
-            upiQrMediaId: donationInfo.bankDetails.upiQrMediaId ?? null,
-            upiQrImageUrl: donationInfo.bankDetails.upiQrMediaId
-              ? (mediaUrlById.get(donationInfo.bankDetails.upiQrMediaId) ?? null)
-              : null,
-          }
+          ...donationInfo.bankDetails,
+          upiQrMediaId: donationInfo.bankDetails.upiQrMediaId ?? null,
+          upiQrImageUrl: donationInfo.bankDetails.upiQrMediaId
+            ? (mediaUrlById.get(donationInfo.bankDetails.upiQrMediaId) ?? null)
+            : null,
+        }
         : null;
 
     return {
       site_identity: {
         ...siteIdentity,
-        chairmanName: siteIdentity.chairmanName ?? null,
-        chairmanSignatureMediaId: siteIdentity.chairmanSignatureMediaId ?? null,
+        authorityName: siteIdentity.authorityName ?? null,
+        authorityDesignation: siteIdentity.authorityDesignation ?? null,
+        authoritySignatureMediaId: siteIdentity.authoritySignatureMediaId ?? null,
         logoUrl: siteIdentity.logoMediaId
           ? (mediaUrlById.get(siteIdentity.logoMediaId) ?? null)
           : null,
         faviconUrl: siteIdentity.faviconMediaId
           ? (mediaUrlById.get(siteIdentity.faviconMediaId) ?? null)
           : null,
-        chairmanSignatureUrl: siteIdentity.chairmanSignatureMediaId
-          ? (mediaUrlById.get(siteIdentity.chairmanSignatureMediaId) ?? null)
+        authoritySignatureUrl: siteIdentity.authoritySignatureMediaId
+          ? (mediaUrlById.get(siteIdentity.authoritySignatureMediaId) ?? null)
           : null,
         backgroundImageMediaId: siteIdentity.backgroundImageMediaId ?? null,
         backgroundImageUrl: siteIdentity.backgroundImageMediaId
@@ -422,14 +450,18 @@ export class SettingsService {
     const cleanedDefaults: Record<string, unknown> = { ...defaults };
     delete cleanedDefaults.logoUrl;
     delete cleanedDefaults.faviconUrl;
-    delete cleanedDefaults.chairmanSignatureUrl;
+    delete cleanedDefaults.authoritySignatureUrl;
     delete cleanedDefaults.ogImageUrl;
     delete cleanedDefaults.backgroundImageUrl;
     delete cleanedDefaults.backgroundImageDesktopUrl;
     delete cleanedDefaults.backgroundImageMobileUrl;
 
     if (isPlainRecord(existingJson)) {
-      return { ...cleanedDefaults, ...existingJson };
+      const existingValue =
+        key === 'site_identity'
+          ? normalizeSiteIdentityValue(existingJson)
+          : existingJson;
+      return { ...cleanedDefaults, ...existingValue };
     }
     return cleanedDefaults;
   }
@@ -450,25 +482,25 @@ export class SettingsService {
     const candidateIds =
       key === 'donation_info'
         ? (() => {
-            const bank = isPlainRecord(valueJson.bankDetails)
-              ? valueJson.bankDetails
-              : null;
-            const qrId = bank?.upiQrMediaId;
-            return typeof qrId === 'string' && qrId.length > 0 ? [qrId] : [];
-          })()
+          const bank = isPlainRecord(valueJson.bankDetails)
+            ? valueJson.bankDetails
+            : null;
+          const qrId = bank?.upiQrMediaId;
+          return typeof qrId === 'string' && qrId.length > 0 ? [qrId] : [];
+        })()
         : [
-            'logoMediaId',
-            'faviconMediaId',
-            'chairmanSignatureMediaId',
-            'ogImageMediaId',
-            'backgroundImageMediaId',
-            'backgroundImageDesktopMediaId',
-            'backgroundImageMobileMediaId',
-          ]
-            .map((field) => valueJson[field])
-            .filter(
-              (id): id is string => typeof id === 'string' && id.length > 0,
-            );
+          'logoMediaId',
+          'faviconMediaId',
+          'authoritySignatureMediaId',
+          'ogImageMediaId',
+          'backgroundImageMediaId',
+          'backgroundImageDesktopMediaId',
+          'backgroundImageMobileMediaId',
+        ]
+          .map((field) => valueJson[field])
+          .filter(
+            (id): id is string => typeof id === 'string' && id.length > 0,
+          );
 
     if (candidateIds.length === 0) {
       return;

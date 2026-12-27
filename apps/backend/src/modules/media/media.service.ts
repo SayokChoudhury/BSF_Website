@@ -75,6 +75,7 @@ function settingsReferenceMedia(valueJson: unknown, mediaId: string): boolean {
   return (
     obj.logoMediaId === mediaId ||
     obj.faviconMediaId === mediaId ||
+    obj.authoritySignatureMediaId === mediaId ||
     obj.chairmanSignatureMediaId === mediaId ||
     obj.ogImageMediaId === mediaId ||
     obj.backgroundImageMediaId === mediaId ||
@@ -127,17 +128,17 @@ export class MediaService {
         : {}),
       ...(query.search
         ? {
-            OR: [
-              { altText: { contains: query.search, mode: 'insensitive' } },
-              {
-                originalFilename: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
+          OR: [
+            { altText: { contains: query.search, mode: 'insensitive' } },
+            {
+              originalFilename: {
+                contains: query.search,
+                mode: 'insensitive',
               },
-              { category: { contains: query.search, mode: 'insensitive' } },
-            ],
-          }
+            },
+            { category: { contains: query.search, mode: 'insensitive' } },
+          ],
+        }
         : {}),
     };
 
@@ -185,18 +186,18 @@ export class MediaService {
       fit: 'inside',
       ...(isDesktopBackgroundCategory
         ? {
-            minWidth: 960,
-            minHeight: 540,
-            orientation: 'landscape' as const,
-            quality: 80,
-          }
+          minWidth: 960,
+          minHeight: 540,
+          orientation: 'landscape' as const,
+          quality: 80,
+        }
         : isMobileBackgroundCategory
           ? {
-              minWidth: 540,
-              minHeight: 960,
-              orientation: 'portrait' as const,
-              quality: 80,
-            }
+            minWidth: 540,
+            minHeight: 960,
+            orientation: 'portrait' as const,
+            quality: 80,
+          }
           : { quality: 82 }),
       label: isDesktopBackgroundCategory
         ? 'desktop background image'
@@ -408,11 +409,11 @@ export class MediaService {
 
     if (
       serviceCount +
-        staffCount +
-        galleryCount +
-        announcementCount +
-        blogCount >
-        0 ||
+      staffCount +
+      galleryCount +
+      announcementCount +
+      blogCount >
+      0 ||
       referencedBySettings
     ) {
       throw new ConflictException(

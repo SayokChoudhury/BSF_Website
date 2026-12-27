@@ -92,7 +92,7 @@ export default function GalleryPage({
 
             <p className="max-w-[65ch] text-base leading-relaxed text-[#4A5D5B] sm:text-lg">
               Approved highlights from community awareness programmes, campus
-              facilities, and foundation eventsâ€”published strictly with verified
+              facilities, and foundation events published strictly with verified
               consent.
             </p>
           </div>

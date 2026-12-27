@@ -171,6 +171,35 @@ describe('Website Settings API Integration (e2e)', () => {
       .expect(200);
     expect(listRes.body.data.length).toBeGreaterThanOrEqual(6);
 
+    const authorityName = 'Settings E2E Authority';
+    const authorityDesignation = 'Executive Director';
+    const authorityPatch = await request(app.getHttpServer())
+      .patch('/api/v1/admin/settings/site_identity')
+      .set('User-Agent', 'supertest-settings-e2e')
+      .set('Cookie', adminCookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({ authorityName, authorityDesignation })
+      .expect(200);
+    expect(authorityPatch.body.data.valueJson.authorityName).toBe(authorityName);
+    expect(authorityPatch.body.data.valueJson.authorityDesignation).toBe(
+      authorityDesignation,
+    );
+    expect(authorityPatch.body.data.valueJson).not.toHaveProperty('chairmanName');
+
+    const authorityPublic = await request(app.getHttpServer())
+      .get('/api/v1/settings/public')
+      .expect(200);
+    expect(authorityPublic.body.data.site_identity.authorityName).toBe(
+      authorityName,
+    );
+    expect(authorityPublic.body.data.site_identity.authorityDesignation).toBe(
+      authorityDesignation,
+    );
+    expect(authorityPublic.body.data.site_identity).not.toHaveProperty(
+      'chairmanName',
+    );
+
     // Invalid payload on donation_info -> 422
     await request(app.getHttpServer())
       .patch('/api/v1/admin/settings/donation_info')

@@ -150,16 +150,18 @@ export function compileStatementHtml(input: {
   snapshot: CalculatedStatementSnapshot;
   patientPhotoDataUri?: string | null;
   faviconLogoDataUri?: string | null;
-  chairmanName?: string | null;
-  chairmanSignatureDataUri?: string | null;
+  authorityName?: string | null;
+  authorityDesignation?: string | null;
+  authoritySignatureDataUri?: string | null;
   mode?: 'pdf' | 'preview';
 }): CompiledStatementTemplates {
   const {
     snapshot,
     patientPhotoDataUri,
     faviconLogoDataUri,
-    chairmanName,
-    chairmanSignatureDataUri,
+    authorityName: authorityName,
+    authorityDesignation: authorityDesignation,
+    authoritySignatureDataUri: authoritySignatureDataUri,
     mode = 'pdf',
   } = input;
   const { totals, patient, period } = snapshot;
@@ -167,14 +169,19 @@ export function compileStatementHtml(input: {
   const fontCss = getEmbeddedInterFontCss();
   const photo = resolveSafePhotoSrc(patientPhotoDataUri);
   const faviconSrc = resolveSafeFaviconSrc(faviconLogoDataUri);
-  const safeChairmanName =
-    typeof chairmanName === 'string' && chairmanName.trim().length > 0
-      ? chairmanName.trim()
+  const safeAuthorityName =
+    typeof authorityName === 'string' && authorityName.trim().length > 0
+      ? authorityName.trim()
       : null;
-  const safeChairmanSig =
-    chairmanSignatureDataUri &&
-    SAFE_DATA_IMAGE_REGEX.test(chairmanSignatureDataUri)
-      ? chairmanSignatureDataUri
+  const safeAuthorityDesignation =
+    typeof authorityDesignation === 'string' &&
+      authorityDesignation.trim().length > 0
+      ? authorityDesignation.trim()
+      : null;
+  const safeAuthoritySig =
+    authoritySignatureDataUri &&
+      SAFE_DATA_IMAGE_REGEX.test(authoritySignatureDataUri)
+      ? authoritySignatureDataUri
       : null;
 
   const generatedMedium = formatIstDateMedium(new Date(snapshot.generatedAtIso));
@@ -225,16 +232,16 @@ export function compileStatementHtml(input: {
   const receivedRowsHtml =
     snapshot.receivedEntries.length > 0
       ? snapshot.receivedEntries
-          .map(
-            (entry) => `
+        .map(
+          (entry) => `
               <tr>
                 <td>${escapeHtml(entry.dateDisplay)}</td>
                 <td>${escapeHtml(entry.headLabel)}</td>
                 <td>${escapeHtml(entry.details)}</td>
                 <td class="num-col">${escapeHtml(entry.amountFormatted)}</td>
               </tr>`,
-          )
-          .join('')
+        )
+        .join('')
       : `
               <tr>
                 <td colspan="4" class="empty-cell">No completed payments, advances, or adjustments recorded during this period.</td>
@@ -243,16 +250,16 @@ export function compileStatementHtml(input: {
   const expenseRowsHtml =
     snapshot.expenseEntries.length > 0
       ? snapshot.expenseEntries
-          .map(
-            (entry) => `
+        .map(
+          (entry) => `
               <tr>
                 <td>${escapeHtml(entry.dateDisplay)}</td>
                 <td>${escapeHtml(entry.headLabel)}</td>
                 <td>${escapeHtml(entry.details)}</td>
                 <td class="num-col">${escapeHtml(entry.amountFormatted)}</td>
               </tr>`,
-          )
-          .join('')
+        )
+        .join('')
       : `
               <tr>
                 <td colspan="4" class="empty-cell">No charges, expenses, or refunds recorded during this period.</td>
@@ -338,9 +345,8 @@ export function compileStatementHtml(input: {
       line-height: 1.2;
     }
     .brand-text .subtitle { font-size: 10.5px; color: #1e293b; margin-top: 2px; font-weight: 600; }
-    .brand-text .location { font-size: 9.5px; color: #475569; margin-top: 2px; }${
-      photo
-        ? `
+    .brand-text .location { font-size: 9.5px; color: #475569; margin-top: 2px; }${photo
+      ? `
     .centre-media-box {
       display: flex;
       flex-direction: column;
@@ -366,7 +372,7 @@ export function compileStatementHtml(input: {
       color: #0f766e;
       margin-top: 3px;
     }`
-        : ''
+      : ''
     }
     .report-title-block {
       margin-bottom: 12px;
@@ -484,20 +490,18 @@ export function compileStatementHtml(input: {
     .val-balance { color: #b45309; }
     .balance-hint { display: block; font-size: 8.5px; color: #92400e; margin-top: 2px; }
     .footer-area { margin-top: 14px; break-inside: avoid; page-break-inside: avoid; }
-    .sign-divider { border: none; border-top: 1.5px solid #cbd5e1; margin-bottom: 12px; }${
-      safeChairmanSig || safeChairmanName
-        ? `
-    .chairman-sign-block {
+    .sign-divider { border: none; border-top: 1.5px solid #cbd5e1; margin-bottom: 12px; }${safeAuthoritySig || safeAuthorityName || safeAuthorityDesignation
+      ? `
+    .authority-sign-block {
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
       margin-top: 18px;
       margin-bottom: 10px;
-    }${
-      safeChairmanSig
+    }${safeAuthoritySig
         ? `
-    .chairman-sig-img {
+    .authority-sig-img {
       max-width: 170px;
       max-height: 54px;
       width: auto;
@@ -507,18 +511,27 @@ export function compileStatementHtml(input: {
       margin-bottom: 4px;
     }`
         : ''
-    }${
-      safeChairmanName
+      }${safeAuthorityName
         ? `
-    .chairman-name {
+    .authority-name {
       font-size: 11px;
       font-weight: 700;
       color: #0f172a;
       letter-spacing: 0.02em;
     }`
         : ''
+      }${safeAuthorityDesignation
+        ? `
+    .authority-designation {
+      font-size: 10px;
+      font-weight: 600;
+      color: #475569;
+      margin-top: 1px;
+      letter-spacing: 0.01em;
     }`
         : ''
+      }`
+      : ''
     }
     .auth-block { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 10px; }
     .sig-role { font-size: 11px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px; }
@@ -530,25 +543,23 @@ export function compileStatementHtml(input: {
   <div class="page-root">
     <header class="header section-keep">
       <div class="brand-left">
-        <div class="logo-circle">${
-          faviconSrc
-            ? `<img class="logo-img" src="${faviconSrc}" alt="BSF">`
-            : 'BSF'
-        }</div>
+        <div class="logo-circle">${faviconSrc
+      ? `<img class="logo-img" src="${faviconSrc}" alt="BSF">`
+      : 'BSF'
+    }</div>
         <div class="brand-text">
           <h1>BOLPUR SHANTI FOUNDATION</h1>
           <div class="subtitle">De-addiction &amp; Rehabilitation Centre &nbsp;|&nbsp; Estd. 2018</div>
           <div class="location">Bolpur, Birbhum, West Bengal, India</div>
         </div>
-      </div>${
-        photo
-          ? `
+      </div>${photo
+      ? `
       <div class="centre-media-box">
         <img class="campus-photo" src="${photo.src}" alt="${escapeHtml(photo.caption)}">
         <span class="media-caption">${escapeHtml(photo.caption)}</span>
       </div>`
-          : ''
-      }
+      : ''
+    }
     </header>
 
     <section class="report-title-block section-keep">
@@ -582,17 +593,16 @@ export function compileStatementHtml(input: {
               <span class="field-label">Admission Status</span>
               <span class="field-value">${escapeHtml(patient.admissionStatus)}</span>
             </td>
-          </tr>${
-            episodeLabel
-              ? `
+          </tr>${episodeLabel
+      ? `
           <tr>
             <td colspan="4" style="background-color:#f0fdfa;">
               <span class="field-label">Treatment Episode</span>
               <span class="field-value" style="color:#0f766e;">${escapeHtml(episodeLabel)}</span>
             </td>
           </tr>`
-              : ''
-          }
+      : ''
+    }
         </tbody>
       </table>
       <table class="info-table-sub">
@@ -600,35 +610,31 @@ export function compileStatementHtml(input: {
           <tr>
             <td class="${showPriorEpisodeDue ? 'due-cell' : ''}">
               <span class="field-label">Previous Outstanding (₹)</span>
-              <span class="field-value ${showPriorEpisodeDue ? 'due-value' : ''}">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>${
-                showPriorEpisodeDue
-                  ? `<span class="field-hint">${escapeHtml(priorDueHint)}</span>`
-                  : ''
-              }
+              <span class="field-value ${showPriorEpisodeDue ? 'due-value' : ''}">${escapeHtml(formatInrWithSymbol(totals.previousOutstandingPaise))}</span>${showPriorEpisodeDue
+      ? `<span class="field-hint">${escapeHtml(priorDueHint)}</span>`
+      : ''
+    }
             </td>
             <td>
               <span class="field-label">Current Total Expenses (₹)</span>
               <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.pendingAmountPaise))}</span>
             </td>
             <td class="${showPriorEpisodeAdvance || hasAdvance ? 'advance-cell' : ''}">
-              <span class="field-label">${
-                showPriorEpisodeAdvance
-                  ? 'Previous Advance (₹)'
-                  : hasAdvance
-                    ? 'Advance Available (₹)'
-                    : 'Room / Bed No.'
-              }</span>
-              <span class="field-value ${showPriorEpisodeAdvance || hasAdvance ? 'advance-value' : ''}">${
-                showPriorEpisodeAdvance
-                  ? escapeHtml(formatInrWithSymbol(displayedPriorAdvancePaise))
-                  : hasAdvance
-                    ? escapeHtml(formatInrWithSymbol(totals.advanceCreditPaise))
-                    : escapeHtml(patient.assignedRoomBedNo || 'Not Assigned')
-              }</span>${
-                showPriorEpisodeAdvance
-                  ? `<span class="field-hint">${escapeHtml(priorAdvanceHint)}</span>`
-                  : ''
-              }
+              <span class="field-label">${showPriorEpisodeAdvance
+      ? 'Previous Advance (₹)'
+      : hasAdvance
+        ? 'Advance Available (₹)'
+        : 'Room / Bed No.'
+    }</span>
+              <span class="field-value ${showPriorEpisodeAdvance || hasAdvance ? 'advance-value' : ''}">${showPriorEpisodeAdvance
+      ? escapeHtml(formatInrWithSymbol(displayedPriorAdvancePaise))
+      : hasAdvance
+        ? escapeHtml(formatInrWithSymbol(totals.advanceCreditPaise))
+        : escapeHtml(patient.assignedRoomBedNo || 'Not Assigned')
+    }</span>${showPriorEpisodeAdvance
+      ? `<span class="field-hint">${escapeHtml(priorAdvanceHint)}</span>`
+      : ''
+    }
             </td>
           </tr>
         </tbody>
@@ -693,23 +699,24 @@ export function compileStatementHtml(input: {
     </section>
 
     <div class="footer-area">
-      <hr class="sign-divider">${
-        safeChairmanSig || safeChairmanName
-          ? `
-      <div class="chairman-sign-block">${
-        safeChairmanSig
-          ? `
-        <img class="chairman-sig-img" src="${safeChairmanSig}" alt="Chairman Signature">`
-          : ''
-      }${
-        safeChairmanName
-          ? `
-        <div class="chairman-name">${escapeHtml(safeChairmanName)}</div>`
-          : ''
+      <hr class="sign-divider">${safeAuthoritySig || safeAuthorityName || safeAuthorityDesignation
+      ? `
+      <div class="authority-sign-block">${safeAuthoritySig
+        ? `
+        <img class="authority-sig-img" src="${safeAuthoritySig}" alt="Authority Signature">`
+        : ''
+      }${safeAuthorityName
+        ? `
+        <div class="authority-name">${escapeHtml(safeAuthorityName)}</div>`
+        : ''
+      }${safeAuthorityDesignation
+        ? `
+        <div class="authority-designation">${escapeHtml(safeAuthorityDesignation)}</div>`
+        : ''
       }
       </div>`
-          : ''
-      }
+      : ''
+    }
       <div class="auth-block">
         <div class="sig-role">Authorised by</div>
         <div class="org-address">Bolpur Shanti Foundation, Bolpur, Birbhum - 731204, West Bengal</div>

@@ -320,32 +320,51 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
     expect(compiled.html).not.toContain('colspan="2"');
     expect(compiled.html).not.toContain('sub-breakdown');
     expect(compiled.html).not.toContain('Breakdown:');
-    expect(compiled.html).not.toContain('chairman-sign-block');
+    expect(compiled.html).not.toContain('authority-sign-block');
 
-    const withChairman = compileStatementHtml({
+    const withAuthority = compileStatementHtml({
       snapshot,
-      chairmanName: 'Dr. Anirban Sen',
-      chairmanSignatureDataUri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
+      authorityName: 'Dr. Anirban Sen',
+      authorityDesignation: 'Authority & Managing Trustee',
+      authoritySignatureDataUri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
       mode: 'preview',
     });
-    expect(withChairman.html).toContain('chairman-sign-block');
-    expect(withChairman.html).toContain('chairman-sig-img');
-    expect(withChairman.html).toContain('Dr. Anirban Sen');
-    expect(withChairman.html.indexOf('chairman-sig-img')).toBeLessThan(
-      withChairman.html.indexOf('Dr. Anirban Sen'),
+    expect(withAuthority.html).toContain('authority-sign-block');
+    expect(withAuthority.html).toContain('authority-sig-img');
+    expect(withAuthority.html).toContain('Dr. Anirban Sen');
+    expect(withAuthority.html).toContain('authority-designation');
+    expect(withAuthority.html).toContain('Authority &amp; Managing Trustee');
+    expect(withAuthority.html.indexOf('authority-sig-img')).toBeLessThan(
+      withAuthority.html.indexOf('Dr. Anirban Sen'),
     );
-    expect(withChairman.html.indexOf('Dr. Anirban Sen')).toBeLessThan(
-      withChairman.html.indexOf('Authorised by'),
+    expect(withAuthority.html.indexOf('Dr. Anirban Sen')).toBeLessThan(
+      withAuthority.html.indexOf('Authority &amp; Managing Trustee'),
     );
+    expect(
+      withAuthority.html.indexOf('Authority &amp; Managing Trustee'),
+    ).toBeLessThan(withAuthority.html.indexOf('Authorised by'));
 
     const onlyName = compileStatementHtml({
       snapshot,
-      chairmanName: 'Dr. Anirban Sen',
-      chairmanSignatureDataUri: null,
+      authorityName: 'Dr. Anirban Sen',
+      authorityDesignation: null,
+      authoritySignatureDataUri: null,
       mode: 'preview',
     });
     expect(onlyName.html).toContain('Dr. Anirban Sen');
-    expect(onlyName.html).not.toContain('chairman-sig-img');
+    expect(onlyName.html).not.toContain('authority-sig-img');
+    expect(onlyName.html).not.toContain('authority-designation');
+
+    const onlyDesignation = compileStatementHtml({
+      snapshot,
+      authorityName: null,
+      authorityDesignation: 'Secretary',
+      authoritySignatureDataUri: null,
+      mode: 'preview',
+    });
+    expect(onlyDesignation.html).toContain('authority-sign-block');
+    expect(onlyDesignation.html).toContain('Secretary');
+    expect(onlyDesignation.html).not.toContain('authority-name');
   });
 
   it('serializes Playwright PDF generation (CONCURRENCY=1), enforces SSRF route abort & cleans temp files', async () => {
