@@ -148,6 +148,7 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     expect(docx.subarray(0, 4).toString('binary')).toBe('PK\x03\x04');
     const emptyDocXml = readZipXmlEntries(docx)['word/document.xml'];
     expect(emptyDocXml).toBeDefined();
+    expect(emptyDocXml).not.toContain('headerReference');
     expect(emptyDocXml).not.toContain('Previous Treatment Periods');
 
     const withHistory = {
@@ -169,6 +170,36 @@ describe('Step 42B Admissions DTO & Exporters', () => {
     const historyDocXml = readZipXmlEntries(docxWithHistory)['word/document.xml'];
     expect(historyDocXml).toContain('Previous Treatment Periods');
     expect(historyDocXml).toContain('2025-01-01 to 2025-02-01');
+  });
+
+  it('adds an optional centered translucent watermark to every Word page through the default header', async () => {
+    const pngBuffer = await sharp({
+      create: {
+        width: 640,
+        height: 360,
+        channels: 4,
+        background: { r: 30, g: 95, b: 91, alpha: 0.7 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const docx = buildAdmissionDocxDocument(SAMPLE_ADMISSION, {
+      pngBuffer,
+      widthPx: 640,
+      heightPx: 360,
+      opacity: 8,
+    });
+    const entries = readZipXmlEntries(docx);
+
+    expect(entries['word/document.xml']).toContain(
+      '<w:headerReference w:type="default" r:id="rId2"/>',
+    );
+    expect(entries['word/header1.xml']).toContain('behindDoc="1"');
+    expect(entries['word/header1.xml']).toContain('a:alphaModFix amt="8000"');
+    expect(entries['word/_rels/header1.xml.rels']).toContain(
+      'Target="media/watermark.png"',
+    );
+    expect(Object.keys(entries)).toContain('word/media/watermark.png');
   });
 
   it('compresses patient photographs to WebP in private STORAGE_INVOICE_BUCKET patient-photos/ prefix without touching mediaAsset table', async () => {

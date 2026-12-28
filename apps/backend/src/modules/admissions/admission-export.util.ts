@@ -11,6 +11,13 @@ interface ExportSectionBlock {
   fields: ExportFieldEntry[];
 }
 
+export interface AdmissionDocxWatermark {
+  pngBuffer: Buffer;
+  widthPx: number;
+  heightPx: number;
+  opacity: number;
+}
+
 function fmt(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return 'Not Provided';
   const text = String(value).trim();
@@ -193,6 +200,7 @@ function makeWordParagraph(
  */
 export function buildAdmissionDocxDocument(
   record: PatientAdmissionDetailView,
+  watermark?: AdmissionDocxWatermark | null,
 ): Buffer {
   const sections = buildAdmissionExportSections(record);
   const paragraphs: string[] = [
@@ -225,11 +233,18 @@ export function buildAdmissionDocxDocument(
     }
   }
 
+  const usableWatermark =
+    watermark && watermark.pngBuffer.length > 0 && watermark.opacity > 0
+      ? {
+          ...watermark,
+          opacity: Math.min(30, Math.max(0, Math.round(watermark.opacity))),
+        }
+      : null;
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <w:body>
     ${paragraphs.join('\n    ')}
-    <w:sectPr/>
+    <w:sectPr>${usableWatermark ? '<w:headerReference w:type="default" r:id="rId2"/>' : ''}</w:sectPr>
   </w:body>
 </w:document>`;
 
@@ -237,7 +252,9 @@ export function buildAdmissionDocxDocument(
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
+  ${usableWatermark ? '<Default Extension="png" ContentType="image/png"/>' : ''}
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  ${usableWatermark ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : ''}
 </Types>`;
 
   const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -245,9 +262,53 @@ export function buildAdmissionDocxDocument(
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>`;
 
+  const documentRelsXml = usableWatermark
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
+</Relationships>`
+    : null;
+
+  const headerXml = usableWatermark
+    ? buildWatermarkHeaderXml(usableWatermark)
+    : null;
+  const headerRelsXml = usableWatermark
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/watermark.png"/>
+</Relationships>`
+    : null;
+
   return createZipBuffer([
     { name: '[Content_Types].xml', content: Buffer.from(contentTypesXml, 'utf8') },
     { name: '_rels/.rels', content: Buffer.from(relsXml, 'utf8') },
     { name: 'word/document.xml', content: Buffer.from(documentXml, 'utf8') },
+    ...(usableWatermark && documentRelsXml && headerXml && headerRelsXml
+      ? [
+          {
+            name: 'word/_rels/document.xml.rels',
+            content: Buffer.from(documentRelsXml, 'utf8'),
+          },
+          { name: 'word/header1.xml', content: Buffer.from(headerXml, 'utf8') },
+          {
+            name: 'word/_rels/header1.xml.rels',
+            content: Buffer.from(headerRelsXml, 'utf8'),
+          },
+          { name: 'word/media/watermark.png', content: usableWatermark.pngBuffer },
+        ]
+      : []),
   ]);
+}
+
+function buildWatermarkHeaderXml(watermark: AdmissionDocxWatermark): string {
+  const ratio = watermark.widthPx / watermark.heightPx;
+  const maxExtent = 5_250_000;
+  const cx = ratio >= 1 ? maxExtent : Math.max(1, Math.round(maxExtent * ratio));
+  const cy = ratio >= 1 ? Math.max(1, Math.round(maxExtent / ratio)) : maxExtent;
+  const opacity = Math.min(30, Math.max(0, Math.round(watermark.opacity)));
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+  <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:align>center</wp:align></wp:positionH><wp:positionV relativeFrom="page"><wp:align>center</wp:align></wp:positionV><wp:extent cx="${String(cx)}" cy="${String(cy)}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="1" name="Document Watermark"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Document Watermark"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"><a:alphaModFix amt="${String(opacity * 1000)}"/></a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${String(cx)}" cy="${String(cy)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>
+</w:hdr>`;
 }

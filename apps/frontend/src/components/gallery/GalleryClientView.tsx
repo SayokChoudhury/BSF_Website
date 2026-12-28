@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { mediaFocusStyle } from "@/lib/media-focus";
+import { ContentCarousel } from "@/components/shared/ContentCarousel";
 import type { GalleryCategory, GalleryItemView } from "@/types/api";
 
 interface GalleryFilterTab {
@@ -266,7 +267,7 @@ export function GalleryClientView({
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <ContentCarousel label="Gallery items">
           {filteredItems.map((item) => {
             const eventDateLabel = formatEventDate(item.eventDate);
             const imageIdx =
@@ -277,7 +278,7 @@ export function GalleryClientView({
             return (
               <article
                 key={item.id}
-                className="flex flex-col overflow-hidden rounded-xl border border-[#D8E3E1] bg-white"
+                className="flex h-full flex-col overflow-hidden rounded-xl border border-[#D8E3E1] bg-white"
               >
                 {item.mediaType === "IMAGE" && item.media ? (
                   <button
@@ -338,7 +339,7 @@ export function GalleryClientView({
               </article>
             );
           })}
-        </div>
+        </ContentCarousel>
       )}
 
       {/* Accessible Image Lightbox Modal */}

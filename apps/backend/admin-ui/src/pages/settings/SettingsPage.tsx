@@ -118,6 +118,7 @@ type MediaTargetField =
   | 'logoMediaId'
   | 'faviconMediaId'
   | 'authoritySignatureMediaId'
+  | 'documentWatermarkMediaId'
   | 'siteBackgroundDesktopMediaId'
   | 'siteBackgroundMobileMediaId'
   | 'ogImageMediaId'
@@ -200,10 +201,12 @@ export function SettingsPage() {
     authorityName: null,
     authorityDesignation: null,
     authoritySignatureMediaId: null,
+    documentWatermarkMediaId: null,
     backgroundImageMediaId: null,
     backgroundImageDesktopMediaId: null,
     backgroundImageMobileMediaId: null,
     backgroundOpacity: 12,
+    documentWatermarkOpacity: 8,
   });
   const [siteBgMeta, setSiteBgMeta] = React.useState<{
     desktop: { width: number | null; height: number | null };
@@ -270,6 +273,7 @@ export function SettingsPage() {
     logoMediaId: null,
     faviconMediaId: null,
     authoritySignatureMediaId: null,
+    documentWatermarkMediaId: null,
     siteBackgroundDesktopMediaId: null,
     siteBackgroundMobileMediaId: null,
     ogImageMediaId: null,
@@ -324,6 +328,15 @@ export function SettingsPage() {
         authoritySignatureMediaId: asNullableString(
           rawSite?.authoritySignatureMediaId ??
             publicSettings.site_identity.authoritySignatureMediaId,
+        ),
+        documentWatermarkMediaId: asNullableString(
+          rawSite?.documentWatermarkMediaId ??
+            publicSettings.site_identity.documentWatermarkMediaId,
+        ),
+        documentWatermarkOpacity: asNumber(
+          rawSite?.documentWatermarkOpacity ??
+            publicSettings.site_identity.documentWatermarkOpacity,
+          8,
         ),
         backgroundImageMediaId: asNullableString(
           rawSite?.backgroundImageMediaId ??
@@ -508,6 +521,8 @@ export function SettingsPage() {
         faviconMediaId: publicSettings.site_identity.faviconUrl ?? null,
         authoritySignatureMediaId:
           publicSettings.site_identity.authoritySignatureUrl ?? null,
+        documentWatermarkMediaId:
+          publicSettings.site_identity.documentWatermarkUrl ?? null,
         siteBackgroundDesktopMediaId:
           publicSettings.site_identity.backgroundImageDesktopUrl ??
           publicSettings.site_identity.backgroundImageUrl ??
@@ -541,6 +556,11 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({
         ...prev,
         authoritySignatureMediaId: asset.id,
+      }));
+    } else if (pickerTarget === 'documentWatermarkMediaId') {
+      setSiteIdentity((prev) => ({
+        ...prev,
+        documentWatermarkMediaId: asset.id,
       }));
     } else if (pickerTarget === 'siteBackgroundDesktopMediaId') {
       setSiteIdentity((prev) => ({
@@ -585,6 +605,8 @@ export function SettingsPage() {
       setSiteIdentity((prev) => ({ ...prev, faviconMediaId: null }));
     } else if (field === 'authoritySignatureMediaId') {
       setSiteIdentity((prev) => ({ ...prev, authoritySignatureMediaId: null }));
+    } else if (field === 'documentWatermarkMediaId') {
+      setSiteIdentity((prev) => ({ ...prev, documentWatermarkMediaId: null }));
     } else if (field === 'siteBackgroundDesktopMediaId') {
       setSiteIdentity((prev) => ({
         ...prev,
@@ -653,6 +675,12 @@ export function SettingsPage() {
               siteIdentity.authorityDesignation?.trim() || null,
             authoritySignatureMediaId:
               siteIdentity.authoritySignatureMediaId ?? null,
+            documentWatermarkMediaId:
+              siteIdentity.documentWatermarkMediaId ?? null,
+            documentWatermarkOpacity: Math.min(
+              30,
+              Math.max(0, Number(siteIdentity.documentWatermarkOpacity ?? 8)),
+            ),
             backgroundImageMediaId:
               siteIdentity.backgroundImageDesktopMediaId ??
               siteIdentity.backgroundImageMediaId ??
@@ -1201,6 +1229,83 @@ export function SettingsPage() {
                         handleClearMedia('authoritySignatureMediaId')
                       }
                     />
+                  </div>
+
+                  <div className="space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1A2423]">
+                        Document Watermark
+                      </p>
+                      <p className="text-xs text-[#4A5D5B]">
+                        Optional image used as a centered watermark behind each
+                        page of generated statement PDFs and exported Word
+                        admission records. It stays separate from the website
+                        logo and invoice signature.
+                      </p>
+                    </div>
+                    <MediaSlotField
+                      label="Document Watermark"
+                      helperText="Choose a logo or other clean image from Media Library. High-resolution images are scaled to fit while preserving their proportions."
+                      mediaId={siteIdentity.documentWatermarkMediaId ?? null}
+                      previewUrl={mediaPreviewUrls.documentWatermarkMediaId}
+                      onPick={() =>
+                        setPickerTarget('documentWatermarkMediaId')
+                      }
+                      onClear={() =>
+                        handleClearMedia('documentWatermarkMediaId')
+                      }
+                    />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-medium text-[#1A2423]">
+                        <Label htmlFor="document-watermark-opacity">
+                          Watermark opacity
+                        </Label>
+                        <span className="font-mono text-[#1E5F5B] tabular-nums">
+                          {siteIdentity.documentWatermarkOpacity ?? 8}%
+                        </span>
+                      </div>
+                      <input
+                        id="document-watermark-opacity"
+                        type="range"
+                        min={0}
+                        max={30}
+                        step={1}
+                        value={siteIdentity.documentWatermarkOpacity ?? 8}
+                        onChange={(event) =>
+                          setSiteIdentity((prev) => ({
+                            ...prev,
+                            documentWatermarkOpacity: Number(event.target.value),
+                          }))
+                        }
+                        className="h-2 w-full cursor-pointer accent-[#1E5F5B]"
+                      />
+                      <div className="relative flex min-h-32 items-center justify-center overflow-hidden rounded-lg border border-[#D8E3E1] bg-white p-4">
+                        {mediaPreviewUrls.documentWatermarkMediaId ? (
+                          <img
+                            src={mediaPreviewUrls.documentWatermarkMediaId}
+                            alt=""
+                            style={{
+                              opacity:
+                                (siteIdentity.documentWatermarkOpacity ?? 8) /
+                                100,
+                            }}
+                            className="pointer-events-none absolute inset-0 m-auto max-h-[90%] max-w-[75%] object-contain"
+                          />
+                        ) : (
+                          <span className="text-xs text-[#7A8C89]">
+                            Select an image to preview the watermark.
+                          </span>
+                        )}
+                        <div className="relative z-10 space-y-2 rounded bg-white/75 px-3 py-2 text-center text-xs text-[#1A2423]">
+                          <p className="font-semibold">Document text preview</p>
+                          <p>Watermark sits behind the page content.</p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-[#4A5D5B]">
+                        At 0% the selected image is hidden. The recommended
+                        default is 8% to keep document text clear.
+                      </p>
+                    </div>
                   </div>
                 </div>
               ) : null}

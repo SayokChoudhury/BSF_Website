@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
+import { ContentCarousel } from "@/components/shared/ContentCarousel";
 import {
   deferPrerenderOnOffline,
   getCachedServiceBySlug,
@@ -88,7 +89,6 @@ async function ServiceDetailContent({
     allServicesResult.ok ? allServicesResult.data : []
   )
     .filter((item) => item.slug !== service.slug)
-    .slice(0, 3);
 
   return (
     <div>
@@ -212,9 +212,13 @@ async function ServiceDetailContent({
                 <h2 className="font-[family-name:var(--font-plus-jakarta)] text-base font-bold text-[#1A2423]">
                   Other Programmes
                 </h2>
-                <ul className="mt-3 space-y-2.5">
+                <ContentCarousel
+                  label="Other programmes"
+                  className="mt-3"
+                  itemClassName="w-[82%] sm:w-[calc((100%-1.25rem)/2)]"
+                >
                   {relatedServices.map((other) => (
-                    <li key={other.id}>
+                    <div key={other.id}>
                       <Link
                         href={`/services/${other.slug}`}
                         className="block rounded-lg border border-[#F1F5F9] bg-[#F8FAF9] p-3 text-sm transition-colors hover:border-[#D8E3E1] hover:bg-[#EEF4F3]"
@@ -226,9 +230,9 @@ async function ServiceDetailContent({
                           {other.category}
                         </span>
                       </Link>
-                    </li>
+                    </div>
                   ))}
-                </ul>
+                </ContentCarousel>
               </div>
             ) : null}
           </aside>

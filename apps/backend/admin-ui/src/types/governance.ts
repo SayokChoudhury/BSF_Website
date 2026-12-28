@@ -20,6 +20,8 @@ export interface SiteIdentitySetting {
   backgroundImageDesktopMediaId?: string | null;
   backgroundImageMobileMediaId?: string | null;
   backgroundOpacity?: number;
+  documentWatermarkMediaId?: string | null;
+  documentWatermarkOpacity?: number;
 }
 
 export interface ContactInfoSetting {
@@ -106,6 +108,9 @@ export interface PublicSettingsPayload {
     backgroundImageMobileMediaId?: string | null;
     backgroundImageMobileUrl?: string | null;
     backgroundOpacity?: number;
+    documentWatermarkMediaId?: string | null;
+    documentWatermarkUrl?: string | null;
+    documentWatermarkOpacity?: number;
   };
   contact_info: ContactInfoSetting;
   social_links: SocialLinksSetting;

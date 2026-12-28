@@ -344,6 +344,24 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
       withAuthority.html.indexOf('Authority &amp; Managing Trustee'),
     ).toBeLessThan(withAuthority.html.indexOf('Authorised by'));
 
+    const withWatermark = compileStatementHtml({
+      snapshot,
+      documentWatermarkDataUri:
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
+      documentWatermarkOpacity: 12,
+      mode: 'preview',
+    });
+    expect(withWatermark.html).toContain('class="document-watermark"');
+    expect(withWatermark.html).toContain('opacity: 0.12');
+    expect(withWatermark.html).toContain('position: fixed');
+
+    const withoutWatermark = compileStatementHtml({
+      snapshot,
+      documentWatermarkDataUri: null,
+      mode: 'preview',
+    });
+    expect(withoutWatermark.html).not.toContain('class="document-watermark"');
+
     const onlyName = compileStatementHtml({
       snapshot,
       authorityName: 'Dr. Anirban Sen',

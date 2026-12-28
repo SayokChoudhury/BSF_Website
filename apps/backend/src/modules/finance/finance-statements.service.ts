@@ -954,6 +954,8 @@ export class FinanceStatementsService {
       authorityName: branding.authorityName,
       authorityDesignation: branding.authorityDesignation,
       authoritySignatureDataUri: branding.authoritySignatureDataUri,
+      documentWatermarkDataUri: branding.documentWatermarkDataUri,
+      documentWatermarkOpacity: branding.documentWatermarkOpacity,
     });
 
     return {
@@ -1077,6 +1079,8 @@ export class FinanceStatementsService {
           authorityName: branding.authorityName,
           authorityDesignation: branding.authorityDesignation,
           authoritySignatureDataUri: branding.authoritySignatureDataUri,
+          documentWatermarkDataUri: branding.documentWatermarkDataUri,
+          documentWatermarkOpacity: branding.documentWatermarkOpacity,
         });
         previewItems.push({
           episodeId: epSnap.id,
@@ -1201,6 +1205,8 @@ export class FinanceStatementsService {
         authorityName: branding.authorityName,
         authorityDesignation: branding.authorityDesignation,
         authoritySignatureDataUri: branding.authoritySignatureDataUri,
+        documentWatermarkDataUri: branding.documentWatermarkDataUri,
+        documentWatermarkOpacity: branding.documentWatermarkOpacity,
       });
       previewItems.push({
         episodeId: epSnap?.id ?? null,

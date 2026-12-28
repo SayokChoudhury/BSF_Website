@@ -26,6 +26,7 @@ describe('SettingsService', () => {
     const desktopId = '10000000-0000-4000-8000-000000000001';
     const mobileId = '10000000-0000-4000-8000-000000000002';
     const bannerId = '10000000-0000-4000-8000-000000000003';
+    const watermarkId = '10000000-0000-4000-8000-000000000004';
     const prisma = {
       websiteSetting: {
         findMany: vi.fn().mockResolvedValue([
@@ -34,6 +35,8 @@ describe('SettingsService', () => {
             valueJson: {
               backgroundImageDesktopMediaId: desktopId,
               backgroundImageMobileMediaId: mobileId,
+              documentWatermarkMediaId: watermarkId,
+              documentWatermarkOpacity: 14,
             },
           },
           {
@@ -65,6 +68,13 @@ describe('SettingsService', () => {
             focusY: 30,
             zoom: 1.2,
           },
+          {
+            id: watermarkId,
+            publicUrl: 'https://cdn.example/watermark.webp',
+            focusX: 50,
+            focusY: 50,
+            zoom: 1,
+          },
         ]),
       },
     } as unknown as PrismaService;
@@ -91,6 +101,11 @@ describe('SettingsService', () => {
       focusY: 30,
       zoom: 1.2,
     });
+    expect(pub.site_identity.documentWatermarkMediaId).toBe(watermarkId);
+    expect(pub.site_identity.documentWatermarkUrl).toBe(
+      'https://cdn.example/watermark.webp',
+    );
+    expect(pub.site_identity.documentWatermarkOpacity).toBe(14);
   });
 
   it('masks bankDetails in public settings when bankDetailsAuthorized is false', async () => {

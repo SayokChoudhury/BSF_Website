@@ -131,6 +131,8 @@ export class PlaywrightPdfRendererService {
     authorityName?: string | null;
     authorityDesignation?: string | null;
     authoritySignatureDataUri?: string | null;
+    documentWatermarkDataUri?: string | null;
+    documentWatermarkOpacity?: number;
   }): Promise<RenderedStatementPdfArtifact> {
     const task = this.serializeTail.then(() =>
       this.executeSingleRender(input),
@@ -149,6 +151,8 @@ export class PlaywrightPdfRendererService {
     authorityName?: string | null;
     authorityDesignation?: string | null;
     authoritySignatureDataUri?: string | null;
+    documentWatermarkDataUri?: string | null;
+    documentWatermarkOpacity?: number;
   }): Promise<RenderedStatementPdfArtifact> {
     const { html, headerTemplate, footerTemplate } = compileStatementHtml({
       snapshot: input.snapshot,
@@ -157,6 +161,8 @@ export class PlaywrightPdfRendererService {
       authorityName: input.authorityName,
       authorityDesignation: input.authorityDesignation,
       authoritySignatureDataUri: input.authoritySignatureDataUri,
+      documentWatermarkDataUri: input.documentWatermarkDataUri,
+      documentWatermarkOpacity: input.documentWatermarkOpacity,
       mode: 'pdf',
     });
 

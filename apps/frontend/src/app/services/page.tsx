@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BriefcaseMedical, ShieldCheck } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
+import { ContentCarousel } from "@/components/shared/ContentCarousel";
 import { deferPrerenderOnOffline, getCachedServices } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
 import { mediaFocusStyle } from "@/lib/media-focus";
@@ -117,7 +118,7 @@ async function ServicesListContent({
           </div>
         </div>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <ContentCarousel label="Rehabilitation services">
           {displayedServices.map((service) => (
             <Link
               key={service.id}
@@ -174,7 +175,7 @@ async function ServicesListContent({
               </div>
             </Link>
           ))}
-        </div>
+        </ContentCarousel>
       )}
 
       {/* Enquiry CTA */}

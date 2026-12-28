@@ -277,11 +277,13 @@ export interface StatementBrandingData {
   authorityName: string | null;
   authorityDesignation: string | null;
   authoritySignatureDataUri: string | null;
+  documentWatermarkDataUri: string | null;
+  documentWatermarkOpacity: number;
 }
 
 /**
  * Shared site branding loader for both Playwright PDF rendering and Admin HTML preview.
- * Reads `website_settings` (`site_identity`) for favicon/logo, authorityName, authorityDesignation, and authoritySignatureMediaId.
+ * Reads `website_settings` (`site_identity`) for invoice branding and the optional document watermark.
  */
 export async function loadStatementBrandingData(
   prisma: PrismaClient,
@@ -336,7 +338,18 @@ export async function loadStatementBrandingData(
         ? rawAuthoritySignatureMediaId
         : null;
 
-    const mediaIds = [faviconId, signatureId].filter(
+    const rawWatermarkId = value?.documentWatermarkMediaId;
+    const watermarkId =
+      typeof rawWatermarkId === 'string' && rawWatermarkId
+        ? rawWatermarkId
+        : null;
+    const rawOpacity = value?.documentWatermarkOpacity;
+    const documentWatermarkOpacity =
+      typeof rawOpacity === 'number' && Number.isFinite(rawOpacity)
+        ? Math.min(30, Math.max(0, Math.round(rawOpacity)))
+        : 8;
+
+    const mediaIds = [faviconId, signatureId, watermarkId].filter(
       (id): id is string => Boolean(id),
     );
     const assetById = new Map<
@@ -371,9 +384,14 @@ export async function loadStatementBrandingData(
       return fetchMediaDataUri(asset.storageKey, asset.publicUrl);
     };
 
-    const [faviconLogoDataUri, authoritySignatureDataUri] = await Promise.all([
+    const [
+      faviconLogoDataUri,
+      authoritySignatureDataUri,
+      documentWatermarkDataUri,
+    ] = await Promise.all([
       loadAsset(faviconId, 'favicon/logo'),
       loadAsset(signatureId, 'authority signature'),
+      loadAsset(watermarkId, 'document watermark'),
     ]);
 
     return {
@@ -381,6 +399,8 @@ export async function loadStatementBrandingData(
       authorityName,
       authorityDesignation,
       authoritySignatureDataUri,
+      documentWatermarkDataUri,
+      documentWatermarkOpacity,
     };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -392,6 +412,8 @@ export async function loadStatementBrandingData(
       authorityName: null,
       authorityDesignation: null,
       authoritySignatureDataUri: null,
+      documentWatermarkDataUri: null,
+      documentWatermarkOpacity: 8,
     };
   }
 }

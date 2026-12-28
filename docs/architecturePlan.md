@@ -490,7 +490,7 @@ erDiagram
 | `/process` | ISR (`300s`) | 8-step Rehabilitation Process + medical assessment disclaimer |
 | `/enquire` | SSR/Client Form | Structured Admission & Support Enquiry Form |
 | `/team` | ISR (`300s`) | Authorised personnel profiles |
-| `/gallery` | ISR (`120s`) | Filterable, consent-verified photo/video gallery |
+| `/gallery` | ISR (`120s`) | Filterable, consent-verified photo/video gallery with manual carousel navigation |
 | `/announcements` & `/announcements/[slug]` | ISR (`60s`) | Paginated news, events, notices |
 | `/donate` | ISR (`300s`) | Support overview & donation enquiry form (payment gateway deferred) |
 | `/blog` & `/blog/[slug]` | ISR (`120s`) | Educational awareness articles with topic filtering & medical-review badge |
@@ -509,7 +509,7 @@ The Admin Panel UI is completely isolated from the public site, responsive for d
 - `/admin/pages` & `/admin/pages/[slug]` — Section-based page editor + live Preview button
 - `/admin/services`, `/admin/staff`, `/admin/gallery`, `/admin/testimonials`, `/admin/announcements`, `/admin/blog`, `/admin/faqs` — Draft/Publish/Unpublish tables & editors with consent/review guardrails
 - `/admin/media` — Drag-and-drop image upload, `alt_text` enforcement, consent tagging, library browser, and reusable focal-position/zoom editor for selected images
-- `/admin/settings` — Global site identity, Bolpur contacts, WhatsApp, SEO defaults, announcement banner
+- `/admin/settings` — Global site identity, optional document watermark and opacity, Bolpur contacts, WhatsApp, SEO defaults, announcement banner
 - `/admin/users` & `/admin/audit-logs` — Super Admin user/role management and immutable audit trail viewer
 - `/admin/admissions` & `/admin/admissions/:patientName` *(Step 42B + `Phases D, H–I` `CURRENTLY IMPLEMENTED`)* — `SUPER_ADMIN` & `ADMIN`-only Admission Details 6-section intake form (including private `patient-photos/` WebP patient photo via RBAC proxy, `patient_mobile_number`, `guardian_phone_number`, `guardian_email`, and mandatory `admission_status`), **Patient Name prefilled/auto-complete DB search**, queryable patient dashboard, Simple Text (`.txt`) / Word (`.docx`) / CSV export, **Discharged confirmation modal triggering B2 archival**, and dedicated **`/admin/admissions/archives` (`Admission Archive`)** search, read-only encrypted JSON sidecar viewer & verified Restore action.
 - `/admin/finance`, `/admin/finance/overview`, `/admin/finance/statements`, `/admin/finance/batches`, `/admin/finance/campaigns`, `/admin/finance/delivery-logs`, `/admin/finance/settings`, & `/admin/admissions/:patientName/finance` *(Step 42B + Step 64 + `Phase C` `CURRENTLY IMPLEMENTED`)* — `SUPER_ADMIN` & `ADMIN`-only INR Patient Finance ledger, statements, batches, campaigns & delivery logs. **`/admin/finance/overview` (`Outstanding Dues`):** Filters active & discharged profiles strictly to `outstandingAmount > 0` via `finance-summary.util.ts` paise arithmetic (persisting cleanly even after admission archival) and supports `SUPER_ADMIN` summary email delivery with live DB calculation, 5-min duplicate-send cooldown, and audit logging.
@@ -517,6 +517,8 @@ The Admin Panel UI is completely isolated from the public site, responsive for d
 ### 6.3 Design System, Performance & Accessibility (WCAG 2.2 AA)
 
 - **Visual Palette Direction:** Calming sage/deep teal primary (`#1E5F5B` / `#2A7B76`), warm off-white surface (`#F8FAF9`), dark slate text (`#1A2423`, contrast >= 7:1), muted amber accent for warnings/disclaimers.
+- **Public Content Carousels:** Home gallery images, testimonials, announcements, service cards, related service cards, and the full Gallery route use manual scroll-snap controls without autoplay. The Team/Staff section is unchanged; sequential or quick-scan content remains static. Announcement cover images fill their home cards with Media Library framing and a contrast gradient.
+- **Generated Document Watermark:** An optional, separately configured `site_identity.documentWatermarkMediaId` image is contain-fit and centered behind every page of statement PDFs and admission Word exports. `documentWatermarkOpacity` defaults to 8% (0–30%); no image means no watermark. See [Content Carousels and Document Watermarks](content-carousels-and-document-watermarks.md) and [PDF Generation Design](financial-automation/pdf-generation.md).
 - **Public Announcement Banner (`§9` — `CURRENTLY IMPLEMENTED`, `Phase D`):**
   - *Implementation (`apps/frontend/src/components/layout/AnnouncementBanner.tsx`):* Responsive, content-driven banner with a medium desktop height (about `120–160px`), announcement text and CTA over a translucent, image-backed background when configured, adjustable image opacity, graceful image-load fallback, and a compact mobile layout. Without an image it uses the designed colour treatment. Image focus and zoom follow the saved Media Library framing.
 - **Typography:** `Plus Jakarta Sans` / `Inter` loaded via `next/font/google` (`display: 'swap'`).

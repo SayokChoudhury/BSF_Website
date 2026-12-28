@@ -42,6 +42,8 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     backgroundImageDesktopMediaId: null,
     backgroundImageMobileMediaId: null,
     backgroundOpacity: 12,
+    documentWatermarkMediaId: null,
+    documentWatermarkOpacity: 8,
     logoUrl: null,
     faviconUrl: null,
     authoritySignatureUrl: null,
@@ -51,6 +53,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettingsPayload = {
     backgroundImageDesktopFocus: { focusX: 50, focusY: 50, zoom: 1 },
     backgroundImageMobileUrl: null,
     backgroundImageMobileFocus: { focusX: 50, focusY: 50, zoom: 1 },
+    documentWatermarkUrl: null,
   },
   contact_info: {
     address:
@@ -150,6 +153,7 @@ function collectMediaIds(
     siteIdentity.backgroundImageMediaId ?? null,
     siteIdentity.backgroundImageDesktopMediaId ?? null,
     siteIdentity.backgroundImageMobileMediaId ?? null,
+    siteIdentity.documentWatermarkMediaId ?? null,
     seoDefaults.ogImageMediaId,
     donationInfo.bankDetailsAuthorized
       ? (donationInfo.bankDetails?.upiQrMediaId ?? null)
@@ -298,6 +302,13 @@ export class SettingsService {
             siteIdentity.backgroundImageMediaId,
         ),
         backgroundOpacity: siteIdentity.backgroundOpacity ?? 12,
+        documentWatermarkMediaId:
+          siteIdentity.documentWatermarkMediaId ?? null,
+        documentWatermarkUrl: mediaUrl(siteIdentity.documentWatermarkMediaId),
+        documentWatermarkOpacity: Math.min(
+          30,
+          Math.max(0, siteIdentity.documentWatermarkOpacity ?? 8),
+        ),
       },
       contact_info: contactInfo,
       social_links: socialLinks,
@@ -486,6 +497,7 @@ export class SettingsService {
     delete cleanedDefaults.backgroundImageUrl;
     delete cleanedDefaults.backgroundImageDesktopUrl;
     delete cleanedDefaults.backgroundImageMobileUrl;
+    delete cleanedDefaults.documentWatermarkUrl;
 
     if (isPlainRecord(existingJson)) {
       const existingValue =
@@ -527,6 +539,7 @@ export class SettingsService {
             'backgroundImageMediaId',
             'backgroundImageDesktopMediaId',
             'backgroundImageMobileMediaId',
+            'documentWatermarkMediaId',
           ]
             .map((field) => valueJson[field])
             .filter(

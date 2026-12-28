@@ -193,5 +193,6 @@ Detailed specifications and planning records are maintained in the `docs/` direc
 - [Implementation Plan](docs/implementationPlan.md) — Staged, step-by-step build tracker across all 10 stages (including Step 42B).
 - [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production Frontend + Backend on Hostinger KVM 1 VPS + external Free Asia PostgreSQL + Backblaze B2 backups).
 - [Financial Automation Specification Pack](docs/financial-automation/discovery-report.md) — 12-document architecture, DB schema, calculation rules (`Option A`), PDF rendering, worker queue, GitHub Actions, Resend email, security, testing, and runbook pack (`Step 64`).
+- [Content Carousels and Document Watermarks](docs/content-carousels-and-document-watermarks.md) — Public carousel scope, announcement image treatment, Admin watermark settings, document generation coverage, and verification commands.
 - [Edge Cases & Fixes Log](docs/edgeCases.md) — Catalogued edge-case hardening and UI/API resolution history.
 - [Project To-Do List](docs/todoList.txt) — Admin portal expansion requirements (`PART 0`) and QA, CI/CD, deployment, and handover checklist.

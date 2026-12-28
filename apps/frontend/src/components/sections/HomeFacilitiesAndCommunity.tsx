@@ -17,6 +17,7 @@ import type {
   PublicTestimonialView,
 } from "@/types/api";
 import { mediaFocusStyle } from "@/lib/media-focus";
+import { ContentCarousel } from "@/components/shared/ContentCarousel";
 
 interface HomeFacilitiesAndCommunityProps {
   facilitiesSection?: PageSectionView;
@@ -65,7 +66,6 @@ export function HomeFacilitiesAndCommunity({
         item.mediaType === "IMAGE" &&
         item.media !== null,
     )
-    .slice(0, 3);
 
   const activityPhotos = galleryItems
     .filter(
@@ -74,7 +74,6 @@ export function HomeFacilitiesAndCommunity({
         item.mediaType === "IMAGE" &&
         item.media !== null,
     )
-    .slice(0, 3);
 
   const facilitiesHeading =
     facilitiesSection?.heading?.trim() || "Facilities & Environment";
@@ -165,7 +164,11 @@ export function HomeFacilitiesAndCommunity({
                 </p>
 
                 {infrastructurePhotos.length > 0 ? (
-                  <div className="grid grid-cols-3 gap-2.5 pt-3">
+                  <ContentCarousel
+                    label="Campus gallery"
+                    className="pt-3"
+                    itemClassName="w-[78%] sm:w-[calc((100%-3rem)/3)]"
+                  >
                     {infrastructurePhotos.map((item) => (
                       <div
                         key={item.id}
@@ -183,7 +186,7 @@ export function HomeFacilitiesAndCommunity({
                         ) : null}
                       </div>
                     ))}
-                  </div>
+                  </ContentCarousel>
                 ) : null}
               </div>
 
@@ -214,7 +217,11 @@ export function HomeFacilitiesAndCommunity({
                 </p>
 
                 {activityPhotos.length > 0 ? (
-                  <div className="grid grid-cols-3 gap-2.5 pt-3">
+                  <ContentCarousel
+                    label="Activities and programmes gallery"
+                    className="pt-3"
+                    itemClassName="w-[78%] sm:w-[calc((100%-3rem)/3)]"
+                  >
                     {activityPhotos.map((item) => (
                       <div
                         key={item.id}
@@ -232,7 +239,7 @@ export function HomeFacilitiesAndCommunity({
                         ) : null}
                       </div>
                     ))}
-                  </div>
+                  </ContentCarousel>
                 ) : null}
               </div>
 
@@ -268,11 +275,11 @@ export function HomeFacilitiesAndCommunity({
               </p>
             </div>
 
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              {testimonials.slice(0, 3).map((item) => (
+            <ContentCarousel label="Family and community reflections" className="mt-8">
+              {testimonials.map((item) => (
                 <blockquote
                   key={item.id}
-                  className="bsf-card-lift flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white/92 p-6 backdrop-blur-sm"
+                  className="bsf-card-lift flex h-full min-h-56 flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white/92 p-6 backdrop-blur-sm"
                 >
                   <div>
                     <MessageSquareQuote
@@ -295,7 +302,7 @@ export function HomeFacilitiesAndCommunity({
                   </footer>
                 </blockquote>
               ))}
-            </div>
+            </ContentCarousel>
           </div>
         </section>
       ) : null}
@@ -335,8 +342,8 @@ export function HomeFacilitiesAndCommunity({
               for upcoming awareness programmes and community updates.
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-3">
-              {announcements.slice(0, 3).map((item) => {
+            <ContentCarousel label="Latest announcements">
+              {announcements.map((item) => {
                 const dateLabel = formatShortDate(
                   item.eventStartAt ?? item.publishedAt,
                 );
@@ -344,47 +351,61 @@ export function HomeFacilitiesAndCommunity({
                   <Link
                     key={item.id}
                     href={`/announcements/${item.slug}`}
-                    className="bsf-card-lift group flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white/92 p-6 backdrop-blur-sm"
+                    className="bsf-card-lift group relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-xl border border-[#D8E3E1] bg-gradient-to-br from-[#1E5F5B] via-[#236E68] to-[#153D3A] p-6 text-white shadow-sm"
                   >
-                    <div className="space-y-3">
+                    {item.coverMedia ? (
+                      <Image
+                        src={item.coverMedia.publicUrl}
+                        alt=""
+                        fill
+                        sizes="(max-width: 640px) 84vw, (max-width: 1024px) 50vw, 33vw"
+                        className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                        style={mediaFocusStyle(item.coverMedia)}
+                      />
+                    ) : null}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-[#102D2B]/95 via-[#102D2B]/65 to-[#102D2B]/20"
+                    />
+                    <div className="relative z-10 space-y-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4F3] px-2.5 py-0.5 text-xs font-semibold text-[#144542]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur-sm">
                           <Megaphone
-                            className="h-3 w-3 text-[#1E5F5B]"
+                            className="h-3 w-3 text-white"
                             aria-hidden="true"
                           />
                           <span>{item.announcementType.replace(/_/g, " ")}</span>
                         </span>
                         {item.isPinned ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/70 bg-amber-100/90 px-2 py-0.5 text-[11px] font-semibold text-[#713F12]">
                             <Pin className="h-3 w-3" aria-hidden="true" />
                             <span>Pinned</span>
                           </span>
                         ) : null}
                       </div>
 
-                      <h3 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-semibold text-[#1A2423] group-hover:text-[#1E5F5B]">
+                      <h3 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-semibold text-white group-hover:text-[#DDF5F1]">
                         {item.title}
                       </h3>
 
-                      <p className="text-sm leading-relaxed text-[#4A5D5B]">
+                      <p className="text-sm leading-relaxed text-white/90">
                         {item.summary}
                       </p>
                     </div>
 
-                    <div className="mt-5 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-xs text-[#4A5D5B]">
+                    <div className="relative mt-5 flex items-center justify-between border-t border-white/25 pt-3 text-xs text-white/90">
                       <span className="inline-flex items-center gap-1">
                         <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{dateLabel ?? "Published notice"}</span>
                       </span>
-                      <span className="font-semibold text-[#1E5F5B] group-hover:underline">
+                      <span className="font-semibold text-white group-hover:underline">
                         Read &rarr;
                       </span>
                     </div>
                   </Link>
                 );
               })}
-            </div>
+            </ContentCarousel>
           )}
         </div>
       </section>

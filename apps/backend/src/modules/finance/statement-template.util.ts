@@ -153,6 +153,8 @@ export function compileStatementHtml(input: {
   authorityName?: string | null;
   authorityDesignation?: string | null;
   authoritySignatureDataUri?: string | null;
+  documentWatermarkDataUri?: string | null;
+  documentWatermarkOpacity?: number;
   mode?: 'pdf' | 'preview';
 }): CompiledStatementTemplates {
   const {
@@ -162,6 +164,8 @@ export function compileStatementHtml(input: {
     authorityName: authorityName,
     authorityDesignation: authorityDesignation,
     authoritySignatureDataUri: authoritySignatureDataUri,
+    documentWatermarkDataUri,
+    documentWatermarkOpacity = 8,
     mode = 'pdf',
   } = input;
   const { totals, patient, period } = snapshot;
@@ -183,6 +187,24 @@ export function compileStatementHtml(input: {
       SAFE_DATA_IMAGE_REGEX.test(authoritySignatureDataUri)
       ? authoritySignatureDataUri
       : null;
+  const safeDocumentWatermark =
+    documentWatermarkDataUri &&
+    SAFE_DATA_IMAGE_REGEX.test(documentWatermarkDataUri)
+      ? documentWatermarkDataUri
+      : null;
+  const safeWatermarkOpacity = Math.min(
+    30,
+    Math.max(
+      0,
+      Number.isFinite(documentWatermarkOpacity)
+        ? Math.round(documentWatermarkOpacity)
+        : 8,
+    ),
+  );
+  const watermarkMarkup =
+    safeDocumentWatermark && safeWatermarkOpacity > 0
+      ? `<img class="document-watermark" src="${safeDocumentWatermark}" alt="">`
+      : '';
 
   const generatedMedium = formatIstDateMedium(new Date(snapshot.generatedAtIso));
   const titleText = snapshot.isFinalSettlement
@@ -299,9 +321,24 @@ export function compileStatementHtml(input: {
       -webkit-font-smoothing: antialiased;
       ${mode === 'preview' ? 'padding: 16px; max-width: 820px; margin: 0 auto;' : ''}
     }
+    .document-watermark {
+      position: fixed;
+      z-index: 0;
+      left: 50%;
+      top: 50%;
+      width: min(66vw, 150mm);
+      height: min(58vh, 190mm);
+      object-fit: contain;
+      object-position: center;
+      transform: translate(-50%, -50%);
+      opacity: ${String(safeWatermarkOpacity / 100)};
+      pointer-events: none;
+    }
     .page-root {
+      position: relative;
+      z-index: 1;
       width: 100%;
-      background: #ffffff;
+      background: transparent;
     }
     .header {
       display: flex;
@@ -540,6 +577,7 @@ export function compileStatementHtml(input: {
   </style>
 </head>
 <body>
+  ${watermarkMarkup}
   <div class="page-root">
     <header class="header section-keep">
       <div class="brand-left">

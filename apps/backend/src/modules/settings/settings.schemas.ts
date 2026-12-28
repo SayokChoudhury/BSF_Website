@@ -59,6 +59,8 @@ export const siteIdentitySchema = z.object({
   backgroundImageDesktopMediaId: z.uuid().nullable().optional(),
   backgroundImageMobileMediaId: z.uuid().nullable().optional(),
   backgroundOpacity: z.coerce.number().int().min(5).max(60).optional(),
+  documentWatermarkMediaId: z.uuid().nullable().optional(),
+  documentWatermarkOpacity: z.coerce.number().int().min(0).max(30).optional(),
 });
 
 export const contactInfoSchema = z.object({
@@ -187,6 +189,9 @@ export interface PublicSettingsPayload {
     backgroundImageMobileUrl: string | null;
     backgroundImageMobileFocus: PublicMediaFocusView;
     backgroundOpacity?: number;
+    documentWatermarkMediaId?: string | null;
+    documentWatermarkUrl?: string | null;
+    documentWatermarkOpacity?: number;
   };
   contact_info: ContactInfoSetting;
   social_links: SocialLinksSetting;

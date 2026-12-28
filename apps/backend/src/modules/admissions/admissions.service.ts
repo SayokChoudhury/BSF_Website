@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import {
   BadGatewayException,
   BadRequestException,
@@ -20,6 +21,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { ObjectStorageService } from '../../infrastructure/storage/object-storage.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { computeFinanceSummary } from '../finance/finance-summary.util.js';
+import { loadStatementBrandingData } from '../finance/statement-queue.util.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import { type UploadedImageFile } from '../media/media.schemas.js';
@@ -42,6 +44,7 @@ import {
 import {
   buildAdmissionDocxDocument,
   buildAdmissionTextDocument,
+  type AdmissionDocxWatermark,
 } from './admission-export.util.js';
 import {
   normalizePatientNameForDisplay,
@@ -1259,7 +1262,19 @@ export class AdmissionsService {
       filename = `${baseFilename}.docx`;
       contentType =
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-      buffer = buildAdmissionDocxDocument(record);
+      const branding = await loadStatementBrandingData(
+        this.prisma,
+        (key, url) =>
+          this.storage.fetchMediaObjectAsDataUri(key, {
+            allowIcon: true,
+            fallbackUrl: url,
+          }),
+      );
+      const watermark = await this.prepareAdmissionDocxWatermark(
+        branding.documentWatermarkDataUri,
+        branding.documentWatermarkOpacity,
+      );
+      buffer = buildAdmissionDocxDocument(record, watermark);
     } else {
       filename = `${baseFilename}.txt`;
       contentType = 'text/plain; charset=utf-8';
@@ -1281,6 +1296,36 @@ export class AdmissionsService {
     });
 
     return { filename, contentType, buffer };
+  }
+
+  private async prepareAdmissionDocxWatermark(
+    dataUri: string | null,
+    opacity: number,
+  ): Promise<AdmissionDocxWatermark | null> {
+    if (!dataUri || opacity <= 0) return null;
+    const match =
+      /^data:image\/(?:png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(
+        dataUri,
+      );
+    if (!match) return null;
+
+    try {
+      const rendered = await sharp(Buffer.from(match[1], 'base64'))
+        .png()
+        .toBuffer({ resolveWithObject: true });
+      return {
+        pngBuffer: rendered.data,
+        widthPx: rendered.info.width,
+        heightPx: rendered.info.height,
+        opacity: Math.min(30, Math.max(0, Math.round(opacity))),
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(
+        `[AdmissionExport] Could not prepare configured document watermark: ${message}`,
+      );
+      return null;
+    }
   }
 
   /**

@@ -66,3 +66,11 @@ For each claimed `InvoiceJob` (max 1 concurrent Chromium page at a time):
 
 ### 4.1 3-Calendar-Month Invoice Retention Lifecycle (`CURRENTLY IMPLEMENTED` — `Phase E`)
 - Scheduled monthly purge workflow computes exact `Asia/Kolkata` `3-calendar-month` cutoff against `generatedAt` (`NOT` raw 90 days), runs `DRY_RUN=true` first, skips active `GENERATING`/`UPLOADING` and `PENDING`/`RETRY` `EmailDeliveryJob` references, deletes via Supabase Storage API (never direct `storage.objects` SQL), marks DB row `PURGED`, and keeps financial snapshots/checksums intact while disabling download links with an expired-document notice.
+
+## 5. Optional per-page document watermark
+
+The optional watermark is configured independently from site logo and Invoice Signatory media at `/admin/settings` > **Identity & Logo**. `site_identity.documentWatermarkMediaId` selects the Media Library image; `site_identity.documentWatermarkOpacity` stores a 0–30% opacity value and defaults to 8%. Missing, deleted, or zero-opacity media is omitted.
+
+`loadStatementBrandingData` resolves the watermark for previews and statement jobs. `compileStatementHtml` emits a centered contain-fit fixed image behind report content. Chromium repeats fixed-position elements for multi-page PDF output. This shared template covers browser print previews, queued and archived downloads, manual batches, and scheduled/GitHub Actions jobs. Admission `.docx` exports use the same settings, convert media to PNG, and reference it from the default Word header with behind-text positioning, so it repeats on every page.
+
+The watermark does not change snapshot amounts, statement versioning, file names, storage keys, retention, or invoice authority fields. As the setting lives in the existing JSON settings record, this addition requires no Prisma migration. See [Content Carousels and Document Watermarks](../content-carousels-and-document-watermarks.md) for the complete UI and test scope.

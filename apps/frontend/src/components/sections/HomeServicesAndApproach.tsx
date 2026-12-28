@@ -15,6 +15,7 @@ import {
 } from "@/lib/cms-data";
 import type { PageSectionView, ServiceView } from "@/types/api";
 import { mediaFocusStyle } from "@/lib/media-focus";
+import { ContentCarousel } from "@/components/shared/ContentCarousel";
 
 interface HomeServicesAndApproachProps {
   services: ServiceView[];
@@ -60,7 +61,7 @@ export function HomeServicesAndApproach({
   showWhyChooseUs = true,
   showAwareness = true,
 }: HomeServicesAndApproachProps) {
-  const featuredServices = services.slice(0, 6);
+  const featuredServices = services;
 
   const servicesEyebrow = getSectionString(
     servicesSection?.bodyJson,
@@ -177,7 +178,7 @@ export function HomeServicesAndApproach({
               for programme guidance.
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <ContentCarousel label="Featured rehabilitation services">
               {featuredServices.map((service) => (
                 <Link
                   key={service.id}
@@ -223,7 +224,7 @@ export function HomeServicesAndApproach({
                   </div>
                 </Link>
               ))}
-            </div>
+            </ContentCarousel>
           )}
         </div>
       </section>

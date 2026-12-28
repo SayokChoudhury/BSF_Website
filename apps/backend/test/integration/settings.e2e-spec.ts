@@ -179,12 +179,19 @@ describe('Website Settings API Integration (e2e)', () => {
       .set('Cookie', adminCookies)
       .set('Origin', trustedOrigin)
       .set('X-CSRF-Token', adminCsrf)
-      .send({ authorityName, authorityDesignation })
+      .send({
+        authorityName,
+        authorityDesignation,
+        documentWatermarkMediaId: null,
+        documentWatermarkOpacity: 14,
+      })
       .expect(200);
     expect(authorityPatch.body.data.valueJson.authorityName).toBe(authorityName);
     expect(authorityPatch.body.data.valueJson.authorityDesignation).toBe(
       authorityDesignation,
     );
+    expect(authorityPatch.body.data.valueJson.documentWatermarkMediaId).toBeNull();
+    expect(authorityPatch.body.data.valueJson.documentWatermarkOpacity).toBe(14);
     expect(authorityPatch.body.data.valueJson).not.toHaveProperty('chairmanName');
 
     const authorityPublic = await request(app.getHttpServer())
@@ -196,6 +203,10 @@ describe('Website Settings API Integration (e2e)', () => {
     expect(authorityPublic.body.data.site_identity.authorityDesignation).toBe(
       authorityDesignation,
     );
+    expect(authorityPublic.body.data.site_identity.documentWatermarkOpacity).toBe(
+      14,
+    );
+    expect(authorityPublic.body.data.site_identity.documentWatermarkUrl).toBeNull();
     expect(authorityPublic.body.data.site_identity).not.toHaveProperty(
       'chairmanName',
     );
@@ -216,6 +227,15 @@ describe('Website Settings API Integration (e2e)', () => {
           bankName: 'SBI',
         },
       })
+      .expect(422);
+
+    await request(app.getHttpServer())
+      .patch('/api/v1/admin/settings/site_identity')
+      .set('User-Agent', 'supertest-settings-e2e')
+      .set('Cookie', adminCookies)
+      .set('Origin', trustedOrigin)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({ documentWatermarkOpacity: 31 })
       .expect(422);
 
     // Raw iframe HTML in googleMapsEmbedUrl -> 422 (URL only)

@@ -269,11 +269,15 @@ export class StatementJobProcessor {
         authorityName: string | null;
         authorityDesignation: string | null;
         authoritySignatureDataUri: string | null;
+        documentWatermarkDataUri: string | null;
+        documentWatermarkOpacity: number;
       } = {
         faviconLogoDataUri: null,
         authorityName: null,
         authorityDesignation: null,
         authoritySignatureDataUri: null,
+        documentWatermarkDataUri: null,
+        documentWatermarkOpacity: 8,
       };
       if (this.storage.fetchPatientPhotoDataUri) {
         const fetchPhoto = this.storage.fetchPatientPhotoDataUri.bind(
@@ -295,6 +299,8 @@ export class StatementJobProcessor {
         authorityName: branding.authorityName,
         authorityDesignation: branding.authorityDesignation,
         authoritySignatureDataUri: branding.authoritySignatureDataUri,
+        documentWatermarkDataUri: branding.documentWatermarkDataUri,
+        documentWatermarkOpacity: branding.documentWatermarkOpacity,
       });
       cleanupPdf = artifact.cleanup;
 

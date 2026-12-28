@@ -55,7 +55,7 @@ async function HomeContent() {
     getPageWithOptionalDraft("home", previewToken),
     getCachedServices(),
     getCachedTestimonials(),
-    getCachedAnnouncements(3),
+    getCachedAnnouncements(50),
     getCachedGallery(),
   ]);
 
