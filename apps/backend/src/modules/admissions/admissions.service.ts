@@ -1317,7 +1317,7 @@ export class AdmissionsService {
         pngBuffer: rendered.data,
         widthPx: rendered.info.width,
         heightPx: rendered.info.height,
-        opacity: Math.min(30, Math.max(0, Math.round(opacity))),
+        opacity: Math.min(60, Math.max(0, Math.round(opacity))),
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

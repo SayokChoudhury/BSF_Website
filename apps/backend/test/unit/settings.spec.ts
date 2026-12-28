@@ -8,6 +8,7 @@ import type { PrismaService } from '../../src/infrastructure/prisma/prisma.servi
 import type { RevalidationService } from '../../src/infrastructure/revalidation/revalidation.service.js';
 import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
+import { siteIdentitySchema } from '../../src/modules/settings/settings.schemas.js';
 import { SettingsService } from '../../src/modules/settings/settings.service.js';
 
 const ADMIN_ACTOR: AuthenticatedUserView = {
@@ -20,6 +21,80 @@ const ADMIN_ACTOR: AuthenticatedUserView = {
 };
 
 const CLIENT_INFO = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+
+describe('siteIdentitySchema background opacity range', () => {
+  const baseIdentity = {
+    name: 'Bolpur Shanti Foundation',
+    tagline: 'De-addiction and Rehabilitation Centre',
+    establishedYear: 2018,
+    logoMediaId: null,
+    faviconMediaId: null,
+  };
+
+  it('accepts the full inclusive 0–60% range and rejects values outside it', () => {
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        backgroundOpacity: 0,
+      }).success,
+    ).toBe(true);
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        backgroundOpacity: 60,
+      }).success,
+    ).toBe(true);
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        backgroundOpacity: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        backgroundOpacity: 61,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('siteIdentitySchema document watermark opacity range', () => {
+  const baseIdentity = {
+    name: 'Bolpur Shanti Foundation',
+    tagline: 'De-addiction and Rehabilitation Centre',
+    establishedYear: 2018,
+    logoMediaId: null,
+    faviconMediaId: null,
+  };
+
+  it('accepts the full inclusive 0–60% range and rejects values outside it', () => {
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        documentWatermarkOpacity: 0,
+      }).success,
+    ).toBe(true);
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        documentWatermarkOpacity: 60,
+      }).success,
+    ).toBe(true);
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        documentWatermarkOpacity: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      siteIdentitySchema.safeParse({
+        ...baseIdentity,
+        documentWatermarkOpacity: 61,
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe('SettingsService', () => {
   it('resolves saved crop metadata for public background and announcement images', async () => {
@@ -36,7 +111,7 @@ describe('SettingsService', () => {
               backgroundImageDesktopMediaId: desktopId,
               backgroundImageMobileMediaId: mobileId,
               documentWatermarkMediaId: watermarkId,
-              documentWatermarkOpacity: 14,
+              documentWatermarkOpacity: 65,
             },
           },
           {
@@ -105,7 +180,7 @@ describe('SettingsService', () => {
     expect(pub.site_identity.documentWatermarkUrl).toBe(
       'https://cdn.example/watermark.webp',
     );
-    expect(pub.site_identity.documentWatermarkOpacity).toBe(14);
+    expect(pub.site_identity.documentWatermarkOpacity).toBe(60);
   });
 
   it('masks bankDetails in public settings when bankDetailsAuthorized is false', async () => {

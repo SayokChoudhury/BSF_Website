@@ -119,6 +119,16 @@ describe("SiteBackgroundLayer", () => {
     expect(img.style.getPropertyValue("--site-bg-opacity-mobile")).toBe("0.6");
   });
 
+  it("allows a custom background opacity of 0%", () => {
+    const { container } = render(
+      <SiteBackgroundLayer desktopImageUrl={DESKTOP_URL} opacityPercent={0} />,
+    );
+
+    const img = container.querySelector("picture img") as HTMLImageElement;
+    expect(img.style.getPropertyValue("--site-bg-opacity-desktop")).toBe("0");
+    expect(img.style.getPropertyValue("--site-bg-opacity-mobile")).toBe("0");
+  });
+
   it("applies separate saved crop positions and zoom for desktop and mobile backgrounds", () => {
     const { container } = render(
       <SiteBackgroundLayer

@@ -5,7 +5,7 @@ import type { PublicMediaFocus } from "@/types/settings";
 
 const DEFAULT_BACKGROUND_PATH = "/images/site-background-default.webp";
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
-const MIN_OPACITY_PCT = 5;
+const MIN_OPACITY_PCT = 0;
 const MAX_OPACITY_PCT = 60;
 const DEFAULT_OPACITY_PCT = 14;
 

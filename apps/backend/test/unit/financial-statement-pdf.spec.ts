@@ -348,11 +348,11 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
       snapshot,
       documentWatermarkDataUri:
         'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
-      documentWatermarkOpacity: 12,
+      documentWatermarkOpacity: 60,
       mode: 'preview',
     });
     expect(withWatermark.html).toContain('class="document-watermark"');
-    expect(withWatermark.html).toContain('opacity: 0.12');
+    expect(withWatermark.html).toContain('opacity: 0.6');
     expect(withWatermark.html).toContain('position: fixed');
 
     const withoutWatermark = compileStatementHtml({

@@ -69,7 +69,7 @@ For each claimed `InvoiceJob` (max 1 concurrent Chromium page at a time):
 
 ## 5. Optional per-page document watermark
 
-The optional watermark is configured independently from site logo and Invoice Signatory media at `/admin/settings` > **Identity & Logo**. `site_identity.documentWatermarkMediaId` selects the Media Library image; `site_identity.documentWatermarkOpacity` stores a 0–30% opacity value and defaults to 8%. Missing, deleted, or zero-opacity media is omitted.
+The optional watermark is configured independently from site logo and Invoice Signatory media at `/admin/settings` > **Identity & Logo**. `site_identity.documentWatermarkMediaId` selects the Media Library image; `site_identity.documentWatermarkOpacity` stores a 0–60% opacity value and defaults to 8%. Missing, deleted, or zero-opacity media is omitted.
 
 `loadStatementBrandingData` resolves the watermark for previews and statement jobs. `compileStatementHtml` emits a centered contain-fit fixed image behind report content. Chromium repeats fixed-position elements for multi-page PDF output. This shared template covers browser print previews, queued and archived downloads, manual batches, and scheduled/GitHub Actions jobs. Admission `.docx` exports use the same settings, convert media to PNG, and reference it from the default Word header with behind-text positioning, so it repeats on every page.
 

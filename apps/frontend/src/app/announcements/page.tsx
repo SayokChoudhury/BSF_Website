@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -10,8 +11,10 @@ import {
   Pin,
 } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
+import { ContentCarousel } from "@/components/shared/ContentCarousel";
 import { deferPrerenderOnOffline, getCachedAnnouncements } from "@/lib/cms-data";
 import { getPublicSettings } from "@/lib/public-settings";
+import { mediaFocusStyle } from "@/lib/media-focus";
 import { buildPageMetadata } from "@/lib/seo";
 import type { AnnouncementType } from "@/types/api";
 
@@ -138,47 +141,61 @@ async function AnnouncementsContent({
           ) : null}
         </div>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <ContentCarousel label="Published announcements">
           {announcements.map((item) => {
             const dateLabel = formatDate(item.eventStartAt ?? item.publishedAt);
             return (
               <Link
                 key={item.id}
                 href={`/announcements/${item.slug}`}
-                className="group flex flex-col justify-between rounded-xl border border-[#D8E3E1] bg-white p-6 transition-shadow hover:shadow-[0_4px_20px_-2px_rgba(26,36,35,0.06)]"
+                className="bsf-card-lift group relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-xl border border-[#D8E3E1] bg-gradient-to-br from-[#1E5F5B] via-[#236E68] to-[#153D3A] p-6 text-white shadow-sm"
               >
-                <div className="space-y-3">
+                {item.coverMedia ? (
+                  <Image
+                    src={item.coverMedia.publicUrl}
+                    alt=""
+                    fill
+                    sizes="(max-width: 640px) 84vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    style={mediaFocusStyle(item.coverMedia)}
+                  />
+                ) : null}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#102D2B]/95 via-[#102D2B]/65 to-[#102D2B]/20"
+                />
+                <div className="relative z-10 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4F3] px-2.5 py-0.5 text-xs font-semibold text-[#144542]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur-sm">
                       <Megaphone
-                        className="h-3 w-3 text-[#1E5F5B]"
+                        className="h-3 w-3 text-white"
                         aria-hidden="true"
                       />
                       <span>{TYPE_LABEL_MAP[item.announcementType]}</span>
                     </span>
                     {item.isPinned ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/70 bg-amber-100/90 px-2 py-0.5 text-[11px] font-semibold text-[#713F12]">
                         <Pin className="h-3 w-3" aria-hidden="true" />
                         <span>Pinned</span>
                       </span>
                     ) : null}
                   </div>
 
-                  <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#1A2423] group-hover:text-[#1E5F5B]">
+                  <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-white group-hover:text-[#DDF5F1]">
                     {item.title}
                   </h2>
 
-                  <p className="text-sm leading-relaxed text-[#4A5D5B]">
+                  <p className="text-sm leading-relaxed text-white/90">
                     {item.summary}
                   </p>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-xs text-[#4A5D5B]">
+                <div className="relative mt-5 flex items-center justify-between border-t border-white/25 pt-3 text-xs text-white/90">
                   <span className="inline-flex items-center gap-1.5">
                     <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{dateLabel ?? "Published"}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#1E5F5B] group-hover:underline">
+                  <span className="inline-flex items-center gap-1 font-semibold text-white group-hover:underline">
                     <span>Read Notice</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
@@ -186,7 +203,7 @@ async function AnnouncementsContent({
               </Link>
             );
           })}
-        </div>
+        </ContentCarousel>
       )}
 
       {/* Pagination */}

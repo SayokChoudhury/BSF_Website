@@ -187,7 +187,7 @@ describe('Step 42B Admissions DTO & Exporters', () => {
       pngBuffer,
       widthPx: 640,
       heightPx: 360,
-      opacity: 8,
+      opacity: 60,
     });
     const entries = readZipXmlEntries(docx);
 
@@ -195,7 +195,7 @@ describe('Step 42B Admissions DTO & Exporters', () => {
       '<w:headerReference w:type="default" r:id="rId2"/>',
     );
     expect(entries['word/header1.xml']).toContain('behindDoc="1"');
-    expect(entries['word/header1.xml']).toContain('a:alphaModFix amt="8000"');
+    expect(entries['word/header1.xml']).toContain('a:alphaModFix amt="60000"');
     expect(entries['word/_rels/header1.xml.rels']).toContain(
       'Target="media/watermark.png"',
     );

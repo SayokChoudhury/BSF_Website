@@ -58,9 +58,9 @@ export const siteIdentitySchema = z.object({
   backgroundImageMediaId: z.uuid().nullable().optional(),
   backgroundImageDesktopMediaId: z.uuid().nullable().optional(),
   backgroundImageMobileMediaId: z.uuid().nullable().optional(),
-  backgroundOpacity: z.coerce.number().int().min(5).max(60).optional(),
+  backgroundOpacity: z.coerce.number().int().min(0).max(60).optional(),
   documentWatermarkMediaId: z.uuid().nullable().optional(),
-  documentWatermarkOpacity: z.coerce.number().int().min(0).max(30).optional(),
+  documentWatermarkOpacity: z.coerce.number().int().min(0).max(60).optional(),
 });
 
 export const contactInfoSchema = z.object({

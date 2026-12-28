@@ -6,12 +6,20 @@ on:
       - master
     paths:
       - "apps/frontend/**"
+      - "apps/backend/src/scripts/seed-frontend-carousel-e2e.ts"
+      - "apps/backend/admin-ui/**"
+      - "apps/backend/src/modules/settings/**"
+      - "apps/backend/test/unit/settings.spec.ts"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
     branches:
       - master
     paths:
       - "apps/frontend/**"
+      - "apps/backend/src/scripts/seed-frontend-carousel-e2e.ts"
+      - "apps/backend/admin-ui/**"
+      - "apps/backend/src/modules/settings/**"
+      - "apps/backend/test/unit/settings.spec.ts"
       - ".github/workflows/frontend-ci.yml"
 
 concurrency:
@@ -19,12 +27,65 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  frontend-quality-and-build:
-    name: Lint, Typecheck, Unit Tests & Next.js Build
+  frontend-quality-tests-build-and-e2e:
+    name: Lint, Typecheck, Unit Tests, Build & Playwright E2E
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/frontend
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: bsf
+          POSTGRES_PASSWORD: bsf_dev_pass
+          POSTGRES_DB: bsf_test_db
+        options: >-
+          --health-cmd="pg_isready -U bsf -d bsf_test_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      DATABASE_URL: postgresql://bsf:bsf_dev_pass@localhost:5432/bsf_test_db?schema=public
+      TEST_DATABASE_URL: postgresql://bsf:bsf_dev_pass@localhost:5432/bsf_test_db?schema=public
+      APP_URL: http://localhost:4000
+      FRONTEND_ORIGIN: http://localhost:3000
+      API_BASE_URL: http://localhost:4000
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      SESSION_SECRET: ci_dummy_session_secret_value_at_least_32_chars
+      PREVIEW_SECRET: ci_dummy_preview_secret_at_least_32_chars
+      REVALIDATE_WEBHOOK_URL: http://localhost:3000/api/revalidate
+      REVALIDATE_SECRET: ci_dummy_revalidate_secret_at_least_32_characters
+      STORAGE_ENDPOINT: http://localhost:9000
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: bsf-media
+      STORAGE_ACCESS_KEY: bsf_s3_admin
+      STORAGE_SECRET_KEY: bsf_s3_dev_pass
+      STORAGE_PUBLIC_BASE_URL: http://localhost:9000/bsf-media
+      MAIL_PROVIDER: smtp
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      MAIL_FROM: no-reply@bsf.local
+      ADMIN_NOTIFICATION_EMAIL: notifications@bsf.local
+      INITIAL_SUPER_ADMIN_EMAIL: superadmin@bsf.local
+      INITIAL_SUPER_ADMIN_PASSWORD: CiSuperAdminPassword123!
+      E2E_ADMIN_EMAIL: superadmin@bsf.local
+      E2E_ADMIN_PASSWORD: CiSuperAdminPassword123!
+      E2E_BACKEND_NODE_ENV: test
+      NEXT_IMAGE_UNOPTIMIZED: "true"
 
     steps:
       - name: Checkout repository
@@ -35,7 +96,10 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: apps/frontend/package-lock.json
+          cache-dependency-path: |
+            apps/frontend/package-lock.json
+            apps/backend/package-lock.json
+            apps/backend/admin-ui/package-lock.json
 
       - name: Install frontend dependencies
         run: npm ci
@@ -50,10 +114,42 @@ jobs:
         run: npm test
 
       - name: Verify Next.js production build
-        env:
-          NEXT_PUBLIC_SITE_URL: http://localhost:3000
-          API_BASE_URL: http://localhost:4000
-          NEXT_PUBLIC_API_URL: http://localhost:4000
-          REVALIDATE_SECRET: ci_dummy_revalidate_secret_at_least_32_characters
-          PREVIEW_SECRET: ci_dummy_preview_secret_at_least_32_characters
         run: npm run build
+
+      - name: Install backend and Admin UI dependencies
+        working-directory: apps/backend
+        run: npm ci && npm --prefix admin-ui ci
+
+      - name: Generate Prisma Client and validate schema
+        working-directory: apps/backend
+        run: npx --no-install prisma generate && npx --no-install prisma validate
+
+      - name: Build Backend API and Admin UI for browser tests
+        working-directory: apps/backend
+        run: npm run build
+
+      - name: Start RustFS local S3 storage for media E2E tests
+        run: |
+          docker run -d --name bsf_s3_frontend_e2e -p 9000:9000 \
+            -e RUSTFS_ACCESS_KEY=bsf_s3_admin \
+            -e RUSTFS_SECRET_KEY=bsf_s3_dev_pass \
+            -e RUSTFS_ADDRESS=:9000 \
+            rustfs/rustfs:latest /data
+          for i in $(seq 1 20); do
+            if curl -s -o /dev/null http://localhost:9000; then break; fi
+            sleep 1
+          done
+
+      - name: Apply Prisma migrations and seed test administrator/CMS content
+        working-directory: apps/backend
+        run: npx --no-install prisma migrate deploy && npx --no-install prisma db seed
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run carousel and background-opacity Playwright E2E tests
+        run: npx playwright test content-carousels.spec.ts responsive-background.spec.ts
+
+      - name: Clean up RustFS container
+        if: always()
+        run: docker rm -f bsf_s3_frontend_e2e || true

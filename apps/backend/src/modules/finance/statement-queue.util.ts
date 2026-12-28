@@ -346,7 +346,7 @@ export async function loadStatementBrandingData(
     const rawOpacity = value?.documentWatermarkOpacity;
     const documentWatermarkOpacity =
       typeof rawOpacity === 'number' && Number.isFinite(rawOpacity)
-        ? Math.min(30, Math.max(0, Math.round(rawOpacity)))
+        ? Math.min(60, Math.max(0, Math.round(rawOpacity)))
         : 8;
 
     const mediaIds = [faviconId, signatureId, watermarkId].filter(

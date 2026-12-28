@@ -193,7 +193,7 @@ export function compileStatementHtml(input: {
       ? documentWatermarkDataUri
       : null;
   const safeWatermarkOpacity = Math.min(
-    30,
+    60,
     Math.max(
       0,
       Number.isFinite(documentWatermarkOpacity)
@@ -326,8 +326,8 @@ export function compileStatementHtml(input: {
       z-index: 0;
       left: 50%;
       top: 50%;
-      width: min(66vw, 150mm);
-      height: min(58vh, 190mm);
+      width: min(73vw, 165mm);
+      height: min(64vh, 210mm);
       object-fit: contain;
       object-position: center;
       transform: translate(-50%, -50%);

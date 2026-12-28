@@ -678,7 +678,7 @@ export function SettingsPage() {
             documentWatermarkMediaId:
               siteIdentity.documentWatermarkMediaId ?? null,
             documentWatermarkOpacity: Math.min(
-              30,
+              60,
               Math.max(0, Number(siteIdentity.documentWatermarkOpacity ?? 8)),
             ),
             backgroundImageMediaId:
@@ -691,7 +691,7 @@ export function SettingsPage() {
               siteIdentity.backgroundImageMobileMediaId ?? null,
             backgroundOpacity: Math.min(
               60,
-              Math.max(5, Number(siteIdentity.backgroundOpacity ?? 12)),
+              Math.max(0, Number(siteIdentity.backgroundOpacity ?? 12)),
             ),
           };
           break;
@@ -1102,7 +1102,7 @@ export function SettingsPage() {
                       <input
                         id="site-bg-opacity"
                         type="range"
-                        min={5}
+                        min={0}
                         max={60}
                         step={1}
                         value={siteIdentity.backgroundOpacity ?? 12}
@@ -1268,7 +1268,7 @@ export function SettingsPage() {
                         id="document-watermark-opacity"
                         type="range"
                         min={0}
-                        max={30}
+                        max={60}
                         step={1}
                         value={siteIdentity.documentWatermarkOpacity ?? 8}
                         onChange={(event) =>
@@ -1302,8 +1302,9 @@ export function SettingsPage() {
                         </div>
                       </div>
                       <p className="text-xs text-[#4A5D5B]">
-                        At 0% the selected image is hidden. The recommended
-                        default is 8% to keep document text clear.
+                        Adjustable from 0% to 60%. At 0% the selected image is
+                        hidden. The recommended default is 8% to keep document
+                        text clear.
                       </p>
                     </div>
                   </div>

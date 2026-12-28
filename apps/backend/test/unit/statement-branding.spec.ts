@@ -3,7 +3,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { loadStatementBrandingData } from '../../src/modules/finance/statement-queue.util.js';
 
 describe('loadStatementBrandingData', () => {
-  it('reads legacy site identity values and returns authority branding fields', async () => {
+  it('reads legacy site identity values and clamps watermark opacity to 60%', async () => {
     const signatureId = '77777777-7777-4777-8777-777777777777';
     const watermarkId = '77777777-7777-4777-8777-777777777778';
     const prisma = {
@@ -14,7 +14,7 @@ describe('loadStatementBrandingData', () => {
             chairmanDesignation: 'Director',
             chairmanSignatureMediaId: signatureId,
             documentWatermarkMediaId: watermarkId,
-            documentWatermarkOpacity: 13,
+            documentWatermarkOpacity: 67,
           },
         }),
       },
@@ -50,7 +50,7 @@ describe('loadStatementBrandingData', () => {
     expect(branding.documentWatermarkDataUri).toBe(
       'data:image/webp;base64,AAAA',
     );
-    expect(branding.documentWatermarkOpacity).toBe(13);
+    expect(branding.documentWatermarkOpacity).toBe(60);
     expect(fetchMediaDataUri).toHaveBeenCalledWith(
       'authority/signature.webp',
       'https://cdn.example/authority.webp',

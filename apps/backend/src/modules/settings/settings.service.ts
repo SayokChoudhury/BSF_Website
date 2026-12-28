@@ -306,7 +306,7 @@ export class SettingsService {
           siteIdentity.documentWatermarkMediaId ?? null,
         documentWatermarkUrl: mediaUrl(siteIdentity.documentWatermarkMediaId),
         documentWatermarkOpacity: Math.min(
-          30,
+          60,
           Math.max(0, siteIdentity.documentWatermarkOpacity ?? 8),
         ),
       },

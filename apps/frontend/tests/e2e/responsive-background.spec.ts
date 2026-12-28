@@ -107,3 +107,135 @@ test.describe("Responsive Desktop & Mobile Background Images (E2E)", () => {
     }
   });
 });
+
+test.describe("Global background opacity range", () => {
+  test("saves and reloads 0% and 60% in Admin Settings", async ({ page }) => {
+    await loginToAdminPortal(page);
+    await page.goto(`${BACKEND_ORIGIN}/admin/settings`);
+
+    const settingsRes = await adminFetchJson<{
+      data?: Array<{ key: string; valueJson?: Record<string, unknown> }>;
+    }>(page, "/api/v1/admin/settings");
+    const originalSiteIdentity = settingsRes.payload.data?.find(
+      (row) => row.key === "site_identity",
+    )?.valueJson;
+    if (!originalSiteIdentity) {
+      throw new Error("The site identity settings fixture is missing.");
+    }
+
+    const slider = page.getByRole("slider", {
+      name: "Background Transparency / Visibility",
+    });
+    const originalOpacity = Number(await slider.inputValue());
+
+    try {
+      await expect(slider).toHaveAttribute("min", "0");
+      await expect(slider).toHaveAttribute("max", "60");
+
+      for (const { key, value } of [
+        { key: "Home", value: "0" },
+        { key: "End", value: "60" },
+      ]) {
+        await slider.focus();
+        await slider.press(key);
+        await expect(slider).toHaveValue(value);
+        await expect(page.getByText(`${value}%`, { exact: true })).toBeVisible();
+
+        await page
+          .getByRole("button", { name: "Save Identity & Logo" })
+          .click();
+        await expect(
+          page.getByText(/Identity & Logo settings saved/i),
+        ).toBeVisible();
+
+        const savedSettings = await adminFetchJson<{
+          data?: Array<{ key: string; valueJson?: Record<string, unknown> }>;
+        }>(page, "/api/v1/admin/settings");
+        const savedSiteIdentity = savedSettings.payload.data?.find(
+          (row) => row.key === "site_identity",
+        )?.valueJson;
+        expect(savedSiteIdentity?.backgroundOpacity).toBe(Number(value));
+
+        await page.reload();
+        await expect(
+          page.getByRole("slider", {
+            name: "Background Transparency / Visibility",
+          }),
+        ).toHaveValue(value);
+      }
+    } finally {
+      await adminFetchJson(page, "/api/v1/admin/settings/site_identity", {
+        method: "PATCH",
+        body: {
+          ...originalSiteIdentity,
+          backgroundOpacity: originalOpacity,
+        },
+      });
+    }
+  });
+});
+
+test.describe("Document watermark opacity range", () => {
+  test("saves and reloads 0% and 60% in Admin Settings", async ({ page }) => {
+    await loginToAdminPortal(page);
+    await page.goto(`${BACKEND_ORIGIN}/admin/settings`);
+
+    const settingsRes = await adminFetchJson<{
+      data?: Array<{ key: string; valueJson?: Record<string, unknown> }>;
+    }>(page, "/api/v1/admin/settings");
+    const originalSiteIdentity = settingsRes.payload.data?.find(
+      (row) => row.key === "site_identity",
+    )?.valueJson;
+    if (!originalSiteIdentity) {
+      throw new Error("The site identity settings fixture is missing.");
+    }
+
+    const slider = page.getByRole("slider", { name: "Watermark opacity" });
+    const originalOpacity = Number(await slider.inputValue());
+
+    try {
+      await expect(slider).toHaveAttribute("min", "0");
+      await expect(slider).toHaveAttribute("max", "60");
+
+      for (const { key, value } of [
+        { key: "Home", value: "0" },
+        { key: "End", value: "60" },
+      ]) {
+        await slider.focus();
+        await slider.press(key);
+        await expect(slider).toHaveValue(value);
+        await expect(page.getByText(`${value}%`, { exact: true })).toBeVisible();
+
+        await page
+          .getByRole("button", { name: "Save Identity & Logo" })
+          .click();
+        await expect(
+          page.getByText(/Identity & Logo settings saved/i),
+        ).toBeVisible();
+
+        const savedSettings = await adminFetchJson<{
+          data?: Array<{ key: string; valueJson?: Record<string, unknown> }>;
+        }>(page, "/api/v1/admin/settings");
+        const savedSiteIdentity = savedSettings.payload.data?.find(
+          (row) => row.key === "site_identity",
+        )?.valueJson;
+        expect(savedSiteIdentity?.documentWatermarkOpacity).toBe(
+          Number(value),
+        );
+
+        await page.reload();
+        await expect(
+          page.getByRole("slider", { name: "Watermark opacity" }),
+        ).toHaveValue(value);
+      }
+    } finally {
+      await adminFetchJson(page, "/api/v1/admin/settings/site_identity", {
+        method: "PATCH",
+        body: {
+          ...originalSiteIdentity,
+          documentWatermarkOpacity: originalOpacity,
+        },
+      });
+    }
+  });
+});
