@@ -43,12 +43,8 @@ async function bootstrap() {
               directives: {
                 defaultSrc: ["'self'"],
                 scriptSrc: ["'self'"],
-                styleSrc: [
-                  "'self'",
-                  "'unsafe-inline'",
-                  'https://fonts.googleapis.com',
-                ],
-                fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+                styleSrc: ["'self'", "'unsafe-inline'"],
+                fontSrc: ["'self'", 'data:'],
                 imgSrc: [
                   "'self'",
                   'data:',
@@ -96,6 +92,10 @@ async function bootstrap() {
 
   configureAdminUiHosting(app);
 
-  await app.listen(env.PORT);
+  if (env.HOST) {
+    await app.listen(env.PORT, env.HOST);
+  } else {
+    await app.listen(env.PORT);
+  }
 }
 await bootstrap();

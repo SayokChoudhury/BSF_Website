@@ -19,6 +19,7 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: '4000',
+        HOST: '127.0.0.1',
         TRUST_PROXY_HOPS: '1',
         PG_POOL_MAX: '5',
         SHARP_MEMORY_CACHE_MB: '50',
