@@ -19,24 +19,30 @@ function makeActor(permissions: string[]): AuthenticatedUserView {
 }
 
 describe('DashboardService', () => {
-  it('scopes metrics to enquiry:read and computes totals, pending counts, and category map', async () => {
-    const enquiryGroupByMock = vi
-      .fn()
-      .mockResolvedValueOnce([
-        { status: EnquiryStatus.NEW, _count: { _all: 3 } },
-        { status: EnquiryStatus.FOLLOW_UP_REQUIRED, _count: { _all: 2 } },
-        { status: EnquiryStatus.RESOLVED, _count: { _all: 4 } },
-      ])
-      .mockResolvedValueOnce([
-        { category: EnquiryCategory.ADMISSION, _count: { _all: 5 } },
-        { category: EnquiryCategory.DONATION, _count: { _all: 4 } },
-      ]);
-    const pageGroupByMock = vi.fn();
+  it('scopes metrics to enquiry:read and computes totals, pending counts, and category map in one query', async () => {
+    const enquiryGroupByMock = vi.fn().mockResolvedValueOnce([
+      {
+        status: EnquiryStatus.NEW,
+        category: EnquiryCategory.ADMISSION,
+        _count: { _all: 3 },
+      },
+      {
+        status: EnquiryStatus.FOLLOW_UP_REQUIRED,
+        category: EnquiryCategory.ADMISSION,
+        _count: { _all: 2 },
+      },
+      {
+        status: EnquiryStatus.RESOLVED,
+        category: EnquiryCategory.DONATION,
+        _count: { _all: 4 },
+      },
+    ]);
+    const queryRawMock = vi.fn();
     const auditFindManyMock = vi.fn();
 
     const prisma = {
       enquiry: { groupBy: enquiryGroupByMock },
-      websitePage: { groupBy: pageGroupByMock },
+      $queryRaw: queryRawMock,
       auditLog: { findMany: auditFindManyMock },
     } as unknown as PrismaService;
 
@@ -45,6 +51,12 @@ describe('DashboardService', () => {
       makeActor(['dashboard:read', 'enquiry:read']),
     );
 
+    expect(enquiryGroupByMock).toHaveBeenCalledTimes(1);
+    expect(enquiryGroupByMock).toHaveBeenCalledWith({
+      by: ['status', 'category'],
+      where: { deletedAt: null },
+      _count: { _all: true },
+    });
     expect(result.enquiries).toEqual({
       totalEnquiries: 9,
       newEnquiries: 3,
@@ -59,46 +71,26 @@ describe('DashboardService', () => {
     });
     expect(result.publishedVsDraftCounts).toBeUndefined();
     expect(result.recentAdminActions).toBeUndefined();
-    expect(pageGroupByMock).not.toHaveBeenCalled();
+    expect(queryRawMock).not.toHaveBeenCalled();
     expect(auditFindManyMock).not.toHaveBeenCalled();
   });
 
-  it('scopes metrics to content:read_draft and aggregates published/draft/unpublished counts', async () => {
+  it('scopes metrics to content:read_draft and aggregates published/draft/unpublished counts in one query', async () => {
     const enquiryGroupByMock = vi.fn();
     const auditFindManyMock = vi.fn();
+    const queryRawMock = vi.fn().mockResolvedValue([
+      { entity: 'pages', status: ContentStatus.PUBLISHED, count: 7 },
+      { entity: 'pages', status: ContentStatus.DRAFT, count: 1 },
+      { entity: 'services', status: ContentStatus.PUBLISHED, count: 2 },
+      { entity: 'services', status: ContentStatus.UNPUBLISHED, count: 1 },
+      { entity: 'announcements', status: ContentStatus.DRAFT, count: 3 },
+      { entity: 'blog', status: ContentStatus.PUBLISHED, count: 4 },
+      { entity: 'faqs', status: ContentStatus.DRAFT, count: 6 },
+    ]);
 
     const prisma = {
       enquiry: { groupBy: enquiryGroupByMock },
-      websitePage: {
-        groupBy: vi.fn().mockResolvedValue([
-          { status: ContentStatus.PUBLISHED, _count: { _all: 7 } },
-          { status: ContentStatus.DRAFT, _count: { _all: 1 } },
-        ]),
-      },
-      service: {
-        groupBy: vi.fn().mockResolvedValue([
-          { status: ContentStatus.PUBLISHED, _count: { _all: 2 } },
-          { status: ContentStatus.UNPUBLISHED, _count: { _all: 1 } },
-        ]),
-      },
-      announcement: {
-        groupBy: vi.fn().mockResolvedValue([
-          { status: ContentStatus.DRAFT, _count: { _all: 3 } },
-        ]),
-      },
-      blogArticle: {
-        groupBy: vi.fn().mockResolvedValue([
-          { status: ContentStatus.PUBLISHED, _count: { _all: 4 } },
-        ]),
-      },
-      faq: {
-        groupBy: vi.fn().mockResolvedValue([
-          { status: ContentStatus.DRAFT, _count: { _all: 6 } },
-        ]),
-      },
-      staffMember: { groupBy: vi.fn().mockResolvedValue([]) },
-      galleryItem: { groupBy: vi.fn().mockResolvedValue([]) },
-      testimonial: { groupBy: vi.fn().mockResolvedValue([]) },
+      $queryRaw: queryRawMock,
       auditLog: { findMany: auditFindManyMock },
     } as unknown as PrismaService;
 
@@ -107,6 +99,7 @@ describe('DashboardService', () => {
       makeActor(['dashboard:read', 'content:read_draft']),
     );
 
+    expect(queryRawMock).toHaveBeenCalledTimes(1);
     expect(result.enquiries).toBeUndefined();
     expect(result.recentAdminActions).toBeUndefined();
     expect(result.publishedVsDraftCounts?.pages).toEqual({
@@ -127,6 +120,12 @@ describe('DashboardService', () => {
       unpublished: 0,
       total: 6,
     });
+    expect(result.publishedVsDraftCounts?.gallery).toEqual({
+      published: 0,
+      draft: 0,
+      unpublished: 0,
+      total: 0,
+    });
     expect(enquiryGroupByMock).not.toHaveBeenCalled();
     expect(auditFindManyMock).not.toHaveBeenCalled();
   });
@@ -146,17 +145,9 @@ describe('DashboardService', () => {
       },
     ]);
 
-    const emptyGroupBy = vi.fn().mockResolvedValue([]);
     const prisma = {
-      enquiry: { groupBy: emptyGroupBy },
-      websitePage: { groupBy: emptyGroupBy },
-      service: { groupBy: emptyGroupBy },
-      announcement: { groupBy: emptyGroupBy },
-      blogArticle: { groupBy: emptyGroupBy },
-      faq: { groupBy: emptyGroupBy },
-      staffMember: { groupBy: emptyGroupBy },
-      galleryItem: { groupBy: emptyGroupBy },
-      testimonial: { groupBy: emptyGroupBy },
+      enquiry: { groupBy: vi.fn().mockResolvedValue([]) },
+      $queryRaw: vi.fn().mockResolvedValue([]),
       auditLog: { findMany: auditFindManyMock },
     } as unknown as PrismaService;
 

@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- |
 | **Frontend** | Next.js `:3000` | Vercel Free | Hostinger KVM 1 `1 vCPU / 4 GB` VPS (PM2 + Nginx) |
 | **Backend API** | NestJS `:4000` | Railway Free | Hostinger KVM 1 `1 vCPU / 4 GB` VPS (PM2 + Nginx) |
-| **Database** | Docker Postgres (`bsf_db`) | Supabase Free Tier (`ap-northeast-1`, `bsf-preprod`) | Separate Free Asia DB (`bsf-prod`, `ap-south-1`/`ap-southeast-1`) |
+| **Database** | Docker Postgres (`bsf_db`) | Supabase Free Tier (`ap-northeast-1`, `bsf-preprod`) | Supabase Free Tier (`eu-west-3` Paris, `bsf-prod`, slot #2 of 2) |
 | **Media Bucket** | RustFS `bsf-media` | `bsf-preprod-media` (`ap-northeast-1`, Milestone 11) | `bsf-prod-media` (Public CDN media + photos) |
 | **Invoice Bucket (NEW)** | RustFS `bsf-invoices` *(private)* | **`bsf-preprod-invoices` (`ap-northeast-1`, STRICTLY PRIVATE)** | **`bsf-prod-invoices` (STRICTLY PRIVATE)** |
 | **Background PDF/Email Worker** | Local CLI (`tsx src/workers/worker-main.ts`) | GitHub Actions (`preprod` Environment, public repo unlimited min) | GitHub Actions (`production` Environment — gated) |

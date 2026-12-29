@@ -101,9 +101,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   cacheLife: {
     cms: {
-      stale: 30,
-      revalidate: 60,
-      expire: 300,
+      stale: 60,
+      revalidate: 300,
+      expire: 900,
     },
   },
   images: {

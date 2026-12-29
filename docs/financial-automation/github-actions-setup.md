@@ -26,8 +26,8 @@ Scheduled financial workflows run in `UTC` aligned to **`Asia/Kolkata` (IST, UTC
 | Secret Name | Usage | Target Notes |
 | :--- | :--- | :--- |
 | `BSF_DATABASE_URL` | PostgreSQL connection string for worker & scheduler | Use **IPv4 Session Pooler (`:5432`)** (`?sslmode=require&uselibpqcompat=true`) for Supabase Free Tier because GitHub runners are IPv4-only! |
-| `BSF_SUPABASE_S3_ENDPOINT` | Supabase Storage S3 endpoint URL | Region-matched (Mumbai / Singapore) |
-| `BSF_SUPABASE_S3_REGION` | Storage S3 region (e.g. `ap-south-1` / `ap-southeast-1`) | Must match project region |
+| `BSF_SUPABASE_S3_ENDPOINT` | Supabase Storage S3 endpoint URL (`https://<ref>.storage.supabase.co/storage/v1/s3`) | `ap-northeast-1` (Pre-Prod) / `eu-west-3` (Prod) |
+| `BSF_SUPABASE_S3_REGION` | Storage S3 region (`ap-northeast-1` for Pre-Prod, `eu-west-3` for Prod) | Must match project region |
 | `BSF_SUPABASE_S3_ACCESS_KEY_ID` | Storage S3 access key | Bucket-scoped where supported |
 | `BSF_SUPABASE_S3_SECRET_ACCESS_KEY` | Storage S3 secret key | Stored encrypted in GitHub Secrets |
 | `BSF_SUPABASE_INVOICE_BUCKET` | Private invoice bucket (`bsf-preprod-invoices` or `bsf-prod-invoices`) | **Separate** from public `bsf-*-media` buckets! |

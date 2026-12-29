@@ -53,16 +53,18 @@ flowchart LR
     AdminUI -->|"Authenticated API + CSRF"| API
     API -->|"On-Demand Cache Revalidation & Signed Preview"| Frontend
 
-    API --> DB["External Free Asia Managed PostgreSQL"]
-    API --> MediaS3["Public Media S3 Bucket (bsf-*-media)"]
-    API --> InvoiceS3["Private Invoice S3 Bucket (bsf-*-invoices)"]
-    API --> Mail["Resend HTTPS Email API (<= 90/day) / Local Mailpit"]
+    API --> DB["Supabase Production Project — eu-west-3 (Paris)"]
+    API --> MediaS3["Supabase Storage (eu-west-3; bsf-prod-media)"]
+    API --> InvoiceS3["Private Supabase Storage (eu-west-3; bsf-prod-invoices)"]
+    API --> Mail["Resend HTTPS Email API (eu-west-1 send / US storage; <= 90/day) / Local Mailpit"]
     API -->|"workflow_dispatch (No PAT in UI)"| GHWorkers["GitHub Actions Off-VPS Workers & Backups"]
     GHWorkers -->|"SF-REP-04 PDFs (CONCURRENCY=1)"| InvoiceS3
-    GHWorkers -->|"Encrypted AES-256-GCM pg_dump (5+1)"| B2["Private Backblaze B2 (bsf-db-backups-*)"]
-    GHWorkers -->|"Admission Archives & Settled Ledgers"| B2Archive["Private B2 Archives (bsf-patient-admission-archive-*)"]
+    GHWorkers -->|"Encrypted AES-256-GCM pg_dump (5+1)"| B2["Private Backblaze B2 EU Central (eu-central-003)"]
+    GHWorkers -->|"Admission Archives & Settled Ledgers"| B2Archive["Private B2 Archives EU Central (eu-central-003)"]
     GHWorkers -->|"Monthly Email Campaigns & Storage Alerts"| Mail
 ```
+
+**Production domain & geography:** Domain **`bolpurshantifoundation.in`** is registered at Hostinger alongside the Hostinger KVM 1 VPS (**Paris, France** — Mumbai/Asia regions unavailable in hPanel). Complete the 7-day `.in` contact verification, account 2FA, renewal, and DNS checks in `docs/deploymentPlan.md` §5.1 before cutover. Authoritative DNS delegates to **Cloudflare Free (`Option A2`)**: public website (`bolpurshantifoundation.in` & `www`) is **Proxied (Orange-cloud)** with Origin CA SSL and uncached HTML; **`admin.bolpurshantifoundation.in`** stays **DNS-only (Grey-cloud)** with Let's Encrypt SSL so zero patient/enquiry data touches Cloudflare and `Error 524` timeouts never apply. Production **Supabase PostgreSQL + Storage** reside in **`eu-west-3` (Paris)**, and a **new dedicated Backblaze B2 account in EU Central (`eu-central-003`, Amsterdam)** isolates Production backups/archives from Pre-Production's US East (`us-east-005`) account. Resend verifies root apex `bolpurshantifoundation.in` (`eu-west-1` send; customer data stored in the US) with `MAIL_REPLY_TO` set to a monitored inbox (no mailbox on `@bolpurshantifoundation.in`). See [Production Region Topology](docs/production-region-topology.md) for latency checks, Free Tier limits, storage-object backup gate, and privacy/DPDP review.
 
 ### 3.2 Strict Application Boundaries
 
@@ -96,7 +98,7 @@ flowchart LR
 | **Media & Email** | Sharp, file-type, AWS S3 SDK, Resend SDK, Nodemailer (optional SMTP) | Image sanitisation/optimisation, object storage adapter, HTTPS & SMTP transactional email |
 | **Security & Logging** | Argon2id, Helmet, Pino | Password hashing, DB-backed sessions, CSRF guards, PII-redacting JSON logs |
 | **Testing & QA** | Vitest, Supertest, Playwright, Axe | Unit, API/RBAC integration, end-to-end journeys, WCAG accessibility checks |
-| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), Hostinger KVM 1 VPS (Prod Frontend + Backend + Admin UI; 1 vCPU / 4 GB RAM / 50 GB NVMe), Separate Free Asia Managed PostgreSQL (Supabase / Prisma Postgres, No Card), Backblaze B2 (`bsf-db-backups-*` Encrypted Backups), Supabase Storage / R2 (Media & Private `bsf-*-invoices`), GitHub Actions (CI, Keepalive, Off-VPS Playwright PDF & Email Workers), Docker Compose | Two-phase rollout (Pre-Production sign-off before Production Hostinger KVM 1 VPS) with separate off-VPS Asia PostgreSQL & zero-cost GitHub Actions workers/backups |
+| **Deployment & Local Infra** | Vercel + Railway (Pre-Prod), Hostinger KVM 1 VPS (Paris, France; 1 vCPU / 4 GB RAM / 50 GB NVMe) + `bolpurshantifoundation.in` (Hostinger registrar, Cloudflare Free Option A2 DNS/CDN on public site only), Supabase Production PostgreSQL + Storage (`eu-west-3` Paris), new Backblaze B2 EU Central (`eu-central-003`) account for Prod backups/archives (Pre-Prod stays on US East `us-east-005`), GitHub Actions (CI, Keepalive, Off-VPS Playwright PDF & Email Workers), Docker Compose | Two-phase rollout (Pre-Production sign-off before Production Hostinger Paris VPS) with co-located `eu-west-3` Supabase, isolated `eu-central-003` B2 account, and off-VPS GitHub Actions workers/backups |
 
 ---
 
@@ -191,7 +193,7 @@ Detailed specifications and planning records are maintained in the `docs/` direc
 - [Project Context](docs/context.md) — Living record of confirmed architectural decisions (`DEC-01`–`DEC-09`), locked expansion decisions (`#1–#11`), placeholder rules (`INF-01`–`INF-05`), and progress log (`v1.73`).
 - [Architecture Plan](docs/architecturePlan.md) — Detailed system design, database architecture, API conventions, security matrix, and testing/operations blueprint.
 - [Implementation Plan](docs/implementationPlan.md) — Staged, step-by-step build tracker across all 10 stages (including Step 42B).
-- [Deployment Plan](docs/deploymentPlan.md) — Isolated, living two-phase deployment guide (Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production Frontend + Backend on Hostinger KVM 1 VPS + external Free Asia PostgreSQL + Backblaze B2 backups).
+- [Deployment Plan](docs/deploymentPlan.md) — Sequential two-phase deployment guide (v2.0: Phase 1 Pre-Production on Vercel + Railway → Sign-Off → Phase 2 Production on Hostinger Paris VPS + Cloudflare Free Option A2 + Supabase `eu-west-3` + Backblaze B2 EU Central `eu-central-003` + `bolpurshantifoundation.in`). [Production Region Topology](docs/production-region-topology.md) documents latency verification, data residency, Free Tier limits, and go-live gates.
 - [Financial Automation Specification Pack](docs/financial-automation/discovery-report.md) — 12-document architecture, DB schema, calculation rules (`Option A`), PDF rendering, worker queue, GitHub Actions, Resend email, security, testing, and runbook pack (`Step 64`).
 - [Content Carousels and Document Watermarks](docs/content-carousels-and-document-watermarks.md) — Public carousel scope, announcement image treatment, Admin watermark settings, document generation coverage, and verification commands.
 - [Edge Cases & Fixes Log](docs/edgeCases.md) — Catalogued edge-case hardening and UI/API resolution history.

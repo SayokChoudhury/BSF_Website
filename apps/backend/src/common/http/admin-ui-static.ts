@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Logger, type INestApplication } from '@nestjs/common';
 import express, {
@@ -41,6 +41,7 @@ export function configureAdminUiHosting(app: INestApplication): boolean {
   }
 
   const indexHtmlPath = join(distDir, 'index.html');
+  const assetsDirPrefix = `${join(distDir, 'assets')}${sep}`;
   app.use(
     '/admin',
     express.static(distDir, {
@@ -50,6 +51,11 @@ export function configureAdminUiHosting(app: INestApplication): boolean {
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
           res.setHeader('Cache-Control', 'no-store');
+          return;
+        }
+        // Vite writes content-hashed JS/CSS/font bundles under dist/assets/.
+        if (filePath.startsWith(assetsDirPrefix)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
       },
     }),

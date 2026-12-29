@@ -2,8 +2,8 @@
 PROJECT TO-DO LIST (FEATURE EXPANSION, TESTING, QA, CI/CD & DEPLOYMENT)
 Bolpur Shanti Foundation Digital Platform
 ================================================================================
-Version: 1.5
-Last Updated: 2026-12-22
+Version: 1.6
+Last Updated: 2026-12-28
 Source Plans:
   - docs/implementationPlan.md (Stages 0–9, Step 42B, Steps 62–64 & Expansion Phases A–L)
   - docs/architecturePlan.md (Sections 3–13)
@@ -366,13 +366,15 @@ and non-expert instructions are now isolated in the living document:
 
 Summary of the 2 Gated Deployment Phases:
   - Phase 1 (Pre-Production): Public Frontend on Vercel + Backend/Admin UI on
-    Railway + Separate Free Asia Managed PostgreSQL (`bsf-preprod` on Supabase /
-    Prisma Postgres, No Card) + Pre-Prod S3 Object Storage & Resend HTTPS Email API.
+    Railway + existing Supabase `bsf-preprod` project in Tokyo (`ap-northeast-1`)
+    + Supabase Storage, Backblaze B2 US East (`us-east-005`), & Resend HTTPS Email API.
     (Requires Phase 1 Checklist & Stakeholder Sign-Off before Phase 2.)
-  - Phase 2 (Production): Hostinger KVM 1 VPS (1 vCPU / 4 GB RAM / 50 GB NVMe; Ubuntu LTS + Nginx +
-    Let's Encrypt SSL + PM2 for Apps Only) + Separate Production Free Asia
-    Managed PostgreSQL (`bsf-prod` on Supabase / Prisma Postgres, No Card) +
-    Prod Media Storage + GitHub Actions Backups to Private Backblaze B2.
+  - Phase 2 (Production): Hostinger KVM 1 VPS in Paris, France (1 vCPU / 4 GB RAM /
+    50 GB NVMe; Ubuntu 24.04 + Nginx 1.24.0 + PM2) + Cloudflare Free (Option A2:
+    public Orange-cloud w/ Origin CA, `admin.*` Grey-cloud w/ Let's Encrypt) +
+    domain `bolpurshantifoundation.in` + Supabase `bsf-prod` (`eu-west-3` Paris) +
+    new Backblaze B2 EU Central (`eu-central-003`) account + Resend (`eu-west-1`
+    send / US storage, `MAIL_REPLY_TO` monitored inbox).
 
 --------------------------------------------------------------------------------
 3.1 PHASE 1 — PRE-PRODUCTION DEPLOYMENT (VERCEL + RAILWAY)
@@ -381,9 +383,9 @@ Summary of the 2 Gated Deployment Phases:
     - Stage 8 tests passing, zero DB packages in frontend, reverse-proxy/env
       readiness verified, 64-char hex keys ready (Step 42B Admissions & Patient
       Finance are already implemented in apps/backend).
-[ ] Step 1.1: Provision Pre-Prod Object Storage (Supabase/R2) & Resend HTTPS Email API (`MAIL_PROVIDER=resend`, Section 4.2).
-[ ] Step 1.2: Provision isolated Pre-Prod Free Asia Managed PostgreSQL (`bsf-preprod`
-    on Supabase Free Tier IPv4 Session Pooler `:5432` or Prisma Postgres, No Card)
+[ ] Step 1.1: Verify/provision Pre-Prod Supabase Storage buckets & Resend HTTPS Email API (`MAIL_PROVIDER=resend`, Section 4.2).
+[ ] Step 1.2: Verify the existing isolated Supabase `bsf-preprod` project in Tokyo
+    (`ap-northeast-1`), copy its IPv4 Session Pooler `:5432` connection string,
     and deploy Backend + Admin UI on Railway (Section 4.3):
     - Build: npm ci && npm --prefix admin-ui ci && npx --no-install prisma generate && npm run build
     - Start: npx --no-install prisma migrate deploy && npm run start:prod
@@ -396,19 +398,42 @@ Summary of the 2 Gated Deployment Phases:
 --------------------------------------------------------------------------------
 3.2 PHASE 2 — PRODUCTION DEPLOYMENT (HOSTINGER KVM 1 VPS — AFTER PHASE 1 SIGN-OFF)
 --------------------------------------------------------------------------------
-[ ] Step 2.1: Point authoritative DNS A/CNAME records (@, www, admin) to Hostinger; update SPF/DKIM/DMARC at the authoritative DNS provider (GoDaddy only if its nameservers remain active).
-[ ] Step 2.2: Provision and harden Hostinger KVM 1 (1 vCPU / 4 GB RAM / 50 GB NVMe; India location if available), Ubuntu LTS, deploy user, UFW 22/80/443 only, Node.js LTS, Nginx, Certbot, and PM2; optionally configure 2 GB emergency swap.
-[ ] Step 2.3: Provision dedicated Production Free Asia Managed PostgreSQL (`bsf-prod`
-    on Supabase Free Tier IPv4 Session Pooler `:5432` or Prisma Postgres, No Card —
-    never on VPS) + Production media bucket (`bsf-prod-media`).
-[ ] Step 2.4: Clone repo, create fresh production .env files (incl. B2 &
-    ADMISSION_ARCHIVE_* keys), build backend and frontend sequentially
-    (`NODE_OPTIONS="--max-old-space-size=1024"`), run `npx --no-install prisma migrate deploy`,
-    and run one-time `npx --no-install prisma db seed`.
-[ ] Step 2.5: Start PM2 processes, configure Nginx reverse proxy (10m upload
-    limit), and issue Let's Encrypt SSL certificates via Certbot.
-[ ] Step 2.6: Rotate Super Admin password, verify production smoke tests &
-    backup restore drill, and record Phase 2 Go-Live Sign-Off.
+[ ] Step 2.1: Complete Hostinger pre-cutover checks in docs/deploymentPlan.md §5.1:
+    confirm Paris, France KVM 1 VPS details, complete 7-day `.in` registrant email
+    verification for `bolpurshantifoundation.in`, enable 2FA & auto-renew, export
+    existing DNS, and create a free Cloudflare account (do NOT change NS yet).
+[ ] Step 2.2: Provision and harden Paris VPS (Ubuntu 24.04 plain OS, Ed25519 SSH,
+    non-root `deploy` user, `sshd_config.d`, optional 2 GB swap, hPanel firewall +
+    UFW 22/80/443, Node.js 24 LTS, Nginx 1.24.0, Certbot, PM2, optional Monarx).
+[ ] Step 2.3: Provision external Production services (docs/deploymentPlan.md §5.3):
+    Supabase `bsf-prod` in West EU / Paris (`eu-west-3`, slot #2 of 2 free active
+    projects, `bsf-prod-media` + private `bsf-prod-invoices`, direct S3 endpoint
+    `*.storage.supabase.co/storage/v1/s3`); NEW Backblaze B2 account in EU Central
+    (`eu-central-003`, `bsf-db-backups-prod` + `bsf-patient-admission-archive-prod`);
+    Resend root apex `bolpurshantifoundation.in` (`eu-west-1` send, `MAIL_REPLY_TO`
+    monitored inbox); GitHub `production` Environment & cutover repo secrets.
+[ ] Step 2.4: Clone repo, create fresh production .env files (loopback
+    `API_BASE_URL=http://127.0.0.1:4000`, `REVALIDATE_WEBHOOK_URL=http://127.0.0.1:3000/api/revalidate`,
+    strict zero-fallback EU Central `ADMISSION_ARCHIVE_*`), build backend and
+    frontend sequentially (`NODE_OPTIONS="--max-old-space-size=1024"`), run
+    `npx --no-install prisma migrate deploy` (4 migrations), and run one-time
+    `npx --no-install prisma db seed`.
+[ ] Step 2.5: Start PM2 (`pm2-logrotate`), tune Nginx 1.24.0 (`worker_processes 1;`,
+    `gzip_types`, upstream `keepalive`, `10m` upload cap, `listen 443 ssl http2;`).
+[ ] Step 2.6: Execute granular DNS & SSL cutover (docs/deploymentPlan.md §5.6A–C):
+    delegate NS to Cloudflare (`Option A2`), verify Resend SPF/DKIM + `_dmarc`,
+    install Origin CA 15-yr cert + Cache Rules (HTML uncached) for Orange-cloud
+    `bolpurshantifoundation.in`/`www`, and run Let's Encrypt Certbot strictly for
+    Grey-cloud `admin.bolpurshantifoundation.in`.
+[ ] Step 2.7: Rotate Super Admin password, verify latency from Paris VPS & Kolkata
+    networks, run all smoke/backup/archive/lock/webhook drills, verify offline key
+    escrow, and record Phase 2 Go-Live Sign-Off.
+[ ] Step 2.8: Complete privacy/vendor review for Hostinger Paris, Supabase `eu-west-3`,
+    B2 `eu-central-003`, GitHub Actions, Resend (US data storage), and Cloudflare
+    (public site only) before real patient data cutover.
+[ ] Step 2.9: Implement and restore-test an independent encrypted backup of all
+    Supabase Storage object bytes (public media + private patient photos/invoice
+    PDFs); `pg_dump` and discharged-patient B2 archives do not cover all Storage objects.
 
 ================================================================================
 PART 4: PRODUCTION VERIFICATION & HANDOVER (STEP 61)
@@ -419,7 +444,7 @@ PART 4: PRODUCTION VERIFICATION & HANDOVER (STEP 61)
 4.1 LIVE SMOKE TESTS (POST-DEPLOY)
 --------------------------------------------------------------------------------
 [ ] Verify all 12+ public routes load over HTTPS with zero console/CORS errors.
-[ ] Verify https://<foundation-domain>/sitemap.xml and /robots.txt are valid.
+[ ] Verify https://bolpurshantifoundation.in/sitemap.xml and /robots.txt are valid.
 [ ] Verify Google Search Console verification tag & Open Graph preview cards.
 [ ] Submit 1 real test enquiry on /enquire:
     - Confirm reference code displays in browser.
@@ -502,7 +527,7 @@ Architecture & Design Reference:
     not executed per no-test build-only constraint).
 [x] Create `.github/workflows/db-backup.yml` (daily `02:00 AM IST` +
     `workflow_dispatch`; installs `postgresql-client-17` and connects via IPv4
-    `BACKUP_DATABASE_URL` — Supabase Session Pooler `:5432` or Prisma Postgres
+    `BACKUP_DATABASE_URL` — Supabase Session Pooler `:5432` for the selected project (or another explicitly approved PostgreSQL provider if the architecture decision changes)
     Direct `db.prisma.io:5432`) and `.github/workflows/db-restore-drill.yml`
     (monthly + `workflow_dispatch` restoring into ephemeral Postgres in CI).
 
