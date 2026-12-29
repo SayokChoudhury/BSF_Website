@@ -13,10 +13,10 @@
 | **Project Name** | Bolpur Shanti Foundation Digital Platform |
 | **Organisation & Audience** | Bolpur Shanti Foundation (Estd. 2018 — Bolpur, Birbhum, West Bengal, India). **Both** Public Website and Admin Portal traffic originate from **Kolkata / Bolpur, West Bengal, India**. |
 | **Phase 1 — Pre-Production** | `[~] Active` — **Vercel** (`https://bsf-website-woad.vercel.app/`) + **Railway** (`https://bsf-api-preprod.up.railway.app/`) + **Supabase `ap-northeast-1` (Tokyo)** (`bsf-preprod`, slot #1 of 2 free active projects) + **Backblaze B2 US East (`us-east-005`)** + **Resend (`onboarding@resend.dev`)**. |
-| **Phase 1 Sign-Off** | `[ ] Pending Live Pre-Prod Verification & Stakeholder Approval` |
-| **Phase 2 — Production** | `[ ] Locked Until Phase 1 Sign-Off` — **Hostinger KVM 1 VPS (Paris, France; `1 vCPU / 4 GB RAM / 50 GB NVMe / 4 TB bandwidth`)** + **Supabase `eu-west-3` (West EU — Paris)** (`bsf-prod`, slot #2 of 2 free active projects) + **New Backblaze B2 account in EU Central (`eu-central-003`, Amsterdam)** + **Cloudflare Free (`Option A2`)** + **Resend (`bolpurshantifoundation.in`, sending region `eu-west-1`)**. |
-| **Domain** | **`bolpurshantifoundation.in`** (registered on **Hostinger**; authoritative DNS delegated to **Cloudflare Free** during Phase 2 cutover). Canonical URL: `https://bolpurshantifoundation.in` (`www` → `301` apex); Admin Portal + API: `https://admin.bolpurshantifoundation.in`. **No mailbox hosted on `@bolpurshantifoundation.in`.** |
-| **Document Version** | `2.1` |
+| **Phase 1 Sign-Off** | `[x] Approved (2026-12-29)` — Owner confirmed Pre-Production signed off to proceed to Phase 2 |
+| **Phase 2 — Production** | `[~] In Progress (§5.7 Post-Cutover Verification & Go-Live Sign-Off — §5.1, §5.2, §5.3A–§5.3D, §5.4, §5.5 & §5.6A–§5.6C Complete; Hostinger & CF 2FA deferred)` — **Hostinger KVM 1 VPS (Paris, France; `1 vCPU / 4 GB RAM / 50 GB NVMe / 4 TB bandwidth`)** + **Supabase `eu-west-3` (West EU — Paris)** (`bsf-prod`, ref `zeorfbyduznlqxdezlep`, slot #2 of 2 free active projects) + **New Backblaze B2 account in EU Central (`eu-central-003`, Amsterdam)** + **Cloudflare Free (`Option A2`)** + **Resend (`bolpurshantifoundation.in`, sending region `eu-west-1`)**. |
+| **Domain** | **`bolpurshantifoundation.in`** (registered on **Hostinger**; authoritative DNS delegated to **Cloudflare Free** — `joel.ns.cloudflare.com` / `mimi.ns.cloudflare.com`, `Active` `2026-12-29`). Canonical URL: `https://bolpurshantifoundation.in` (`www` → `301` apex); Admin Portal + API: `https://admin.bolpurshantifoundation.in`. **No mailbox hosted on `@bolpurshantifoundation.in`.** |
+| **Document Version** | `2.3` |
 | **Last Updated** | `2026-12-29` |
 | **Related Docs** | [`production-region-topology.md`](production-region-topology.md), [`architecturePlan.md`](architecturePlan.md), [`context.md`](context.md), [`implementationPlan.md`](implementationPlan.md), [`todoList.txt`](todoList.txt) |
 
@@ -178,8 +178,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 | Role | Name | Date | Status (`Approved` / `Changes Needed`) |
 | :--- | :--- | :--- | :--- |
-| Technical Lead | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` |
-| Foundation Reviewer | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` |
+| Technical Lead / Owner | Sayok Choudhury *(owner confirmation)* | `2026-12-29` | `[x] Approved` |
+| Foundation Reviewer | Signed off with owner approval | `2026-12-29` | `[x] Approved` |
 
 ---
 
@@ -307,6 +307,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    curl -sS -o /dev/null -w 'DNS=%{time_namelookup}s TCP=%{time_connect}s TLS=%{time_appconnect}s TOTAL=%{time_total}s\n' \
      "https://<PROD_REF>.storage.supabase.co/storage/v1/s3"
    ```
+   > **`[x]` Completed `2026-12-29`:** `bsf-prod` (`zeorfbyduznlqxdezlep`, `https://zeorfbyduznlqxdezlep.supabase.co`) created in **`eu-west-3`** (Data API **OFF**, auto-grant API **OFF**, auto-RLS **ON**, GitHub integration skipped). Pooler: **`aws-0-eu-west-3.pooler.supabase.com:5432`** (`15.188.134.6`). Buckets: `bsf-prod-media` (Public) + `bsf-prod-invoices` (Private). Direct S3 endpoint: `https://zeorfbyduznlqxdezlep.storage.supabase.co/storage/v1/s3`. Verified from Paris VPS (`191.45.19.210`): TCP `:5432` succeeded, `psql` TLS login `postgres|t` (`BYPASSRLS = true`), established query RTT **`9.808–10.021 ms`** (`\timing on`, note: omit `&uselibpqcompat=true` for Ubuntu 24.04 `psql` while retaining it in `.env`), S3 probe `HTTP=403` (expected unauthenticated), DNS `6.6 ms`, TCP `7.6 ms`, TLS `23.3 ms`, total `78.0 ms`. *(DB password rotated after accidental chat paste; secrets stored privately.)*
 
 #### 5.3B **New** Backblaze B2 Account — EU Central (`eu-central-003`, Amsterdam)
 > **Why a new account:** Backblaze B2 permanently locks an account's region at sign-up. Creating a separate EU Central account for Production gives fast ~10–15 ms archive/restore from Paris, EU-only residency, **and a separate `10 GB` always-free quota** (Pre-Prod's US East account stays untouched!).
@@ -319,16 +320,18 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    - Private · Object Lock = **Disabled** · Lifecycle = **Keep only the last version of the file**.
    - **Application Keys → Add a New Application Key:** Name `bsf-prod-admission-archive`, **Allow access to `bsf-patient-admission-archive-prod` only**, Access = **Read and Write**. Save `keyID` (`ADMISSION_ARCHIVE_S3_ACCESS_KEY`) & `applicationKey` (`ADMISSION_ARCHIVE_S3_SECRET_KEY`).
 4. Generate **two fresh, separate** 64-char hex keys (§3.2): **`BACKUP_ENCRYPTION_KEY`** (#4) and **`ADMISSION_ARCHIVE_ENCRYPTION_KEY`** (#5). **Save offline escrow copies of both outside GitHub and outside the VPS!** *(Without them, encrypted files cannot be decrypted.)*
+   > **`[x]` Completed `2026-12-29`:** New dedicated Backblaze B2 account created in **EU Central (`eu-central-003`, Amsterdam)** — exact S3 endpoint **`https://s3.eu-central-003.backblazeb2.com`** (verified on bucket card). Buckets created: **`bsf-db-backups-prod`** (Private, `SSE-B2` default encryption enabled, Object Lock **Disabled**, Lifecycle **Keep only the last version of the file**) + **`bsf-patient-admission-archive-prod`** (same settings). Separate bucket-scoped Read & Write App Keys created (`bsf-prod-db-backups`, `bsf-prod-admission-archive`) and stored privately alongside two fresh, separate 64-char hex encryption keys (`BACKUP_ENCRYPTION_KEY` #4 & `ADMISSION_ARCHIVE_ENCRYPTION_KEY` #5) with offline escrow. Verified from Paris VPS (`191.45.19.210`): **`HTTP=403`** (expected unauthenticated), DNS **`1.228 ms`**, TCP **`11.184 ms`**, TLS **`26.796 ms`**, total **`36.909 ms`**.
 
 #### 5.3C Resend Production Domain (`bolpurshantifoundation.in`, Sending Region `eu-west-1`)
 1. Sign in to [resend.com](https://resend.com) (Free Tier: `$0`, no card, `3,000/mo`, `100/day`, up to `3` verified domains).
 2. **Domains → Add Domain** → enter **`bolpurshantifoundation.in`** (root apex) → choose **Region: `eu-west-1` (Ireland)** *(routes dispatch closer to Paris VPS; note Resend still stores all customer/log data in the United States)*.
 3. Keep the displayed **SPF (`MX` + `TXT` on `send.`)** and **DKIM (`TXT`)** records open — you will paste them into **Cloudflare DNS** in **§5.6A** (or click Resend's **Sign in to Cloudflare** button once Cloudflare nameservers are active!).
-4. Create a **dedicated Production API Key** (*Sending access*, restricted to `bolpurshantifoundation.in`) → save as `RESEND_API_KEY`.
+4. Create a **dedicated Production API Key** (*Sending access*, restricted to `bolpurshantifoundation.in`) → save as `RESEND_API_KEY`. *(Note: Resend hides domain restriction until the domain is verified in §5.6A — create with `All domains` first so §5.4 can boot, then optionally tighten to `bolpurshantifoundation.in` right after §5.6A verification.)*
 5. **Sender & Reply-To rule (no mailbox on `@bolpurshantifoundation.in`):**
    - `MAIL_FROM=Bolpur Shanti Foundation <notifications@bolpurshantifoundation.in>` *(never `@gmail.com`)*
    - `MAIL_REPLY_TO=<your_monitored_gmail_or_inbox>` *(ensures guardian replies reach a real inbox!)*
    - `ADMIN_NOTIFICATION_EMAIL=<your_monitored_admin_inbox>`
+   > **`[x]` Completed `2026-12-29`:** Root apex **`bolpurshantifoundation.in`** added in Resend (**`eu-west-1` Ireland** sending region; Custom Return-Path default `send`; click tracking **OFF**; open tracking **OFF**; DNS verified in **§5.6A**). Dedicated Production API key `bsf-prod-email` (`Sending access`, initially `All domains` — **restricted in place to `bolpurshantifoundation.in` in §5.6A**) created and saved privately; `MAIL_FROM` (`Bolpur Shanti Foundation <notifications@bolpurshantifoundation.in>`), `MAIL_REPLY_TO`, and `ADMIN_NOTIFICATION_EMAIL` saved privately.
 
 #### 5.3D GitHub `production` Environment & Repository Secret Cutover
 > **Timing tip:** Complete this right before running Production go-live verification (§5.7) — while Phase 1 is still active on Pre-Prod, keep `BSF_ACTIVE_TARGET_ENVIRONMENT=preprod` until cutover day!
@@ -342,6 +345,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 2. **At Cutover Day — Switch Repository-level Secrets & Variables** (*Settings → Secrets and variables → Actions*):
    - Variable `BSF_ACTIVE_TARGET_ENVIRONMENT` → **`production`** *(routes scheduled crons including `db-backup.yml` & `db-restore-drill.yml` to the `production` Environment! Note: manual `workflow_dispatch` dropdowns default to `preprod` — always pick `production` explicitly!)*
    - Secret `BACKEND_HEALTH_URL` → **`https://admin.bolpurshantifoundation.in/api/v1/health`**
+   > **`[x]` Completed `2026-12-29` (Environment Setup; repo cutover deferred to §5.7):** GitHub **`production`** Environment created with all protection rules OFF/default (so scheduled crons run unattended), **`24` Environment secrets** populated (`7` DB/Storage `eu-west-3` + `4` Email `eu-west-1` + `7` DB Backup `bsf-db-backups-prod` + `6` Archive B2 `bsf-patient-admission-archive-prod`), and **`12` Environment variables** configured (`BACKUP_KEY_PREFIX`, retention `5/0/1`, `RESEND_DAILY_SEND_LIMIT=90`, limits `500/1000 MB`, cooldown `24h`, `INVOICE_RETENTION_DRY_RUN=true`, `FINANCE_CLEANUP_DRY_RUN=true`, `FINANCE_B2_ARCHIVE_RETENTION_MONTHS=84` *(7-yr statutory accounting retention; confirmed `2026-12-29`)*, `ALLOW_UNCONFIGURED_WORKFLOW_SKIP=false`). Optional `DIRECT_URL` / `ADMISSION_ARCHIVE_LOCK_DATABASE_URL` skipped. Repo-level `BSF_ACTIVE_TARGET_ENVIRONMENT` remains **`preprod`** and `BACKEND_HEALTH_URL` remains untouched until **§5.7** cutover day. All deferred §5.3D items tracked in §5.7.
 
 ---
 
@@ -426,7 +430,7 @@ Logged in as `deploy` on the Paris VPS:
    ```bash
    chmod 600 /var/www/bsf-website/apps/backend/.env
    ```
-   > **Important `ecosystem.config.cjs` Precedence Note:** `ecosystem.config.cjs` sets `NODE_ENV`, `PORT`, `TRUST_PROXY_HOPS`, `PG_POOL_MAX`, `SHARP_MEMORY_CACHE_MB=50`, and `SHARP_CONCURRENCY=1` directly in `process.env`. Because `process.loadEnvFile` does **not** override already-set `process.env` keys, if you ever change those 6 tuning values later, edit [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) (not only `.env`) and run `pm2 reload ecosystem.config.cjs --update-env`.
+   > **Important `ecosystem.config.cjs` Precedence Note:** `ecosystem.config.cjs` sets `NODE_ENV`, `PORT`, `HOST`, `TRUST_PROXY_HOPS`, `PG_POOL_MAX`, `SHARP_MEMORY_CACHE_MB=50`, and `SHARP_CONCURRENCY=1` directly in `process.env`. Because `process.loadEnvFile` does **not** override already-set `process.env` keys, if you ever change those 7 values later, edit [`ecosystem.config.cjs`](file:///d:/BSF%20Website/ecosystem.config.cjs) (not only `.env`) and run `pm2 reload ecosystem.config.cjs --update-env`.
    >
    > **Prisma Connection Note:** Always run Prisma commands from inside `apps/backend`. Per [`prisma.config.ts`](file:///d:/BSF%20Website/apps/backend/prisma.config.ts), leaving `DIRECT_URL` blank automatically uses `DATABASE_URL` (`:5432` Session Pooler).
 3. **Create `apps/frontend/.env.local`:**
@@ -463,6 +467,7 @@ Logged in as `deploy` on the Paris VPS:
    NODE_OPTIONS="--max-old-space-size=1024" npm run build
    ```
    *(Run `prisma db seed` **ONLY once** on initial database setup!)*
+   > **`[x]` Completed `2026-12-29`:** Cloned `https://github.com/SayokChoudhury/BSF_Website.git` (`master` @ `104e36c`, public HTTPS — no Deploy Key needed) into `/var/www/bsf-website` (`deploy:deploy`). Created & verified **`apps/backend/.env`** (`49` keys, `chmod 600`, `2,518 B`, SHA-256 verified before trailing LF, local `%TEMP%\bsf-prod-backend.env` deleted) and **`apps/frontend/.env.local`** (`8` keys, `chmod 600`, `371 B`, `PREVIEW_SECRET` & `REVALIDATE_SECRET` matched byte-for-byte internally on VPS). Both **`ADMIN_NOTIFICATION_EMAIL`** and **`MAIL_REPLY_TO`** set to `bolpurshantifoundation@gmail.com` (**`BSF_MAIL_REPLY_TO`** updated in GitHub `production` env to match). Dedicated PAT `bsf-prod-vps-dispatch` (`SayokChoudhury/BSF_Website`, `Actions: Read and write`, no expiration) configured. Sequential builds passed on `1 vCPU`: backend (`npm ci` `558` pkgs, `admin-ui` `92` pkgs, `prisma generate` `7.10.1`, NestJS + `admin-ui` `1.03s`, Zod `env.schema.js` OK, `AdmissionArchiveStorageService` OK, `argon2` + `sharp` `libvips 8.18.8` OK), **all 4 migrations applied** + **one-time `prisma db seed` clean** (`Database schema is up to date!`), frontend (`npm ci` `707` pkgs, Next.js `16.4.6` Turbopack build, `BUILD_ID=5uqelRQhTXjnxPd6fLunA`, `5m/15m` cache). Resources after build: `3.3 GiB` RAM free, `42G` disk free (`13%`). *(Note: `prisma generate` on Linux added 4 trailing spaces on 2 blank lines of `apps/backend/src/generated/prisma/internal/prismaNamespace.ts` — harmless whitespace-only diff.)*
 
 ---
 
@@ -553,6 +558,7 @@ Logged in as `deploy` on the Paris VPS:
    sudo rm -f /etc/nginx/sites-enabled/default
    sudo nginx -t && sudo systemctl reload nginx
    ```
+   > **`[x]` Completed `2026-12-29`:** PM2 started `bsf-backend` (id `0`, fork, `204.4 MB`, `0` restarts) and `bsf-frontend` (id `1`, fork, `136.3 MB`, `0` restarts) from `ecosystem.config.cjs`, installed `pm2-logrotate` `3.0.1` (`max_size=10M`, `retain=7`, `compress=true`), saved `/home/deploy/.pm2/dump.pm2`, and enabled `/etc/systemd/system/pm2-deploy.service` (`enabled`; `inactive` until next reboot since PM2 daemon was already running). Backed up `/etc/nginx/nginx.conf.bak`, tuned `/etc/nginx/nginx.conf` (`worker_processes 1;`, `gzip_vary on;`, `gzip_proxied any;`, `gzip_comp_level 5;`, `gzip_min_length 256;`, `gzip_types` incl. `text/javascript` & `image/svg+xml`, excl. `font/woff2`), installed `/etc/nginx/sites-available/bsf-website`, enabled symlink, removed `default`, and reloaded Nginx `1.24.0` (`1` `www-data` worker confirmed). Verified: loopback `127.0.0.1:4000/api/v1/health` `200` (`"db":"up"`), `/api/docs` `404`, `127.0.0.1:3000` `200` (`x-nextjs-stale-time: 60`); Nginx `Host:` probes returned `301` → `https://bolpurshantifoundation.in/test?a=1` (apex) & `/` (`www`, `server_tokens off`), `admin.*` `/api/v1/health` `200` (`X-Robots-Tag: noindex, nofollow`, `"db":"up"`), `/api/docs` `404`, `/admin/login` `200`. Resources: `730 MiB` RAM used / `3.1 GiB` available, empty PM2 error logs. *(Optional defense-in-depth & CSP notes tracked in §5.7 Deferred Tracker.)*
 
 ---
 
@@ -567,7 +573,7 @@ Logged in as `deploy` on the Paris VPS:
    | **`A`** | `@` | `<VPS_PUBLIC_IP>` | **Proxied (Orange cloud)** | Public Website canonical apex (`https://bolpurshantifoundation.in`) |
    | **`A`** | `www` | `<VPS_PUBLIC_IP>` | **Proxied (Orange cloud)** | Redirects `301` → apex |
    | **`A`** | `admin` | `<VPS_PUBLIC_IP>` | **DNS only (Grey cloud)** | **Admin Portal + API** — bypasses Cloudflare (`0` patient data through CF, `0` `Error 524` risk, real visitor IPs preserved) |
-   | **`TXT` / `MX` / `CNAME`** | Exact host labels from **Resend §5.3C** | Exact values from Resend **Domains → `bolpurshantifoundation.in`** | **DNS only (Grey cloud)** *(for any `CNAME`)* | SPF (`send.`), DKIM (`resend._domainkey`), bounce `MX` (`send.`). *(Or click Resend's **Sign in to Cloudflare** button for 1-click setup!)* |
+   | **`TXT` / `MX` / `CNAME`** | Exact host labels from **Resend §5.3C** | Exact values from Resend **Domains → `bolpurshantifoundation.in`** | **DNS only (Grey cloud)** *(for any `CNAME`)* | DKIM (`resend._domainkey`) + Resend Forge `CNAME`s (`rsend`, `send`) *(or legacy SES `MX` + `TXT` on `send.`)*. *(Or click Resend's **Sign in to Cloudflare** button for 1-click setup!)* |
    | **`TXT`** | `_dmarc` | `v=DMARC1; p=none` | N/A | Monitoring policy. Do **not** add an external `rua=mailto:...` Gmail address (ignored without `_report._dmarc` authorization). |
 
    * Keep DNS **IPv4-only** (`A` records — remove any stale `AAAA` records for `@`, `www`, `admin` unless IPv6 listeners are added and tested in Nginx).
@@ -584,6 +590,9 @@ Logged in as `deploy` on the Paris VPS:
      * `@` and `www` will resolve to **Cloudflare IPs** (expected — Orange-cloud!).
      * `admin` **must** resolve to **`<VPS_PUBLIC_IP>`** directly (expected — Grey-cloud!).
 3. Return to **Resend → Domains → `bolpurshantifoundation.in` → Verify DNS Records** and wait until SPF + DKIM show **Verified** (green).
+   - *(Follow-up — tighten `RESEND_API_KEY`)* Once **Verified**, restrict **`bsf-prod-email`** in place via the Resend Dashboard UI (`API Keys → Edit`) from `All domains` to **`bolpurshantifoundation.in`** (or rotate to a new `Sending access` key restricted to `bolpurshantifoundation.in` if editing is unavailable).
+
+   > **`[x]` Completed `2026-12-29`:** Pre-cutover Hostinger MCP read-only audit confirmed 5 default parking/placeholder records only (no `AAAA`, `CAA`, real mailbox `MX`, or verification `TXT`; no DNS snapshots; `is_locked: true`, `.in` contact `verified`, exp. `2027-12-28`). Configured **Cloudflare DNS** (`Auto` TTL) with `A @` & `A www` → `191.45.19.210` (**Proxied / Orange**), `A admin` → `191.45.19.210` (**DNS only / Grey**), `TXT _dmarc` → `v=DMARC1; p=none` (replaced Hostinger `p=reject`), kept apex anti-spoofing `TXT @` → `v=spf1 -all` + null `MX @` → `0 .`, and added **Resend Forge (`eu-west-1`)** records: `TXT resend._domainkey` (DKIM), `CNAME rsend` → `rsend-euw1.forge.rmta.net` (**DNS only / Grey**), and `CNAME send` → `send.forge.rmta.net` (**DNS only / Grey**). Switched nameservers at Hostinger via Hostinger MCP from `aurora.dns-parking.com` / `nebula.dns-parking.com` → **`joel.ns.cloudflare.com`** / **`mimi.ns.cloudflare.com`**. Verified propagation on both **`1.1.1.1`** and **`8.8.8.8`** DoH (`@`/`www` → Cloudflare `104.21.50.92` & `172.67.203.232`, `admin` → `191.45.19.210` with no `AAAA`, direct `http://admin.bolpurshantifoundation.in/api/v1/health` `200 OK` + `X-Robots-Tag: noindex, nofollow`, all Resend Forge & `_dmarc` records exact). Cloudflare Overview **`Active`** (Universal SSL warnings cleared; only expected informational `admin` IP-exposure warning remains), Resend `bolpurshantifoundation.in` **`Verified` (green)**, and **`bsf-prod-email`** restricted **in place** via Resend Dashboard UI (`Sending access` → `bolpurshantifoundation.in`; key value unchanged so no `.env`/GitHub secret edit needed).
 
 ---
 
@@ -668,7 +677,9 @@ Logged in as `deploy` on the Paris VPS:
      - **Rule #2 — Cache static assets at edge:**
        - *Expression:* `(http.host eq "bolpurshantifoundation.in" and (starts_with(http.request.uri.path, "/_next/static/") or starts_with(http.request.uri.path, "/images/")))`
        - *Cache eligibility:* **`Eligible for cache`** · *Edge TTL:* Respect origin headers.
-   - **Important React/Next.js compatibility check:** Under **Speed → Optimization**, leave **Rocket Loader = OFF** (it can break React 19 hydration!). Cloudflare **Brotli** works safely alongside Nginx gzip. Under **Security → Settings**, keep default DDoS protection ON and avoid aggressive Bot Fight rules that block `/robots.txt`, `/sitemap.xml`, or Googlebot.
+   - **Important React/Next.js compatibility check:** Under **Speed → Settings**, leave **Rocket Loader = OFF** (it can break React 19 hydration!). Cloudflare **Brotli** works safely alongside Nginx gzip. Under **Security → Settings**, keep default DDoS protection ON and avoid aggressive Bot Fight rules that block `/robots.txt`, `/sitemap.xml`, or Googlebot.
+
+   > **`[x]` Completed `2026-12-29`:** Generated free 15-year **Cloudflare Origin CA** RSA-2048 cert (`Dec 29 2026` → `Dec 25 2041`, SAN `bolpurshantifoundation.in` & `*.bolpurshantifoundation.in`, pubkey `SHA2-256` matched `35b93ec2fc750b2fc924cee187fccb2595dfe91106b2c2b098f90e728f2d306b`), installed at `/etc/ssl/cloudflare/bsf-origin.pem` (`644`) & `bsf-origin.key` (`600`, `root:root`). Backed up `/etc/nginx/sites-available/bsf-website.pre-5.6b.bak`, installed updated `/etc/nginx/sites-available/bsf-website` (`2,736 B`, pure LF, `listen 443 ssl http2;`, `TLSv1.2 TLSv1.3`, no `always` on `/_next/static/` `immutable`), verified `maintenance.html` readable by `www-data` (`OK`), reloaded Nginx `1.24.0`, and passed loopback checks (`HTTP/2 301` `www` → apex query preserved, `HTTP/2 200` apex, `HTTP/1.1 200` `admin.*` `X-Robots-Tag: noindex, nofollow`). Configured Cloudflare: **`Full (strict)`** (selected directly), **Always Use HTTPS = ON**, **Cache Rules** #1 (`Bypass dynamic HTML and API`) & #2 (`Cache Next static and images`, `Use cache-control header if present, bypass cache if not`), **Rocket Loader = OFF** (`Speed → Settings`), and **Bot Fight Mode = OFF**. Verified live public HTTPS over normal DNS (routed via Mumbai **`-BOM`**; Free plan Anycast does not guarantee Kolkata `-CCU`): `http://` `301` → `https://`, `https://www` `301` → apex (query preserved), apex HTML `200` **`cf-cache-status: DYNAMIC`** (overrides Next.js `s-maxage=300`), `/_next/static/chunks/3ubhpf1eujdrm.css` `200` `max-age=31536000, immutable` **`HIT`** (`Age: 133`), `/_next/static/does-not-exist.css` `404` `private, no-cache, no-store` **`BYPASS`**, `/images/site-background-default.webp` `200` `max-age=14400` **`REVALIDATED`**, `/robots.txt` & `/sitemap.xml` `200` **`DYNAMIC`**.
 
 ---
 
@@ -691,8 +702,10 @@ Logged in as `deploy` on the Paris VPS:
      ```
 3. *(Optional — Resend Delivery/Bounce Webhook)* In **Resend Dashboard → Webhooks → Add Webhook**:
    - URL: **`https://admin.bolpurshantifoundation.in/api/v1/webhooks/email/resend`**
-   - Events: `email.delivered`, `email.bounced`, `email.complained`, `email.delivery_delayed`
-   - Copy Signing Secret (`whsec_...`) → paste into `apps/backend/.env` as `RESEND_WEBHOOK_SECRET` → run `pm2 reload bsf-backend --update-env`.
+   - Events: `email.sent`, `email.delivered`, `email.bounced`, `email.complained`, `email.delivery_delayed` *(note: Resend Free allows **1** webhook per account)*
+   - Copy Signing Secret (`whsec_...`) → paste into `apps/backend/.env` as `RESEND_WEBHOOK_SECRET` → run `pm2 reload bsf-backend --update-env`. *(VPS `.env` only — not used by GitHub Actions workflows.)*
+
+   > **`[x]` Completed `2026-12-29`:** Confirmed `admin.bolpurshantifoundation.in` `A` → `191.45.19.210` on both `1.1.1.1` and `8.8.8.8` DoH (no `AAAA`). Backed up `/etc/nginx/sites-available/bsf-website.pre-5.6c.bak` and issued Let's Encrypt cert strictly for `admin.bolpurshantifoundation.in` (`bolpurshantifoundation@gmail.com`). Updated Certbot's `443` listener (line 89) to **`listen 443 ssl http2;`** (all 3 `443` blocks now `http2;`), preserved `client_max_body_size 10m;` and `add_header X-Robots-Tag "noindex, nofollow" always;`, and uncommented global **`server_tokens off;`** in `/etc/nginx/nginx.conf` (line 21 — covers Certbot's port-`80` redirect across renewals). Verified `nginx -t` OK, `certbot renew --dry-run` **success**, and `certbot.timer` active (next run `Wed 2026-12-30 10:19:40 IST`). Verified live public HTTPS (trusted Let's Encrypt cert, direct Nginx — zero Cloudflare): `http://` `301` → `https://` (`Server: nginx`), `/api/v1/health` `200` (`"db":"up"`, `no-store`, `X-Robots-Tag: noindex, nofollow`), `/api/docs` `404`, `/admin/login` `200` (`Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`), and `/` `200` (`X-Robots-Tag: noindex, nofollow`). **Resend Webhook configured:** replaced the Pre-Prod webhook (Resend Free allows 1 webhook; Pre-Prod email sending stays intact — only Pre-Prod `/admin/finance/delivery-logs` stops auto-transitioning post-send; unknown `email_id`s return `200 matched:false` safely) with `https://admin.bolpurshantifoundation.in/api/v1/webhooks/email/resend` (`email.sent`, `email.delivered`, `email.bounced`, `email.complained`, `email.delivery_delayed`), saved the new `whsec_...` as `RESEND_WEBHOOK_SECRET` in VPS `apps/backend/.env` (`chmod 600`), and reloaded `bsf-backend` (`"db":"up"`). Unsigned `POST` probe returned **`401 Unauthorized`** (`"Missing required Svix webhook signature headers."`, `Server: nginx`, `X-Robots-Tag: noindex, nofollow`, `X-RateLimit-Limit: 60`) — proving secret loaded and Svix enforcement active.
 
 ---
 
@@ -700,10 +713,11 @@ Logged in as `deploy` on the Paris VPS:
 
 1. **Immediate Security & Content Setup:**
    - Open `https://admin.bolpurshantifoundation.in/admin/login`, sign in with `INITIAL_SUPER_ADMIN_EMAIL`, and **immediately rotate the password**. Create individual staff accounts (`ADMIN`, `CONTENT_MANAGER`, `ENQUIRY_MANAGER`).
-   - Replace `[PLACEHOLDER]` copy (`INF-01`–`INF-05`) and configure **Invoice Signatory (Authority)** (Name, Designation, Signature) under `/admin/settings` → **Identity & Logo**.
+   - Replace `[PLACEHOLDER]` copy (`INF-01`–`INF-05`) and configure **Invoice Signatory (Authority)** (Name, Designation, Signature) under `/admin/settings` → **Identity & Logo**. Also review **Bolpur Contact & Map**, **Social Links**, and **SEO Defaults** tabs before proceeding to **§5.8** (Google indexing).
 2. **Cutover Smoke Test Checklist:**
    - [ ] `https://bolpurshantifoundation.in` shows valid SSL padlock (`www` returns `301` → apex); DevTools Network shows `cf-cache-status: HIT` on repeat `/_next/static/*` requests and `DYNAMIC` (uncached) on HTML.
-   - [ ] `https://admin.bolpurshantifoundation.in/api/v1/health` returns `200 OK` (`"db":"up"`); `/api/docs` returns `404`.
+   - [x] `https://admin.bolpurshantifoundation.in/api/v1/health` returns `200 OK` (`"db":"up"`); `/api/docs` returns `404`. *(Verified `2026-12-29` in §5.6C.)*
+   - [x] `https://admin.bolpurshantifoundation.in/admin/login` **HTTPS (`443`)** response headers include `X-Robots-Tag: noindex, nofollow` (verify Certbot preserved it in §5.6C). *(Verified `2026-12-29` in §5.6C.)*
    - [ ] All 12+ public routes, `/sitemap.xml`, and `/robots.txt` load cleanly with zero CORS/console errors.
    - [ ] Submit 1 test enquiry on `/enquire` → `BSF-...` code displays, alert email arrives in `ADMIN_NOTIFICATION_EMAIL`, **Reply** targets `MAIL_REPLY_TO`, triage & close test enquiry.
    - [ ] Test password-reset email delivery to an **external** Gmail/Yahoo/Rediffmail/Hotmail inbox.
@@ -727,12 +741,199 @@ Logged in as `deploy` on the Paris VPS:
    - [ ] Tag initial release: `git tag -a v1.0.0 -m "Initial production release" && git push origin v1.0.0`.
    - [ ] **Known Go-Live Privacy & Storage Gate:** Review [`production-region-topology.md`](production-region-topology.md#4-known-free-tier-operational-risks--go-live-gates) — complete Indian legal/DPDP review and implement an independent encrypted backup of Supabase Storage **file bytes** (`bsf-prod-media` + `bsf-prod-invoices`) before long-term reliance on live patient photos/PDFs.
 
+#### Deferred & Revisit-Later Tracker (Consolidated From §5.1–§5.6)
+
+- [x] **§5.6A — Cloudflare DNS & NS Switch *(done `2026-12-29`)*:** Entered `@`, `www`, `admin`, Resend Forge (`resend._domainkey`, `rsend`, `send`), `_dmarc` (`p=none`), and kept apex `TXT @` / null `MX @`; switched Hostinger NS to `joel.ns.cloudflare.com` / `mimi.ns.cloudflare.com`; verified on `1.1.1.1` & `8.8.8.8`; Cloudflare **`Active`**.
+- [x] **§5.6A — Resend Domain Verification *(done `2026-12-29`)*:** `bolpurshantifoundation.in` (`eu-west-1`, Resend Forge) shows **`Verified` (green)** in Resend.
+- [x] **§5.6A — Resend API Key Restriction *(done `2026-12-29`)*:** Edited **`bsf-prod-email`** in place via Resend Dashboard UI from `All domains` to **`Sending access` → `bolpurshantifoundation.in`** (key value unchanged; no VPS `.env` or GitHub `production` update needed — live send verified in §5.7).
+- [x] **§5.6C — Resend Webhook *(done `2026-12-29`)*:** Replaced Pre-Prod webhook (Resend Free 1-webhook slot) with `https://admin.bolpurshantifoundation.in/api/v1/webhooks/email/resend` (`email.sent`, `email.delivered`, `email.bounced`, `email.complained`, `email.delivery_delayed`); `RESEND_WEBHOOK_SECRET` set in VPS `apps/backend/.env` (`chmod 600`); unsigned `POST` returns `401` Svix signature error; idle `RESEND_WEBHOOK_SECRET` removed from Railway Pre-Prod (`2026-12-29`).
+- [x] **§5.3A / §5.4 Reminder *(done for VPS `.env` `2026-12-29`)*:** Rotated `bsf-prod` DB password (URL-encoded) and `&uselibpqcompat=true` are active in VPS `apps/backend/.env` and verified via `prisma migrate deploy` / `db seed`. *(Keep `&uselibpqcompat=true` in GitHub Secrets; omit only for manual Ubuntu 24.04 `psql`.)*
+- [ ] **§5.4 / Annual Rotation — `GITHUB_ACTIONS_DISPATCH_TOKEN`:** Dedicated PAT `bsf-prod-vps-dispatch` (`SayokChoudhury/BSF_Website`, `Actions: Read and write`) was created with **no expiration** — rotate manually once a year (or immediately on suspected exposure).
+- [ ] **§6.1 Note — `prismaNamespace.ts` whitespace diff:** Linux `prisma generate` leaves 4 trailing spaces on 2 blank lines of `apps/backend/src/generated/prisma/internal/prismaNamespace.ts`. If `git pull` ever warns on it, run `git checkout -- apps/backend/src/generated/prisma/internal/prismaNamespace.ts` before pulling.
+- [x] **§5.7 — Repo-Level Cutover (`BSF_ACTIVE_TARGET_ENVIRONMENT` *(done `2026-12-29`)*):** Switched repository-level Variable `BSF_ACTIVE_TARGET_ENVIRONMENT` from `preprod` → **`production`** so scheduled crons (backups, restore drills, storage monitor, financial schedulers, retention jobs, archive reconcile) target `production`. *(Remember: manual `workflow_dispatch` dropdowns still default to `preprod`!)*
+- [x] **§5.7 — Repo-Level Keepalive URL (`BACKEND_HEALTH_URL` *(done `2026-12-29`)*):** Updated repository-level Secret `BACKEND_HEALTH_URL` → `https://admin.bolpurshantifoundation.in/api/v1/health` and configured external `cron-job.org` keepalive for Pre-Prod (`https://bsf-api-preprod.up.railway.app/api/v1/health`). *(Confirm green `db-keepalive.yml` run in §5.7.4 drills.)*
+- [ ] **§5.7 / Post-Cutover — Dry-Run Flips (`production` vars):** After reviewing §5.7 dry-run counts, flip `INVOICE_RETENTION_DRY_RUN` from `true` → `false` (enables live scheduled 3-month PDF purges) and `FINANCE_CLEANUP_DRY_RUN` from `true` → `false` (enables live retention cleanup after B2 ledger export).
+- [x] **Post-Cutover — Statutory Retention Review (`production` var *(done `2026-12-29`)*):** Confirmed `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` is set to **`84`** (7 years) in GitHub `production` Environment variables.
+- [ ] **Post-Launch Security (§5.1 deferred):** Enable **2FA** on **Hostinger** and **Cloudflare**, and save recovery codes offline.
+- [x] **Optional Defense-in-Depth (§5.5 note *(done `2026-12-29`, commit `617b43d`)*):** Added optional `HOST` in `env.schema.ts`/`main.ts` (blank on Railway Pre-Prod so default binding is unchanged) and pinned `HOST: '127.0.0.1'` in `ecosystem.config.cjs`. Rebuilt & restarted `bsf-backend` on VPS (`ss -tlnp`: strictly `127.0.0.1:4000`, `bsf-frontend` untouched on `127.0.0.1:3000`; public `/` & `admin.*` verified `200`). *(Still verify `pm2-deploy.service` once after first planned reboot.)*
+- [x] **Optional Cleanup (§5.5 note *(done `2026-12-29`, commit `617b43d`)*):** Removed unused `https://fonts.googleapis.com` (`styleSrc`) and `https://fonts.gstatic.com` (`fontSrc`) from `helmet` CSP in `apps/backend/src/main.ts`. Verified live CSP header on both Railway Pre-Prod and Production (`admin.bolpurshantifoundation.in/admin/login`) — `font-src 'self' data:`, `style-src 'self' 'unsafe-inline'`, self-hosted `.woff2` returns `200 font/woff2`.
+- [ ] **§5.8 — Post-Launch Google Search Console, SEO & Local Visibility:** Immediately after signing off §5.7, complete **§5.8A–§5.8H** (live crawl/header checks, Cloudflare bot rules, Pre-Prod `bsf-website-woad.vercel.app` indexing guard, Google Search Console `Domain` TXT verification + `sitemap.xml` submission + URL Inspection requests, Rich Results / PageSpeed baseline, Google Business Profile, optional Bing Webmaster Tools import, and `site:` monitoring).
+
 #### Phase 2 Production Go-Live Sign-Off Record
 
 | Role | Name | Go-Live Date | Status (`Live & Verified` / `Blocked`) | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | Technical Lead / Deployer | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
 | Bolpur Shanti Foundation Representative | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+
+> **Next Step Immediately After §5.7 Sign-Off:** Completing §5.7 makes `https://bolpurshantifoundation.in` live and technically crawlable, **not** automatically visible in Google Search. Continue directly to **§5.8** below.
+
+---
+
+### 5.8 Post-Launch Google Search Console, SEO & Local Visibility
+
+> **Entry Gate:** Run §5.8 **after** §5.7 cutover is live with **`Website ON`** (`maintenanceMode: false`), valid HTTPS on `bolpurshantifoundation.in` and `admin.bolpurshantifoundation.in`, and `[PLACEHOLDER]` copy (`INF-01`–`INF-05`) replaced. Do **not** wait for Google indexing to sign off §5.7 technical go-live — Google typically takes days to weeks to crawl and rank a brand-new `.in` domain.
+
+#### 5.8A — Pre-Submission Technical SEO, Content & Header Verification
+
+1. **Verify Live Production Content & `/admin/settings` Tabs (Before Google Crawls):**
+   - Sign in at `https://admin.bolpurshantifoundation.in/admin/login` → open **`/admin/settings`** and review these 4 tabs (`buildOrganizationJsonLd` in `apps/frontend/src/lib/seo.ts` silently omits any value starting with `[PLACEHOLDER`):
+     - **Identity & Logo** (`site_identity`): Official name, tagline, established year (`2018`), square **Logo** and **Favicon** *(Google recommends a square favicon ≥ `48×48 px` or a multiple such as `96×96` / `192×192 px`)*.
+     - **Bolpur Contact & Map** (`contact_info`): Verified full street address, city (`Bolpur`), district (`Birbhum`), state (`West Bengal`), active phone numbers, official email, office hours, **Google Maps Share Link** (`googleMapsLink`), and **Google Maps Embed URL** (`googleMapsEmbedUrl`).
+     - **Social Links** (`social_links`): Verified `https://` URLs for active profiles (Facebook, Instagram, YouTube, LinkedIn) — populates JSON-LD `sameAs`. Leave inactive networks blank rather than using placeholder URLs.
+     - **SEO Defaults** (`seo_defaults`):
+       - **Default Title** (clear brand + service + location, ~50–60 chars).
+       - **Title Template** (keep **`%s`** placeholder, e.g., `%s | Bolpur Shanti Foundation`, so individual pages format properly).
+       - **Default Description** (natural summary of services + Bolpur, Birbhum, West Bengal, ~150–160 chars).
+       - **Default OG Image** (optional landscape image, ideally `1200×630 px`, for WhatsApp/Facebook/LinkedIn share previews).
+   - Confirm **Website ON / OFF** (`site_availability`) is **ON** (`maintenanceMode: false`) — if left OFF, Googlebot will crawl the Maintenance Screen on every URL and may classify pages as `Soft 404`.
+   - Confirm `INF-01`–`INF-05` `[PLACEHOLDER]` text is replaced across all published pages, services, team bios, announcements, blog posts, contact, donate, FAQ, privacy policy, and terms — and confirm consent-approved images have descriptive alt text.
+2. **Verify Built-In Crawl Endpoints & Headers (Run in VPS Bash — on Windows PowerShell use `curl.exe` instead of `curl`):**
+   ```bash
+   # 1. Confirm www redirects 301 -> canonical apex HTTPS
+   curl -sI https://www.bolpurshantifoundation.in/ | grep -iE '^(HTTP/|location:)'
+
+   # 2. Confirm robots.txt returns 200, allows /, disallows /api/ & /preview, and points to Production sitemap
+   curl -i https://bolpurshantifoundation.in/robots.txt
+
+   # 3. Confirm sitemap.xml returns 200 XML and uses ONLY https://bolpurshantifoundation.in URLs
+   curl -sD - https://bolpurshantifoundation.in/sitemap.xml | head -n 40
+   curl -s https://bolpurshantifoundation.in/sitemap.xml | grep -E 'localhost|vercel\.app|http://|www\.' || echo "OK: clean canonical URLs"
+
+   # 4. Confirm homepage HTML emits canonical, description, OG tags & Organization JSON-LD (no noindex!)
+   curl -s https://bolpurshantifoundation.in/ | grep -iE '<title>|canonical|name="description"|property="og:|name="robots"|application/ld\+json' | head -n 30
+
+   # 5. Confirm Admin Portal HTTPS (443) sends X-Robots-Tag: noindex, nofollow (NOT missing after Certbot!)
+   curl -sI https://admin.bolpurshantifoundation.in/ | grep -i 'x-robots-tag'
+   curl -sI https://admin.bolpurshantifoundation.in/admin/login | grep -i 'x-robots-tag'
+
+   # 6. Simulate Googlebot user-agent (confirm HTTP 200, no 403/503 challenge)
+   curl -sI -A "Googlebot/2.1 (+http://www.google.com/bot.html)" https://bolpurshantifoundation.in/robots.txt | head -n 10
+   curl -sI -A "Googlebot/2.1 (+http://www.google.com/bot.html)" https://bolpurshantifoundation.in/sitemap.xml | head -n 10
+   ```
+   - **Expected pass criteria:**
+     - `robots.txt` returns `HTTP 200` with `Allow: /`, `Disallow: /api/`, `Disallow: /preview`, and `Sitemap: https://bolpurshantifoundation.in/sitemap.xml` — and **no** `X-Robots-Tag: noindex`.
+     - `sitemap.xml` prints `OK: clean canonical URLs` (zero `localhost:3000`, `vercel.app`, `http://`, or `www.` URLs) and includes all `14` static routes (`/`, `/about`, `/services`, `/process`, `/enquire`, `/team`, `/gallery`, `/announcements`, `/donate`, `/blog`, `/contact`, `/faq`, `/privacy-policy`, `/terms`) plus published `/services/<slug>`, `/announcements/<slug>`, and `/blog/<slug>` entries. *(If any `localhost:3000` appears, `NEXT_PUBLIC_SITE_URL` was wrong when `bsf-frontend` was built in §5.4 — fix `apps/frontend/.env.local` and rebuild `bsf-frontend`.)*
+     - Homepage HTML has `<link rel="canonical" href="https://bolpurshantifoundation.in/">`, **no** `<meta name="robots" content="noindex">`, and an `application/ld+json` `Organization` block containing real Foundation details.
+     - Both `admin.bolpurshantifoundation.in` HTTPS checks print **`x-robots-tag: noindex, nofollow`**. *(If missing, add `add_header X-Robots-Tag "noindex, nofollow" always;` inside the `443` `server { ... }` block for `admin.bolpurshantifoundation.in` in `/etc/nginx/sites-available/bsf-website`, then run `sudo nginx -t && sudo systemctl reload nginx`.)*
+     - Both Googlebot user-agent probes return **`HTTP 200`** (not `403`, `429`, `503`, or a Cloudflare challenge page).
+
+#### 5.8B — Cloudflare Settings Check (Prevent Accidental Crawler Blocks)
+
+Open **Cloudflare → `bolpurshantifoundation.in`**:
+- [ ] **Security → Settings / Bots:** Confirm **Bot Fight Mode** is **OFF** (or verified search-engine bots are explicitly allowed). After testing, check **Security → Events** for any blocks/challenges against `/robots.txt`, `/sitemap.xml`, or Googlebot IPs.
+- [ ] **Caching → Cache Rules:** Confirm **Rule #1** bypasses cache for HTML, `/robots.txt`, `/sitemap.xml`, and API routes so published changes and sitemap updates reach Google immediately; **Rule #2** caches only `/_next/static/` and `/images/`.
+- [ ] **SSL/TLS → Overview & Edge Certificates:** Confirm **`Full (strict)`** and **Always Use HTTPS = ON** (prevents duplicate `http://` indexing).
+- [ ] **Speed → Settings:** Confirm **Rocket Loader = OFF** (keeps React 19 hydration intact for Googlebot's JavaScript renderer).
+- [ ] **Rules → Redirect Rules:** Confirm no rule redirects or loops `/robots.txt` or `/sitemap.xml`.
+
+#### 5.8C — Prevent Pre-Production (`bsf-website-woad.vercel.app`) From Competing in Search
+
+> **Important Codebase Gap:** `apps/frontend/src/app/robots.ts` and `apps/frontend/src/lib/seo.ts` do **not** emit `noindex` on Vercel Production deployments, and there is no `vercel.json` header override. *(Vercel automatically adds `X-Robots-Tag: noindex` to preview URLs, **not** to the main `bsf-website-woad.vercel.app` alias.)*
+
+- **Never** submit `https://bsf-website-woad.vercel.app/` to Google Search Console or link to it publicly.
+- Pick **one** safeguard once Production is stable:
+  1. **Recommended (zero code change):** In Vercel → Project **`bsf-website-woad`** → **Settings → Deployment Protection**, enable protection (if supported by your plan) or pause/restrict public access to Pre-Prod when not actively testing.
+  2. **Optional code-level safeguard (future commit):** Gate `X-Robots-Tag: noindex, nofollow` in `apps/frontend/next.config.ts` `headers()` strictly on `process.env.VERCEL === "1"` (and optionally return `disallow: "/"` in `robots.ts` when `process.env.VERCEL === "1"`), ensuring Production on Hostinger VPS is never affected.
+- Verify on Vercel that `NEXT_PUBLIC_SITE_URL` is set to `https://bsf-website-woad.vercel.app` (or if it ever gets indexed, apply safeguard #1 or #2 first, then request temporary removal in Search Console).
+
+#### 5.8D — Google Search Console (GSC): Verify Domain, Submit Sitemap & Request Indexing
+
+1. **Sign In With the Official Foundation Account:**
+   - Open [search.google.com/search-console](https://search.google.com/search-console) using the **Foundation's official/long-term Google account** (2FA enabled — do **not** tie sole ownership to a temporary personal account).
+2. **Add a `Domain` Property (Recommended Over `URL prefix`):**
+   - Click the property dropdown (top-left) → **+ Add property**.
+   - Select the **left card: `Domain`** (covers `http://`, `https://`, apex, and `www.` in one property).
+   - Enter **`bolpurshantifoundation.in`** *(no `https://`, no `www.`, no trailing `/`)*. Do **not** add a separate property for `admin.bolpurshantifoundation.in`.
+   - Click **Continue** and copy the displayed DNS verification value (`google-site-verification=...`).
+3. **Add the Verification `TXT` Record in Cloudflare DNS:**
+   - Open **Cloudflare → `bolpurshantifoundation.in` → DNS → Records → Add record**:
+     - **Type:** `TXT`
+     - **Name:** `@`
+     - **Content:** paste the exact `google-site-verification=...` string
+     - **TTL:** `Auto` *(TXT records have no Orange/Grey proxy switch)*
+   - Click **Save**. **Never delete this `TXT` record** — Google periodically re-verifies domain ownership.
+   - Wait 1–5 minutes and confirm propagation in Windows PowerShell:
+     ```powershell
+     nslookup -type=TXT bolpurshantifoundation.in 1.1.1.1
+     ```
+     Confirm the `google-site-verification=` string appears in the output.
+4. **Verify Ownership & Add Backup Owner:**
+   - Back in Google Search Console → click **Verify** → confirm green **`Ownership verified`**.
+   - Go to **Settings → Users and permissions → Add user** → add a second trusted Foundation **Owner** account (2FA enabled) so access is never lost.
+5. **Submit `sitemap.xml`:**
+   - Left sidebar → **Indexing → Sitemaps**.
+   - Under **Add a new sitemap**, enter **`sitemap.xml`** (next to `https://bolpurshantifoundation.in/`) → click **Submit**.
+   - Confirm Status reads **`Success`** and **Discovered pages** matches `14` static routes + your published services, announcements, and blog articles. *(If it briefly shows `"Couldn't fetch"` immediately after submitting, wait 10–30 min up to 24 h and refresh after confirming §5.8A passed.)*
+6. **Inspect & Request Initial Indexing for Priority Pages:**
+   - Paste each URL below into the top **Inspect any URL** bar → click **Test Live URL** → verify **`URL is available to Google`** → click **View Tested Page → Screenshot** (confirm real page rendered, **not** the Maintenance Screen or a blank/error page) → click **Request Indexing**:
+     1. `https://bolpurshantifoundation.in/`
+     2. `https://bolpurshantifoundation.in/about`
+     3. `https://bolpurshantifoundation.in/services` *(plus top individual `/services/<slug>` pages)*
+     4. `https://bolpurshantifoundation.in/process`
+     5. `https://bolpurshantifoundation.in/enquire`
+     6. `https://bolpurshantifoundation.in/contact`
+     7. `https://bolpurshantifoundation.in/faq`
+     8. `https://bolpurshantifoundation.in/team`, `/gallery`, `/announcements`, `/blog`, `/donate` *(as daily quota allows — Google limits manual requests per day; `sitemap.xml` covers remaining pages automatically)*.
+
+#### 5.8E — Structured Data, Speed Baseline & Social Share Preview Checks
+
+- [ ] **Rich Results Test:** Open [search.google.com/test/rich-results](https://search.google.com/test/rich-results) → test `https://bolpurshantifoundation.in/` → confirm `Organization` JSON-LD parses with **zero errors** and displays real Foundation name, URL, logo, address, phone, email, opening hours, and `sameAs` links. *(Optional deeper check: [validator.schema.org](https://validator.schema.org/).)*
+- [ ] **PageSpeed Insights / Core Web Vitals Baseline:** Open [pagespeed.web.dev](https://pagespeed.web.dev/) → run Mobile & Desktop tests on `https://bolpurshantifoundation.in/` → record baseline **LCP**, **CLS**, and **INP**. *(Because the VPS is in Paris and `NEXT_IMAGE_UNOPTIMIZED=true`, keep uploaded hero/gallery images compressed as WebP so mobile LCP stays fast for Kolkata/Bolpur visitors.)*
+- [ ] **Social Share Preview Check:** Share `https://bolpurshantifoundation.in/` in a test WhatsApp chat (or [Facebook Sharing Debugger](https://developers.facebook.com/tools/debug/) / [LinkedIn Post Inspector](https://www.linkedin.com/post-inspector/)) → confirm title, description, favicon, and OG image render cleanly.
+
+#### 5.8F — Local Search Visibility: Google Business Profile (High Impact for Bolpur / Birbhum)
+
+> **Why this matters:** For local searches like *"de-addiction centre in Bolpur"* or *"rehabilitation centre Birbhum"*, a verified **Google Business Profile** (Maps listing) drives visibility much faster than organic web SEO alone.
+
+- [ ] Open [business.google.com](https://business.google.com) under the **Foundation's official Google account** and check/claim the existing **Bolpur Shanti Foundation** listing on Google Maps (referenced by `https://maps.app.goo.gl/Hx8QxezjzisvRviJ6` in `apps/frontend/src/lib/public-settings.ts`; create one only if no listing exists).
+- [ ] Set **Website** to **`https://bolpurshantifoundation.in`** (exact canonical HTTPS, no `www.`).
+- [ ] Match **NAP (Name, Address, Phone)** and **Opening Hours** character-for-character with **`/admin/settings` → Bolpur Contact & Map**.
+- [ ] Select the most accurate primary & secondary categories (e.g., *Rehabilitation Center* / *Addiction Treatment Center*), write a clear service description mentioning **Bolpur, Birbhum, West Bengal**, and complete Google's verification process (video/postcard/phone as prompted).
+- [ ] Upload real, consent-approved facility exterior/interior/logo photos (**never** include identifiable patient photos without explicit written consent).
+- [ ] Confirm the verified listing's short Share link matches `googleMapsLink` in `/admin/settings` → **Bolpur Contact & Map**.
+
+#### 5.8G — Optional Secondary Search Engines (Bing / DuckDuckGo / Yahoo / Copilot)
+
+- [ ] Open [bing.com/webmasters](https://www.bing.com/webmasters/) → sign in → choose **Import from Google Search Console** (1-click sync of the verified `bolpurshantifoundation.in` domain and `sitemap.xml`).
+
+#### 5.8H — Expected Indexing Timeline, Monitoring Queries & SEO Troubleshooting
+
+| Timeframe After §5.8D | Expected Result |
+| :--- | :--- |
+| **`0–24 hours`** | `sitemap.xml` shows **`Success`**; live URL Inspection tests pass. |
+| **`2–7 days`** | Homepage and exact brand searches (e.g., `"Bolpur Shanti Foundation"`, `site:bolpurshantifoundation.in`) typically start appearing. |
+| **`2–6+ weeks`** | Interior pages index; non-brand local queries (e.g., *"rehabilitation centre Bolpur"*, *"de-addiction centre Birbhum"*) begin ranking — reinforced by verified Google Business Profile and legitimate local citations/links. |
+
+**Spot-Check Search Queries (Run 7–14 Days After Launch, Then Monthly):**
+- `site:bolpurshantifoundation.in` → confirms public canonical HTTPS URLs are indexed.
+- `site:admin.bolpurshantifoundation.in` → **must return `0` results**.
+- `site:bsf-website-woad.vercel.app` → confirm Pre-Prod is not competing with Production.
+
+> **Known `sitemap.ts` Limit (Codebase Note):** `apps/frontend/src/app/sitemap.ts` currently fetches `{ page: 1, limit: 100 }` for **announcements** and **blog articles**. If published entries in either collection ever exceed **100**, update `sitemap.ts` to paginate through all pages so older articles remain listed in `sitemap.xml`.
+
+| Symptom in Search Console / Google | Likely Cause | Fix |
+| :--- | :--- | :--- |
+| **Sitemap status: `"Couldn't fetch"`** | First-fetch delay, Cloudflare challenge, or non-200/non-XML response. | Re-run §5.8A `curl` checks (confirm `HTTP 200` + `application/xml` for Googlebot); wait up to 24 h and re-submit `sitemap.xml`. |
+| **`"Discovered – currently not indexed"` or `"Crawled – currently not indexed"`** | Normal on new domains, thin/duplicate text, or leftover `[PLACEHOLDER]` copy. | Confirm unique real copy & clear internal links on each page; ensure `Website ON`; re-check after 1–4 weeks. |
+| **`Soft 404` or Maintenance Screen in screenshot** | `Website OFF` (`maintenanceMode: true`) or `bsf-backend` unreachable when crawled. | Switch **Website ON**, verify `pm2 status` & `127.0.0.1:4000/api/v1/health`, then **Test Live URL → Request Indexing**. |
+| **`www.` or `http://` URLs indexed** | Redirect or `NEXT_PUBLIC_SITE_URL` mismatch. | Confirm `www` → `301` apex, Cloudflare **Always Use HTTPS = ON**, and `NEXT_PUBLIC_SITE_URL=https://bolpurshantifoundation.in` baked into `bsf-frontend` build. |
+| **`admin.bolpurshantifoundation.in` appears in Google** | HTTPS `443` Nginx block missing `X-Robots-Tag: noindex, nofollow`. | Add `add_header X-Robots-Tag "noindex, nofollow" always;` inside the `443` block for `admin.*`, reload Nginx, and request removal in GSC *(do **not** block via `robots.txt` `Disallow: /` alone — Google must read the `noindex` header!)*. |
+| **Favicon / site name not showing in Google results** | Icon too small, non-square, or Google's separate favicon cache lag. | Upload square favicon ≥ `48×48 px` (`96×96` / `192×192` recommended) in `/admin/settings` → **Identity & Logo**; allow days–weeks to refresh. |
+| **Pre-Prod `.vercel.app` URL shows in search** | Vercel Production alias is indexable by default. | Apply **§5.8C** option #1 or #2 first, then use Search Console **Removals** (if added/verified) so it stays out permanently. |
+
+#### §5.8 Post-Launch SEO & Search Visibility Record
+
+| Milestone | Owner | Date | Status (`Done` / `Pending`) | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| §5.8A Live `robots.txt`, `sitemap.xml`, JSON-LD & `admin.*` `X-Robots-Tag` verified | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8B Cloudflare bot / cache / Rocket Loader rules checked | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8C Pre-Prod `bsf-website-woad.vercel.app` indexing safeguard decided | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8D GSC `Domain` property verified + `sitemap.xml` `Success` + core URLs requested | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8E Rich Results Test (`0` errors) + PageSpeed baseline + OG preview checked | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8F Google Business Profile claimed/verified + NAP synced | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8G Bing Webmaster Tools imported *(optional)* | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8H `site:` checks verified (`bolpurshantifoundation.in` visible; `admin.*` = `0`) | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
 
 ---
 
@@ -778,7 +979,7 @@ git add -A; git commit -m "fix(scope): summary"; git push origin master
 3. Smoke-test `https://bsf-website-woad.vercel.app/` and `https://bsf-api-preprod.up.railway.app/api/v1/health`.
 
 #### Step C — Production Update (Paris VPS — Always Stop PM2 Before Building!)
-1. **Back up DB first:** GitHub → **Actions → `db-backup.yml` → Run workflow** (mandatory before schema changes).
+1. **Back up DB first:** GitHub → **Actions → `db-backup.yml` → Run workflow** — **switch `target_environment` from `preprod` (default) to `production`** (mandatory before schema changes).
 2. *(Optional for major releases)* Turn **Website OFF** in `/admin/settings` (keeps `/admin` online!).
 3. SSH as `deploy` and save rollback commit:
    ```bash
@@ -786,7 +987,7 @@ git add -A; git commit -m "fix(scope): summary"; git push origin master
    git rev-parse --short HEAD   # <-- WRITE THIS DOWN
    git pull origin master
    ```
-4. Run **only** the matching block:
+4. Run **only** the matching block *(stopping `bsf-frontend` briefly serves Nginx's static `/maintenance.html` until restart; `npm ci` on `apps/backend` installs the `playwright` JS package only — never Chromium binaries)*:
    - **Backend / Admin UI only:**
      ```bash
      pm2 stop bsf-backend
@@ -807,7 +1008,8 @@ git add -A; git commit -m "fix(scope): summary"; git push origin master
      NODE_OPTIONS="--max-old-space-size=1024" npm run build
      cd /var/www/bsf-website && pm2 start ecosystem.config.cjs --only bsf-frontend --update-env
      ```
-   - **Both apps:** run `pm2 stop all`, execute both builds sequentially above, then `pm2 start ecosystem.config.cjs --update-env`. *(Env-only edit: just `pm2 reload bsf-backend --update-env`.)*
+   - **Both apps:** run `pm2 stop all`, execute both builds sequentially above, then `pm2 start ecosystem.config.cjs --update-env`.
+   - **Env-only edits:** Backend or server-only frontend vars → `pm2 reload bsf-backend --update-env` (or `pm2 reload bsf-frontend --update-env`). Any **`NEXT_PUBLIC_*`** edit in `apps/frontend/.env.local` is baked in at build time and requires rebuilding `bsf-frontend`. Changing any of the 7 keys pinned in `ecosystem.config.cjs` (`NODE_ENV`, `PORT`, `HOST`, `TRUST_PROXY_HOPS`, `PG_POOL_MAX`, `SHARP_MEMORY_CACHE_MB`, `SHARP_CONCURRENCY`) requires editing `ecosystem.config.cjs` and running `pm2 reload ecosystem.config.cjs --update-env`.
 5. Verify: `pm2 status && free -h && curl -s http://127.0.0.1:4000/api/v1/health && curl -I http://127.0.0.1:3000`. Turn **Website ON** if toggled off.
 
 #### Step D — 2-Minute Rollback on Production
@@ -815,8 +1017,13 @@ git add -A; git commit -m "fix(scope): summary"; git push origin master
 cd /var/www/bsf-website
 pm2 stop all
 git checkout <PREVIOUS_COMMIT_OR_TAG>
-cd /var/www/bsf-website/apps/backend && NODE_OPTIONS="--max-old-space-size=1024" npm run build
-cd /var/www/bsf-website/apps/frontend && NODE_OPTIONS="--max-old-space-size=1024" npm run build
+cd /var/www/bsf-website/apps/backend
+# npm ci --no-audit --no-fund && npm --prefix admin-ui ci --no-audit --no-fund   # only if package-lock.json changed
+# npx --no-install prisma generate                                              # only if schema.prisma changed
+NODE_OPTIONS="--max-old-space-size=1024" npm run build
+cd /var/www/bsf-website/apps/frontend
+# npm ci --no-audit --no-fund                                                   # only if package-lock.json changed
+NODE_OPTIONS="--max-old-space-size=1024" npm run build
 cd /var/www/bsf-website && pm2 start ecosystem.config.cjs --update-env
 curl -s http://127.0.0.1:4000/api/v1/health
 ```
@@ -904,6 +1111,7 @@ curl -s http://127.0.0.1:4000/api/v1/health
 | **Monthly (1st–3rd)** | `/admin/finance/batches`, `/campaigns`, `/admissions/archives`, GitHub **Actions** | Monthly batch `COMPLETED`, emails `ACCEPTED`/`DELIVERED`, retention jobs green, restore drill green. |
 | **Monthly Quotas** | Supabase Usage · **Both** B2 accounts · Resend Overview | Supabase DB `<500 MB`, Storage `<1 GB`, egress `<5 GB` uncached + `<5 GB` cached; Preprod B2 `<10 GB` (US East) & Prod B2 `<10 GB` (EU Central); Resend bounce low; renew `GITHUB_ACTIONS_DISPATCH_TOKEN` before expiry! |
 | **Monthly VPS** | `ssh deploy@<VPS_PUBLIC_IP>` | `pm2 status` both `online`, `df -h` `<80%`, `free -h` healthy, `sudo apt update && sudo apt upgrade -y`. |
+| **Monthly SEO / Search** | [Google Search Console](https://search.google.com/search-console) + Google Search | `sitemap.xml` `Success`, `0` critical indexing/structured-data errors, `site:admin.bolpurshantifoundation.in` = `0`; watch `>100` announcements/blog limit in `sitemap.ts`. |
 
 ---
 
@@ -970,3 +1178,5 @@ There are **two separate** maintenance screens: (1) manual DB toggle (`site_avai
 | `1.24`–`1.26` | `2026-12-28` | Sayok | Confirmed Hostinger as both VPS and domain registrar; drafted initial region topology notes (subsequently corrected to Paris, France). |
 | **`2.0`** | **`2026-12-29`** | Sayok | **Full sequential rewrite & latency refactor:** Corrected VPS location to **Paris, France** (no Mumbai/Asia availability); locked **Supabase `eu-west-3` (Paris)**, **new Backblaze B2 EU Central (`eu-central-003`) account** for Production (Preprod stays US East), **Cloudflare Free (`Option A2`: Public Orange-cloud + Origin CA 15-yr cert + uncached HTML; `admin.*` Grey-cloud DNS-only + Let's Encrypt)**, domain **`bolpurshantifoundation.in`** (7-day `.in` verification), Resend root apex **`bolpurshantifoundation.in`** (`eu-west-1` send / US storage + `MAIL_REPLY_TO`, no `@bolpurshantifoundation.in` mailbox), loopback `API_BASE_URL=http://127.0.0.1:4000` & `REVALIDATE_WEBHOOK_URL=http://127.0.0.1:3000/api/revalidate`, Ubuntu 24.04 Nginx `1.24.0` **`listen 443 ssl http2;`**, gzip (excluding `font/woff2`) & upstream keepalive; created [`docs/production-region-topology.md`](production-region-topology.md); merged post-changelog Addendum, removed duplicate swap/fallback/stale-migration clutter, added all 4 migrations (incl. `20261231120000_media_asset_focus_controls`), and documented Preprod-safe optimizations (`cacheLife.cms` `60/300/900`, `DashboardService` `11→3`, `admin-ui` route splitting + self-hosted fonts + `1y immutable` `/admin/assets/*`). |
 | **`2.1`** | **`2026-12-29`** | Sayok | **Workflow & Nginx accuracy audit:** Corrected `BACKUP_*` secret scope from Repository → **Environment (`preprod` / `production`)** matching `db-backup.yml` & `db-restore-drill.yml`; corrected all 5 cron IST times & added `financial-statement-worker.yml`, `financial-email-worker.yml`, and `archive-recovery-drill.yml` schedule to §6.4; documented `INVOICE_RETENTION_DRY_RUN`, `BSF_MAIL_FROM` Secret scope, `ecosystem.config.cjs` env precedence, `pm2-logrotate` caps, `X-Robots-Tag` on `admin.*`, Linux bash `db:restore` block, active-VPS SSH fallback, `curl` check, `nslookup` gate before Certbot, Rocket Loader OFF warning, removed `always` on `/_next/static/` `immutable` header, removed `font/woff2` from `gzip_types`, and added B2 key-capability + search-suggestions verification items. |
+| **`2.2`** | **`2026-12-29`** | Sayok | **Phase 1 Sign-Off recorded:** Marked Pre-Production Sign-Off `Approved` (`2026-12-29`) and started Phase 2 Production Deployment (`§5.1`). |
+| **`2.3`** | **`2026-12-29`** | Sayok | **Added §5.8 Post-Launch Google Search Console, SEO & Local Visibility:** Inserted sequential §5.8A–§5.8H directly after §5.7 Go-Live Sign-Off (pre-submission `curl`/header checks incl. `admin.*` HTTPS `X-Robots-Tag`, `/admin/settings` SEO tab review, Cloudflare bot/cache/Rocket Loader checks, Pre-Prod `bsf-website-woad.vercel.app` indexing safeguard, GSC `Domain` TXT verification + `sitemap.xml` submission + URL Inspection, Rich Results / PageSpeed / OG checks, Google Business Profile NAP alignment, optional Bing import, timeline/troubleshooting table, and `sitemap.ts` `limit: 100` note); linked §5.8 from §5.7 and §6.5. |

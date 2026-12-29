@@ -1016,7 +1016,7 @@ export function SettingsPage() {
                     />
                   </div>
 
-                  <div className="space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                  <div className="min-w-0 space-y-4 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3.5 sm:p-4">
                     <div>
                       <p className="text-sm font-semibold text-[#1A2423]">
                         Responsive Website Background Images
@@ -1029,8 +1029,8 @@ export function SettingsPage() {
                         empty to display the built-in sanctuary background.
                       </p>
                     </div>
-                    <div className="grid gap-4 lg:grid-cols-2">
-                      <div className="space-y-2">
+                    <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+                      <div className="min-w-0 space-y-2">
                         <MediaSlotField
                           label="Desktop Background (Landscape)"
                           helperText="Recommended 1600×900px; minimum 960×540px. Category: Website Backgrounds — Desktop."
@@ -1061,7 +1061,7 @@ export function SettingsPage() {
                           </Alert>
                         ) : null}
                       </div>
-                      <div className="space-y-2">
+                      <div className="min-w-0 space-y-2">
                         <MediaSlotField
                           label="Mobile Background (Portrait)"
                           helperText="Recommended 1080×1920px; minimum 540×960px. Category: Website Backgrounds — Mobile."
@@ -1091,11 +1091,11 @@ export function SettingsPage() {
                       </div>
                     </div>
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs font-medium text-[#1A2423]">
+                      <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#1A2423]">
                         <Label htmlFor="site-bg-opacity">
                           Background Transparency / Visibility
                         </Label>
-                        <span className="font-mono text-[#1E5F5B] tabular-nums">
+                        <span className="shrink-0 font-mono text-[#1E5F5B] tabular-nums">
                           {siteIdentity.backgroundOpacity ?? 12}%
                         </span>
                       </div>
@@ -1114,8 +1114,8 @@ export function SettingsPage() {
                         }
                         className="h-2 w-full cursor-pointer accent-[#1E5F5B]"
                       />
-                      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
-                        <div className="relative min-h-28 overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
+                      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                        <div className="relative min-h-28 min-w-0 overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-4">
                           {mediaPreviewUrls.siteBackgroundDesktopMediaId ? (
                             <>
                               <img
@@ -2222,17 +2222,19 @@ export function SettingsPage() {
               ? siteIdentity.faviconMediaId
               : pickerTarget === 'authoritySignatureMediaId'
                 ? (siteIdentity.authoritySignatureMediaId ?? null)
-                : pickerTarget === 'siteBackgroundDesktopMediaId'
-                  ? (siteIdentity.backgroundImageDesktopMediaId ??
-                    siteIdentity.backgroundImageMediaId ??
-                    null)
-                  : pickerTarget === 'siteBackgroundMobileMediaId'
-                    ? (siteIdentity.backgroundImageMobileMediaId ?? null)
-                    : pickerTarget === 'upiQrMediaId'
-                      ? (bankDraft.upiQrMediaId ?? null)
-                      : pickerTarget === 'backgroundImageMediaId'
-                        ? (announcementBanner.backgroundImageMediaId ?? null)
-                        : seoDefaults.ogImageMediaId
+                : pickerTarget === 'documentWatermarkMediaId'
+                  ? (siteIdentity.documentWatermarkMediaId ?? null)
+                  : pickerTarget === 'siteBackgroundDesktopMediaId'
+                    ? (siteIdentity.backgroundImageDesktopMediaId ??
+                      siteIdentity.backgroundImageMediaId ??
+                      null)
+                    : pickerTarget === 'siteBackgroundMobileMediaId'
+                      ? (siteIdentity.backgroundImageMobileMediaId ?? null)
+                      : pickerTarget === 'upiQrMediaId'
+                        ? (bankDraft.upiQrMediaId ?? null)
+                        : pickerTarget === 'backgroundImageMediaId'
+                          ? (announcementBanner.backgroundImageMediaId ?? null)
+                          : seoDefaults.ogImageMediaId
         }
         defaultCategory={
           pickerTarget === 'upiQrMediaId'
@@ -2269,13 +2271,13 @@ function MediaSlotField({
   onClear,
 }: MediaSlotFieldProps) {
   return (
-    <div className="rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3.5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-[#1A2423]">{label}</p>
-          <p className="mt-0.5 text-xs text-[#4A5D5B]">{helperText}</p>
+    <div className="min-w-0 rounded-lg border border-[#D8E3E1] bg-[#F8FAF9] p-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1 basis-[160px]">
+          <p className="break-words text-sm font-medium text-[#1A2423]">{label}</p>
+          <p className="mt-0.5 break-words text-xs text-[#4A5D5B]">{helperText}</p>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <Button type="button" variant="outline" size="sm" onClick={onPick}>
             <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{mediaId ? 'Change' : 'Select'}</span>
@@ -2295,15 +2297,15 @@ function MediaSlotField({
       </div>
 
       {mediaId ? (
-        <div className="mt-3 flex items-center gap-3 rounded-md border border-[#D8E3E1] bg-white p-2">
+        <div className="mt-3 flex min-w-0 items-center gap-3 rounded-md border border-[#D8E3E1] bg-white p-2">
           {previewUrl ? (
             <img
               src={previewUrl}
               alt={label}
-              className="h-12 w-12 rounded border border-[#D8E3E1] object-contain bg-[#F8FAF9]"
+              className="h-12 w-12 shrink-0 rounded border border-[#D8E3E1] bg-[#F8FAF9] object-contain"
             />
           ) : null}
-          <span className="truncate font-mono text-xs text-[#4A5D5B]">
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-[#4A5D5B]">
             ID: {mediaId}
           </span>
         </div>
