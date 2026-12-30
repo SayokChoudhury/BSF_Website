@@ -1357,4 +1357,346 @@ describe('Statement Batches List, Non-Completed Delete & Detail Inspection', () 
       'new-next-day',
     ]);
   });
+
+  it('reuses an existing MONTHLY statement and bumps versionNumber (v1 -> v2) with FOR UPDATE lock', async () => {
+    const queryRaw = vi.fn().mockResolvedValue([]);
+    const statementUpdate = vi.fn().mockResolvedValue({});
+    const statementCreate = vi.fn();
+    const versionCreate = vi.fn().mockResolvedValue({ id: 'ver-2' });
+    const batchCreate = vi.fn().mockResolvedValue({ id: 'batch-2' });
+    const jobCreate = vi.fn().mockResolvedValue({ id: 'job-2' });
+
+    const prisma = {
+      patientAdmission: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          patientName: 'Reuse Monthly Pt',
+          patientId: 'BSF-PAT-2026-0991',
+          patientAccountId: null,
+          currentEpisodeId: null,
+          admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+          admissionStatus: 'Discharged',
+          assignedRoomBedNo: '202',
+          dischargeDate: new Date('2026-12-20T00:00:00.000Z'),
+          lastSettledCutoffAt: null,
+          previousTreatmentPeriods: [],
+          createdAt: new Date('2026-11-01T00:00:00.000Z'),
+        }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-dec-1',
+            transactionType: 'BILL',
+            transactionAmountInr: '1800.00',
+            status: 'PENDING',
+            transactionDate: new Date('2026-12-10T05:00:00.000Z'),
+            transactionReason: 'Dec ward bill',
+            category: 'ROOM_BOARD',
+            paymentMethod: null,
+            referenceNo: null,
+            createdAt: new Date('2026-12-10T05:00:00.000Z'),
+          },
+        ]),
+      },
+      invoiceJob: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: jobCreate,
+      },
+      invoiceBatch: { create: batchCreate },
+      patientStatement: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'stmt-existing-1',
+          statementNumber: 'BSF-STMT-202612-0991',
+          currentVersion: 1,
+          episodeId: null,
+          versions: [
+            {
+              id: 'ver-1',
+              versionNumber: 1,
+              artifactStatus: StatementArtifactStatus.READY,
+            },
+          ],
+          invoiceJobs: [],
+        }),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'stmt-existing-1',
+          statementNumber: 'BSF-STMT-202612-0991',
+          currentVersion: 1,
+          episodeId: null,
+        }),
+        create: statementCreate,
+        update: statementUpdate,
+      },
+      patientStatementVersion: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'ver-1',
+          versionNumber: 1,
+          artifactStatus: StatementArtifactStatus.READY,
+        }),
+        create: versionCreate,
+      },
+      $queryRaw: queryRaw,
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+
+    const result = await createSinglePatientStatementJobInDb(prisma as never, {
+      patientName: 'Reuse Monthly Pt',
+      preset: 'previous_month',
+      now: new Date('2027-01-02T05:00:00.000Z'),
+    });
+
+    expect(result).toMatchObject({
+      created: true,
+      reusedExistingStatement: true,
+      statementId: 'stmt-existing-1',
+      statementNumber: 'BSF-STMT-202612-0991',
+      versionNumber: 2,
+      statementVersionId: 'ver-2',
+      batchId: 'batch-2',
+      jobId: 'job-2',
+    });
+    expect(statementCreate).not.toHaveBeenCalled();
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.patientStatement.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          patientName: 'Reuse Monthly Pt',
+          isFinalSettlement: false,
+          periodType: StatementPeriodType.MONTHLY,
+          billingYearMonth: '2026-12',
+          episodeId: null,
+        },
+      }),
+    );
+    expect(versionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        statementId: 'stmt-existing-1',
+        versionNumber: 2,
+      }),
+    });
+    expect(statementUpdate).toHaveBeenCalledWith({
+      where: { id: 'stmt-existing-1' },
+      data: expect.objectContaining({ currentVersion: 2 }),
+    });
+    expect(jobCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        jobType: 'REGENERATE_STATEMENT',
+        statementId: 'stmt-existing-1',
+        statementVersionId: 'ver-2',
+      }),
+    });
+  });
+
+  it('returns alreadyPending instead of bumping version when an existing MONTHLY statement has an active job', async () => {
+    const versionCreate = vi.fn();
+    const prisma = {
+      patientAdmission: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          patientName: 'Busy Monthly Pt',
+          patientId: 'BSF-PAT-2026-0992',
+          patientAccountId: null,
+          currentEpisodeId: null,
+          admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+          admissionStatus: 'Discharged',
+          assignedRoomBedNo: null,
+          dischargeDate: new Date('2026-12-20T00:00:00.000Z'),
+          lastSettledCutoffAt: null,
+          previousTreatmentPeriods: [],
+          createdAt: new Date('2026-11-01T00:00:00.000Z'),
+        }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-dec-busy',
+            transactionType: 'BILL',
+            transactionAmountInr: '900.00',
+            status: 'PENDING',
+            transactionDate: new Date('2026-12-10T05:00:00.000Z'),
+            transactionReason: 'Bill',
+            category: 'OTHER',
+            paymentMethod: null,
+            referenceNo: null,
+            createdAt: new Date('2026-12-10T05:00:00.000Z'),
+          },
+        ]),
+      },
+      invoiceJob: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(null) // clamped periodEnd differs from original monthly batch
+          .mockResolvedValueOnce({
+            id: 'job-in-flight',
+            batchId: 'batch-in-flight',
+            statementVersionId: 'ver-in-flight',
+          }),
+      },
+      patientStatement: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'stmt-busy-1',
+          statementNumber: 'BSF-STMT-202612-0992',
+          currentVersion: 1,
+          episodeId: null,
+          versions: [
+            {
+              id: 'ver-in-flight',
+              versionNumber: 1,
+              artifactStatus: StatementArtifactStatus.GENERATING,
+            },
+          ],
+          invoiceJobs: [
+            {
+              id: 'job-in-flight',
+              batchId: 'batch-in-flight',
+              statementVersionId: 'ver-in-flight',
+            },
+          ],
+        }),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'stmt-busy-1',
+          statementNumber: 'BSF-STMT-202612-0992',
+          currentVersion: 1,
+          episodeId: null,
+        }),
+      },
+      patientStatementVersion: { create: versionCreate },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+
+    const result = await createSinglePatientStatementJobInDb(prisma as never, {
+      patientName: 'Busy Monthly Pt',
+      preset: 'previous_month',
+      now: new Date('2027-01-02T05:00:00.000Z'),
+    });
+
+    expect(result).toMatchObject({
+      created: false,
+      alreadyPending: true,
+      statementId: 'stmt-busy-1',
+      jobId: 'job-in-flight',
+      batchId: 'batch-in-flight',
+    });
+    expect(versionCreate).not.toHaveBeenCalled();
+  });
+
+  it('reuses an existing CUSTOM split-episode statement and increments versionNumber (v1 -> v2)', async () => {
+    const statementCreate = vi.fn();
+    const versionCreate = vi.fn().mockResolvedValue({ id: 'ver-split-2' });
+    const statementUpdate = vi.fn().mockResolvedValue({});
+    const jobCreate = vi.fn().mockResolvedValue({ id: 'job-split-2' });
+    const batchCreate = vi.fn().mockResolvedValue({ id: 'batch-split-2' });
+
+    const prisma = {
+      patientAdmission: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          patientName: 'Reuse Split Pt',
+          patientId: 'BSF-PAT-2026-0993',
+          patientAccountId: 'acct-rs',
+          currentEpisodeId: 'ep-1',
+          admissionDate: new Date('2026-12-01T00:00:00.000Z'),
+          admissionStatus: 'Active',
+          assignedRoomBedNo: null,
+          dischargeDate: null,
+          lastSettledCutoffAt: null,
+          previousTreatmentPeriods: [],
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
+        }),
+      },
+      admissionEpisode: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'ep-1',
+            episodeSequence: 1,
+            admissionDate: new Date('2026-12-01T00:00:00.000Z'),
+            dischargeDate: null,
+          },
+        ]),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-rs-1',
+            episodeId: 'ep-1',
+            transactionType: 'BILL',
+            transactionAmountInr: '1200.00',
+            status: 'PENDING',
+            transactionDate: new Date('2026-12-05T05:00:00.000Z'),
+            transactionReason: 'Therapy',
+            category: 'TREATMENT_FEE',
+            paymentMethod: null,
+            referenceNo: null,
+            createdAt: new Date('2026-12-05T05:00:00.000Z'),
+          },
+        ]),
+      },
+      invoiceJob: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: jobCreate,
+      },
+      invoiceBatch: { create: batchCreate },
+      patientStatement: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'stmt-split-1',
+          statementNumber: 'BSF-STMT-202612-0993',
+          currentVersion: 1,
+          episodeId: 'ep-1',
+          versions: [
+            {
+              id: 'ver-split-1',
+              versionNumber: 1,
+              artifactStatus: StatementArtifactStatus.READY,
+            },
+          ],
+          invoiceJobs: [],
+        }),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'stmt-split-1',
+          statementNumber: 'BSF-STMT-202612-0993',
+          currentVersion: 1,
+          episodeId: 'ep-1',
+        }),
+        create: statementCreate,
+        update: statementUpdate,
+      },
+      patientStatementVersion: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'ver-split-1',
+          versionNumber: 1,
+          artifactStatus: StatementArtifactStatus.READY,
+        }),
+        create: versionCreate,
+      },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+
+    const result = await createSinglePatientStatementJobInDb(prisma as never, {
+      patientName: 'Reuse Split Pt',
+      preset: 'custom',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-15',
+    });
+
+    expect(result).toMatchObject({
+      created: true,
+      reusedExistingStatement: true,
+      statementId: 'stmt-split-1',
+      versionNumber: 2,
+      statementVersionId: 'ver-split-2',
+      splitCount: 1,
+    });
+    expect(statementCreate).not.toHaveBeenCalled();
+    expect(versionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        statementId: 'stmt-split-1',
+        versionNumber: 2,
+      }),
+    });
+    expect(jobCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        jobType: 'REGENERATE_STATEMENT',
+        statementId: 'stmt-split-1',
+        statementVersionId: 'ver-split-2',
+      }),
+    });
+  });
 });
