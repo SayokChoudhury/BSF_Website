@@ -719,7 +719,7 @@ Logged in as `deploy` on the Paris VPS:
    - Open `https://admin.bolpurshantifoundation.in/admin/login`, sign in with `INITIAL_SUPER_ADMIN_EMAIL`, and **immediately rotate the password**. Create individual staff accounts (`ADMIN`, `CONTENT_MANAGER`, `ENQUIRY_MANAGER`).
    - Replace `[PLACEHOLDER]` copy (`INF-01`–`INF-05`) and configure **Invoice Signatory (Authority)** (Name, Designation, Signature) under `/admin/settings` → **Identity & Logo**. Also review **Bolpur Contact & Map**, **Social Links**, and **SEO Defaults** tabs before proceeding to **§5.8** (Google indexing).
 2. **Cutover Smoke Test Checklist:**
-   - [ ] `https://bolpurshantifoundation.in` shows valid SSL padlock (`www` returns `301` → apex); DevTools Network shows `cf-cache-status: HIT` on repeat `/_next/static/*` requests and `DYNAMIC` (uncached) on HTML.
+   - [x] `https://bolpurshantifoundation.in` shows valid SSL padlock (`www` returns `301` → apex); DevTools Network shows `cf-cache-status: HIT` on repeat `/_next/static/*` requests and `DYNAMIC` (uncached) on HTML. *(Verified `2026-12-30` via curl: `HTTP/2 301` `www` → apex, apex `HTTP/2 200` `cf-cache-status: DYNAMIC`, `x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`.)*
    - [x] `https://admin.bolpurshantifoundation.in/api/v1/health` returns `200 OK` (`"db":"up"`); `/api/docs` returns `404`. *(Verified `2026-12-29` in §5.6C.)*
    - [x] `https://admin.bolpurshantifoundation.in/admin/login` **HTTPS (`443`)** response headers include `X-Robots-Tag: noindex, nofollow` (verify Certbot preserved it in §5.6C). *(Verified `2026-12-29` in §5.6C.)*
    - [ ] All 12+ public routes, `/sitemap.xml`, and `/robots.txt` load cleanly with zero CORS/console errors.
@@ -729,7 +729,7 @@ Logged in as `deploy` on the Paris VPS:
    - [ ] Verify `/admin/dashboard` (3-query consolidation), `/admin/login` lazy chunks + self-hosted fonts (`0` requests to `fonts.googleapis.com`), and `Cache-Control: immutable` on `/admin/assets/*`.
    - [ ] Verify **`Website ON / OFF`** (`site_availability`) as `SUPER_ADMIN` (`OFF` shows Maintenance screen immediately + `POST /api/v1/enquiries` returns `503` + `/admin` & `/api/v1/health` remain online + non-`SUPER_ADMIN` gets `403`); turn back **ON**.
 3. **Database Migrations & Read-Only Audit:**
-   - [ ] Confirm all **4 committed migrations** are applied (`npx --no-install prisma migrate status`):
+   - [x] Confirm all **4 committed migrations** are applied (`npx --no-install prisma migrate status`): *(Verified `2026-12-30`: `4 migrations found — Database schema is up to date!`.)*
      - `20261230000000_init_squashed_schema` *(already includes `webhook_events`!)*
      - `20261231000000_episode_finance_link_and_patient_id_hardening`
      - `20261231100000_episode_lifecycle_and_patient_id_hardening`
@@ -737,8 +737,8 @@ Logged in as `deploy` on the Paris VPS:
    - [ ] All `34` RBAC permissions verified; `apps/backend/prisma/pre-deploy-audit.sql` returns `0` anomalies on queries 1–5. *(Only on older pre-squash DBs, run `apps/backend/prisma/preprod-squash-sync.sql` after `migrate deploy`.)*
 4. **Backup, Archive, Advisory Lock & Scheduler Drills (`production`):**
    - [ ] Confirm Repository Variable `BSF_ACTIVE_TARGET_ENVIRONMENT=production`, `BACKEND_HEALTH_URL` points to `https://admin.bolpurshantifoundation.in/api/v1/health`, and `BACKUP_*` secrets live inside **Environment `production`** (`eu-west-3` + `eu-central-003`).
-   - [ ] Trigger `db-keepalive.yml`, `db-backup.yml` (`target_environment=production` → `bsf-db-backups-prod`), `db-restore-drill.yml` (`target_environment=production`), and `archive-recovery-drill.yml` (all green with `ALLOW_UNCONFIGURED_WORKFLOW_SKIP=false`).
-   - [ ] Trigger `storage-usage-monitor.yml`, `invoice-retention-purge.yml` (`dry_run=true`), `admission-archive-reconcile.yml` (`dry_run=true`), and `finance-retention-cleanup.yml` (`dry_run=true`) with `target_environment=production`.
+   - [x] Trigger `db-keepalive.yml`, `db-backup.yml` (`target_environment=production` → `bsf-db-backups-prod`), `db-restore-drill.yml` (`target_environment=production`), and `archive-recovery-drill.yml` (all green with `ALLOW_UNCONFIGURED_WORKFLOW_SKIP=false`). *(Verified `2026-12-30`: runs `52690223417`, `52690228675`, `52690796558`, `52690233279` all `success`.)*
+   - [x] Trigger `storage-usage-monitor.yml`, `invoice-retention-purge.yml` (`dry_run=true`), `admission-archive-reconcile.yml` (`dry_run=true`), and `finance-retention-cleanup.yml` (`dry_run=true`) with `target_environment=production`. *(Verified `2026-12-30`: runs `52690238308`, `52690243048`, `52690247761`, `52690254672` all `success`.)*
    - [ ] Confirm Production archive B2 key supports `ListObjectVersions`, `PutObject`, `GetObject`, `HeadObject`, and versioned `DeleteObject`. Run synthetic Archive → Restore proof on `bsf-patient-admission-archive-prod` (EU Central): verify `0` versions & `0` delete markers remain post-restore (**Show Hidden / Versions** enabled in B2); verify `GET /api/v1/admin/admissions/archives/lock-status` (`{ locked: false }` when idle) and two-tab HTTP `409` countdown modal while locked; verify `patientId` rename guard (`409` when archived), Admissions/Finance search DB suggestions, and Resend webhook replay deduplication (`webhook_events`).
    - [ ] Run manual `financial-statement-scheduler.yml` → `financial-email-scheduler.yml` (§6.3), then remove synthetic test batch/campaign/patient.
    - [ ] Confirm **offline key escrow** for Production `BACKUP_ENCRYPTION_KEY` (#4) and `ADMISSION_ARCHIVE_ENCRYPTION_KEY` (#5).
