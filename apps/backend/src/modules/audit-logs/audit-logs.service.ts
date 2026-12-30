@@ -126,13 +126,21 @@ export function sanitizeAuditMetadata(
   return typeof value === 'bigint' ? value.toString() : '[UNSERIALIZABLE]';
 }
 
+export const AUDIT_LOG_PRUNE_INTERVAL = 50;
+
 /**
  * Append-only audit log service. Intentionally exposes NO update or delete methods.
+ * Retention policy: noisy `AUTH_LOGIN_FAILED`/`AUTH_LOGIN_LOCKED` rows are capped in-place
+ * via FIFO (`AUDIT_LOG_MAX_ROWS`, default 5,000) backed by partial index
+ * `idx_audit_logs_auth_failures_created_id_desc`. Non-critical historical audit logs beyond
+ * institutional retention windows should be archived/exported separately (never auto-evicted here).
  */
 @Injectable()
 export class AuditLogsService {
   private readonly logger = new Logger(AuditLogsService.name);
   private pruning = false;
+  private writesSinceLastPrune = 0;
+  private hasPrunedOnce = false;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -181,7 +189,15 @@ export class AuditLogsService {
     if (this.pruning || typeof this.prisma.$executeRaw !== 'function') {
       return;
     }
+    if (this.hasPrunedOnce) {
+      this.writesSinceLastPrune += 1;
+      if (this.writesSinceLastPrune < AUDIT_LOG_PRUNE_INTERVAL) {
+        return;
+      }
+    }
     this.pruning = true;
+    this.hasPrunedOnce = true;
+    this.writesSinceLastPrune = 0;
     try {
       const maxRows = resolveAuditLogMaxRows(process.env.AUDIT_LOG_MAX_ROWS);
       await this.prisma.$executeRaw`

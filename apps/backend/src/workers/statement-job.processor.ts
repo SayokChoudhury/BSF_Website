@@ -655,15 +655,22 @@ export class StatementJobProcessor {
       }
 
       if (meta.isFinalSettlement) {
+        const cutoffWhere = {
+          patientName: meta.patientName,
+          OR: [
+            { lastSettledCutoffAt: null },
+            { lastSettledCutoffAt: { lt: meta.periodEnd } },
+          ],
+        };
         if (typeof tx.patientAdmission?.updateMany === 'function') {
           await tx.patientAdmission.updateMany({
-            where: { patientName: meta.patientName },
+            where: cutoffWhere,
             data: { lastSettledCutoffAt: meta.periodEnd },
           });
         }
         if (typeof tx.patientFinanceProfile?.updateMany === 'function') {
           await tx.patientFinanceProfile.updateMany({
-            where: { patientName: meta.patientName },
+            where: cutoffWhere,
             data: { lastSettledCutoffAt: meta.periodEnd },
           });
         }

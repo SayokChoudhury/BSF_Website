@@ -128,7 +128,7 @@ async function BlogArticleContent({
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
                     Professionally Reviewed
-                    {article.reviewerName ? ` Â· ${article.reviewerName}` : ""}
+                    {article.reviewerName ? ` · ${article.reviewerName}` : ""}
                   </span>
                 </span>
               ) : null}

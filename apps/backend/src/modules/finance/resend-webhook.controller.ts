@@ -244,9 +244,19 @@ export class ResendWebhookController {
     const executeWebhookTx = async (
       tx: Pick<
         PrismaService,
-        'webhookEvent' | 'emailDeliveryJob' | 'patientFinanceProfile' | 'patientAdmission'
-      >,
-    ): Promise<{ duplicate: boolean; updated: boolean }> => {
+        | 'webhookEvent'
+        | 'emailDeliveryJob'
+        | 'emailCampaign'
+        | 'patientFinanceProfile'
+        | 'patientAdmission'
+      > & {
+        $executeRaw?: PrismaService['$executeRaw'];
+      },
+    ): Promise<{
+      duplicate: boolean;
+      updated: boolean;
+      syncedInsideTx: boolean;
+    }> => {
       // Replay / duplicate-event protection enforced via unique event_id constraint.
       if (typeof tx.webhookEvent?.create === 'function') {
         try {
@@ -261,7 +271,7 @@ export class ResendWebhookController {
           });
         } catch (err) {
           if (isUniqueConstraintError(err)) {
-            return { duplicate: true, updated: false };
+            return { duplicate: true, updated: false, syncedInsideTx: false };
           }
           throw err;
         }
@@ -389,7 +399,17 @@ export class ResendWebhookController {
         }
       }
 
-      return { duplicate: false, updated: didUpdate };
+      let syncedInsideTx = false;
+      if (
+        didUpdate &&
+        typeof tx.emailDeliveryJob?.findMany === 'function' &&
+        typeof tx.emailCampaign?.update === 'function'
+      ) {
+        await this.syncCampaignCounters(job.campaignId, tx);
+        syncedInsideTx = true;
+      }
+
+      return { duplicate: false, updated: didUpdate, syncedInsideTx };
     };
 
     const result =
@@ -407,7 +427,9 @@ export class ResendWebhookController {
     }
 
     if (result.updated) {
-      await this.syncCampaignCounters(job.campaignId);
+      if (!result.syncedInsideTx) {
+        await this.syncCampaignCounters(job.campaignId, this.prisma);
+      }
       this.logger.log(
         `Processed Resend webhook type=${type} deliveryJobId=${job.id} campaignId=${job.campaignId}`,
       );
@@ -421,8 +443,16 @@ export class ResendWebhookController {
     };
   }
 
-  private async syncCampaignCounters(campaignId: string): Promise<void> {
-    const jobs = await this.prisma.emailDeliveryJob.findMany({
+  private async syncCampaignCounters(
+    campaignId: string,
+    db: Pick<PrismaService, 'emailDeliveryJob' | 'emailCampaign'> & {
+      $executeRaw?: PrismaService['$executeRaw'];
+    },
+  ): Promise<void> {
+    if (typeof db.$executeRaw === 'function') {
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`bsf_email_campaign:${campaignId}`}))`;
+    }
+    const jobs = await db.emailDeliveryJob.findMany({
       where: { campaignId },
       select: { deliveryStatus: true },
     });
@@ -462,7 +492,7 @@ export class ResendWebhookController {
       status === EmailCampaignStatus.PARTIAL_FAILURE ||
       status === EmailCampaignStatus.FAILED;
 
-    await this.prisma.emailCampaign.update({
+    await db.emailCampaign.update({
       where: { id: campaignId },
       data: {
         pendingCount: pending,

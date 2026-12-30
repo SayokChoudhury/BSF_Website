@@ -151,8 +151,9 @@ export function EmailCampaignsPage() {
       setCampaigns(campRes.data.items);
       setTotalPages(Math.max(1, campRes.data.meta.totalPages || 1));
       setBatches(batchRes.data.items);
-      if (!selectedBatchId && batchRes.data.items[0]) {
-        setSelectedBatchId(batchRes.data.items[0].id);
+      const firstBatchId = batchRes.data.items[0]?.id ?? '';
+      if (firstBatchId) {
+        setSelectedBatchId((prev) => prev || firstBatchId);
       }
     } catch (err) {
       setError(
@@ -163,7 +164,7 @@ export function EmailCampaignsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, selectedBatchId]);
+  }, [page]);
 
   React.useEffect(() => {
     void loadData();
@@ -548,6 +549,7 @@ export function EmailCampaignsPage() {
                           camp.status !== 'COMPLETED' &&
                           camp.status !== 'PARTIAL_FAILURE' &&
                           camp.status !== 'PROCESSING' &&
+                          !camp.hasProviderAccepted &&
                           camp.acceptedCount === 0 &&
                           camp.deliveredCount === 0 &&
                           camp.bouncedCount === 0 ? (

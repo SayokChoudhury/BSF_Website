@@ -676,6 +676,27 @@ describe('Step 64 Milestone 7 — Guardian Eligibility, Attachments, Daily Cap D
       removedDeliveriesCount: 1,
     });
     expect(deleteMock).toHaveBeenCalledWith({ where: { id: 'camp-pending' } });
+
+    // POST-M13: FAILED campaign with providerMessageId / acceptedAt must stay protected
+    findUnique.mockResolvedValueOnce({
+      id: 'camp-failed-accepted',
+      status: EmailCampaignStatus.FAILED,
+      billingYearMonth: '2026-10',
+      deliveries: [
+        {
+          id: 'd-accepted',
+          deliveryStatus: EmailDeliveryStatus.FAILED,
+          queueStatus: JobQueueStatus.COMPLETED,
+          lockExpiresAt: null,
+          providerMessageId: 're_msg_123',
+          acceptedAt: new Date('2026-10-01T10:00:00.000Z'),
+        },
+      ],
+    });
+    await expect(
+      service.deleteQueuedCampaign('camp-failed-accepted', actor, clientInfo),
+    ).rejects.toThrow(ConflictException);
+    expect(deleteMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns full-table KPI counts and paginated rows for guardian email readiness (HIGH-U7)', async () => {

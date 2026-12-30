@@ -357,6 +357,7 @@ export class ObjectStorageService {
     const code = String(rec.name ?? rec.Code ?? rec.code ?? '');
     return (
       code === 'NotImplemented' ||
+      code === 'NotSupported' ||
       code === 'MethodNotAllowed' ||
       code === 'UnsupportedOperation' ||
       rec.$metadata?.httpStatusCode === 501
@@ -403,7 +404,9 @@ export class ObjectStorageService {
         keyMarker = listed.NextKeyMarker;
         versionIdMarker = listed.NextVersionIdMarker;
         if (!keyMarker) {
-          break;
+          throw new Error(
+            `S3 ListObjectVersions returned IsTruncated=true without NextKeyMarker for "${normalizedKey}" in bucket "${bucket}".`,
+          );
         }
       }
       if (!deletedAnyVersion) {

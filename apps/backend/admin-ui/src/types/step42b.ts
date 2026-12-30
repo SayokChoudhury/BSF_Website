@@ -374,6 +374,7 @@ export interface EmailCampaignSummaryView {
   deliveredCount: number;
   failedCount: number;
   bouncedCount: number;
+  hasProviderAccepted?: boolean;
   createdAt: string;
   completedAt: string | null;
   patientName?: string | null;

@@ -292,7 +292,13 @@ describe('Step 64 Milestone 5 — Worker Queue Backoff, Snapshot Serialization &
       }),
     );
     expect(admissionUpdateMock).toHaveBeenCalledWith({
-      where: { patientName: 'Synthetic Unit Patient' },
+      where: {
+        patientName: 'Synthetic Unit Patient',
+        OR: [
+          { lastSettledCutoffAt: null },
+          { lastSettledCutoffAt: { lt: periodEndDate } },
+        ],
+      },
       data: { lastSettledCutoffAt: periodEndDate },
     });
     expect(jobUpdateMock).toHaveBeenCalledWith(

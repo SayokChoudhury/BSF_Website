@@ -227,4 +227,40 @@ describe("sitemap.xml pagination (HIGH-C1)", () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.some((e) => e.url === "https://bolpurshantifoundation.in")).toBe(true);
   });
+
+  it("keeps already-fetched page 1 items during phase-production-build when page 2 fails (POST-M15)", async () => {
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    mocks.getCachedServices.mockResolvedValue({ ok: true, status: 200, data: [] });
+    mocks.getCachedAnnouncements.mockImplementation(
+      async (params: { page: number }) => {
+        if (params.page === 1) {
+          return {
+            ok: true,
+            status: 200,
+            data: [makeAnnouncement("ann-kept")],
+            meta: { page: 1, limit: 50, total: 60, totalPages: 2 },
+          };
+        }
+        return {
+          ok: false,
+          status: 503,
+          code: "SERVICE_UNAVAILABLE",
+          message: "Down",
+          isTimeout: false,
+          isOffline: true,
+        };
+      },
+    );
+    mocks.getCachedBlogArticles.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [],
+      meta: { page: 1, limit: 50, total: 0, totalPages: 1 },
+    });
+
+    const entries = await sitemap();
+    expect(entries.map((e) => e.url)).toContain(
+      "https://bolpurshantifoundation.in/announcements/ann-kept",
+    );
+  });
 });

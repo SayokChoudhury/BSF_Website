@@ -84,7 +84,14 @@ async function fetchAllSitemapPages<T extends { slug: string }>(
     for (const pageResult of rest) {
       if (!pageResult.ok) {
         throwOnUnexpectedClientError(pageResult, resourceLabel);
-        return pageResult;
+        if (
+          process.env.NEXT_PHASE !== "phase-production-build" &&
+          isTransientApiFailure(pageResult)
+        ) {
+          return pageResult;
+        }
+        // Preserve valid items already fetched from pages 1..k-1 instead of discarding them.
+        break;
       }
       for (const item of pageResult.data) {
         if (!seenSlugs.has(item.slug)) {

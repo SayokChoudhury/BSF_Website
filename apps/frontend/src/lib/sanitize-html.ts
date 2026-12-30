@@ -38,7 +38,7 @@ function extractSafeHref(rawAttrs: string): string | null {
     return null;
   }
   return candidate
-    .replaceAll("&", "&amp;")
+    .replace(/&(?!amp;|lt;|gt;|quot;|#39;|#\d+;|#x[0-9a-fA-F]+;)/gi, "&amp;")
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");

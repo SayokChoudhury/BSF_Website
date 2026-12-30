@@ -139,6 +139,27 @@ export class FinanceEmailService {
       this.prisma.emailCampaign.count({ where }),
     ]);
 
+    const acceptedCampaignIds = new Set<string>();
+    if (
+      items.length > 0 &&
+      typeof this.prisma.emailDeliveryJob?.findMany === 'function'
+    ) {
+      const acceptedRows = await this.prisma.emailDeliveryJob.findMany({
+        where: {
+          campaignId: { in: items.map((c) => c.id) },
+          OR: [
+            { providerMessageId: { not: null } },
+            { acceptedAt: { not: null } },
+          ],
+        },
+        select: { campaignId: true },
+        distinct: ['campaignId'],
+      });
+      for (const row of acceptedRows) {
+        acceptedCampaignIds.add(row.campaignId);
+      }
+    }
+
     return {
       items: items.map((c) => {
         const jobPatients = [
@@ -190,6 +211,7 @@ export class FinanceEmailService {
           deliveredCount: c.deliveredCount,
           failedCount: c.failedCount,
           bouncedCount: c.bouncedCount,
+          hasProviderAccepted: acceptedCampaignIds.has(c.id),
           createdAt: c.createdAt.toISOString(),
           completedAt: c.completedAt?.toISOString() ?? null,
         };
@@ -1185,6 +1207,8 @@ export class FinanceEmailService {
             deliveryStatus: true,
             queueStatus: true,
             lockExpiresAt: true,
+            providerMessageId: true,
+            acceptedAt: true,
           },
         },
       },
@@ -1217,7 +1241,9 @@ export class FinanceEmailService {
         d.deliveryStatus === EmailDeliveryStatus.ACCEPTED ||
         d.deliveryStatus === EmailDeliveryStatus.SENT ||
         d.deliveryStatus === EmailDeliveryStatus.DELIVERED ||
-        d.deliveryStatus === EmailDeliveryStatus.BOUNCED,
+        d.deliveryStatus === EmailDeliveryStatus.BOUNCED ||
+        Boolean(d.providerMessageId) ||
+        Boolean(d.acceptedAt),
     );
     if (hasNonRemovableStatus || hasSentOrTerminalDeliveries) {
       throw new ConflictException(

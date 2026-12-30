@@ -4,6 +4,7 @@ import { lastValueFrom, of, throwError } from 'rxjs';
 import { AUDIT_ACTION_METADATA_KEY } from '../../src/common/decorators/audit-action.decorator.js';
 import { AuditLogInterceptor } from '../../src/common/interceptors/audit-log.interceptor.js';
 import {
+  AUDIT_LOG_PRUNE_INTERVAL,
   AuditLogsService,
   DEFAULT_AUDIT_LOG_MAX_ROWS,
   resolveAuditLogMaxRows,
@@ -98,6 +99,21 @@ describe('AuditLogsService', () => {
         resourceType: 'AUTH_SESSION',
       }),
     ).resolves.toEqual({ id: 'log-2' });
+
+    // POST-M9: subsequent writes within AUDIT_LOG_PRUNE_INTERVAL skip pruning
+    executeRawMock.mockClear();
+    for (let i = 0; i < AUDIT_LOG_PRUNE_INTERVAL - 2; i += 1) {
+      await service.record({
+        action: 'AUTH_LOGIN_FAILED',
+        resourceType: 'AUTH_SESSION',
+      });
+    }
+    expect(executeRawMock).not.toHaveBeenCalled();
+    await service.record({
+      action: 'AUTH_LOGIN_FAILED',
+      resourceType: 'AUTH_SESSION',
+    });
+    expect(executeRawMock).toHaveBeenCalledTimes(1);
   });
 });
 

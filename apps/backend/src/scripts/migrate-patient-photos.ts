@@ -104,11 +104,14 @@ async function main() {
     };
 
     const batchSize = Math.min(limit, 100);
-    let cursorPatientName: string | undefined;
+    const seenPatientIds = new Set<string>();
 
     while (summary.migrated + summary.failed < limit) {
       const candidates = await prisma.patientAdmission.findMany({
         where: {
+          ...(seenPatientIds.size > 0
+            ? { patientId: { notIn: [...seenPatientIds] } }
+            : {}),
           OR: [
             {
               patientPhotoKey: { not: null },
@@ -128,9 +131,6 @@ async function main() {
           patientPhotoUrl: true,
         },
         orderBy: [{ createdAt: 'asc' }, { patientName: 'asc' }],
-        ...(cursorPatientName
-          ? { cursor: { patientName: cursorPatientName }, skip: 1 }
-          : {}),
         take: batchSize,
       });
 
@@ -139,9 +139,9 @@ async function main() {
       }
 
       summary.scanned += candidates.length;
-      cursorPatientName = candidates[candidates.length - 1].patientName;
 
       for (const row of candidates) {
+        seenPatientIds.add(row.patientId);
         if (summary.migrated + summary.failed >= limit) {
           break;
         }
@@ -234,11 +234,31 @@ async function main() {
 
           if (deleteLegacy) {
             const normalizedLegacyKey = normalizeObjectKey(sourceKey);
-            const stillReferenced = await prisma.patientAdmission.findFirst({
-              where: { patientPhotoKey: normalizedLegacyKey },
+            const legacyKeyVariants = [
+              normalizedLegacyKey,
+              `/${normalizedLegacyKey}`,
+            ];
+            const admissionRef = await prisma.patientAdmission.findFirst({
+              where: {
+                OR: [
+                  { patientPhotoKey: { in: legacyKeyVariants } },
+                  { patientPhotoUrl: { contains: normalizedLegacyKey } },
+                ],
+              },
               select: { patientId: true },
             });
-            if (!stillReferenced) {
+            const financeRef = admissionRef
+              ? null
+              : await prisma.patientFinanceProfile.findFirst({
+                  where: {
+                    OR: [
+                      { patientPhotoKey: { in: legacyKeyVariants } },
+                      { patientPhotoUrl: { contains: normalizedLegacyKey } },
+                    ],
+                  },
+                  select: { patientId: true },
+                });
+            if (!admissionRef && !financeRef) {
               await client.send(
                 new DeleteObjectCommand({
                   Bucket: publicBucket,

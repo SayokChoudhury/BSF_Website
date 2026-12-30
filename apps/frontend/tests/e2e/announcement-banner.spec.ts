@@ -43,9 +43,17 @@ test.describe("Announcement Banner Background Layout (E2E)", () => {
       await opacitySlider.focus();
       await opacitySlider.press("End");
       await expect(opacitySlider).toHaveValue("60");
-      await page
-        .getByRole("button", { name: "Save Announcement Banner" })
-        .click();
+      const [saveResponse] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().includes("/api/v1/admin/settings/announcement_banner") &&
+            res.request().method() === "PATCH",
+        ),
+        page
+          .getByRole("button", { name: "Save Announcement Banner" })
+          .click(),
+      ]);
+      expect(saveResponse.status()).toBe(200);
 
       const sliderSettings = await adminFetchJson<{
         data?: Array<{ key: string; valueJson?: Record<string, unknown> }>;

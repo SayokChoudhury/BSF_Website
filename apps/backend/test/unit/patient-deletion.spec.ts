@@ -789,6 +789,39 @@ describe('PatientDeletionService', () => {
       'ListObjectVersionsCommand',
       'DeleteObjectCommand',
     ]);
+
+    // POST-M18: NotSupported (Supabase) falls back to unversioned DeleteObjectCommand
+    sent.length = 0;
+    sendMock.mockImplementation(async (cmd: { constructor: { name: string }; input: Record<string, unknown> }) => {
+      sent.push(cmd);
+      if (cmd.constructor.name === 'ListObjectVersionsCommand') {
+        const err = new Error('Versioning not supported') as Error & { name: string };
+        err.name = 'NotSupported';
+        throw err;
+      }
+      return {};
+    });
+    await fakeService.permanentlyDeleteAllObjectVersions(
+      'private-invoices',
+      'invoices/prod/c.pdf',
+    );
+    expect(sent.map((c) => c.constructor.name)).toEqual([
+      'ListObjectVersionsCommand',
+      'DeleteObjectCommand',
+    ]);
+
+    // POST-M18: IsTruncated=true without NextKeyMarker fails closed instead of silently breaking
+    sendMock.mockImplementation(async () => ({
+      IsTruncated: true,
+      Versions: [],
+      DeleteMarkers: [],
+    }));
+    await expect(
+      fakeService.permanentlyDeleteAllObjectVersions(
+        'private-invoices',
+        'invoices/prod/d.pdf',
+      ),
+    ).rejects.toThrow(/IsTruncated=true without NextKeyMarker/);
   });
 
   it('POST-H11: permanentlyDeletePatient deletes old-name finance-archives and invoice PDFs matched by _<patientId> suffix after patient rename', async () => {

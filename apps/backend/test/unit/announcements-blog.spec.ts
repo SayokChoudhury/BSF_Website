@@ -48,6 +48,16 @@ describe('HTML Rich-Text Sanitizer', () => {
       '<a href="https://example.org" target="_blank" rel="noopener noreferrer">Safe</a>',
     );
   });
+
+  it('does not double-escape already-escaped query entities in href URLs (POST-M6)', () => {
+    const clean = sanitizeRichText(
+      '<a href="https://example.org/search?a=1&b=2&amp;c=3">Link</a>',
+    );
+    expect(clean).toBe(
+      '<a href="https://example.org/search?a=1&amp;b=2&amp;c=3">Link</a>',
+    );
+    expect(clean).not.toContain('&amp;amp;');
+  });
 });
 
 describe('AnnouncementsService', () => {

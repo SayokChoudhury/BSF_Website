@@ -354,6 +354,10 @@ export class EmailDeliveryProcessor {
           statement: {
             select: {
               statementNumber: true,
+              patientName: true,
+              episodeId: true,
+              periodType: true,
+              billingYearMonth: true,
               isFinalSettlement: true,
               periodStart: true,
               periodEnd: true,
@@ -406,6 +410,13 @@ export class EmailDeliveryProcessor {
             latestReadyVersionId: record.statement.latestReadyVersionId ?? null,
             storageBucket: record.statementVersion.storageBucket,
             storageKey: record.statementVersion.storageKey,
+            patientName: record.statement.patientName,
+            episodeId: record.statement.episodeId ?? null,
+            periodType: record.statement.periodType ?? null,
+            billingYearMonth: record.statement.billingYearMonth ?? null,
+            isFinalSettlement: record.statement.isFinalSettlement,
+            periodStart: record.statement.periodStart,
+            periodEnd: record.statement.periodEnd,
           });
         }
         return {
@@ -610,6 +621,13 @@ export class EmailDeliveryProcessor {
         latestReadyVersionId: record.statement.latestReadyVersionId ?? null,
         storageBucket: record.statementVersion.storageBucket,
         storageKey: record.statementVersion.storageKey,
+        patientName: record.statement.patientName,
+        episodeId: record.statement.episodeId ?? null,
+        periodType: record.statement.periodType ?? null,
+        billingYearMonth: record.statement.billingYearMonth ?? null,
+        isFinalSettlement: record.statement.isFinalSettlement,
+        periodStart: record.statement.periodStart,
+        periodEnd: record.statement.periodEnd,
       });
 
       this.logger.log(
@@ -766,13 +784,14 @@ export class EmailDeliveryProcessor {
     latestReadyVersionId: string | null;
     storageBucket: string | null;
     storageKey: string | null;
+    patientName?: string | null;
+    episodeId?: string | null;
+    periodType?: string | null;
+    billingYearMonth?: string | null;
+    isFinalSettlement?: boolean;
+    periodStart?: Date | null;
+    periodEnd?: Date | null;
   }): Promise<void> {
-    if (
-      !input.latestReadyVersionId ||
-      input.latestReadyVersionId === input.statementVersionId
-    ) {
-      return;
-    }
     if (
       typeof this.prisma.patientStatementVersion?.updateMany !== 'function' ||
       typeof this.prisma.patientStatementVersion?.findUnique !== 'function' ||
@@ -782,58 +801,145 @@ export class EmailDeliveryProcessor {
     }
 
     try {
-      const latestVersion =
-        await this.prisma.patientStatementVersion.findUnique({
-          where: { id: input.latestReadyVersionId },
-          select: { artifactStatus: true, storageKey: true },
-        });
+      let supersedingVersion: {
+        artifactStatus: StatementArtifactStatus;
+        storageKey: string | null;
+      } | null = null;
+
       if (
-        !latestVersion ||
-        latestVersion.artifactStatus !== StatementArtifactStatus.READY
+        input.latestReadyVersionId &&
+        input.latestReadyVersionId !== input.statementVersionId
       ) {
+        const latestVersion =
+          await this.prisma.patientStatementVersion.findUnique({
+            where: { id: input.latestReadyVersionId },
+            select: { artifactStatus: true, storageKey: true },
+          });
+        if (latestVersion?.artifactStatus === StatementArtifactStatus.READY) {
+          supersedingVersion = latestVersion;
+        }
+      }
+
+      // POST-M12: even when latestReadyVersionId === statementVersionId on Statement A,
+      // a newer READY sibling Statement B (e.g. manual regen) may have superseded Statement A.
+      if (
+        !supersedingVersion &&
+        input.patientName &&
+        typeof this.prisma.patientStatementVersion?.findFirst === 'function'
+      ) {
+        const isMonthlyKind =
+          Boolean(input.billingYearMonth) &&
+          (!input.periodType || input.periodType === 'MONTHLY') &&
+          !input.isFinalSettlement;
+        const currentMeta =
+          await this.prisma.patientStatementVersion.findUnique({
+            where: { id: input.statementVersionId },
+            select: { generatedAt: true, createdAt: true },
+          });
+        const currentRefTime =
+          currentMeta?.generatedAt ?? currentMeta?.createdAt ?? null;
+        if (
+          currentRefTime &&
+          (isMonthlyKind || (input.periodStart && input.periodEnd))
+        ) {
+          const siblingWhere = isMonthlyKind
+            ? {
+                patientName: input.patientName,
+                billingYearMonth: input.billingYearMonth,
+                isFinalSettlement: false,
+                episodeId: input.episodeId ?? null,
+                ...(input.periodType
+                  ? { periodType: input.periodType as never }
+                  : {}),
+              }
+            : {
+                patientName: input.patientName,
+                isFinalSettlement: Boolean(input.isFinalSettlement),
+                episodeId: input.episodeId ?? null,
+                periodStart: input.periodStart!,
+                periodEnd: input.periodEnd!,
+                ...(input.periodType
+                  ? { periodType: input.periodType as never }
+                  : {}),
+              };
+          const newerSibling =
+            await this.prisma.patientStatementVersion.findFirst({
+              where: {
+                id: { not: input.statementVersionId },
+                statementId: { not: input.statementId },
+                artifactStatus: StatementArtifactStatus.READY,
+                generatedAt: { gt: currentRefTime },
+                statement: siblingWhere,
+              },
+              orderBy: { generatedAt: 'desc' },
+              select: { artifactStatus: true, storageKey: true },
+            });
+          if (newerSibling?.artifactStatus === StatementArtifactStatus.READY) {
+            supersedingVersion = newerSibling;
+          }
+        }
+      }
+
+      if (!supersedingVersion) {
         return;
       }
 
-      const activeRefs = await this.prisma.emailDeliveryJob.count({
-        where: {
-          statementVersionId: input.statementVersionId,
-          OR: [
-            {
-              queueStatus: {
-                in: [
-                  JobQueueStatus.PENDING,
-                  JobQueueStatus.PROCESSING,
-                  JobQueueStatus.RETRY,
-                ],
+      const purgeIfIdle = async (
+        tx: Pick<
+          WorkerPrismaService,
+          'emailDeliveryJob' | 'patientStatementVersion'
+        >,
+      ): Promise<boolean> => {
+        const activeRefs = await tx.emailDeliveryJob.count({
+          where: {
+            statementVersionId: input.statementVersionId,
+            OR: [
+              {
+                queueStatus: {
+                  in: [
+                    JobQueueStatus.PENDING,
+                    JobQueueStatus.PROCESSING,
+                    JobQueueStatus.RETRY,
+                  ],
+                },
               },
-            },
-            {
-              deliveryStatus: {
-                in: [EmailDeliveryStatus.PENDING, EmailDeliveryStatus.PROCESSING],
+              {
+                deliveryStatus: {
+                  in: [
+                    EmailDeliveryStatus.PENDING,
+                    EmailDeliveryStatus.PROCESSING,
+                  ],
+                },
               },
-            },
-          ],
-        },
-      });
-      if (activeRefs > 0) {
-        return;
-      }
+            ],
+          },
+        });
+        if (activeRefs > 0) {
+          return false;
+        }
 
-      const purged = await this.prisma.patientStatementVersion.updateMany({
-        where: {
-          id: input.statementVersionId,
-          artifactStatus: StatementArtifactStatus.READY,
-        },
-        data: { artifactStatus: StatementArtifactStatus.PURGED },
-      });
-      if (purged.count === 0) {
+        const purged = await tx.patientStatementVersion.updateMany({
+          where: {
+            id: input.statementVersionId,
+            artifactStatus: StatementArtifactStatus.READY,
+          },
+          data: { artifactStatus: StatementArtifactStatus.PURGED },
+        });
+        return purged.count > 0;
+      };
+
+      const didPurge =
+        typeof this.prisma.$transaction === 'function'
+          ? await this.prisma.$transaction((tx) => purgeIfIdle(tx))
+          : await purgeIfIdle(this.prisma);
+      if (!didPurge) {
         return;
       }
 
       if (
         !input.storageBucket ||
         !input.storageKey ||
-        latestVersion.storageKey === input.storageKey
+        supersedingVersion.storageKey === input.storageKey
       ) {
         return;
       }

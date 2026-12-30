@@ -417,6 +417,7 @@ model WebsiteSetting {
 }
 
 // Append-only audit trail; no UPDATE or DELETE endpoints exposed
+// Partial index idx_audit_logs_auth_failures_created_id_desc (created_at DESC, id DESC WHERE action IN ('AUTH_LOGIN_FAILED', 'AUTH_LOGIN_LOCKED')) added in migration SQL
 model AuditLog {
   id           String   @id @default(uuid()) @db.Uuid
   actorId      String?  @map("actor_id") @db.Uuid

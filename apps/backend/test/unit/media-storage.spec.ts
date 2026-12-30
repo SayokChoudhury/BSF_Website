@@ -693,4 +693,66 @@ describe('MediaService', () => {
     }
     expect(deleteObject).not.toHaveBeenCalled();
   });
+
+  it('checks all non-deleted content rows including DRAFT/UNPUBLISHED before deleting media (POST-M5)', async () => {
+    const now = new Date();
+    const serviceCount = vi.fn();
+    const staffCount = vi.fn();
+    const galleryCount = vi.fn();
+    const announcementCount = vi.fn();
+    const blogCount = vi.fn();
+    const prisma = {
+      mediaAsset: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: ASSET_ID,
+          storageKey: 'media/blog/2026/12/draft.webp',
+          publicUrl: 'http://localhost:9000/bsf-media/media/blog/2026/12/draft.webp',
+          originalFilename: 'draft.webp',
+          mimeType: 'image/webp',
+          sizeBytes: 900,
+          width: 400,
+          height: 400,
+          altText: 'Draft cover',
+          category: 'blog',
+          consentVerified: true,
+          uploadedById: ACTOR.id,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        }),
+      },
+      service: { count: serviceCount },
+      staffMember: { count: staffCount },
+      galleryItem: { count: galleryCount },
+      announcement: { count: announcementCount },
+      blogArticle: { count: blogCount },
+      websiteSetting: { findMany: vi.fn() },
+      $transaction: vi.fn().mockResolvedValue([0, 0, 0, 0, 1, []]),
+    } as unknown as PrismaService;
+
+    const service = new MediaService(
+      prisma,
+      {} as unknown as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.deleteMedia(ASSET_ID, ACTOR, CLIENT_INFO),
+    ).rejects.toThrow(ConflictException);
+    expect(serviceCount).toHaveBeenCalledWith({
+      where: { coverMediaId: ASSET_ID, deletedAt: null },
+    });
+    expect(staffCount).toHaveBeenCalledWith({
+      where: { photoMediaId: ASSET_ID, deletedAt: null },
+    });
+    expect(galleryCount).toHaveBeenCalledWith({
+      where: { mediaId: ASSET_ID, deletedAt: null },
+    });
+    expect(announcementCount).toHaveBeenCalledWith({
+      where: { coverMediaId: ASSET_ID, deletedAt: null },
+    });
+    expect(blogCount).toHaveBeenCalledWith({
+      where: { coverMediaId: ASSET_ID, deletedAt: null },
+    });
+  });
 });

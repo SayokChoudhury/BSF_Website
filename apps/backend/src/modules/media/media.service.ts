@@ -8,7 +8,6 @@ import {
 } from '@nestjs/common';
 import sharp from 'sharp';
 import {
-  ContentStatus,
   type MediaAsset,
   type Prisma,
 } from '../../generated/prisma/client.js';
@@ -375,35 +374,30 @@ export class MediaService {
       this.prisma.service.count({
         where: {
           coverMediaId: mediaId,
-          status: ContentStatus.PUBLISHED,
           deletedAt: null,
         },
       }),
       this.prisma.staffMember.count({
         where: {
           photoMediaId: mediaId,
-          status: ContentStatus.PUBLISHED,
           deletedAt: null,
         },
       }),
       this.prisma.galleryItem.count({
         where: {
           mediaId,
-          status: ContentStatus.PUBLISHED,
           deletedAt: null,
         },
       }),
       this.prisma.announcement.count({
         where: {
           coverMediaId: mediaId,
-          status: ContentStatus.PUBLISHED,
           deletedAt: null,
         },
       }),
       this.prisma.blogArticle.count({
         where: {
           coverMediaId: mediaId,
-          status: ContentStatus.PUBLISHED,
           deletedAt: null,
         },
       }),
@@ -436,7 +430,7 @@ export class MediaService {
       referencedBySettings
     ) {
       throw new ConflictException(
-        'Cannot delete media asset because it is referenced by published content or website settings.',
+        'Cannot delete media asset because it is referenced by content (published, draft, or unpublished) or website settings.',
       );
     }
   }

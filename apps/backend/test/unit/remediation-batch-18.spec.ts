@@ -1101,4 +1101,144 @@ describe('Remediation Batch — 18 Production Safety Fixes', () => {
     expect(ledger.archive.patientId).toBe('BSF-PAT-2025-0888');
     expect(ledger.transactions).toHaveLength(1);
   });
+
+  it('POST-M3: ResendWebhookController syncs campaign counters inside $transaction with pg_advisory_xact_lock', async () => {
+    const secretBytes = Buffer.from('0123456789abcdef0123456789abcdef');
+    const webhookSecret = `whsec_${secretBytes.toString('base64')}`;
+    const mailConfig = {
+      resendWebhookSecret: webhookSecret,
+    } as unknown as MailConfigService;
+
+    const txExecuteRaw = vi.fn().mockResolvedValue(1);
+    const txCampaignUpdate = vi.fn().mockResolvedValue({});
+    const txFindMany = vi.fn().mockResolvedValue([
+      { deliveryStatus: EmailDeliveryStatus.DELIVERED },
+    ]);
+    const txPrisma = {
+      webhookEvent: { create: vi.fn().mockResolvedValue({}) },
+      emailDeliveryJob: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'job-tx',
+          campaignId: 'camp-tx',
+          patientAccountId: 'acct-tx',
+          patientName: 'Tx Patient',
+          deliveryStatus: EmailDeliveryStatus.ACCEPTED,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findMany: txFindMany,
+      },
+      emailCampaign: { update: txCampaignUpdate },
+      patientFinanceProfile: { updateMany: vi.fn() },
+      patientAdmission: { updateMany: vi.fn() },
+      $executeRaw: txExecuteRaw,
+    };
+    const rootFindMany = vi.fn();
+    const prisma = {
+      emailDeliveryJob: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'job-tx',
+          campaignId: 'camp-tx',
+          patientAccountId: 'acct-tx',
+          patientName: 'Tx Patient',
+          deliveryStatus: EmailDeliveryStatus.ACCEPTED,
+        }),
+        findMany: rootFindMany,
+      },
+      $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn(txPrisma),
+      ),
+    } as unknown as PrismaService;
+
+    const ctrl = new ResendWebhookController(prisma, mailConfig);
+    const body = {
+      type: 'email.delivered',
+      created_at: new Date().toISOString(),
+      data: { email_id: 'msg-tx', tags: { category: 'statement' } },
+    };
+    const raw = JSON.stringify(body);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const res = await ctrl.handleResendWebhook(
+      { rawBody: Buffer.from(raw) } as never,
+      body,
+      'evt-tx-1',
+      ts,
+      signSvix(webhookSecret, 'evt-tx-1', ts, raw),
+    );
+    expect(res.updated).toBe(true);
+    expect(txExecuteRaw).toHaveBeenCalledTimes(1);
+    expect(txFindMany).toHaveBeenCalledWith({
+      where: { campaignId: 'camp-tx' },
+      select: { deliveryStatus: true },
+    });
+    expect(txCampaignUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'camp-tx' },
+        data: expect.objectContaining({ deliveredCount: 1, status: 'COMPLETED' }),
+      }),
+    );
+    expect(rootFindMany).not.toHaveBeenCalled();
+  });
+
+  it('POST-M12: pruneSupersededVersionIfIdle detects a newer READY sibling PatientStatement and purges atomically inside $transaction', async () => {
+    const deleteAndVerifyStatementObject = vi.fn().mockResolvedValue(undefined);
+    const txUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const txCount = vi.fn().mockResolvedValue(0);
+    const txPrisma = {
+      emailDeliveryJob: { count: txCount },
+      patientStatementVersion: { updateMany: txUpdateMany },
+    };
+    const prisma = {
+      patientStatementVersion: {
+        findUnique: vi.fn().mockResolvedValue({
+          generatedAt: new Date('2026-12-01T10:00:00.000Z'),
+          createdAt: new Date('2026-12-01T09:59:00.000Z'),
+        }),
+        findFirst: vi.fn().mockResolvedValue({
+          artifactStatus: 'READY',
+          storageKey: 'invoices/prod/2026/12/stmt-b_v1.pdf',
+        }),
+        updateMany: txUpdateMany,
+      },
+      emailDeliveryJob: { count: txCount },
+      $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn(txPrisma),
+      ),
+    } as unknown as WorkerPrismaService;
+
+    const processor = new EmailDeliveryProcessor(
+      prisma,
+      {} as never,
+      { deleteAndVerifyStatementObject } as never,
+    );
+
+    await (
+      processor as unknown as {
+        pruneSupersededVersionIfIdle: (i: Record<string, unknown>) => Promise<void>;
+      }
+    ).pruneSupersededVersionIfIdle({
+      statementId: 'stmt-a',
+      statementVersionId: 'ver-a1',
+      latestReadyVersionId: 'ver-a1',
+      storageBucket: 'bsf-prod-invoices',
+      storageKey: 'invoices/prod/2026/12/stmt-a_v1.pdf',
+      patientName: 'Sibling Patient',
+      episodeId: null,
+      periodType: 'MONTHLY',
+      billingYearMonth: '2026-12',
+      isFinalSettlement: false,
+      periodStart: new Date('2026-12-01T00:00:00.000Z'),
+      periodEnd: new Date('2026-12-31T23:59:59.000Z'),
+    });
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(txCount).toHaveBeenCalledTimes(1);
+    expect(txUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'ver-a1', artifactStatus: 'READY' },
+      data: { artifactStatus: 'PURGED' },
+    });
+    expect(deleteAndVerifyStatementObject).toHaveBeenCalledWith(
+      'bsf-prod-invoices',
+      'invoices/prod/2026/12/stmt-a_v1.pdf',
+    );
+  });
 });

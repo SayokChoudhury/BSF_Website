@@ -193,7 +193,10 @@ export function AdmissionArchivesPage() {
     }
   }
 
+  const activeRestoreArchiveIdRef = React.useRef<string | null>(null);
+
   function openRestoreDialog(row: AdmissionArchiveListItemView) {
+    activeRestoreArchiveIdRef.current = row.id;
     setRestoreTarget(row);
     setRestoreMode(null);
     setReadmissionDate('');
@@ -214,6 +217,9 @@ export function AdmissionArchivesPage() {
     if (!matchesCurrentDetail) {
       void fetchAdmissionArchiveDetail(row.id)
         .then((detail) => {
+          if (activeRestoreArchiveIdRef.current !== row.id) {
+            return;
+          }
           const text =
             typeof detail.patient.allergies === 'string' &&
             detail.patient.allergies.trim().length > 0
@@ -226,6 +232,18 @@ export function AdmissionArchivesPage() {
         });
     }
   }
+
+  const nextDayAfterDischarge = React.useMemo(() => {
+    if (!restoreTarget?.dischargeDate) return '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(
+      restoreTarget.dischargeDate.trim(),
+    );
+    if (!match) return restoreTarget.dischargeDate;
+    const dt = new Date(
+      Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1),
+    );
+    return dt.toISOString().slice(0, 10);
+  }, [restoreTarget]);
 
   const readmissionDateValidationError = React.useMemo(() => {
     if (!restoreTarget || restoreMode !== 'readmission') return null;
@@ -291,6 +309,7 @@ export function AdmissionArchivesPage() {
             }
           : {}),
       });
+      activeRestoreArchiveIdRef.current = null;
       setRestoreTarget(null);
       setRestoreMode(null);
       if (viewingDetail?.archive.id === target.id) {
@@ -341,6 +360,7 @@ export function AdmissionArchivesPage() {
           ? err.message
           : 'Failed to restore archived admission.',
       );
+      activeRestoreArchiveIdRef.current = null;
       setRestoreTarget(null);
       setRestoreMode(null);
     } finally {
@@ -988,6 +1008,7 @@ export function AdmissionArchivesPage() {
         }
         confirmDisabled={isRestoreConfirmDisabled}
         onCancel={() => {
+          activeRestoreArchiveIdRef.current = null;
           setRestoreTarget(null);
           setRestoreMode(null);
         }}
@@ -1135,7 +1156,7 @@ export function AdmissionArchivesPage() {
                   <Input
                     id="readmission-date-input"
                     type="date"
-                    min={restoreTarget.dischargeDate}
+                    min={nextDayAfterDischarge || restoreTarget.dischargeDate}
                     max={todayIst}
                     value={readmissionDate}
                     onChange={(e) => setReadmissionDate(e.target.value)}
@@ -1146,9 +1167,12 @@ export function AdmissionArchivesPage() {
                     </p>
                   ) : (
                     <p className="mt-1 text-[11px] text-[#4A5D5B]">
-                      Historical dates on or after{' '}
-                      {formatIstDate(restoreTarget.dischargeDate)} are permitted. Future dates
-                      are rejected.
+                      Historical dates after{' '}
+                      {formatIstDate(restoreTarget.dischargeDate)} (from{' '}
+                      {formatIstDate(
+                        nextDayAfterDischarge || restoreTarget.dischargeDate,
+                      )}
+                      ) are permitted. Future dates are rejected.
                     </p>
                   )}
                 </div>

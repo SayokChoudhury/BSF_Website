@@ -597,18 +597,37 @@ export function AdmissionsPage() {
           ...formValuesToApiPayload(formValues, 'update'),
           previousTreatmentPeriods: cleanedPreviousPeriods,
         });
+        let photoWarning: string | null = null;
         if (photoFile) {
-          updated = await uploadAdmissionPatientPhoto(
-            updated.patientName,
-            photoFile,
-          );
+          try {
+            updated = await uploadAdmissionPatientPhoto(
+              updated.patientName,
+              photoFile,
+            );
+          } catch (photoErr) {
+            photoWarning =
+              photoErr instanceof ApiClientError
+                ? photoErr.message
+                : 'Patient photograph upload failed.';
+          }
         } else if (removeExistingPhoto && updated.patientPhotoUrl) {
-          updated = await deleteAdmissionPatientPhoto(updated.patientName);
+          try {
+            updated = await deleteAdmissionPatientPhoto(updated.patientName);
+          } catch (photoErr) {
+            photoWarning =
+              photoErr instanceof ApiClientError
+                ? photoErr.message
+                : 'Patient photograph removal failed.';
+          }
         }
         clearPendingPhotoSelection();
         setSelectedRecord(updated);
         setEditingFromDossier(false);
-        setNotice(`Updated admission details for "${updated.patientName}".`);
+        setNotice(
+          photoWarning
+            ? `Updated admission details for "${updated.patientName}", but photo update failed: ${photoWarning}. Use Edit Dossier to retry.`
+            : `Updated admission details for "${updated.patientName}".`,
+        );
         void loadStats();
         if (updated.patientName !== selectedRecord.patientName) {
           preserveNoticeOnNextRouteRef.current = true;
