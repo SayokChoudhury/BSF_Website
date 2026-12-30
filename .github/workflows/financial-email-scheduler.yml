@@ -1,9 +1,12 @@
-name: Financial Email Monthly Dispatcher (IST)
+name: Financial Email Scheduler & Daily Drain (IST)
 
 on:
   schedule:
     # 1st day of every month at 07:07 UTC (12:37 PM IST Asia/Kolkata), 2h after PDF scheduler
     - cron: "7 7 1 * *"
+    # Daily drain at 00:15 UTC (05:45 AM IST Asia/Kolkata) shortly after UTC midnight quota reset
+    # for quota-deferred (>90/day) and manual resend jobs without creating new monthly campaigns
+    - cron: "15 0 * * *"
   workflow_dispatch:
     inputs:
       target_environment:
@@ -78,8 +81,12 @@ jobs:
           BSF_DATABASE_URL: ${{ secrets.BSF_DATABASE_URL }}
           PG_POOL_MAX: "3"
           BILLING_MONTH: ${{ inputs.billing_month }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
         run: |
           extra_args=()
+          if [ "${EVENT_SCHEDULE}" = "15 0 * * *" ]; then
+            extra_args+=("--skip-campaign-ensure")
+          fi
           if [ -n "${BILLING_MONTH}" ]; then
             if ! printf '%s' "${BILLING_MONTH}" | grep -Eq '^[0-9]{4}-[0-9]{2}$'; then
               echo "::error::Invalid billing_month '${BILLING_MONTH}'. Expected YYYY-MM."
@@ -95,15 +102,22 @@ jobs:
       - name: Notice when no verified guardian email jobs are due
         if: steps.check-secrets.outputs.ready == 'true' && steps.email-check.outputs.pending_emails == '0'
         run: |
-          echo "::notice::No due PENDING/RETRY verified-guardian email delivery jobs found. Ensure the monthly PDF batch has reached COMPLETED in /admin/finance/batches before running Financial Email Monthly Dispatcher."
+          echo "::notice::No due PENDING/RETRY verified-guardian email delivery jobs found. Skipping email worker dispatch."
 
       - name: Dispatch email delivery worker workflow when verified jobs are due
         if: steps.check-secrets.outputs.ready == 'true' && steps.email-check.outputs.pending_emails != '0'
         env:
           GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
           TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
         run: |
+          skip_ensure="false"
+          if [ "${EVENT_SCHEDULE}" = "15 0 * * *" ]; then
+            skip_ensure="true"
+          fi
           gh workflow run financial-email-worker.yml \
-            --ref "${{ github.ref_name }}" \
-            -f target_environment="$TARGET_ENV"
-          echo "Dispatched financial-email-worker.yml for target_environment=$TARGET_ENV"
+            --ref "$REF_NAME" \
+            -f target_environment="$TARGET_ENV" \
+            -f skip_campaign_ensure="$skip_ensure"
+          echo "Dispatched financial-email-worker.yml for target_environment=$TARGET_ENV skip_campaign_ensure=$skip_ensure"

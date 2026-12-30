@@ -100,4 +100,109 @@ test.describe("Signed Draft Preview & Exit Preview", () => {
       }
     }
   });
+
+  test("draft preview works for announcement, blog article, and service records (HIGH-C5)", async ({
+    page,
+  }) => {
+    const suffix = String(Date.now());
+    const entities = [
+      {
+        entityType: "announcement" as const,
+        slug: `e2e-draft-ann-${suffix}`,
+        title: `Draft Announcement ${suffix}`,
+        createPath: "/api/v1/admin/announcements",
+        deletePath: (id: string) => `/api/v1/admin/announcements/${id}`,
+        publicPath: (slug: string) => `/announcements/${slug}`,
+        payload: {
+          slug: `e2e-draft-ann-${suffix}`,
+          title: `Draft Announcement ${suffix}`,
+          summary: "Draft announcement summary for preview E2E test.",
+          body: "Detailed body content for draft announcement preview E2E testing.",
+          announcementType: "NOTICE",
+          isPinned: false,
+        },
+      },
+      {
+        entityType: "blog" as const,
+        slug: `e2e-draft-blog-${suffix}`,
+        title: `Draft Blog ${suffix}`,
+        createPath: "/api/v1/admin/blog",
+        deletePath: (id: string) => `/api/v1/admin/blog/${id}`,
+        publicPath: (slug: string) => `/blog/${slug}`,
+        payload: {
+          slug: `e2e-draft-blog-${suffix}`,
+          title: `Draft Blog ${suffix}`,
+          excerpt: "Draft blog excerpt for preview E2E test.",
+          content:
+            "Detailed article content for draft blog preview E2E verification.",
+          topic: "Wellness",
+          authorName: "E2E Reviewer",
+        },
+      },
+      {
+        entityType: "service" as const,
+        slug: `e2e-draft-svc-${suffix}`,
+        title: `Draft Service ${suffix}`,
+        createPath: "/api/v1/admin/services",
+        deletePath: (id: string) => `/api/v1/admin/services/${id}`,
+        publicPath: (slug: string) => `/services/${slug}`,
+        payload: {
+          slug: `e2e-draft-svc-${suffix}`,
+          title: `Draft Service ${suffix}`,
+          shortSummary: "Draft service summary for preview E2E test.",
+          description:
+            "Detailed service description for draft preview E2E verification.",
+          category: "Rehabilitation",
+        },
+      },
+    ];
+
+    await loginToAdminPortal(page);
+
+    for (const item of entities) {
+      await page.goto(`${BACKEND_ORIGIN}/admin/pages`);
+      const created = await adminFetchJson<{ data: { id: string } }>(
+        page,
+        item.createPath,
+        { method: "POST", body: item.payload },
+      );
+      expect(created.status).toBe(201);
+      const createdId = created.payload.data.id;
+
+      try {
+        const tokenRes = await adminFetchJson<{
+          data: { previewUrl: string };
+        }>(page, "/api/v1/admin/preview-token", {
+          method: "POST",
+          body: { entityType: item.entityType, slug: item.slug },
+        });
+        expect(tokenRes.status).toBe(200);
+
+        await page.goto(item.publicPath(item.slug));
+        // Under Next.js cacheComponents + <Suspense>, notFound() streams the 404 boundary
+        // after flushing headers, so assert the draft title is hidden and NotFoundPage renders.
+        await expect(
+          page.getByRole("heading", { level: 1, name: item.title }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByText(/404\s*·\s*Page Not Found/i),
+        ).toBeVisible();
+
+        await page.goto(tokenRes.payload.data.previewUrl);
+        await page.waitForURL(`**${item.publicPath(item.slug)}`);
+        await expect(page.getByText(/draft preview mode/i)).toBeVisible();
+        await expect(
+          page.getByRole("heading", { level: 1, name: item.title }),
+        ).toBeVisible();
+
+        await page.getByRole("button", { name: /exit preview/i }).click();
+        await page.waitForURL("**/");
+      } finally {
+        await page.goto(`${BACKEND_ORIGIN}/admin/pages`);
+        await adminFetchJson(page, item.deletePath(createdId), {
+          method: "DELETE",
+        });
+      }
+    }
+  });
 });

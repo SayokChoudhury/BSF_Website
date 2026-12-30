@@ -86,6 +86,7 @@ export class DeferredStatementArtifactStorage
     const year = ymParts[0] || String(new Date().getUTCFullYear());
     const month =
       ymParts[1] || String(new Date().getUTCMonth() + 1).padStart(2, '0');
+    const versionNum = Math.max(1, Math.trunc(input.versionNumber));
     if (input.patientName && input.patientId) {
       const safeName =
         input.patientName.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9._-]/g, '_') ||
@@ -96,12 +97,36 @@ export class DeferredStatementArtifactStorage
         typeof input.episodeSequence === 'number' && input.episodeSequence > 0
           ? `/ep${String(input.episodeSequence)}`
           : '';
-      const leaf = input.isFinalSettlement
-        ? 'discharge-settlement.pdf'
-        : 'monthly-statement.pdf';
+      let leaf: string;
+      if (input.isFinalSettlement) {
+        leaf = `discharge-settlement_v${String(versionNum)}.pdf`;
+      } else if (
+        (input.periodType === 'CUSTOM' || input.periodType === 'OVERALL') &&
+        input.periodStart &&
+        input.periodEnd
+      ) {
+        const startIso = (
+          input.periodStart instanceof Date
+            ? new Date(input.periodStart.getTime() + 330 * 60 * 1000)
+            : new Date(new Date(input.periodStart).getTime() + 330 * 60 * 1000)
+        )
+          .toISOString()
+          .slice(0, 10);
+        const endIso = (
+          input.periodEnd instanceof Date
+            ? new Date(input.periodEnd.getTime() + 330 * 60 * 1000)
+            : new Date(new Date(input.periodEnd).getTime() + 330 * 60 * 1000)
+        )
+          .toISOString()
+          .slice(0, 10);
+        const rangePrefix = input.periodType === 'OVERALL' ? 'overall' : 'custom';
+        leaf = `${rangePrefix}-${startIso}_${endIso}_v${String(versionNum)}.pdf`;
+      } else {
+        leaf = `monthly-statement_v${String(versionNum)}.pdf`;
+      }
       return `invoices/${input.environment}/${year}/${month}/${safeName}_${safeId}${epSegment}/${leaf}`;
     }
-    return `invoices/${input.environment}/${year}/${month}/${input.statementId}/version-${String(input.versionNumber)}.pdf`;
+    return `invoices/${input.environment}/${year}/${month}/${input.statementId}/version-${String(versionNum)}.pdf`;
   }
 
   async headStatementObject(): Promise<StatementArtifactObjectHead> {

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { BACKEND_ORIGIN, loginToAdminPortal } from "./helpers/admin-auth";
 
 const VIEWPORT_ROUTES = [
   "/",
@@ -119,6 +120,44 @@ test.describe("Responsive Layout & Mobile Navigation", () => {
         expect(Math.abs(dims.width - dims.parentWidth)).toBeLessThanOrEqual(2);
         expect(Math.abs(dims.height - dims.parentHeight)).toBeLessThanOrEqual(2);
       }
+    }
+  });
+
+  test("emits baseline security response headers on public frontend (HIGH-S9)", async ({
+    page,
+  }) => {
+    const response = await page.goto("/");
+    expect(response).not.toBeNull();
+    const headers = response!.headers();
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["x-frame-options"]).toBe("SAMEORIGIN");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'self'");
+  });
+
+  test("admin /admin/settings Identity & Logo backgrounds do not overflow at mobile widths (DONE-1)", async ({
+    page,
+  }) => {
+    await loginToAdminPortal(page);
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${BACKEND_ORIGIN}/admin/settings`);
+      await expect(
+        page.getByText(/Desktop Background \(Landscape\)/i),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/Mobile Background \(Portrait\)/i),
+      ).toBeVisible();
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      expect(
+        overflow,
+        `Unexpected horizontal overflow on /admin/settings at ${width}px`,
+      ).toBe(false);
     }
   });
 });

@@ -86,6 +86,13 @@ describe('Backend Env Configuration Validation (env.schema.ts)', () => {
 
   it('validates MAIL_PROVIDER=resend without requiring any SMTP variables', async () => {
     process.env.NODE_ENV = 'production';
+    process.env.APP_URL = 'https://admin.bolpurshantifoundation.in';
+    process.env.FRONTEND_ORIGIN = 'https://bolpurshantifoundation.in';
+    process.env.STORAGE_ENDPOINT =
+      'https://example.storage.supabase.co/storage/v1/s3';
+    process.env.STORAGE_PUBLIC_BASE_URL =
+      'https://example.supabase.co/storage/v1/object/public/bsf-media';
+    process.env.REVALIDATE_WEBHOOK_URL = 'http://127.0.0.1:3000/api/revalidate';
     process.env.MAIL_PROVIDER = 'resend';
     process.env.RESEND_API_KEY = 're_test_123456789';
     process.env.MAIL_FROM = 'Bolpur Shanti Foundation <onboarding@resend.dev>';
@@ -104,6 +111,9 @@ describe('Backend Env Configuration Validation (env.schema.ts)', () => {
     expect(parsed.MAIL_FROM).toBe('Bolpur Shanti Foundation <onboarding@resend.dev>');
     expect(parsed.MAIL_REPLY_TO).toBe('owner@gmail.com');
     expect(parsed.SMTP_PORT).toBeUndefined();
+    expect(parsed.REVALIDATE_WEBHOOK_URL).toBe(
+      'http://127.0.0.1:3000/api/revalidate',
+    );
   });
 
   it('fails fast naming RESEND_API_KEY when MAIL_PROVIDER=resend lacks API key', async () => {
@@ -134,12 +144,26 @@ describe('Backend Env Configuration Validation (env.schema.ts)', () => {
 
   it('requires explicit MAIL_PROVIDER and full SMTP credentials in production when smtp is selected', async () => {
     process.env.NODE_ENV = 'production';
+    process.env.APP_URL = 'https://admin.bolpurshantifoundation.in';
+    process.env.FRONTEND_ORIGIN = 'https://bolpurshantifoundation.in';
+    process.env.STORAGE_ENDPOINT =
+      'https://example.storage.supabase.co/storage/v1/s3';
+    process.env.STORAGE_PUBLIC_BASE_URL =
+      'https://example.supabase.co/storage/v1/object/public/bsf-media';
+    process.env.REVALIDATE_WEBHOOK_URL = 'http://127.0.0.1:3000/api/revalidate';
     delete process.env.MAIL_PROVIDER;
     const { loadAndValidateEnv } = await import('../../src/config/env.schema.js');
     expect(() => loadAndValidateEnv()).toThrow(/MAIL_PROVIDER/);
 
     vi.resetModules();
     process.env.NODE_ENV = 'production';
+    process.env.APP_URL = 'https://admin.bolpurshantifoundation.in';
+    process.env.FRONTEND_ORIGIN = 'https://bolpurshantifoundation.in';
+    process.env.STORAGE_ENDPOINT =
+      'https://example.storage.supabase.co/storage/v1/s3';
+    process.env.STORAGE_PUBLIC_BASE_URL =
+      'https://example.supabase.co/storage/v1/object/public/bsf-media';
+    process.env.REVALIDATE_WEBHOOK_URL = 'http://127.0.0.1:3000/api/revalidate';
     process.env.MAIL_PROVIDER = 'smtp';
     process.env.SMTP_HOST = 'smtp.example.org';
     process.env.SMTP_PORT = '587';
@@ -159,4 +183,77 @@ describe('Backend Env Configuration Validation (env.schema.ts)', () => {
     const { loadAndValidateEnv: loadInvalid } = await import('../../src/config/env.schema.js');
     expect(() => loadInvalid()).toThrow(/MAIL_REPLY_TO/);
   });
+
+  it('blocks E2E_TEST_MODE=true and non-HTTPS URLs in production while allowing loopback REVALIDATE_WEBHOOK_URL (HIGH-S10)', async () => {
+    const applyProdBase = () => {
+      process.env.NODE_ENV = 'production';
+      process.env.APP_URL = 'https://admin.bolpurshantifoundation.in';
+      process.env.FRONTEND_ORIGIN = 'https://bolpurshantifoundation.in';
+      process.env.STORAGE_ENDPOINT =
+        'https://example.storage.supabase.co/storage/v1/s3';
+      process.env.STORAGE_PUBLIC_BASE_URL =
+        'https://example.supabase.co/storage/v1/object/public/bsf-media';
+      process.env.REVALIDATE_WEBHOOK_URL = 'http://127.0.0.1:3000/api/revalidate';
+      process.env.MAIL_PROVIDER = 'resend';
+      process.env.RESEND_API_KEY = 're_test_123456789';
+    };
+
+    applyProdBase();
+    process.env.E2E_TEST_MODE = 'true';
+    const { loadAndValidateEnv: loadE2e } = await import(
+      '../../src/config/env.schema.js'
+    );
+    expect(() => loadE2e()).toThrow(/E2E_TEST_MODE/);
+
+    vi.resetModules();
+    applyProdBase();
+    delete process.env.E2E_TEST_MODE;
+    process.env.APP_URL = 'http://example.com';
+    const { loadAndValidateEnv: loadHttpApp } = await import(
+      '../../src/config/env.schema.js'
+    );
+    expect(() => loadHttpApp()).toThrow(/APP_URL must use https:\/\//);
+
+    vi.resetModules();
+    applyProdBase();
+    process.env.REVALIDATE_WEBHOOK_URL = 'http://example.com/api/revalidate';
+    const { loadAndValidateEnv: loadHttpReval } = await import(
+      '../../src/config/env.schema.js'
+    );
+    expect(() => loadHttpReval()).toThrow(/REVALIDATE_WEBHOOK_URL/);
+
+    vi.resetModules();
+    applyProdBase();
+    process.env.REVALIDATE_WEBHOOK_URL = 'http://127.0.0.1:3000/api/revalidate';
+    const { loadAndValidateEnv: loadLoopbackOk } = await import(
+      '../../src/config/env.schema.js'
+    );
+    expect(loadLoopbackOk().REVALIDATE_WEBHOOK_URL).toBe(
+      'http://127.0.0.1:3000/api/revalidate',
+    );
+
+    vi.resetModules();
+    process.env.STORAGE_ENDPOINT = 'ftp://example.com';
+    const { loadAndValidateEnv: loadFtp } = await import(
+      '../../src/config/env.schema.js'
+    );
+    expect(() => loadFtp()).toThrow(/STORAGE_ENDPOINT/);
+  });
+
+  it('omits ObserveModule from AppModule imports when OBSERVE_APP_KEY or OBSERVE_APP_SECRET is unset (HIGH-S10)', async () => {
+    delete process.env.OBSERVE_APP_KEY;
+    delete process.env.OBSERVE_APP_SECRET;
+    vi.resetModules();
+    const { AppModule, ObserveModule } = await import('../../src/app.module.js');
+    const imports = Reflect.getMetadata('imports', AppModule) as unknown[];
+    const hasObserve = imports.some(
+      (entry) =>
+        entry === ObserveModule ||
+        (typeof entry === 'object' &&
+          entry !== null &&
+          'module' in entry &&
+          (entry as { module: unknown }).module === ObserveModule),
+    );
+    expect(hasObserve).toBe(false);
+  }, 15_000);
 });

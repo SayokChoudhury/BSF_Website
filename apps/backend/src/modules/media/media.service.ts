@@ -80,6 +80,7 @@ function settingsReferenceMedia(valueJson: unknown, mediaId: string): boolean {
     obj.faviconMediaId === mediaId ||
     obj.authoritySignatureMediaId === mediaId ||
     obj.chairmanSignatureMediaId === mediaId ||
+    obj.documentWatermarkMediaId === mediaId ||
     obj.ogImageMediaId === mediaId ||
     obj.backgroundImageMediaId === mediaId ||
     obj.backgroundImageDesktopMediaId === mediaId ||
@@ -407,7 +408,16 @@ export class MediaService {
         },
       }),
       this.prisma.websiteSetting.findMany({
-        where: { key: { in: ['site_identity', 'seo_defaults'] } },
+        where: {
+          key: {
+            in: [
+              'site_identity',
+              'seo_defaults',
+              'donation_info',
+              'announcement_banner',
+            ],
+          },
+        },
         select: { valueJson: true },
       }),
     ]);

@@ -407,6 +407,10 @@ export interface EmailDeliveryLogItemView {
   campaignId: string;
   statementId: string;
   statementVersionId: string;
+  versionNumber?: number | null;
+  artifactStatus?: string | null;
+  latestReadyVersionId?: string | null;
+  isSuperseded?: boolean;
   statementNumber: string;
   billingYearMonth: string | null;
   patientName: string;

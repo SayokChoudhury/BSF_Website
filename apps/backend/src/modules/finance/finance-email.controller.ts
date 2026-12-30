@@ -25,6 +25,8 @@ import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import {
   type CreateEmailCampaignInput,
   createEmailCampaignSchema,
+  type GuardianEmailReadinessQuery,
+  guardianEmailReadinessQuerySchema,
   type ListEmailCampaignsQuery,
   listEmailCampaignsQuerySchema,
   type ListEmailDeliveryLogsQuery,
@@ -50,6 +52,19 @@ export class FinanceEmailController {
     query: ListEmailCampaignsQuery,
   ) {
     return this.financeEmailService.listCampaigns(query);
+  }
+
+  @Get('settings/guardian-email-readiness')
+  @RequirePermissions('finance:settings:manage')
+  @ApiOperation({
+    summary:
+      'List paginated guardian email readiness across all active admissions with full-table KPI counts',
+  })
+  async getGuardianEmailReadiness(
+    @Query(new ZodValidationPipe(guardianEmailReadinessQuerySchema))
+    query: GuardianEmailReadinessQuery,
+  ) {
+    return this.financeEmailService.getGuardianEmailReadiness(query);
   }
 
   @Get('email-quota')

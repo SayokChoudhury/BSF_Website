@@ -7,6 +7,7 @@ import {
   Post,
   Req,
   Res,
+  UseGuards,
   UsePipes,
 } from '@nestjs/common';
 import {
@@ -18,6 +19,11 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
+import {
+  AuthOriginGuard,
+  LogoutOriginGuard,
+  CsrfGuard,
+} from '../../common/guards/csrf.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { extractRequestClientInfo } from '../../common/utils/request-client.util.js';
 import { getBackendEnv } from '../../config/env.schema.js';
@@ -87,6 +93,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthOriginGuard)
   @Throttle({ default: { limit: LOGIN_THROTTLE_LIMIT, ttl: 60_000 } })
   @UsePipes(new ZodValidationPipe(loginSchema))
   @ApiOperation({ summary: 'Authenticate administrator and create session cookie' })
@@ -112,10 +119,12 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(CsrfGuard)
   @ApiCookieAuth('bsf_session')
   @ApiOperation({ summary: 'Rotate active session cookie and extend lifetime' })
   @ApiResponse({ status: 200, description: 'Session rotated successfully' })
   @ApiResponse({ status: 401, description: 'Session missing, invalid, or expired' })
+  @ApiResponse({ status: 403, description: 'Missing or invalid origin or CSRF token' })
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -136,6 +145,7 @@ export class AuthController {
 
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthOriginGuard)
   @Throttle({ default: { limit: 3, ttl: 15 * 60_000 } })
   @UsePipes(new ZodValidationPipe(forgotPasswordSchema))
   @ApiOperation({
@@ -153,6 +163,7 @@ export class AuthController {
 
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthOriginGuard)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UsePipes(new ZodValidationPipe(resetPasswordSchema))
   @ApiOperation({
@@ -177,10 +188,12 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(LogoutOriginGuard)
   @ApiCookieAuth('bsf_session')
   @ApiOperation({ summary: 'Revoke active session and clear session cookies' })
   @ApiResponse({ status: 200, description: 'Session revoked cleanly' })
   @ApiResponse({ status: 401, description: 'Not authenticated' })
+  @ApiResponse({ status: 403, description: 'Missing or invalid request origin' })
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,

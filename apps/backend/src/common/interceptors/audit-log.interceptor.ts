@@ -13,6 +13,7 @@ import {
   AUDIT_ACTION_METADATA_KEY,
   type AuditActionMetadata,
 } from '../decorators/audit-action.decorator.js';
+import { extractRequestClientInfo } from '../utils/request-client.util.js';
 import { AuditLogsService } from '../../modules/audit-logs/audit-logs.service.js';
 
 interface AuthenticatedActor {
@@ -50,11 +51,7 @@ function extractResourceId(
 }
 
 function extractIpAddress(request: Request): string | null {
-  const forwarded = request.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0].trim();
-  }
-  return request.ip ?? null;
+  return extractRequestClientInfo(request).ipAddress;
 }
 
 /**

@@ -10,11 +10,13 @@ import {
   mapActiveMediaRef,
 } from '../../common/utils/media-ref.util.js';
 import { ContentStatus, type Prisma } from '../../generated/prisma/client.js';
+import { getBackendEnv } from '../../config/env.schema.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RevalidationService } from '../../infrastructure/revalidation/revalidation.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
+import { verifyPreviewToken } from '../pages/preview-token.util.js';
 import type {
   AnnouncementView,
   CreateAnnouncementInput,
@@ -110,6 +112,29 @@ export class AnnouncementsService {
       where: {
         slug: slug.trim().toLowerCase(),
         status: ContentStatus.PUBLISHED,
+        deletedAt: null,
+      },
+      include: ANNOUNCEMENT_INCLUDE,
+    });
+
+    if (!item) {
+      throw new NotFoundException('Announcement not found.');
+    }
+
+    return mapAnnouncement(item);
+  }
+
+  async getDraftPreviewAnnouncementBySlug(
+    slug: string,
+    token: string | undefined,
+  ): Promise<AnnouncementView> {
+    const normalizedSlug = slug.trim().toLowerCase();
+    const secret = getBackendEnv().PREVIEW_SECRET;
+    verifyPreviewToken(token, 'announcement', normalizedSlug, secret);
+
+    const item = await this.prisma.announcement.findFirst({
+      where: {
+        slug: normalizedSlug,
         deletedAt: null,
       },
       include: ANNOUNCEMENT_INCLUDE,

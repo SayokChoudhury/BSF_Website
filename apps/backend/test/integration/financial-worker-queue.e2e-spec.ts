@@ -35,6 +35,8 @@ describe('Step 64 Milestone 5 — Worker Queue, FOR UPDATE SKIP LOCKED & Reconci
   let batchProcessor: InvoiceBatchProcessor;
   let statementProcessor: StatementJobProcessor;
   let reconciliation: ReconciliationProcessor;
+  const uploadedStorageKeys: string[] = [];
+  const deletedStorageKeys: string[] = [];
 
   const syntheticPatientOne = 'E2E M5 Worker Patient One';
   const syntheticPatientTwo = 'E2E M5 Worker Patient Two';
@@ -101,13 +103,36 @@ describe('Step 64 Milestone 5 — Worker Queue, FOR UPDATE SKIP LOCKED & Reconci
       }),
     };
 
+    const baseStorage = new DeferredStatementArtifactStorage();
+    const trackingStorage = {
+      defaultInvoiceBucket: baseStorage.defaultInvoiceBucket,
+      buildStatementObjectKey: (
+        input: Parameters<DeferredStatementArtifactStorage['buildStatementObjectKey']>[0],
+      ) => baseStorage.buildStatementObjectKey(input),
+      headStatementObject: () => baseStorage.headStatementObject(),
+      uploadStatementPdfFile: async (input: {
+        bucket: string;
+        key: string;
+        filePath: string;
+        sha256Checksum: string;
+        contentType: 'application/pdf';
+      }) => {
+        uploadedStorageKeys.push(input.key);
+      },
+      deleteStatementObject: async (_bucket: string, key: string) => {
+        deletedStorageKeys.push(key);
+      },
+      downloadStatementPdfBuffer: () => baseStorage.downloadStatementPdfBuffer(),
+      fetchPatientPhotoDataUri: () => baseStorage.fetchPatientPhotoDataUri(),
+    };
+
     moduleRef = await Test.createTestingModule({
       imports: [WorkerModule],
     })
       .overrideProvider(PlaywrightPdfRendererService)
       .useValue(stubPdfRenderer)
       .overrideProvider(STATEMENT_ARTIFACT_STORAGE)
-      .useValue(new DeferredStatementArtifactStorage())
+      .useValue(trackingStorage)
       .compile();
 
     await moduleRef.init();
@@ -369,5 +394,106 @@ describe('Step 64 Milestone 5 — Worker Queue, FOR UPDATE SKIP LOCKED & Reconci
       where: { patientName: syntheticPatientOne },
     });
     expect(updatedAdmission.lastSettledCutoffAt).not.toBeNull();
+  });
+
+  it('writes distinct _v1/_v2 S3 keys on regeneration and keeps at most 1 READY invoice per patient per month (HIGH-F1)', async () => {
+    uploadedStorageKeys.length = 0;
+    deletedStorageKeys.length = 0;
+
+    const batch = await batchProcessor.ensureMonthlyBatchForPreviousMonth({
+      referenceDate: targetRefDate,
+    });
+    await statementProcessor.runBatchLoop({
+      workerId: 'regen-v1-worker',
+      maxJobs: 10,
+    });
+
+    const stmt = await prisma.patientStatement.findFirstOrThrow({
+      where: {
+        patientName: syntheticPatientOne,
+        billingYearMonth: '2020-01',
+        isFinalSettlement: false,
+      },
+      include: {
+        versions: { orderBy: { versionNumber: 'asc' } },
+      },
+    });
+    expect(stmt.versions).toHaveLength(1);
+    const v1 = stmt.versions[0]!;
+    expect(v1.artifactStatus).toBe(StatementArtifactStatus.READY);
+    expect(v1.storageKey).toMatch(/monthly-statement_v1\.pdf$/);
+
+    const v2 = await prisma.patientStatementVersion.create({
+      data: {
+        statementId: stmt.id,
+        versionNumber: 2,
+        triggerSource: v1.triggerSource,
+        openingBalanceInr: v1.openingBalanceInr,
+        previousOutstandingInr: v1.previousOutstandingInr,
+        paymentsReceivedInr: v1.paymentsReceivedInr,
+        billsChargesInr: v1.billsChargesInr,
+        expensesInr: v1.expensesInr,
+        advancesInr: v1.advancesInr,
+        adjustmentsInr: v1.adjustmentsInr,
+        refundsInr: v1.refundsInr,
+        totalChargesInr: v1.totalChargesInr,
+        totalPaymentsInr: v1.totalPaymentsInr,
+        closingBalanceInr: v1.closingBalanceInr,
+        pendingAmountInr: v1.pendingAmountInr,
+        outstandingAmountInr: v1.outstandingAmountInr,
+        snapshotPayloadJson: v1.snapshotPayloadJson as object,
+        artifactStatus: StatementArtifactStatus.PENDING,
+      },
+    });
+    await prisma.invoiceJob.create({
+      data: {
+        idempotencyKey: `JOB:HIGH-F1:REGEN:${v2.id}`,
+        jobType: 'GENERATE_STATEMENT',
+        batchId: batch.batchId,
+        statementId: stmt.id,
+        statementVersionId: v2.id,
+        status: JobQueueStatus.PENDING,
+        attemptCount: 0,
+        maxAttempts: 3,
+      },
+    });
+
+    const v2Loop = await statementProcessor.runBatchLoop({
+      workerId: 'regen-v2-worker',
+      maxJobs: 5,
+    });
+    expect(v2Loop.completedCount).toBe(1);
+
+    const allVersions = await prisma.patientStatementVersion.findMany({
+      where: { statementId: stmt.id },
+      orderBy: { versionNumber: 'asc' },
+    });
+    expect(allVersions).toHaveLength(2);
+    const refreshedV1 = allVersions[0]!;
+    const refreshedV2 = allVersions[1]!;
+
+    expect(refreshedV1.artifactStatus).toBe(StatementArtifactStatus.PURGED);
+    expect(refreshedV2.artifactStatus).toBe(StatementArtifactStatus.READY);
+    expect(refreshedV2.storageKey).toMatch(/monthly-statement_v2\.pdf$/);
+    expect(refreshedV2.storageKey).not.toBe(refreshedV1.storageKey);
+
+    // At most 1 READY invoice version exists for this patient + month
+    const readyCount = await prisma.patientStatementVersion.count({
+      where: {
+        artifactStatus: StatementArtifactStatus.READY,
+        statement: {
+          patientName: syntheticPatientOne,
+          billingYearMonth: '2020-01',
+          isFinalSettlement: false,
+        },
+      },
+    });
+    expect(readyCount).toBe(1);
+
+    // Distinct upload keys & physical delete of superseded _v1.pdf
+    expect(uploadedStorageKeys).toContain(refreshedV1.storageKey!);
+    expect(uploadedStorageKeys).toContain(refreshedV2.storageKey!);
+    expect(deletedStorageKeys).toContain(refreshedV1.storageKey!);
+    expect(deletedStorageKeys).not.toContain(refreshedV2.storageKey!);
   });
 });

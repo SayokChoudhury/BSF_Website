@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -342,5 +342,161 @@ describe('Phase E — Invoice 3-Calendar-Month Retention & Version Pruning', () 
     ]);
     expect(JobQueueStatus.COMPLETED).toBe('COMPLETED');
     expect(StatementArtifactStatus.PURGED).toBe('PURGED');
+  });
+
+  it('prunes _v1.pdf after _v2.pdf becomes READY (max 1 READY invoice/month), unless an active email job still holds v1 (HIGH-F1)', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://bsf:test@127.0.0.1:5432/bsf_test');
+    const tmpPdf = join(tmpdir(), `bsf-v2-prune-${String(Date.now())}.pdf`);
+    const bytes = Buffer.from('%PDF-1.4\n%V2\n%%EOF\n');
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    await writeFile(tmpPdf, bytes);
+    const period = resolveStatementPeriod({
+      preset: 'previous_month',
+      admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+      referenceDate: new Date('2026-12-01T02:30:00.000Z'),
+    });
+    const validSnapshotJson = serializeStatementSnapshotJson(
+      calculatePatientStatementSnapshot({
+        statementNumber: 'BSF-STMT-202611-002',
+        versionNumber: 2,
+        generatedAt: new Date('2026-12-01T03:00:00.000Z'),
+        isFinalSettlement: false,
+        patient: {
+          patientId: 'BSF-PAT-2026-0001',
+          patientName: 'Rohan Sen',
+          admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+          admissionStatus: 'Admitted',
+          assignedRoomBedNo: null,
+          dischargeDate: null,
+        },
+        period,
+        transactions: [],
+      }),
+    );
+
+    try {
+      const runCase = async (activeEmailVersionIds: string[]) => {
+        const markedPurgedIds: string[] = [];
+        const deletedKeys: string[] = [];
+        const prisma = {
+          patientStatementVersion: {
+            findUniqueOrThrow: vi.fn().mockResolvedValue({
+              id: 'ver-2',
+              statementId: 'stmt-m',
+              versionNumber: 2,
+              artifactStatus: StatementArtifactStatus.PENDING,
+              storageBucket: null,
+              storageKey: null,
+              sha256Checksum: null,
+              fileSizeBytes: null,
+              originalFilename: null,
+              snapshotPayloadJson: validSnapshotJson,
+              statement: {
+                statementNumber: 'BSF-STMT-202611-002',
+                billingYearMonth: '2026-11',
+                periodStart: new Date('2026-11-01T00:00:00Z'),
+                periodEnd: new Date('2026-11-30T23:59:59Z'),
+                periodType: 'MONTHLY',
+                isFinalSettlement: false,
+                episodeId: 'ep-1',
+                episode: { id: 'ep-1', episodeSequence: 1 },
+                patient: {
+                  patientName: 'Rohan Sen',
+                  patientId: 'BSF-PAT-2026-0001',
+                  patientPhotoKey: null,
+                  patientPhotoUrl: null,
+                },
+              },
+            }),
+            update: vi.fn().mockResolvedValue({}),
+            findMany: vi.fn().mockResolvedValue([
+              {
+                id: 'ver-1',
+                statementId: 'stmt-m',
+                storageBucket: 'bsf-preprod-invoices',
+                storageKey:
+                  'invoices/preprod/2026/11/Rohan_Sen_BSF-PAT-2026-0001/ep1/monthly-statement_v1.pdf',
+              },
+            ]),
+            updateMany: vi.fn(
+              async ({ where }: { where: { id: { in: string[] } } }) => {
+                markedPurgedIds.push(...where.id.in);
+                return { count: where.id.in.length };
+              },
+            ),
+          },
+          patientStatement: { update: vi.fn().mockResolvedValue({}) },
+          invoiceJob: { update: vi.fn().mockResolvedValue({}) },
+          emailDeliveryJob: {
+            findMany: vi.fn().mockResolvedValue(
+              activeEmailVersionIds.map((statementVersionId) => ({
+                statementVersionId,
+              })),
+            ),
+          },
+          websiteSetting: { findMany: vi.fn().mockResolvedValue([]) },
+          $transaction: vi.fn(async (arg: unknown) => {
+            if (typeof arg === 'function') {
+              return (arg as (tx: unknown) => Promise<unknown>)(prisma);
+            }
+            return Promise.all(arg as Promise<unknown>[]);
+          }),
+        } as unknown as WorkerPrismaService;
+
+        const renderer = {
+          renderStatementPdfToTempFile: vi.fn().mockResolvedValue({
+            pdfPath: tmpPdf,
+            sha256Checksum: sha,
+            fileSizeBytes: bytes.length,
+            cleanup: async () => undefined,
+          }),
+        } as unknown as PlaywrightPdfRendererService;
+
+        const storage: StatementArtifactStorage = {
+          defaultInvoiceBucket: 'bsf-preprod-invoices',
+          buildStatementObjectKey: () =>
+            'invoices/preprod/2026/11/Rohan_Sen_BSF-PAT-2026-0001/ep1/monthly-statement_v2.pdf',
+          headStatementObject: vi.fn().mockResolvedValue({ exists: true }),
+          uploadStatementPdfFile: vi.fn().mockResolvedValue(undefined),
+          deleteAndVerifyStatementObject: vi.fn(async (_bucket, key) => {
+            deletedKeys.push(key);
+          }),
+        };
+
+        const processor = new StatementJobProcessor(
+          prisma,
+          renderer,
+          {
+            recoverExpiredLocks: vi.fn(),
+            reconcileInvoiceBatch: vi.fn(),
+          } as unknown as ReconciliationProcessor,
+          storage,
+        );
+
+        await processor.processClaimedJob({
+          id: 'job-v2',
+          jobType: 'STATEMENT_PDF',
+          batchId: 'batch-1',
+          statementId: 'stmt-m',
+          statementVersionId: 'ver-2',
+          attemptCount: 1,
+          maxAttempts: 3,
+        });
+
+        return { markedPurgedIds, deletedKeys };
+      };
+
+      const idle = await runCase([]);
+      expect(idle.markedPurgedIds).toEqual(['ver-1']);
+      expect(idle.deletedKeys).toEqual([
+        'invoices/preprod/2026/11/Rohan_Sen_BSF-PAT-2026-0001/ep1/monthly-statement_v1.pdf',
+      ]);
+
+      const busy = await runCase(['ver-1']);
+      expect(busy.markedPurgedIds).toEqual([]);
+      expect(busy.deletedKeys).toEqual([]);
+    } finally {
+      await rm(tmpPdf, { force: true });
+    }
   });
 });

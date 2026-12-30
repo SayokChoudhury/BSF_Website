@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { cacheLife, cacheTag } from "next/cache";
+import type { ApiResult } from "@/lib/api-client";
 import {
   getCachedAnnouncements,
   getCachedBlogArticles,
@@ -7,6 +8,9 @@ import {
   isTransientApiFailure,
 } from "@/lib/cms-data";
 import { resolveSiteUrl } from "@/lib/seo";
+
+const SITEMAP_PAGE_LIMIT = 50;
+const SITEMAP_MAX_PAGES = 20;
 
 const STATIC_ROUTES: ReadonlyArray<{
   path: string;
@@ -31,6 +35,74 @@ const STATIC_ROUTES: ReadonlyArray<{
   { path: "/terms", changeFrequency: "yearly", priority: 0.4 },
 ];
 
+function throwOnUnexpectedClientError<T>(
+  result: ApiResult<T>,
+  resourceLabel: string,
+): void {
+  if (
+    !result.ok &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    !isTransientApiFailure(result) &&
+    result.status >= 400 &&
+    result.status < 500 &&
+    result.status !== 404
+  ) {
+    throw new Error(
+      `Unexpected HTTP ${result.status} while generating ${resourceLabel} sitemap entries: ${result.message}`,
+    );
+  }
+}
+
+async function fetchAllSitemapPages<T extends { slug: string }>(
+  fetchPage: (page: number) => Promise<ApiResult<T[]>>,
+  resourceLabel: string,
+): Promise<ApiResult<T[]>> {
+  const first = await fetchPage(1);
+  if (!first.ok) {
+    throwOnUnexpectedClientError(first, resourceLabel);
+    return first;
+  }
+
+  const totalPages = Math.min(
+    SITEMAP_MAX_PAGES,
+    Math.max(1, first.meta?.totalPages ?? 1),
+  );
+  const seenSlugs = new Set<string>();
+  const items: T[] = [];
+
+  for (const item of first.data) {
+    if (!seenSlugs.has(item.slug)) {
+      seenSlugs.add(item.slug);
+      items.push(item);
+    }
+  }
+
+  if (totalPages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, idx) => fetchPage(idx + 2)),
+    );
+    for (const pageResult of rest) {
+      if (!pageResult.ok) {
+        throwOnUnexpectedClientError(pageResult, resourceLabel);
+        return pageResult;
+      }
+      for (const item of pageResult.data) {
+        if (!seenSlugs.has(item.slug)) {
+          seenSlugs.add(item.slug);
+          items.push(item);
+        }
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    status: first.status,
+    data: items,
+    ...(first.meta ? { meta: first.meta } : {}),
+  };
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   "use cache";
   cacheLife("cms");
@@ -40,8 +112,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const [servicesResult, announcementsResult, blogResult] = await Promise.all([
     getCachedServices(),
-    getCachedAnnouncements({ page: 1, limit: 100 }),
-    getCachedBlogArticles({ page: 1, limit: 100 }),
+    fetchAllSitemapPages(
+      (page) =>
+        getCachedAnnouncements({ page, limit: SITEMAP_PAGE_LIMIT }),
+      "announcements",
+    ),
+    fetchAllSitemapPages(
+      (page) =>
+        getCachedBlogArticles({ page, limit: SITEMAP_PAGE_LIMIT }),
+      "blog",
+    ),
   ]);
 
   if (

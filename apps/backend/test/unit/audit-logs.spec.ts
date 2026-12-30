@@ -82,6 +82,13 @@ describe('AuditLogsService', () => {
     });
     expect(created).toEqual({ id: 'log-2' });
     expect(executeRawMock).toHaveBeenCalledTimes(1);
+    const sqlTemplate = (executeRawMock.mock.calls[0][0] as readonly string[]).join(' ');
+    expect(sqlTemplate).toContain("AUTH_LOGIN_FAILED");
+    expect(sqlTemplate).toContain("ADMIN_USER_%");
+    expect(sqlTemplate).toContain("PATIENT_RECORD_PERMANENTLY_DELETED");
+    expect(sqlTemplate).toContain("FINANCE_%");
+    expect(sqlTemplate).toContain("ADMISSION_%");
+    expect(sqlTemplate).toContain("SETTINGS_%");
 
     // Pruning errors must never fail record()
     executeRawMock.mockRejectedValueOnce(new Error('transient lock timeout'));

@@ -64,6 +64,7 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const [logoutError, setLogoutError] = React.useState<string | null>(null);
   const siteIdentity = useAdminSiteIdentity();
 
   React.useEffect(() => {
@@ -117,9 +118,14 @@ export function AdminLayout() {
 
   async function handleLogout() {
     setLoggingOut(true);
+    setLogoutError(null);
     try {
       await logout();
       navigate('/login', { replace: true });
+    } catch {
+      setLogoutError(
+        'Sign out could not be confirmed by the server. Please retry or close all browser windows before leaving this computer.',
+      );
     } finally {
       setLoggingOut(false);
     }
@@ -262,6 +268,21 @@ export function AdminLayout() {
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-[1440px]">
+            {logoutError ? (
+              <div
+                role="alert"
+                className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]"
+              >
+                <span>{logoutError}</span>
+                <button
+                  type="button"
+                  onClick={() => setLogoutError(null)}
+                  className="shrink-0 text-xs font-semibold underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
             <Outlet />
           </div>
         </main>

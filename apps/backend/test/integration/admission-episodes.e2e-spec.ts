@@ -1026,4 +1026,68 @@ describe('Admission Episodes & Prior History (e2e)', () => {
       .set('X-CSRF-Token', sessions.ADMIN.csrf)
       .expect(403);
   });
+
+  it('blocks open episodes on archived patients (HIGH-A4), blocks deleting active current episode with missing predecessor snapshot (HIGH-A7), and syncs episodes on rename (HIGH-A8)', async () => {
+    // HIGH-A4: Creating an open non-Discharged episode on an archived patient returns 409 Conflict
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/patients/${archivedPatientId}/episodes`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .set('X-CSRF-Token', sessions.ADMIN.csrf)
+      .send({
+        admissionDate: '2026-06-01',
+        admissionStatus: 'Admitted',
+      })
+      .expect(409);
+
+    // HIGH-A7: Active patient whose preceding historical episode lacks clinicalSnapshotJson blocks deleting current episode
+    const curListRes = await request(app.getHttpServer())
+      .get(`/api/v1/admin/admissions/patients/${currentPatientId}/episodes`)
+      .set('Cookie', sessions.ADMIN.cookies)
+      .expect(200);
+    const curEpisodes = curListRes.body.data.episodes as Array<{
+      id: string;
+      isCurrentActive: boolean;
+      episodeSequence: number;
+    }>;
+    const latestCurEp = curEpisodes[curEpisodes.length - 1]!;
+    const prevCurEp = curEpisodes[curEpisodes.length - 2];
+    if (prevCurEp) {
+      await prisma.$executeRaw`UPDATE admission_episodes SET clinical_snapshot_json = NULL WHERE id = ${prevCurEp.id}::uuid`;
+
+      await request(app.getHttpServer())
+        .delete(`/api/v1/admin/admissions/episodes/${latestCurEp.id}`)
+        .set('Origin', trustedOrigin)
+        .set('Cookie', sessions.ADMIN.cookies)
+        .set('X-CSRF-Token', sessions.ADMIN.csrf)
+        .expect(409);
+    }
+
+    // HIGH-A8: Renaming active patient updates admission_episodes.patientName atomically (then restore original name)
+    const renamedName = `${currentPatientName} Renamed`;
+    try {
+      await request(app.getHttpServer())
+        .patch(`/api/v1/admin/admissions/${encodeURIComponent(currentPatientName)}`)
+        .set('Origin', trustedOrigin)
+        .set('Cookie', sessions.ADMIN.cookies)
+        .set('X-CSRF-Token', sessions.ADMIN.csrf)
+        .send({ patientName: renamedName })
+        .expect(200);
+
+      const syncedEpisodes = await prisma.admissionEpisode.findMany({
+        where: { patientId: currentPatientId },
+        select: { patientName: true },
+      });
+      expect(syncedEpisodes.length).toBeGreaterThanOrEqual(1);
+      expect(syncedEpisodes.every((e) => e.patientName === renamedName)).toBe(true);
+    } finally {
+      await request(app.getHttpServer())
+        .patch(`/api/v1/admin/admissions/${encodeURIComponent(renamedName)}`)
+        .set('Origin', trustedOrigin)
+        .set('Cookie', sessions.ADMIN.cookies)
+        .set('X-CSRF-Token', sessions.ADMIN.csrf)
+        .send({ patientName: currentPatientName })
+        .catch(() => undefined);
+    }
+  });
 });

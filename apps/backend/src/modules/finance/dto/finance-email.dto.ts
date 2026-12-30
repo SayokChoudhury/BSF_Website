@@ -43,3 +43,11 @@ export const resendEmailDeliverySchema = z.object({
 export type ResendEmailDeliveryInput = z.infer<
   typeof resendEmailDeliverySchema
 >;
+
+export const guardianEmailReadinessQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type GuardianEmailReadinessQuery = z.infer<
+  typeof guardianEmailReadinessQuerySchema
+>;

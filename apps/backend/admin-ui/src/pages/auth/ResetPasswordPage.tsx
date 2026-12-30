@@ -29,6 +29,9 @@ export function ResetPasswordPage() {
   const tokenFromUrl = searchParams.get('token') ?? '';
 
   const [token, setToken] = React.useState(tokenFromUrl);
+  const [hasUrlToken, setHasUrlToken] = React.useState(
+    () => tokenFromUrl.length > 0,
+  );
   const [newPassword, setNewPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -40,6 +43,10 @@ export function ResetPasswordPage() {
   React.useEffect(() => {
     if (tokenFromUrl) {
       setToken(tokenFromUrl);
+      setHasUrlToken(true);
+      if (typeof window !== 'undefined' && window.location.search) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
     }
   }, [tokenFromUrl]);
 
@@ -104,7 +111,7 @@ export function ResetPasswordPage() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {!tokenFromUrl ? (
+          {!hasUrlToken ? (
             <div className="space-y-1.5">
               <Label htmlFor="reset-token" requiredMark>
                 Reset Token

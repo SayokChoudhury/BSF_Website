@@ -45,6 +45,7 @@ export class ResendMailProvider implements MailTransportProvider {
       text: message.text,
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       ...(attachments ? { attachments } : {}),
+      ...(message.tags && message.tags.length > 0 ? { tags: message.tags } : {}),
     };
 
     const { data, error } = message.idempotencyKey

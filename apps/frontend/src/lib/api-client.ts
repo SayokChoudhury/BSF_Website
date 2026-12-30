@@ -238,6 +238,16 @@ export async function fetchPublicServiceBySlug(
   );
 }
 
+export async function fetchDraftServicePreview(
+  slug: string,
+  token: string,
+): Promise<ApiResult<ServiceView>> {
+  return apiFetch<ServiceView>(
+    `/api/v1/services/${encodeURIComponent(slug)}/preview?token=${encodeURIComponent(token)}`,
+    { cache: "no-store", omitNextCacheOption: true },
+  );
+}
+
 export async function fetchPublicStaff(): Promise<
   ApiResult<PublicStaffMemberView[]>
 > {
@@ -291,6 +301,16 @@ export async function fetchPublicAnnouncementBySlug(
   );
 }
 
+export async function fetchDraftAnnouncementPreview(
+  slug: string,
+  token: string,
+): Promise<ApiResult<AnnouncementView>> {
+  return apiFetch<AnnouncementView>(
+    `/api/v1/announcements/${encodeURIComponent(slug)}/preview?token=${encodeURIComponent(token)}`,
+    { cache: "no-store", omitNextCacheOption: true },
+  );
+}
+
 export async function fetchPublicBlogArticles(params?: {
   page?: number;
   limit?: number;
@@ -314,6 +334,16 @@ export async function fetchPublicBlogArticleBySlug(
   return apiFetch<BlogArticleView>(
     `/api/v1/blog/${encodeURIComponent(slug)}`,
     { omitNextCacheOption: true },
+  );
+}
+
+export async function fetchDraftBlogArticlePreview(
+  slug: string,
+  token: string,
+): Promise<ApiResult<BlogArticleView>> {
+  return apiFetch<BlogArticleView>(
+    `/api/v1/blog/${encodeURIComponent(slug)}/preview?token=${encodeURIComponent(token)}`,
+    { cache: "no-store", omitNextCacheOption: true },
   );
 }
 

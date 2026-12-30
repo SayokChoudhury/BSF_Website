@@ -1230,4 +1230,122 @@ describe('AdmissionsService patient ID uniqueness across archived & historical r
       ),
     ).rejects.toThrow(/Patient ID is permanent once assigned/i);
   });
+
+  it('propagates patient rename, rewrites patientPhotoUrl, and runs discharge dues check inside $transaction (HIGH-A8)', async () => {
+    const existingRow = {
+      ...SAMPLE_ADMISSION,
+      patientName: 'Old Spelling',
+      patientId: 'BSF-PAT-2026-0099',
+      patientAccountId: 'acct-99',
+      currentEpisodeId: 'ep-99',
+      patientPhotoKey: 'patient-photos/2026/12/photo.webp',
+      patientPhotoUrl:
+        '/api/v1/admin/admissions/Old%20Spelling/photo?v=1700000000000',
+      admissionDate: new Date('2026-12-08T00:00:00.000Z'),
+      dateOfBirth: null,
+      followUpAppointmentDate: null,
+      lastConsumptionDate: null,
+      initialAssessmentDate: null,
+      lastSettledCutoffAt: null,
+      guardianEmailVerifiedAt: null,
+      createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      admissionStatus: 'Admitted',
+      dischargeDate: null,
+      updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+    };
+    const episodeUpdateMany = vi.fn().mockResolvedValue({ count: 2 });
+    const archiveIndexUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const archiveOpUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const admissionUpdate = vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+      ...existingRow,
+      ...data,
+    }));
+    const txFinanceFindMany = vi.fn().mockResolvedValue([
+      { transactionType: 'BILL', transactionAmountInr: '500.00', status: 'PENDING' },
+    ]);
+
+    const tx = {
+      patientAdmission: {
+        update: admissionUpdate,
+        findUnique: vi.fn().mockResolvedValue({
+          patientAccountId: 'acct-99',
+          currentEpisodeId: 'ep-99',
+          previousTreatmentPeriods: null,
+        }),
+      },
+      admissionEpisode: {
+        findMany: vi.fn().mockResolvedValue([]),
+        create: vi.fn(),
+        update: vi.fn().mockResolvedValue({}),
+        updateMany: episodeUpdateMany,
+      },
+      patientArchiveIndex: { updateMany: archiveIndexUpdateMany },
+      admissionArchiveOperation: { updateMany: archiveOpUpdateMany },
+      patientFinancialTransaction: {
+        findMany: txFinanceFindMany,
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      emailDeliveryJob: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    };
+
+    const prisma = {
+      patientAdmission: {
+        findUnique: vi.fn().mockResolvedValue(existingRow),
+        findMany: vi.fn().mockResolvedValue([existingRow]),
+      },
+      patientArchiveIndex: { findMany: vi.fn().mockResolvedValue([]) },
+      patientFinanceProfile: { findMany: vi.fn().mockResolvedValue([]) },
+      admissionEpisode: { findMany: vi.fn().mockResolvedValue([]) },
+      patientFinancialTransaction: { findMany: vi.fn().mockResolvedValue([]) },
+      $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+
+    const service = new AdmissionsService(
+      prisma,
+      {} as ObjectStorageService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { withLockOrThrow: vi.fn((_op, fn) => fn({ assertOwned: vi.fn() })) } as never,
+    );
+
+    const renamed = await service.updateAdmissionByName(
+      'Old Spelling',
+      { patientName: 'New Spelling' },
+      actor,
+      clientInfo,
+    );
+
+    expect(renamed.patientPhotoUrl).toBe(
+      '/api/v1/admin/admissions/New%20Spelling/photo?v=1700000000000',
+    );
+    expect(admissionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          patientName: 'New Spelling',
+          patientPhotoUrl:
+            '/api/v1/admin/admissions/New%20Spelling/photo?v=1700000000000',
+        }),
+      }),
+    );
+    expect(episodeUpdateMany).toHaveBeenCalledWith({
+      where: { patientAccountId: 'acct-99' },
+      data: { patientName: 'New Spelling' },
+    });
+    // POST-H11: patient_archive_index preserves its archived snapshot name so
+    // validateArchivePairConsistency and pre-rename finance-ledger lookups remain valid.
+    expect(archiveIndexUpdateMany).not.toHaveBeenCalled();
+    expect(archiveOpUpdateMany).toHaveBeenCalledWith({
+      where: { patientId: 'BSF-PAT-2026-0099' },
+      data: { patientName: 'New Spelling' },
+    });
+
+    await expect(
+      service.updateAdmissionByName(
+        'Old Spelling',
+        { admissionStatus: 'Discharged', dischargeDate: '2026-12-20' },
+        actor,
+        clientInfo,
+      ),
+    ).rejects.toThrow(/pending outstanding dues/i);
+    expect(txFinanceFindMany).toHaveBeenCalled();
+  });
 });

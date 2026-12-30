@@ -254,6 +254,55 @@ describe('Step 64 Milestone 4 — Decimal-Safe BigInt Calculator, IST Periods & 
     expect(compiled.footerTemplate).toContain('class="totalPages"');
   });
 
+  it('renders totals.totalChargesPaise (not pendingAmountPaise) under Current Total Expenses (HIGH-F7)', () => {
+    const period = getPreviousCalendarMonthPeriod(
+      new Date('2026-12-01T02:30:00.000Z'),
+    );
+    const snapshot = calculatePatientStatementSnapshot({
+      statementNumber: 'BSF-STMT-202611-0099',
+      patient: {
+        patientName: 'Status Mismatch Check',
+        patientId: 'BSF-PAT-2026-0099',
+        admissionDate: new Date('2026-11-01T00:00:00.000Z'),
+        dischargeDate: null,
+        admissionStatus: 'Active',
+        assignedRoomBedNo: null,
+      },
+      period,
+      transactions: [
+        {
+          id: 'tx-bill-completed',
+          transactionType: 'BILL',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: '20000.00',
+          transactionDate: new Date('2026-11-05T05:00:00.000Z'),
+          transactionReason: 'Completed bill',
+          paymentMethod: 'N_A',
+          referenceNo: null,
+          status: 'COMPLETED',
+        },
+        {
+          id: 'tx-pay-pending',
+          transactionType: 'PAYMENT',
+          category: 'TREATMENT_FEE',
+          transactionAmountInr: '5000.00',
+          transactionDate: new Date('2026-11-10T05:00:00.000Z'),
+          transactionReason: 'Pending payment',
+          paymentMethod: 'UPI',
+          referenceNo: null,
+          status: 'PENDING',
+        },
+      ],
+    });
+    const compiled = compileStatementHtml({ snapshot, mode: 'pdf' });
+    const expensesMatch =
+      /Current Total Expenses \(₹\)<\/span>\s*<span class="field-value">([^<]+)<\/span>/.exec(
+        compiled.html,
+      );
+    expect(expensesMatch?.[1]).toContain('20,000.00');
+    expect(expensesMatch?.[1]).not.toContain('5,000.00');
+  });
+
   it('excludes REFUND transactions from Total Period Charges and displays them in REFUNDED (₹) under Totals and Reconciliation', () => {
     const period = getPreviousCalendarMonthPeriod(
       new Date('2026-12-01T02:30:00.000Z'),

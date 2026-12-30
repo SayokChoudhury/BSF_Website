@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import argon2 from 'argon2';
@@ -47,6 +47,8 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
   let emailDeliveryProcessor: EmailDeliveryProcessor;
   let trustedOrigin = '';
   let sendMock: ReturnType<typeof vi.fn>;
+  let webhookSeq = 0;
+  const deletedStorageKeys: string[] = [];
 
   const webhookRawKey = Buffer.from(
     'e2e-milestone7-webhook-secret-key',
@@ -70,7 +72,8 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
     svixSignature: string;
   } {
     const raw = JSON.stringify(bodyObj);
-    const svixId = `msg_${String(Date.now())}`;
+    webhookSeq += 1;
+    const svixId = `msg_${String(Date.now())}_${String(webhookSeq)}`;
     const svixTimestamp = String(Math.floor(Date.now() / 1000));
     const digest = createHmac('sha256', Buffer.from(webhookRawKey, 'base64'))
       .update(`${svixId}.${svixTimestamp}.${raw}`)
@@ -136,6 +139,9 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
         downloadStatementPdfBuffer: vi
           .fn()
           .mockResolvedValue(Buffer.from('%PDF-1.4\n%M7-E2E\n%%EOF\n')),
+        deleteStatementObject: vi.fn(async (_bucket: string, key: string) => {
+          deletedStorageKeys.push(key);
+        }),
       })
       .compile();
     await workerModule.init();
@@ -366,7 +372,9 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
           originalFilename: `${stmtNum}-v1.pdf`,
           mimeType: 'application/pdf',
           fileSizeBytes: 120,
-          sha256Checksum: 'd'.repeat(64),
+          sha256Checksum: createHash('sha256')
+            .update(Buffer.from('%PDF-1.4\n%M7-E2E\n%%EOF\n'))
+            .digest('hex'),
         },
       });
       await prisma.patientStatement.update({
@@ -424,6 +432,11 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
     });
     expect(loopRes.acceptedCount).toBe(1);
     expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(sendMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tags: [{ name: 'category', value: 'statement' }],
+      }),
+    );
 
     // 8. Check delivery log is ACCEPTED with snapshot email
     const logsRes = await request(app.getHttpServer())
@@ -486,5 +499,312 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
     // Ensure WorkerModule reconciler ref compiles cleanly too
     expect(workerModule.get(ReconciliationProcessor)).toBeDefined();
     expect(workerModule.get(WorkerPrismaService)).toBeDefined();
+
+    // 11. Completed/sent campaign cannot be deleted (HIGH-U3)
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/finance/campaigns/${campaignId}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', adminSession.cookies)
+      .set('x-csrf-token', adminSession.csrf)
+      .expect(409);
+
+    // 12. Recent statement-tagged unmatched Resend webhook returns 503 without persisting webhookEvent (HIGH-F5, POST-H6)
+    const unmatchedMsgId = `re_unmatched_${String(Date.now())}`;
+    const unmatchedSigned = signWebhook({
+      type: 'email.delivered',
+      created_at: new Date().toISOString(),
+      data: { email_id: unmatchedMsgId, tags: { category: 'statement' } },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/webhooks/email/resend')
+      .set('svix-id', unmatchedSigned.svixId)
+      .set('svix-timestamp', unmatchedSigned.svixTimestamp)
+      .set('svix-signature', unmatchedSigned.svixSignature)
+      .set('Content-Type', 'application/json')
+      .send(unmatchedSigned.raw)
+      .expect(503);
+    const persistedUnmatched = await prisma.webhookEvent.count({
+      where: { eventId: unmatchedSigned.svixId },
+    });
+    expect(persistedUnmatched).toBe(0);
+
+    // 12b. Non-statement tagged & untagged unmatched webhooks return 200 ignored (POST-H6)
+    const authUnmatched = signWebhook({
+      type: 'email.delivered',
+      created_at: new Date().toISOString(),
+      data: {
+        email_id: `re_auth_${String(Date.now())}`,
+        tags: { category: 'auth' },
+      },
+    });
+    const authWebhookRes = await request(app.getHttpServer())
+      .post('/api/v1/webhooks/email/resend')
+      .set('svix-id', authUnmatched.svixId)
+      .set('svix-timestamp', authUnmatched.svixTimestamp)
+      .set('svix-signature', authUnmatched.svixSignature)
+      .set('Content-Type', 'application/json')
+      .send(authUnmatched.raw)
+      .expect(200);
+    expect(authWebhookRes.body.data.ignored).toBe(true);
+
+    const untaggedUnmatched = signWebhook({
+      type: 'email.delivered',
+      created_at: new Date().toISOString(),
+      data: { email_id: `re_ext_${String(Date.now())}` },
+    });
+    const extWebhookRes = await request(app.getHttpServer())
+      .post('/api/v1/webhooks/email/resend')
+      .set('svix-id', untaggedUnmatched.svixId)
+      .set('svix-timestamp', untaggedUnmatched.svixTimestamp)
+      .set('svix-signature', untaggedUnmatched.svixSignature)
+      .set('Content-Type', 'application/json')
+      .send(untaggedUnmatched.raw)
+      .expect(200);
+    expect(extWebhookRes.body.data.ignored).toBe(true);
+
+    // 13. email.failed never overwrites DELIVERED; Transient bounce does NOT exclude; Permanent bounce DOES exclude (HIGH-F5)
+    const failedOverDelivered = signWebhook({
+      type: 'email.failed',
+      data: { email_id: 're_e2e_msg_1001', bounce: { message: 'late failure' } },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/webhooks/email/resend')
+      .set('svix-id', failedOverDelivered.svixId)
+      .set('svix-timestamp', failedOverDelivered.svixTimestamp)
+      .set('svix-signature', failedOverDelivered.svixSignature)
+      .set('Content-Type', 'application/json')
+      .send(failedOverDelivered.raw)
+      .expect(200);
+    const stillDelivered = await prisma.emailDeliveryJob.findUniqueOrThrow({
+      where: { id: firstJob.id },
+    });
+    expect(stillDelivered.deliveryStatus).toBe(EmailDeliveryStatus.DELIVERED);
+
+    const resendJobId = allLogs[1]!.id;
+    const resendMsgId = `re_e2e_resend_${String(Date.now())}`;
+    await prisma.emailDeliveryJob.update({
+      where: { id: resendJobId },
+      data: {
+        provider: 'resend',
+        providerMessageId: resendMsgId,
+        deliveryStatus: EmailDeliveryStatus.ACCEPTED,
+      },
+    });
+    const transientBounce = signWebhook({
+      type: 'email.bounced',
+      data: {
+        email_id: resendMsgId,
+        bounce: { type: 'Transient', message: 'mailbox busy' },
+      },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/webhooks/email/resend')
+      .set('svix-id', transientBounce.svixId)
+      .set('svix-timestamp', transientBounce.svixTimestamp)
+      .set('svix-signature', transientBounce.svixSignature)
+      .set('Content-Type', 'application/json')
+      .send(transientBounce.raw)
+      .expect(200);
+    const afterTransient = await prisma.patientAdmission.findUniqueOrThrow({
+      where: { patientName: p1Name },
+      select: { statementEmailExcluded: true },
+    });
+    expect(afterTransient.statementEmailExcluded).toBe(false);
+
+    const permMsgId = `re_e2e_perm_${String(Date.now())}`;
+    const permResend = await prisma.emailDeliveryJob.create({
+      data: {
+        campaignId,
+        statementId: allLogs[0]!.statementId,
+        statementVersionId: allLogs[0]!.statementVersionId,
+        patientName: p1Name,
+        recipientNameSnapshot: 'Guardian One',
+        recipientEmailSnapshot: 'updated.verified@example.com',
+        guardianVerifiedAtSnapshot: new Date(),
+        idempotencyKey: `DELIVERY:${campaignId}:perm-bounce-test`,
+        isResend: true,
+        resendSequence: 2,
+        queueStatus: 'COMPLETED',
+        deliveryStatus: EmailDeliveryStatus.ACCEPTED,
+        provider: 'resend',
+        providerMessageId: permMsgId,
+        triggerSource: TriggerSource.MANUAL,
+      },
+    });
+    const permanentBounce = signWebhook({
+      type: 'email.bounced',
+      data: {
+        email_id: permMsgId,
+        bounce: { type: 'Permanent', message: 'address does not exist' },
+      },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/webhooks/email/resend')
+      .set('svix-id', permanentBounce.svixId)
+      .set('svix-timestamp', permanentBounce.svixTimestamp)
+      .set('svix-signature', permanentBounce.svixSignature)
+      .set('Content-Type', 'application/json')
+      .send(permanentBounce.raw)
+      .expect(200);
+    const afterPerm = await prisma.patientAdmission.findUniqueOrThrow({
+      where: { patientName: p1Name },
+      select: { statementEmailExcluded: true },
+    });
+    expect(afterPerm.statementEmailExcluded).toBe(true);
+    await prisma.emailDeliveryJob.delete({ where: { id: permResend.id } });
+  });
+
+  it('prunes superseded _v1.pdf after the last in-flight email finishes ACCEPTED without touching _v2.pdf (HIGH-F1)', async () => {
+    deletedStorageKeys.length = 0;
+    const p1 = await prisma.patientAdmission.update({
+      where: { patientName: p1Name },
+      data: {
+        statementEmailExcluded: false,
+        guardianEmailVerified: true,
+        guardianEmail: 'updated.verified@example.com',
+      },
+    });
+    const v1Stmt = await prisma.patientStatement.findFirstOrThrow({
+      where: { patientName: p1Name },
+      include: { versions: { orderBy: { versionNumber: 'asc' } } },
+    });
+    const v1 = v1Stmt.versions[0]!;
+    const v1Key = `invoices/preprod/2022/03/${p1Name.replace(/\s+/g, '_')}_BSF-M7-001/monthly-statement_v1.pdf`;
+    const v2Key = `invoices/preprod/2022/03/${p1Name.replace(/\s+/g, '_')}_BSF-M7-001/monthly-statement_v2.pdf`;
+    const pdfSha = createHash('sha256')
+      .update(Buffer.from('%PDF-1.4\n%M7-E2E\n%%EOF\n'))
+      .digest('hex');
+
+    await prisma.patientStatementVersion.update({
+      where: { id: v1.id },
+      data: {
+        artifactStatus: StatementArtifactStatus.READY,
+        storageKey: v1Key,
+        sha256Checksum: pdfSha,
+      },
+    });
+    const v2 = await prisma.patientStatementVersion.create({
+      data: {
+        statementId: v1Stmt.id,
+        versionNumber: 2,
+        triggerSource: TriggerSource.MANUAL,
+        openingBalanceInr: '0.00',
+        previousOutstandingInr: '0.00',
+        paymentsReceivedInr: '0.00',
+        billsChargesInr: '0.00',
+        expensesInr: '0.00',
+        advancesInr: '0.00',
+        adjustmentsInr: '0.00',
+        refundsInr: '0.00',
+        totalChargesInr: '0.00',
+        totalPaymentsInr: '0.00',
+        closingBalanceInr: '0.00',
+        pendingAmountInr: '0.00',
+        outstandingAmountInr: '0.00',
+        snapshotPayloadJson: v1.snapshotPayloadJson as object,
+        artifactStatus: StatementArtifactStatus.READY,
+        storageBucket: 'bsf-preprod-invoices',
+        storageKey: v2Key,
+        originalFilename: `${v1Stmt.statementNumber}-v2.pdf`,
+        mimeType: 'application/pdf',
+        fileSizeBytes: 120,
+        sha256Checksum: pdfSha,
+      },
+    });
+    await prisma.patientStatement.update({
+      where: { id: v1Stmt.id },
+      data: { latestReadyVersionId: v2.id },
+    });
+
+    // Mark prior resend jobs for v1 COMPLETED so only our in-flight job holds v1 open
+    await prisma.emailDeliveryJob.updateMany({
+      where: {
+        statementVersionId: v1.id,
+        queueStatus: { in: ['PENDING', 'PROCESSING', 'RETRY'] },
+      },
+      data: { queueStatus: 'COMPLETED' },
+    });
+
+    const camp = await prisma.emailCampaign.findFirstOrThrow({
+      where: { billingYearMonth: '2022-03' },
+    });
+    const inFlight = await prisma.emailDeliveryJob.create({
+      data: {
+        campaignId: camp.id,
+        statementId: v1Stmt.id,
+        statementVersionId: v1.id,
+        patientName: p1.patientName,
+        recipientNameSnapshot: 'Guardian One',
+        recipientEmailSnapshot: 'updated.verified@example.com',
+        guardianVerifiedAtSnapshot: new Date(),
+        idempotencyKey: `DELIVERY:${camp.id}:high-f1-drain-${String(Date.now())}`,
+        isResend: true,
+        resendSequence: 3,
+        queueStatus: 'PROCESSING',
+        deliveryStatus: EmailDeliveryStatus.PROCESSING,
+        attemptCount: 1,
+        maxAttempts: 3,
+        triggerSource: TriggerSource.MANUAL,
+      },
+    });
+
+    const outcome = await emailDeliveryProcessor.processClaimedEmailJob({
+      id: inFlight.id,
+      campaignId: camp.id,
+      statementId: v1Stmt.id,
+      statementVersionId: v1.id,
+      patientName: p1.patientName,
+      recipientNameSnapshot: 'Guardian One',
+      recipientEmailSnapshot: 'updated.verified@example.com',
+      idempotencyKey: inFlight.idempotencyKey,
+      attemptCount: 1,
+      maxAttempts: 3,
+    });
+    expect(outcome.status).toBe('ACCEPTED');
+
+    const refreshedV1 = await prisma.patientStatementVersion.findUniqueOrThrow({
+      where: { id: v1.id },
+      select: { artifactStatus: true },
+    });
+    const refreshedV2 = await prisma.patientStatementVersion.findUniqueOrThrow({
+      where: { id: v2.id },
+      select: { artifactStatus: true },
+    });
+    expect(refreshedV1.artifactStatus).toBe(StatementArtifactStatus.PURGED);
+    expect(refreshedV2.artifactStatus).toBe(StatementArtifactStatus.READY);
+    expect(deletedStorageKeys).toContain(v1Key);
+    expect(deletedStorageKeys).not.toContain(v2Key);
+
+    // POST-H3: Delivery logs expose version metadata & manual resend of PURGED v1 upgrades to READY v2
+    const logsAfterPurge = await request(app.getHttpServer())
+      .get(`/api/v1/admin/finance/delivery-logs?campaignId=${camp.id}`)
+      .set('Cookie', adminSession.cookies)
+      .expect(200);
+    const purgedLog = (
+      logsAfterPurge.body.data.items as Array<{
+        id: string;
+        statementVersionId: string;
+        versionNumber: number | null;
+        artifactStatus: string | null;
+        isSuperseded: boolean;
+      }>
+    ).find((item) => item.id === inFlight.id);
+    expect(purgedLog).toMatchObject({
+      statementVersionId: v1.id,
+      versionNumber: 1,
+      artifactStatus: StatementArtifactStatus.PURGED,
+      isSuperseded: true,
+    });
+
+    const upgradedResend = await request(app.getHttpServer())
+      .post(`/api/v1/admin/finance/deliveries/${inFlight.id}/resend`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', adminSession.cookies)
+      .set('x-csrf-token', adminSession.csrf)
+      .send({ reason: 'Guardian requested statement after v2 regeneration' })
+      .expect(201);
+    expect(upgradedResend.body.data.statementVersionId).toBe(v2.id);
+    expect(upgradedResend.body.data.versionNumber).toBe(2);
+    expect(upgradedResend.body.data.upgradedToLatestVersion).toBe(true);
   });
 });

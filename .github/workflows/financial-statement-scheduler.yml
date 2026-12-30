@@ -111,9 +111,10 @@ jobs:
         if: steps.check-secrets.outputs.ready == 'true' && steps.monthly-check.outputs.pending_jobs != '0'
         env:
           GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
           TARGET_ENV: ${{ inputs.target_environment || vars.BSF_ACTIVE_TARGET_ENVIRONMENT || 'preprod' }}
         run: |
           gh workflow run financial-statement-worker.yml \
-            --ref "${{ github.ref_name }}" \
+            --ref "$REF_NAME" \
             -f target_environment="$TARGET_ENV"
           echo "Dispatched financial-statement-worker.yml for target_environment=$TARGET_ENV"

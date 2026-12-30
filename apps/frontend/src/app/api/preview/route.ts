@@ -1,6 +1,11 @@
 import { draftMode } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
-import { fetchDraftPagePreview } from "@/lib/api-client";
+import {
+  fetchDraftAnnouncementPreview,
+  fetchDraftBlogArticlePreview,
+  fetchDraftPagePreview,
+  fetchDraftServicePreview,
+} from "@/lib/api-client";
 import { getServerEnv } from "@/lib/env";
 import {
   PREVIEW_TOKEN_COOKIE_NAME,
@@ -36,14 +41,20 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (verified.entityType === "page") {
-    const backendCheck = await fetchDraftPagePreview(verified.slug, token);
-    if (!backendCheck.ok && !backendCheck.isOffline) {
-      return NextResponse.json(
-        { error: backendCheck.message },
-        { status: backendCheck.status || 401 },
-      );
-    }
+  const backendCheck =
+    verified.entityType === "page"
+      ? await fetchDraftPagePreview(verified.slug, token)
+      : verified.entityType === "service"
+        ? await fetchDraftServicePreview(verified.slug, token)
+        : verified.entityType === "blog"
+          ? await fetchDraftBlogArticlePreview(verified.slug, token)
+          : await fetchDraftAnnouncementPreview(verified.slug, token);
+
+  if (!backendCheck.ok && !backendCheck.isOffline) {
+    return NextResponse.json(
+      { error: backendCheck.message },
+      { status: backendCheck.status || 401 },
+    );
   }
 
   const draft = await draftMode();

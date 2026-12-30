@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { sanitizeRichText } from '../../src/common/utils/html-sanitizer.util.js';
 import {
   AnnouncementType,
@@ -10,6 +15,7 @@ import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.s
 import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
 import { AnnouncementsService } from '../../src/modules/announcements/announcements.service.js';
 import { BlogService } from '../../src/modules/blog/blog.service.js';
+import { signPreviewToken } from '../../src/modules/pages/preview-token.util.js';
 
 const ACTOR: AuthenticatedUserView = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -175,5 +181,113 @@ describe('BlogService Medical Review Gate', () => {
       }),
     );
     expect(revalidateTags).toHaveBeenCalledWith(['blog', 'home']);
+  });
+});
+
+describe('Announcement & Blog Draft Preview (HIGH-C5)', () => {
+  const previewSecret = 'unit-test-preview-secret-min-32-characters!!';
+
+  beforeEach(() => {
+    vi.stubEnv('PREVIEW_SECRET', previewSecret);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('returns DRAFT announcement for valid signed token and rejects wrong scope or missing record', async () => {
+    const now = new Date();
+    const draftAnnouncement = {
+      id: RECORD_ID,
+      slug: 'draft-notice',
+      title: 'Draft Notice',
+      summary: 'Draft summary.',
+      body: '<p>Draft body.</p>',
+      announcementType: AnnouncementType.NOTICE,
+      eventStartAt: null,
+      coverMediaId: null,
+      coverMedia: null,
+      isPinned: false,
+      status: ContentStatus.DRAFT,
+      publishedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const findFirst = vi.fn().mockResolvedValue(draftAnnouncement);
+    const service = new AnnouncementsService(
+      { announcement: { findFirst } } as unknown as PrismaService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const { token } = signPreviewToken('announcement', 'draft-notice', previewSecret);
+    const preview = await service.getDraftPreviewAnnouncementBySlug(
+      'draft-notice',
+      token,
+    );
+    expect(preview.status).toBe(ContentStatus.DRAFT);
+    expect(preview.slug).toBe('draft-notice');
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { slug: 'draft-notice', deletedAt: null },
+      }),
+    );
+
+    const wrongScope = signPreviewToken('blog', 'draft-notice', previewSecret).token;
+    await expect(
+      service.getDraftPreviewAnnouncementBySlug('draft-notice', wrongScope),
+    ).rejects.toThrow(UnauthorizedException);
+
+    findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.getDraftPreviewAnnouncementBySlug('draft-notice', token),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('returns DRAFT blog article for valid signed token and rejects wrong entity scope', async () => {
+    const now = new Date();
+    const draftArticle = {
+      id: RECORD_ID,
+      slug: 'draft-article',
+      title: 'Draft Article',
+      excerpt: 'Draft excerpt.',
+      content: '<p>Draft article body.</p>',
+      topic: 'Awareness',
+      authorName: 'BSF Editorial',
+      isMedicalTopic: false,
+      medicallyReviewed: false,
+      reviewerName: null,
+      coverMediaId: null,
+      coverMedia: null,
+      seoTitle: null,
+      seoDescription: null,
+      status: ContentStatus.DRAFT,
+      publishedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const findFirst = vi.fn().mockResolvedValue(draftArticle);
+    const service = new BlogService(
+      { blogArticle: { findFirst } } as unknown as PrismaService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+      { revalidateTags: vi.fn() } as unknown as RevalidationService,
+    );
+
+    const { token } = signPreviewToken('blog', 'draft-article', previewSecret);
+    const preview = await service.getDraftPreviewArticleBySlug(
+      'draft-article',
+      token,
+    );
+    expect(preview.status).toBe(ContentStatus.DRAFT);
+    expect(preview.slug).toBe('draft-article');
+
+    const wrongScope = signPreviewToken(
+      'announcement',
+      'draft-article',
+      previewSecret,
+    ).token;
+    await expect(
+      service.getDraftPreviewArticleBySlug('draft-article', wrongScope),
+    ).rejects.toThrow(UnauthorizedException);
   });
 });

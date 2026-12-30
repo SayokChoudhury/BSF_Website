@@ -12,6 +12,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { z } from 'zod';
 import {
@@ -28,13 +29,39 @@ const resendWebhookPayloadSchema = z.object({
   created_at: z.string().optional(),
   data: z.object({
     email_id: z.string().min(1),
+    tags: z
+      .union([
+        z.record(z.string(), z.string()),
+        z.array(z.object({ name: z.string(), value: z.string() })),
+      ])
+      .optional(),
     bounce: z
       .object({
         message: z.string().optional(),
+        type: z.string().optional(),
       })
       .optional(),
   }),
 });
+
+export function extractResendWebhookCategoryTag(
+  tags:
+    | Record<string, string>
+    | Array<{ name: string; value: string }>
+    | undefined,
+): string | null {
+  if (!tags) return null;
+  if (Array.isArray(tags)) {
+    const match = tags.find((t) => t.name.trim().toLowerCase() === 'category');
+    return match ? match.value.trim().toLowerCase() : null;
+  }
+  for (const [key, value] of Object.entries(tags)) {
+    if (key.trim().toLowerCase() === 'category' && typeof value === 'string') {
+      return value.trim().toLowerCase();
+    }
+  }
+  return null;
+}
 
 /**
  * Monotonic precedence order for email delivery states. Higher rank states
@@ -68,6 +95,14 @@ export function canTransitionEmailDeliveryStatus(
   if (next === EmailDeliveryStatus.BOUNCED) {
     return true;
   }
+  // Allow provider email.failed events to transition in-flight or accepted/sent
+  // deliveries to FAILED, without ever regressing terminal DELIVERED/BOUNCED/CANCELLED.
+  if (
+    next === EmailDeliveryStatus.FAILED &&
+    current !== EmailDeliveryStatus.DELIVERED
+  ) {
+    return true;
+  }
   return EMAIL_DELIVERY_STATUS_RANK[next] > EMAIL_DELIVERY_STATUS_RANK[current];
 }
 
@@ -88,6 +123,7 @@ export class ResendWebhookController {
   ) {}
 
   @Post('resend')
+  @SkipThrottle()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
@@ -138,105 +174,251 @@ export class ResendWebhookController {
         ? parsedEventTime
         : null;
 
-    // Replay / duplicate-event protection enforced via unique event_id constraint.
-    if (typeof this.prisma.webhookEvent?.create === 'function') {
-      try {
-        await this.prisma.webhookEvent.create({
-          data: {
-            provider: 'resend',
-            eventId: eventId.slice(0, 200),
-            eventType: type.slice(0, 100),
-            providerMessageId: data.email_id.slice(0, 255),
-            eventTimestamp: validEventTime,
-          },
-        });
-      } catch (err) {
-        if (isUniqueConstraintError(err)) {
-          return {
-            received: true,
-            duplicate: true,
-            matched: false,
-            updated: false,
-          };
-        }
-        throw err;
-      }
-    }
+    const now = new Date();
+    const WEBHOOK_RETRY_WINDOW_MS = 5 * 60 * 1000;
+    const categoryTag = extractResendWebhookCategoryTag(data.tags);
+    const isStatementTagged = categoryTag === 'statement';
+    // Only return 503 for unmatched events that are BOTH explicitly tagged as
+    // statement emails AND have a valid timestamp within the 5-minute retry window.
+    // Non-statement or untagged emails on a shared Resend account (and events lacking
+    // created_at) acknowledge 200 immediately to prevent Svix retry storms.
+    const isRecentStatementEvent =
+      isStatementTagged &&
+      validEventTime !== null &&
+      now.getTime() - validEventTime.getTime() < WEBHOOK_RETRY_WINDOW_MS;
 
     const job = await this.prisma.emailDeliveryJob.findFirst({
       where: { providerMessageId: data.email_id },
       select: {
         id: true,
         campaignId: true,
+        patientAccountId: true,
+        patientName: true,
         deliveryStatus: true,
         deliveredAt: true,
       },
     });
 
     if (!job) {
-      return { received: true, duplicate: false, matched: false, updated: false };
+      if (isRecentStatementEvent) {
+        // Worker may still be committing providerMessageId; return 503 WITHOUT persisting
+        // webhookEvent so Svix retries delivery cleanly.
+        throw new ServiceUnavailableException(
+          'Email delivery job not yet matched; retry webhook shortly.',
+        );
+      }
+
+      if (typeof this.prisma.webhookEvent?.create === 'function') {
+        try {
+          await this.prisma.webhookEvent.create({
+            data: {
+              provider: 'resend',
+              eventId: eventId.slice(0, 200),
+              eventType: type.slice(0, 100),
+              providerMessageId: data.email_id.slice(0, 255),
+              eventTimestamp: validEventTime,
+            },
+          });
+        } catch (err) {
+          if (isUniqueConstraintError(err)) {
+            return {
+              received: true,
+              duplicate: true,
+              matched: false,
+              updated: false,
+              ...(!isStatementTagged ? { ignored: true } : {}),
+            };
+          }
+          throw err;
+        }
+      }
+      return {
+        received: true,
+        duplicate: false,
+        matched: false,
+        updated: false,
+        ...(!isStatementTagged ? { ignored: true } : {}),
+      };
     }
 
-    const now = new Date();
-    let updated = false;
+    const executeWebhookTx = async (
+      tx: Pick<
+        PrismaService,
+        'webhookEvent' | 'emailDeliveryJob' | 'patientFinanceProfile' | 'patientAdmission'
+      >,
+    ): Promise<{ duplicate: boolean; updated: boolean }> => {
+      // Replay / duplicate-event protection enforced via unique event_id constraint.
+      if (typeof tx.webhookEvent?.create === 'function') {
+        try {
+          await tx.webhookEvent.create({
+            data: {
+              provider: 'resend',
+              eventId: eventId.slice(0, 200),
+              eventType: type.slice(0, 100),
+              providerMessageId: data.email_id.slice(0, 255),
+              eventTimestamp: validEventTime,
+            },
+          });
+        } catch (err) {
+          if (isUniqueConstraintError(err)) {
+            return { duplicate: true, updated: false };
+          }
+          throw err;
+        }
+      }
 
-    if (
-      type === 'email.sent' &&
-      canTransitionEmailDeliveryStatus(
-        job.deliveryStatus,
-        EmailDeliveryStatus.SENT,
-      )
-    ) {
-      await this.prisma.emailDeliveryJob.update({
-        where: { id: job.id },
-        data: { deliveryStatus: EmailDeliveryStatus.SENT },
-      });
-      updated = true;
-    } else if (
-      type === 'email.delivered' &&
-      canTransitionEmailDeliveryStatus(
-        job.deliveryStatus,
-        EmailDeliveryStatus.DELIVERED,
-      )
-    ) {
-      await this.prisma.emailDeliveryJob.update({
-        where: { id: job.id },
-        data: {
+      const freshJob =
+        typeof tx.emailDeliveryJob?.findFirst === 'function'
+          ? await tx.emailDeliveryJob.findFirst({
+              where: { id: job.id },
+              select: {
+                id: true,
+                campaignId: true,
+                patientAccountId: true,
+                patientName: true,
+                deliveryStatus: true,
+              },
+            })
+          : job;
+      const targetJob = freshJob ?? job;
+
+      let nextStatus: EmailDeliveryStatus | null = null;
+      let updateData: Record<string, unknown> = {};
+      let shouldExcludeEmail = false;
+      let excludeReason = '';
+
+      if (type === 'email.sent') {
+        nextStatus = EmailDeliveryStatus.SENT;
+        updateData = { deliveryStatus: EmailDeliveryStatus.SENT };
+      } else if (type === 'email.delivered') {
+        nextStatus = EmailDeliveryStatus.DELIVERED;
+        updateData = {
           deliveryStatus: EmailDeliveryStatus.DELIVERED,
           deliveredAt: validEventTime ?? now,
           failureReason: null,
-        },
-      });
-      updated = true;
-    } else if (
-      (type === 'email.bounced' || type === 'email.complained') &&
-      canTransitionEmailDeliveryStatus(
-        job.deliveryStatus,
-        EmailDeliveryStatus.BOUNCED,
-      )
-    ) {
-      const safeReason = (
-        data.bounce?.message?.trim() ||
-        `Provider webhook reported ${type}.`
-      ).slice(0, 300);
-      await this.prisma.emailDeliveryJob.update({
-        where: { id: job.id },
-        data: {
+        };
+      } else if (type === 'email.failed') {
+        nextStatus = EmailDeliveryStatus.FAILED;
+        const safeReason = (
+          data.bounce?.message?.trim() ||
+          'Provider webhook reported email.failed.'
+        ).slice(0, 300);
+        updateData = {
+          deliveryStatus: EmailDeliveryStatus.FAILED,
+          failureReason: safeReason,
+        };
+      } else if (
+        type === 'email.bounced' ||
+        type === 'email.complained' ||
+        type === 'email.suppressed'
+      ) {
+        nextStatus = EmailDeliveryStatus.BOUNCED;
+        const safeReason = (
+          data.bounce?.message?.trim() ||
+          `Provider webhook reported ${type}.`
+        ).slice(0, 300);
+        updateData = {
           deliveryStatus: EmailDeliveryStatus.BOUNCED,
           failureReason: safeReason,
-        },
-      });
-      updated = true;
+        };
+        const isPermanentBounce =
+          type === 'email.bounced' &&
+          data.bounce?.type?.trim().toLowerCase() === 'permanent';
+        if (type === 'email.complained' || isPermanentBounce) {
+          shouldExcludeEmail = true;
+          excludeReason =
+            type === 'email.complained'
+              ? 'Auto-excluded: guardian email complaint received.'
+              : 'Auto-excluded: permanent hard bounce reported by email provider.';
+        }
+      }
+
+      let didUpdate = false;
+      if (
+        nextStatus &&
+        canTransitionEmailDeliveryStatus(targetJob.deliveryStatus, nextStatus)
+      ) {
+        if (typeof tx.emailDeliveryJob.updateMany === 'function') {
+          const allowedPreviousStatuses = Object.values(
+            EmailDeliveryStatus,
+          ).filter((status) =>
+            canTransitionEmailDeliveryStatus(status, nextStatus),
+          );
+          const res = await tx.emailDeliveryJob.updateMany({
+            where: {
+              id: targetJob.id,
+              deliveryStatus: { in: allowedPreviousStatuses },
+            },
+            data: updateData,
+          });
+          didUpdate = res.count === 1;
+        } else {
+          await tx.emailDeliveryJob.update({
+            where: { id: targetJob.id },
+            data: updateData,
+          });
+          didUpdate = true;
+        }
+      }
+
+      if (shouldExcludeEmail) {
+        const reasonText = excludeReason.slice(0, 300);
+        if (
+          targetJob.patientAccountId &&
+          typeof tx.patientFinanceProfile?.updateMany === 'function'
+        ) {
+          await tx.patientFinanceProfile.updateMany({
+            where: { id: targetJob.patientAccountId },
+            data: {
+              statementEmailExcluded: true,
+              statementEmailExclusionReason: reasonText,
+            },
+          });
+        }
+        if (typeof tx.patientAdmission?.updateMany === 'function') {
+          const admissionWhere = targetJob.patientAccountId
+            ? { patientAccountId: targetJob.patientAccountId }
+            : { patientName: targetJob.patientName };
+          await tx.patientAdmission.updateMany({
+            where: admissionWhere,
+            data: {
+              statementEmailExcluded: true,
+              statementEmailExclusionReason: reasonText,
+            },
+          });
+        }
+      }
+
+      return { duplicate: false, updated: didUpdate };
+    };
+
+    const result =
+      typeof this.prisma.$transaction === 'function'
+        ? await this.prisma.$transaction(async (tx) => executeWebhookTx(tx))
+        : await executeWebhookTx(this.prisma);
+
+    if (result.duplicate) {
+      return {
+        received: true,
+        duplicate: true,
+        matched: false,
+        updated: false,
+      };
     }
 
-    if (updated) {
+    if (result.updated) {
       await this.syncCampaignCounters(job.campaignId);
       this.logger.log(
         `Processed Resend webhook type=${type} deliveryJobId=${job.id} campaignId=${job.campaignId}`,
       );
     }
 
-    return { received: true, duplicate: false, matched: true, updated };
+    return {
+      received: true,
+      duplicate: false,
+      matched: true,
+      updated: result.updated,
+    };
   }
 
   private async syncCampaignCounters(campaignId: string): Promise<void> {

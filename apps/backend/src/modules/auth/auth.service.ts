@@ -37,6 +37,17 @@ export interface LoginResult {
   user: AuthenticatedUserView;
 }
 
+let cachedDummyPasswordHashPromise: Promise<string> | null = null;
+
+function getDummyPasswordHash(): Promise<string> {
+  if (!cachedDummyPasswordHashPromise) {
+    cachedDummyPasswordHashPromise = argon2.hash(
+      'bsf-dummy-timing-equalizer-password',
+    );
+  }
+  return cachedDummyPasswordHashPromise;
+}
+
 function hashToken(rawToken: string): string {
   return createHash('sha256').update(rawToken).digest('hex');
 }
@@ -99,6 +110,9 @@ export class AuthService {
     });
 
     if (!user) {
+      await argon2
+        .verify(await getDummyPasswordHash(), input.password)
+        .catch(() => false);
       await this.auditLogs.record({
         actorEmail: email,
         action: 'AUTH_LOGIN_FAILED',
@@ -146,19 +160,65 @@ export class AuthService {
 
     const passwordValid = await argon2.verify(user.passwordHash, input.password);
     if (!passwordValid) {
-      const nextAttempts = user.failedLoginAttempts + 1;
-      const shouldLock = nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS;
-      const lockedUntil = shouldLock
-        ? new Date(now.getTime() + ACCOUNT_LOCK_DURATION_MS)
-        : null;
-
-      await this.prisma.adminUser.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: nextAttempts,
-          lockedUntil,
-        },
-      });
+      const failureOutcome = await (typeof this.prisma.$transaction ===
+      'function'
+        ? this.prisma.$transaction(async (tx) => {
+            const fresh =
+              typeof tx.adminUser.findUnique === 'function'
+                ? await tx.adminUser.findUnique({
+                    where: { id: user.id },
+                    select: { failedLoginAttempts: true, lockedUntil: true },
+                  })
+                : null;
+            const currentLockedUntil = fresh?.lockedUntil ?? user.lockedUntil;
+            const lockoutExpired = Boolean(
+              currentLockedUntil && currentLockedUntil <= now,
+            );
+            const updatedUser = lockoutExpired
+              ? await tx.adminUser.update({
+                  where: { id: user.id },
+                  data: { failedLoginAttempts: 1, lockedUntil: null },
+                  select: { failedLoginAttempts: true },
+                })
+              : await tx.adminUser.update({
+                  where: { id: user.id },
+                  data: { failedLoginAttempts: { increment: 1 } },
+                  select: { failedLoginAttempts: true },
+                });
+            const attempts = updatedUser.failedLoginAttempts;
+            const lockNow = attempts >= MAX_FAILED_LOGIN_ATTEMPTS;
+            if (lockNow) {
+              await tx.adminUser.update({
+                where: { id: user.id },
+                data: {
+                  lockedUntil: new Date(
+                    now.getTime() + ACCOUNT_LOCK_DURATION_MS,
+                  ),
+                },
+              });
+            }
+            return { nextAttempts: attempts, shouldLock: lockNow };
+          })
+        : (async () => {
+            const lockoutExpired = Boolean(
+              user.lockedUntil && user.lockedUntil <= now,
+            );
+            const nextAttempts = lockoutExpired
+              ? 1
+              : user.failedLoginAttempts + 1;
+            const shouldLock = nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS;
+            await this.prisma.adminUser.update({
+              where: { id: user.id },
+              data: {
+                failedLoginAttempts: nextAttempts,
+                lockedUntil: shouldLock
+                  ? new Date(now.getTime() + ACCOUNT_LOCK_DURATION_MS)
+                  : null,
+              },
+            });
+            return { nextAttempts, shouldLock };
+          })());
+      const { nextAttempts, shouldLock } = failureOutcome;
 
       await this.auditLogs.record({
         actorId: user.id,
@@ -301,12 +361,20 @@ export class AuthService {
     const nextTokenHash = hashToken(nextSessionToken);
     const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
 
-    await this.prisma.$transaction([
-      this.prisma.authSession.update({
-        where: { id: context.sessionId },
+    await this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.authSession.updateMany({
+        where: {
+          id: context.sessionId,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
         data: { revokedAt: now },
-      }),
-      this.prisma.authSession.create({
+      });
+      if (revoked.count !== 1) {
+        // Possible concurrent replay of an already-rotated refresh token.
+        throw new UnauthorizedException('Session has expired or been rotated.');
+      }
+      await tx.authSession.create({
         data: {
           userId: context.user.id,
           tokenHash: nextTokenHash,
@@ -314,8 +382,8 @@ export class AuthService {
           userAgent: clientInfo.userAgent,
           expiresAt: nextExpiresAt,
         },
-      }),
-    ]);
+      });
+    });
 
     return {
       sessionToken: nextSessionToken,
@@ -418,24 +486,37 @@ export class AuthService {
       parallelism: 1,
     });
 
-    await this.prisma.$transaction([
-      this.prisma.adminUser.update({
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: {
+          id: resetRecord.id,
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException(
+          'Reset token is invalid or has already been used.',
+        );
+      }
+      await tx.adminUser.update({
         where: { id: resetRecord.userId },
         data: {
           passwordHash: nextPasswordHash,
           failedLoginAttempts: 0,
           lockedUntil: null,
         },
-      }),
-      this.prisma.passwordResetToken.updateMany({
+      });
+      await tx.passwordResetToken.updateMany({
         where: { userId: resetRecord.userId, usedAt: null },
         data: { usedAt: now },
-      }),
-      this.prisma.authSession.updateMany({
+      });
+      await tx.authSession.updateMany({
         where: { userId: resetRecord.userId, revokedAt: null },
         data: { revokedAt: now },
-      }),
-    ]);
+      });
+    });
 
     await this.auditLogs.record({
       actorId: resetRecord.user.id,

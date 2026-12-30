@@ -445,7 +445,7 @@ describe('Phase K — Phases B, C, D, E & F Live PostgreSQL + RustFS S3 + Mailpi
     });
     expect(ver.artifactStatus).toBe(StatementArtifactStatus.READY);
     expect(ver.storageKey).toMatch(
-      /^invoices\/preprod\/2026\/08\/E2E_PK1_Active_Due_Patient_BSF-PK1-001\/ep1\/custom-2026-08-01_2026-08-31\.pdf$/,
+      /^invoices\/preprod\/2026\/08\/E2E_PK1_Active_Due_Patient_BSF-PK1-001\/ep1\/custom-2026-08-01_2026-08-31_v1\.pdf$/,
     );
     uploadedS3KeysToCleanup.push({
       bucket: ver.storageBucket!,

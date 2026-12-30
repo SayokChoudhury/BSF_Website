@@ -9,7 +9,8 @@ import express, {
 } from 'express';
 
 const logger = new Logger('AdminUiHosting');
-const ASSET_EXTENSION_REGEX = /\.[a-z0-9]{1,8}$/i;
+const STATIC_ASSET_EXTENSION_REGEX =
+  /\.(js|mjs|cjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|json|webmanifest|txt|xml)$/i;
 
 export function resolveAdminUiDistDir(): string | null {
   const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -68,7 +69,10 @@ export function configureAdminUiHosting(app: INestApplication): boolean {
         next();
         return;
       }
-      if (ASSET_EXTENSION_REGEX.test(req.path)) {
+      if (
+        req.path.startsWith('/assets/') ||
+        STATIC_ASSET_EXTENSION_REGEX.test(req.path)
+      ) {
         next();
         return;
       }

@@ -306,7 +306,23 @@ describe('Step 64 Milestone 8 — Finance Statements, Regenerations, Discharge S
     });
     expect(versionsCount).toBe(2);
 
-    // 5. Discharge final settlement creates DISCHARGE_FINAL statement & updates admission status
+    // 5. Discharge final settlement rejects Admitted patients, then succeeds once marked Discharged
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/admissions/${encodeURIComponent(patientName)}/discharge-settlement`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', adminSession.cookies)
+      .set('x-csrf-token', adminSession.csrf)
+      .send({ dischargeDate: '2023-05-25', dispatchWorker: true })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/${encodeURIComponent(patientName)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', adminSession.cookies)
+      .set('x-csrf-token', adminSession.csrf)
+      .send({ admissionStatus: 'Discharged', dischargeDate: '2023-05-25' })
+      .expect(200);
+
     const dischargeRes = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(patientName)}/discharge-settlement`)
       .set('Origin', trustedOrigin)
@@ -320,5 +336,19 @@ describe('Step 64 Milestone 8 — Finance Statements, Regenerations, Discharge S
       where: { patientName },
     });
     expect(updatedAdmission.admissionStatus).toBe('Discharged');
+
+    // 6. Guardian email readiness KPIs & pagination (HIGH-U7)
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/finance/settings/guardian-email-readiness?page=1&limit=1')
+      .set('Cookie', cmSession.cookies)
+      .expect(403);
+
+    const readinessRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/finance/settings/guardian-email-readiness?page=1&limit=1')
+      .set('Cookie', adminSession.cookies)
+      .expect(200);
+    expect(readinessRes.body.data.meta).toMatchObject({ page: 1, limit: 1 });
+    expect(readinessRes.body.data.summary.totalPatients).toBeGreaterThanOrEqual(1);
+    expect(readinessRes.body.data.items.length).toBeLessThanOrEqual(1);
   });
 });

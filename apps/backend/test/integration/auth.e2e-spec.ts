@@ -4,7 +4,19 @@ import argon2 from 'argon2';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
+import { getBackendEnv } from '../../src/config/env.schema.js';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
+
+function extractCookieValue(setCookies: string[], name: string): string {
+  const prefix = `${name}=`;
+  for (const raw of setCookies) {
+    const firstPart = raw.split(';')[0] ?? '';
+    if (firstPart.startsWith(prefix)) {
+      return decodeURIComponent(firstPart.slice(prefix.length));
+    }
+  }
+  return '';
+}
 
 describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
   let app: INestApplication<App>;
@@ -108,10 +120,14 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
     expect(res.body.error.code).toBe('UNAUTHORIZED');
   });
 
-  it('logs in seeded Super Admin, rotates session on /refresh, logs out, and invalidates /me', async () => {
+  it('logs in seeded Super Admin, enforces CSRF/Origin checks, rotates session on /refresh, logs out, and invalidates /me', async () => {
+    const env = getBackendEnv();
+    const trustedOrigin = new URL(env.FRONTEND_ORIGIN).origin;
+
     const loginRes = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .set('User-Agent', 'supertest-auth-e2e')
+      .set('Origin', trustedOrigin)
       .send({ email: adminEmail, password: adminPassword })
       .expect(200);
 
@@ -121,15 +137,37 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
 
     const initialCookies = loginRes.headers['set-cookie'] as unknown as string[];
     expect(initialCookies.some((c) => c.startsWith('bsf_session='))).toBe(true);
+    const initialCsrf = extractCookieValue(initialCookies, 'bsf_csrf');
+    expect(initialCsrf.length).toBeGreaterThan(0);
+
+    // /refresh rejects missing or mismatched CSRF token (HIGH-S5)
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('User-Agent', 'supertest-auth-e2e')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', initialCookies)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('User-Agent', 'supertest-auth-e2e')
+      .set('Origin', trustedOrigin)
+      .set('Cookie', initialCookies)
+      .set('X-CSRF-Token', 'wrong-csrf-token')
+      .expect(403);
 
     const refreshRes = await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
       .set('User-Agent', 'supertest-auth-e2e')
+      .set('Origin', trustedOrigin)
       .set('Cookie', initialCookies)
+      .set('X-CSRF-Token', initialCsrf)
       .expect(200);
 
     const refreshedCookies = refreshRes.headers['set-cookie'] as unknown as string[];
     expect(refreshedCookies).toBeDefined();
+    const refreshedCsrf = extractCookieValue(refreshedCookies, 'bsf_csrf');
+    expect(refreshedCsrf.length).toBeGreaterThan(0);
 
     await request(app.getHttpServer())
       .get('/api/v1/auth/me')
@@ -142,9 +180,26 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
       .expect(200);
     expect(meRes.body.data.email).toBe(adminEmail);
 
+    // /logout rejects cross-origin & null Origin (403) while allowing same-origin logout
+    // even if bsf_csrf drifted/missing on a shared clinic PC (POST-H7)
     await request(app.getHttpServer())
       .post('/api/v1/auth/logout')
       .set('User-Agent', 'supertest-auth-e2e')
+      .set('Origin', 'https://evil.example')
+      .set('Cookie', refreshedCookies)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('User-Agent', 'supertest-auth-e2e')
+      .set('Origin', 'null')
+      .set('Cookie', refreshedCookies)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('User-Agent', 'supertest-auth-e2e')
+      .set('Origin', trustedOrigin)
       .set('Cookie', refreshedCookies)
       .expect(200);
 
@@ -208,6 +263,110 @@ describe('Auth Login, Me, Refresh, Reset & Logout Integration (e2e)', () => {
       .send({ email: tempEmail, password: 'RotatedTempPass@456' })
       .expect(200);
     expect(postResetLogin.body.data.user.email).toBe(tempEmail);
+  });
+});
+
+describe('Auth Refresh Replay & Lockout Reset Integration (e2e)', () => {
+  let replayApp: INestApplication<App>;
+  let prisma: PrismaService;
+  const replayEmail = 'e2e-replay-reset@bsf.local';
+  const replayPassword = 'ReplayValidPass@123';
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    replayApp = moduleRef.createNestApplication();
+    await replayApp.init();
+    prisma = moduleRef.get(PrismaService);
+
+    await prisma.adminUser.deleteMany({ where: { email: replayEmail } });
+    const hash = await argon2.hash(replayPassword, { type: argon2.argon2id });
+    const adminRole = await prisma.role.findUniqueOrThrow({
+      where: { name: 'ADMIN' },
+    });
+    const user = await prisma.adminUser.create({
+      data: {
+        email: replayEmail,
+        fullName: 'E2E Replay Reset User',
+        passwordHash: hash,
+        isActive: true,
+      },
+    });
+    await prisma.userRoleAssignment.create({
+      data: { userId: user.id, roleId: adminRole.id },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.authSession.deleteMany({
+      where: { userAgent: 'supertest-replay-e2e' },
+    });
+    await prisma.auditLog.deleteMany({
+      where: { userAgent: 'supertest-replay-e2e' },
+    });
+    await prisma.adminUser.deleteMany({ where: { email: replayEmail } });
+    await replayApp.close();
+  });
+
+  it('prevents concurrent refresh token replay (HIGH-S6)', async () => {
+    const env = getBackendEnv();
+    const trustedOrigin = new URL(env.FRONTEND_ORIGIN).origin;
+
+    // Cross-origin login attempts MUST be rejected (HIGH-S5) — kept in replayApp to avoid exhausting app's 5 req/min throttle bucket
+    await request(replayApp.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'supertest-replay-e2e')
+      .set('Origin', 'https://evil.example')
+      .send({ email: replayEmail, password: replayPassword })
+      .expect(403);
+
+    const loginRes = await request(replayApp.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'supertest-replay-e2e')
+      .set('Origin', trustedOrigin)
+      .send({ email: replayEmail, password: replayPassword })
+      .expect(200);
+    const cookies = loginRes.headers['set-cookie'] as unknown as string[];
+    const csrf = extractCookieValue(cookies, 'bsf_csrf');
+
+    const [resA, resB] = await Promise.all([
+      request(replayApp.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('User-Agent', 'supertest-replay-e2e')
+        .set('Origin', trustedOrigin)
+        .set('Cookie', cookies)
+        .set('X-CSRF-Token', csrf),
+      request(replayApp.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('User-Agent', 'supertest-replay-e2e')
+        .set('Origin', trustedOrigin)
+        .set('Cookie', cookies)
+        .set('X-CSRF-Token', csrf),
+    ]);
+
+    expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([200, 401]);
+  });
+
+  it('resets failedLoginAttempts to 1 and clears expired lockedUntil on next wrong password (HIGH-S7)', async () => {
+    const expiredLock = new Date(Date.now() - 60_000);
+    await prisma.adminUser.updateMany({
+      where: { email: replayEmail, deletedAt: null },
+      data: { failedLoginAttempts: 5, lockedUntil: expiredLock },
+    });
+
+    await request(replayApp.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'supertest-replay-e2e')
+      .send({ email: replayEmail, password: 'StillWrongPassword@999' })
+      .expect(401);
+
+    const updated = await prisma.adminUser.findFirstOrThrow({
+      where: { email: replayEmail, deletedAt: null },
+      select: { failedLoginAttempts: true, lockedUntil: true },
+    });
+    expect(updated.failedLoginAttempts).toBe(1);
+    expect(updated.lockedUntil).toBeNull();
   });
 });
 

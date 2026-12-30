@@ -45,8 +45,17 @@ describe('Admin UI SPA Hosting (e2e)', () => {
       .expect(200);
     expect(dashboardRes.headers['content-type']).toContain('text/html');
 
+    const dottedPatientRes = await request(app.getHttpServer())
+      .get('/admin/admissions/Dr.%20A.Sen')
+      .expect(200);
+    expect(dottedPatientRes.headers['content-type']).toContain('text/html');
+
     await request(app.getHttpServer())
       .get('/admin/assets/missing-bundle-xyz.js')
+      .expect(404);
+
+    await request(app.getHttpServer())
+      .get('/admin/missing-file.css')
       .expect(404);
   });
 });

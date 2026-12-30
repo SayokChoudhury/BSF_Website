@@ -662,4 +662,187 @@ describe('PatientDeletionService', () => {
       expect(ctx.auditLogs.record).not.toHaveBeenCalled();
     }
   });
+
+  it('HIGH-A5: fails closed in production when B2 config is missing even without archive index rows', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevTargetEnv = process.env.BSF_ACTIVE_TARGET_ENVIRONMENT;
+    process.env.NODE_ENV = 'production';
+    delete process.env.BSF_ACTIVE_TARGET_ENVIRONMENT;
+    try {
+      const ctx = createBaseMocks({
+        loadConfigError: new Error('B2 not configured'),
+      });
+      ctx.prisma.patientAdmission.findMany.mockResolvedValue([
+        {
+          patientName: 'Prod Patient',
+          patientId: 'BSF-PAT-2026-0701',
+          patientAccountId: 'acc-prod-1',
+          patientPhotoKey: null,
+          patientPhotoUrl: null,
+        },
+      ]);
+
+      await expect(
+        ctx.service.permanentlyDeletePatient(
+          'BSF-PAT-2026-0701',
+          { confirmPatientName: 'Prod Patient', acknowledged: true },
+          SUPER_ADMIN_ACTOR,
+          CLIENT_INFO,
+        ),
+      ).rejects.toThrow(BadGatewayException);
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    } finally {
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      if (prevTargetEnv === undefined)
+        delete process.env.BSF_ACTIVE_TARGET_ENVIRONMENT;
+      else process.env.BSF_ACTIVE_TARGET_ENVIRONMENT = prevTargetEnv;
+    }
+  });
+
+  it('HIGH-A5: resolves and deletes URL-only legacy photos using configured custom media bucket', async () => {
+    const legacyKey = 'admissions/patients/legacy-custom-bucket.webp';
+    const ctx = createBaseMocks({ legacyFiles: [legacyKey] });
+    ctx.storage.getMediaBucket = vi.fn().mockReturnValue('custom-bsf-media');
+    ctx.prisma.patientAdmission.findMany.mockResolvedValue([
+      {
+        patientName: 'Legacy Photo Patient',
+        patientId: 'BSF-PAT-2025-0702',
+        patientAccountId: 'acc-legacy-1',
+        patientPhotoKey: null,
+        patientPhotoUrl: `https://cdn.example.com/storage/v1/object/public/custom-bsf-media/${legacyKey}`,
+      },
+    ]);
+
+    await ctx.service.permanentlyDeletePatient(
+      'BSF-PAT-2025-0702',
+      { confirmPatientName: 'Legacy Photo Patient', acknowledged: true },
+      SUPER_ADMIN_ACTOR,
+      CLIENT_INFO,
+    );
+
+    expect(ctx.storage.deleteAndVerifyMediaObject).toHaveBeenCalledWith(legacyKey);
+    expect(ctx.legacySet.has(legacyKey)).toBe(false);
+  });
+
+  it('HIGH-A5: ObjectStorageService deletes all versions and delete markers on versioned buckets and falls back on NotImplemented', async () => {
+    const { ObjectStorageService } = await import(
+      '../../src/infrastructure/storage/object-storage.service.js'
+    );
+    const fakeService = Object.create(ObjectStorageService.prototype) as {
+      bucket: string;
+      invoiceBucket: string;
+      client: { send: ReturnType<typeof vi.fn> };
+      permanentlyDeleteAllObjectVersions: (
+        bucket: string,
+        key: string,
+      ) => Promise<void>;
+    };
+    fakeService.bucket = 'public-media';
+    fakeService.invoiceBucket = 'private-invoices';
+
+    const sent: Array<{ constructor: { name: string }; input: Record<string, unknown> }> = [];
+    const sendMock = vi.fn(async (cmd: { constructor: { name: string }; input: Record<string, unknown> }) => {
+      sent.push(cmd);
+      if (cmd.constructor.name === 'ListObjectVersionsCommand') {
+        return {
+          Versions: [
+            { Key: 'invoices/prod/a.pdf', VersionId: 'v1' },
+            { Key: 'invoices/prod/a.pdf', VersionId: 'v2' },
+            { Key: 'invoices/prod/a.pdf.bak', VersionId: 'v-other' },
+          ],
+          DeleteMarkers: [
+            { Key: 'invoices/prod/a.pdf', VersionId: 'dm1' },
+          ],
+          IsTruncated: false,
+        };
+      }
+      return {};
+    });
+    fakeService.client = { send: sendMock };
+
+    await fakeService.permanentlyDeleteAllObjectVersions(
+      'private-invoices',
+      'invoices/prod/a.pdf',
+    );
+    const deletedVersionIds = sent
+      .filter((c) => c.constructor.name === 'DeleteObjectCommand')
+      .map((c) => c.input.VersionId);
+    expect(deletedVersionIds).toEqual(['v1', 'v2', 'dm1']);
+
+    // NotImplemented falls back to unversioned DeleteObjectCommand
+    sent.length = 0;
+    sendMock.mockImplementation(async (cmd: { constructor: { name: string }; input: Record<string, unknown> }) => {
+      sent.push(cmd);
+      if (cmd.constructor.name === 'ListObjectVersionsCommand') {
+        const err = new Error('Not implemented') as Error & { name: string };
+        err.name = 'NotImplemented';
+        throw err;
+      }
+      return {};
+    });
+    await fakeService.permanentlyDeleteAllObjectVersions(
+      'private-invoices',
+      'invoices/prod/b.pdf',
+    );
+    expect(sent.map((c) => c.constructor.name)).toEqual([
+      'ListObjectVersionsCommand',
+      'DeleteObjectCommand',
+    ]);
+  });
+
+  it('POST-H11: permanentlyDeletePatient deletes old-name finance-archives and invoice PDFs matched by _<patientId> suffix after patient rename', async () => {
+    const oldFinanceKey =
+      'finance-archives/preprod/2025/05/Old_Typo_Name_BSF-PAT-2025-0777/finance-ledger.json.enc';
+    const oldInvoiceKey =
+      'invoices/preprod/2025/05/Old_Typo_Name_BSF-PAT-2025-0777/monthly-statement_v1.pdf';
+    const unrelatedKey =
+      'invoices/preprod/2025/05/Other_BSF-PAT-2025-07770/monthly-statement_v1.pdf';
+
+    const { service, prisma, archiveStorage, storage } = createBaseMocks();
+    prisma.patientAdmission.findMany.mockResolvedValue([
+      {
+        patientName: 'Corrected Name',
+        patientId: 'BSF-PAT-2025-0777',
+        patientAccountId: 'acc-ren',
+        patientPhotoKey: null,
+        patientPhotoUrl: null,
+      },
+    ]);
+
+    const b2Remaining = new Set([oldFinanceKey]);
+    archiveStorage.listArchiveKeysByPrefix.mockImplementation(
+      async (_cfg: unknown, prefix: string) =>
+        prefix.startsWith('finance-archives/')
+          ? Array.from(b2Remaining)
+          : [],
+    );
+    archiveStorage.deleteAndVerifyExactKeys.mockImplementation(
+      async (_cfg: unknown, keys: string[]) => {
+        for (const k of keys) b2Remaining.delete(k);
+        return { deletedKeys: keys, deletedVersionsCount: keys.length, failedKeys: [] };
+      },
+    );
+
+    const invRemaining = new Set([oldInvoiceKey, unrelatedKey]);
+    storage.listPrivateInvoiceObjects.mockImplementation(async () =>
+      Array.from(invRemaining).map((key) => ({ key })),
+    );
+    storage.deleteAndVerifyPrivateInvoiceObject.mockImplementation(
+      async (key: string) => {
+        invRemaining.delete(key);
+      },
+    );
+
+    const res = await service.permanentlyDeletePatient(
+      'BSF-PAT-2025-0777',
+      { confirmPatientName: 'Corrected Name', acknowledged: true },
+      SUPER_ADMIN_ACTOR,
+      CLIENT_INFO,
+    );
+    expect(res.verified).toBe(true);
+    expect(b2Remaining.size).toBe(0);
+    expect(invRemaining.has(oldInvoiceKey)).toBe(false);
+    expect(invRemaining.has(unrelatedKey)).toBe(true);
+  });
 });

@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import {
   JobQueueStatus,
@@ -22,15 +21,15 @@ const ACTOR: AuthenticatedUserView = {
 };
 
 describe('Final Discharge Settlement & Invoice Pruning', () => {
-  it('blocks Final Discharge Settlement when patient has no transactions and leaves admission status unchanged', async () => {
+  it('rejects Final Discharge Settlement for non-Discharged patients without mutating admission status (HIGH-F3)', async () => {
     const updateMock = vi.fn();
     const prisma = {
       patientAdmission: {
         findUnique: vi.fn().mockResolvedValue({
-          patientName: 'No Tx Patient',
+          patientName: 'Active Patient',
           patientId: 'BSF-PAT-2026-001',
           admissionDate: new Date('2026-01-10T00:00:00.000Z'),
-          admissionStatus: 'Active',
+          admissionStatus: 'Admitted',
           dischargeDate: null,
           previousTreatmentPeriods: null,
         }),
@@ -50,17 +49,78 @@ describe('Final Discharge Settlement & Invoice Pruning', () => {
 
     await expect(
       service.triggerDischargeSettlement(
-        'No Tx Patient',
+        'Active Patient',
         { dischargeDate: '2026-02-01', dispatchWorker: false },
         ACTOR,
         { ipAddress: '127.0.0.1', userAgent: 'vitest' },
       ),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toThrow(/only available for patients who are already marked Discharged/i);
 
     expect(updateMock).not.toHaveBeenCalled();
   });
 
-  it('scopes Final Discharge Settlement transaction check to the current episode for a re-admitted patient', async () => {
+  it('rejects Final Discharge Settlement when discharged patient lacks dischargeDate or date is earlier than admissionDate (HIGH-F3)', async () => {
+    const prisma = {
+      patientAdmission: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({
+            patientName: 'Missing Date Patient',
+            patientId: 'BSF-PAT-2026-002',
+            admissionDate: new Date('2026-01-10T00:00:00.000Z'),
+            admissionStatus: 'Discharged',
+            dischargeDate: null,
+            previousTreatmentPeriods: null,
+          })
+          .mockResolvedValueOnce({
+            patientName: 'Early Date Patient',
+            patientId: 'BSF-PAT-2026-003',
+            admissionDate: new Date('2026-06-10T00:00:00.000Z'),
+            admissionStatus: 'Discharged',
+            dischargeDate: new Date('2026-06-20T00:00:00.000Z'),
+            previousTreatmentPeriods: null,
+          }),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'tx-1',
+            transactionDate: new Date('2026-06-12T00:00:00.000Z'),
+            transactionType: 'BILL',
+            transactionAmountInr: '1000.00',
+            status: 'PENDING',
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new FinanceStatementsService(
+      prisma,
+      {} as ObjectStorageService,
+      {} as GithubActionsDispatchService,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.triggerDischargeSettlement(
+        'Missing Date Patient',
+        { dispatchWorker: false },
+        ACTOR,
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(/already marked Discharged with a Discharge Date/i);
+
+    await expect(
+      service.triggerDischargeSettlement(
+        'Early Date Patient',
+        { dischargeDate: '2026-06-01', dispatchWorker: false },
+        ACTOR,
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toThrow(/cannot be earlier than Admission Date/i);
+  });
+
+  it('scopes Final Discharge Settlement transaction check to the current episode for a re-admitted discharged patient', async () => {
     const txFindManyMock = vi.fn().mockResolvedValue([]);
     const updateMock = vi.fn();
     const prisma = {
@@ -69,8 +129,8 @@ describe('Final Discharge Settlement & Invoice Pruning', () => {
           patientName: 'Readmitted Patient',
           patientId: 'BSF-PAT-2025-050',
           admissionDate: new Date('2026-06-01T00:00:00.000Z'),
-          admissionStatus: 'Active',
-          dischargeDate: null,
+          admissionStatus: 'Discharged',
+          dischargeDate: new Date('2026-07-01T00:00:00.000Z'),
           previousTreatmentPeriods: [
             {
               admissionDate: '2025-01-01',
@@ -137,7 +197,10 @@ describe('Final Discharge Settlement & Invoice Pruning', () => {
         findMany: vi.fn().mockResolvedValue([]),
       },
       patientAdmission: {
-        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      patientFinanceProfile: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       invoiceJob: {
         update: vi.fn().mockResolvedValue({}),

@@ -9,8 +9,13 @@ import {
 } from '@aws-sdk/client-s3';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { fileTypeFromBuffer } from 'file-type';
+import pg from 'pg';
 import { loadAndValidateEnv } from '../config/env.schema.js';
 import { PrismaClient } from '../generated/prisma/client.js';
+import {
+  ADMISSION_ARCHIVE_LOCK_KEY_1,
+  ADMISSION_ARCHIVE_LOCK_KEY_2,
+} from '../modules/admissions/admission-archive-lock.service.js';
 import {
   assertPrivateInvoiceBucket,
   isPrivatePatientPhotoKey,
@@ -68,130 +73,196 @@ async function main() {
     max: 3,
   });
   const prisma = new PrismaClient({ adapter });
+  let lockClient: pg.Client | null = null;
+  let holdsAdvisoryLock = false;
   try {
-    const candidates = await prisma.patientAdmission.findMany({
-      where: {
-        OR: [
-          { patientPhotoKey: { not: null } },
-          { patientPhotoUrl: { not: null } },
-        ],
-      },
-      select: {
-        patientName: true,
-        patientId: true,
-        admissionDate: true,
-        patientPhotoKey: true,
-        patientPhotoUrl: true,
-      },
-      take: limit,
-    });
-
-    const pending = candidates.filter((row) => {
-      const key = resolveMediaKeyFromUrlOrKey(
-        row.patientPhotoKey,
-        row.patientPhotoUrl,
-        publicBucket,
+    if (!dryRun) {
+      lockClient = new pg.Client({
+        connectionString: env.DATABASE_URL,
+        connectionTimeoutMillis: 10000,
+      });
+      await lockClient.connect();
+      const lockRes = await lockClient.query<{ acquired: boolean }>(
+        'SELECT pg_try_advisory_lock($1::int, $2::int) AS acquired',
+        [ADMISSION_ARCHIVE_LOCK_KEY_1, ADMISSION_ARCHIVE_LOCK_KEY_2],
       );
-      return Boolean(key && !isPrivatePatientPhotoKey(key));
-    });
+      holdsAdvisoryLock = Boolean(lockRes.rows[0]?.acquired);
+      if (!holdsAdvisoryLock) {
+        throw new Error(
+          'Aborting patient photo migration: another archive/restore operation holds the global advisory lock.',
+        );
+      }
+    }
 
     const summary = {
       dryRun,
       deleteLegacy,
-      scanned: candidates.length,
+      scanned: 0,
       migrated: 0,
-      skipped: candidates.length - pending.length,
+      skipped: 0,
       failed: 0,
     };
 
-    for (const row of pending) {
-      const sourceKey = resolveMediaKeyFromUrlOrKey(
-        row.patientPhotoKey,
-        row.patientPhotoUrl,
-        publicBucket,
-      );
-      if (!sourceKey) continue;
+    const batchSize = Math.min(limit, 100);
+    let cursorPatientName: string | undefined;
 
-      const year = String(row.admissionDate.getUTCFullYear());
-      const destKey = `${PRIVATE_PATIENT_PHOTO_PREFIX}${year}/${randomUUID()}.webp`;
-      const protectedUrl = `/api/v1/admin/admissions/${encodeURIComponent(row.patientName)}/photo?v=${String(Date.now())}`;
+    while (summary.migrated + summary.failed < limit) {
+      const candidates = await prisma.patientAdmission.findMany({
+        where: {
+          OR: [
+            {
+              patientPhotoKey: { not: null },
+              NOT: { patientPhotoKey: { startsWith: PRIVATE_PATIENT_PHOTO_PREFIX } },
+            },
+            {
+              patientPhotoKey: null,
+              patientPhotoUrl: { not: null },
+            },
+          ],
+        },
+        select: {
+          patientName: true,
+          patientId: true,
+          admissionDate: true,
+          patientPhotoKey: true,
+          patientPhotoUrl: true,
+        },
+        orderBy: [{ createdAt: 'asc' }, { patientName: 'asc' }],
+        ...(cursorPatientName
+          ? { cursor: { patientName: cursorPatientName }, skip: 1 }
+          : {}),
+        take: batchSize,
+      });
 
-      if (dryRun) {
-        console.log(
-          JSON.stringify({
-            action: 'DRY_RUN_WOULD_MIGRATE',
-            patientId: row.patientId,
-            sourceBucket: publicBucket,
-            destBucket: privateBucket,
-          }),
-        );
-        summary.migrated += 1;
-        continue;
+      if (candidates.length === 0) {
+        break;
       }
 
-      try {
-        const getResp = await client.send(
-          new GetObjectCommand({
-            Bucket: publicBucket,
-            Key: normalizeObjectKey(sourceKey),
-          }),
-        );
-        const body = await readS3StreamToBuffer(
-          getResp.Body,
-          MAX_PATIENT_PHOTO_FETCH_BYTES,
-        );
-        const detected = await fileTypeFromBuffer(body);
-        const contentType = detected?.mime ?? 'image/webp';
+      summary.scanned += candidates.length;
+      cursorPatientName = candidates[candidates.length - 1].patientName;
 
-        await client.send(
-          new PutObjectCommand({
-            Bucket: privateBucket,
-            Key: destKey,
-            Body: body,
-            ContentType: contentType,
-            CacheControl: 'private, max-age=3600',
-          }),
+      for (const row of candidates) {
+        if (summary.migrated + summary.failed >= limit) {
+          break;
+        }
+        const sourceKey = resolveMediaKeyFromUrlOrKey(
+          row.patientPhotoKey,
+          row.patientPhotoUrl,
+          publicBucket,
         );
-
-        const head = await client.send(
-          new HeadObjectCommand({
-            Bucket: privateBucket,
-            Key: destKey,
-          }),
-        );
-        if (!head.ContentLength || head.ContentLength !== body.byteLength) {
-          throw new Error(
-            `HeadObject verification mismatch for patientId=${row.patientId}`,
-          );
+        if (!sourceKey || isPrivatePatientPhotoKey(sourceKey)) {
+          summary.skipped += 1;
+          continue;
         }
 
-        await prisma.patientAdmission.update({
-          where: { patientName: row.patientName },
-          data: {
-            patientPhotoKey: destKey,
-            patientPhotoUrl: protectedUrl,
-          },
-        });
+        const year = String(row.admissionDate.getUTCFullYear());
+        const destKey = `${PRIVATE_PATIENT_PHOTO_PREFIX}${year}/${randomUUID()}.webp`;
+        const protectedUrl = `/api/v1/admin/admissions/${encodeURIComponent(row.patientName)}/photo?v=${String(Date.now())}`;
 
-        if (deleteLegacy) {
-          await client.send(
-            new DeleteObjectCommand({
+        if (dryRun) {
+          console.log(
+            JSON.stringify({
+              action: 'DRY_RUN_WOULD_MIGRATE',
+              patientId: row.patientId,
+              sourceBucket: publicBucket,
+              destBucket: privateBucket,
+            }),
+          );
+          summary.migrated += 1;
+          continue;
+        }
+
+        try {
+          const getResp = await client.send(
+            new GetObjectCommand({
               Bucket: publicBucket,
               Key: normalizeObjectKey(sourceKey),
             }),
           );
-        }
+          const body = await readS3StreamToBuffer(
+            getResp.Body,
+            MAX_PATIENT_PHOTO_FETCH_BYTES,
+          );
+          const detected = await fileTypeFromBuffer(body);
+          const contentType = detected?.mime ?? 'image/webp';
 
-        summary.migrated += 1;
-      } catch (error) {
-        summary.failed += 1;
-        console.error(
-          JSON.stringify({
-            action: 'MIGRATION_ERROR',
-            patientId: row.patientId,
-            error: error instanceof Error ? error.message : String(error),
-          }),
-        );
+          await client.send(
+            new PutObjectCommand({
+              Bucket: privateBucket,
+              Key: destKey,
+              Body: body,
+              ContentType: contentType,
+              CacheControl: 'private, max-age=3600',
+            }),
+          );
+
+          const head = await client.send(
+            new HeadObjectCommand({
+              Bucket: privateBucket,
+              Key: destKey,
+            }),
+          );
+          if (!head.ContentLength || head.ContentLength !== body.byteLength) {
+            throw new Error(
+              `HeadObject verification mismatch for patientId=${row.patientId}`,
+            );
+          }
+
+          const updated = await prisma.patientAdmission.updateMany({
+            where: {
+              patientName: row.patientName,
+              patientPhotoKey: row.patientPhotoKey,
+            },
+            data: {
+              patientPhotoKey: destKey,
+              patientPhotoUrl: protectedUrl,
+            },
+          });
+          if (updated.count !== 1) {
+            // Concurrent update changed this patient's photo key; remove newly uploaded orphan object.
+            await client
+              .send(
+                new DeleteObjectCommand({
+                  Bucket: privateBucket,
+                  Key: destKey,
+                }),
+              )
+              .catch(() => undefined);
+            summary.skipped += 1;
+            continue;
+          }
+
+          if (deleteLegacy) {
+            const normalizedLegacyKey = normalizeObjectKey(sourceKey);
+            const stillReferenced = await prisma.patientAdmission.findFirst({
+              where: { patientPhotoKey: normalizedLegacyKey },
+              select: { patientId: true },
+            });
+            if (!stillReferenced) {
+              await client.send(
+                new DeleteObjectCommand({
+                  Bucket: publicBucket,
+                  Key: normalizedLegacyKey,
+                }),
+              );
+            }
+          }
+
+          summary.migrated += 1;
+        } catch (error) {
+          summary.failed += 1;
+          console.error(
+            JSON.stringify({
+              action: 'MIGRATION_ERROR',
+              patientId: row.patientId,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+      }
+
+      if (candidates.length < batchSize) {
+        break;
       }
     }
 
@@ -200,6 +271,17 @@ async function main() {
       process.exitCode = 1;
     }
   } finally {
+    if (lockClient) {
+      if (holdsAdvisoryLock) {
+        await lockClient
+          .query('SELECT pg_advisory_unlock($1::int, $2::int)', [
+            ADMISSION_ARCHIVE_LOCK_KEY_1,
+            ADMISSION_ARCHIVE_LOCK_KEY_2,
+          ])
+          .catch(() => undefined);
+      }
+      await lockClient.end().catch(() => undefined);
+    }
     await prisma.$disconnect();
   }
 }

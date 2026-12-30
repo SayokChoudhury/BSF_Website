@@ -193,6 +193,7 @@ describe('Resend HTTPS Email Provider & NestJS DI Integration', () => {
       subject: 'Password Reset Request — Bolpur Shanti Foundation Admin',
       text: expect.stringContaining('token=tok_123&mode=1'),
       html: expect.stringContaining('token=tok_123&amp;mode=1'),
+      tags: [{ name: 'category', value: 'auth' }],
     });
 
     const ok = await mailer.sendNewEnquiryAlert(
@@ -208,6 +209,7 @@ describe('Resend HTTPS Email Provider & NestJS DI Integration', () => {
         replyTo: 'visitor@example.com',
         subject: 'New ADMISSION Enquiry Received (BSF-2026-000077)',
         html: expect.stringContaining('/admin/enquiries'),
+        tags: [{ name: 'category', value: 'enquiry' }],
       }),
     );
   });

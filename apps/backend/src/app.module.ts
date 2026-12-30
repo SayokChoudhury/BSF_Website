@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
+import { redactSensitiveUrlParams } from './common/utils/request-client.util.js';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -40,8 +41,10 @@ const DEFAULT_THROTTLE_LIMIT =
 const PII_REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-csrf-token"]',
   'res.headers["set-cookie"]',
   'req.body.password',
+  'req.body.newPassword',
   'req.body.confirmPassword',
   'req.body.token',
   'req.body.phone',
@@ -60,22 +63,66 @@ const PII_REDACT_PATHS = [
   'req.body.medicationRecords',
 ];
 
+const observeAppKey = process.env.OBSERVE_APP_KEY?.trim();
+const observeAppSecret = process.env.OBSERVE_APP_SECRET?.trim();
+const optionalObserveImports =
+  observeAppKey && observeAppSecret
+    ? [
+        ObserveModule.forRoot({
+          appKey: observeAppKey,
+          appSecret: observeAppSecret,
+          serviceId: 'backend',
+        }),
+      ]
+    : [];
+
+export function serializeHttpRequestForLog(req: {
+  id?: unknown;
+  method?: string;
+  url?: string;
+  headers?: Record<string, unknown>;
+}) {
+  let sanitizedHeaders = req.headers;
+  if (req.headers && typeof req.headers === 'object') {
+    const hasReferer = typeof req.headers.referer === 'string';
+    const hasReferrer = typeof req.headers.referrer === 'string';
+    if (hasReferer || hasReferrer) {
+      sanitizedHeaders = {
+        ...req.headers,
+        ...(hasReferer
+          ? { referer: redactSensitiveUrlParams(req.headers.referer as string) }
+          : {}),
+        ...(hasReferrer
+          ? {
+              referrer: redactSensitiveUrlParams(req.headers.referrer as string),
+            }
+          : {}),
+      };
+    }
+  }
+  return {
+    id: req.id,
+    method: req.method,
+    url: redactSensitiveUrlParams(req.url),
+    headers: sanitizedHeaders,
+  };
+}
+
 @Module({
   imports: [
     // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
-    // then run `npx @nestjs/observe link` to write your key pair into .env.
-    ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'backend',
-    }),
+    // telemetry, alarms, and more — out of the box when OBSERVE_APP_KEY and
+    // OBSERVE_APP_SECRET are both configured.
+    ...optionalObserveImports,
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
         redact: {
           paths: PII_REDACT_PATHS,
           censor: '[REDACTED]',
+        },
+        serializers: {
+          req: serializeHttpRequestForLog,
         },
         genReqId: (req) => {
           const headerId = req.headers['x-request-id'];

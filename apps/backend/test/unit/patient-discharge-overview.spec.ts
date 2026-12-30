@@ -361,6 +361,9 @@ describe('Admissions Census, Discharge Pending-Due Guard, Batch Date Guard & Sup
       },
       $transaction: vi.fn().mockImplementation(async (fn) =>
         fn({
+          patientFinancialTransaction: {
+            findMany: vi.fn().mockImplementation(async () => txRows),
+          },
           patientAdmission: {
             update: vi.fn().mockImplementation(async ({ data }) => {
               row = { ...row, ...data };

@@ -129,6 +129,32 @@ describe('Phase 4 — Security & Worker Hardening', () => {
         BACKUP_ENCRYPTION_KEY: 'a'.repeat(64),
       }),
     ).toThrow(/Production requires dedicated ADMISSION_ARCHIVE_/i);
+
+    // CRIT-6: NODE_ENV=production with unset BSF_ACTIVE_TARGET_ENVIRONMENT and non-token bucket MUST fail closed as production
+    expect(() =>
+      storage.loadConfig({
+        NODE_ENV: 'production',
+        ADMISSION_ARCHIVE_S3_BUCKET: 'bsf-custom-archive',
+        BACKUP_S3_ENDPOINT: 'https://s3.example.test',
+        BACKUP_S3_REGION: 'us-east-1',
+        BACKUP_S3_ACCESS_KEY: 'k',
+        BACKUP_S3_SECRET_KEY: 's',
+        BACKUP_ENCRYPTION_KEY: 'a'.repeat(64),
+      }),
+    ).toThrow(/Production requires dedicated ADMISSION_ARCHIVE_/i);
+
+    // Explicit preprod override still resolves cleanly for preprod drill contexts
+    const preprodCfg = storage.loadConfig({
+      NODE_ENV: 'production',
+      BSF_ACTIVE_TARGET_ENVIRONMENT: 'preprod',
+      ADMISSION_ARCHIVE_S3_BUCKET: 'bsf-custom-preprod-archive',
+      BACKUP_S3_ENDPOINT: 'https://s3.example.test',
+      BACKUP_S3_REGION: 'us-east-1',
+      BACKUP_S3_ACCESS_KEY: 'k',
+      BACKUP_S3_SECRET_KEY: 's',
+      BACKUP_ENCRYPTION_KEY: 'a'.repeat(64),
+    });
+    expect(preprodCfg.environment).toBe('preprod');
   });
 
   it('enforces monotonic Resend email delivery state ordering and deduplicates replayed svix-id events', async () => {

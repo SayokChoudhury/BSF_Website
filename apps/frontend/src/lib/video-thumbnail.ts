@@ -1,4 +1,12 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { cacheLife, cacheTag } from "next/cache";
+
+const MAX_OEMBED_BYTES = 64 * 1024;
+const MAX_HTML_BYTES = 256 * 1024;
+const MAX_REDIRECT_HOPS = 3;
+
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
 
 const OEMBED_PROVIDERS: ReadonlyArray<{
   matches: (hostname: string) => boolean;
@@ -24,28 +32,151 @@ const OEMBED_PROVIDERS: ReadonlyArray<{
   },
 ];
 
-function isPrivateOrLocalHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
+function stripIpv6BracketsAndZone(hostname: string): string {
+  let clean = hostname.trim().toLowerCase();
+  if (clean.startsWith("[") && clean.endsWith("]")) {
+    clean = clean.slice(1, -1);
+  }
+  const zoneIdx = clean.indexOf("%");
+  if (zoneIdx !== -1) {
+    clean = clean.slice(0, zoneIdx);
+  }
+  return clean;
+}
+
+function isBlockedIpv4Parts(a: number, b: number, c: number, d: number): boolean {
   if (
-    lower === "localhost" ||
-    lower === "::1" ||
-    lower === "[::1]" ||
-    lower === "0.0.0.0" ||
-    lower.endsWith(".local")
+    [a, b, c, d].some(
+      (octet) => !Number.isInteger(octet) || octet < 0 || octet > 255,
+    )
+  ) {
+    return true;
+  }
+  return (
+    a === 0 ||
+    a === 10 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224
+  );
+}
+
+function expandIpv6ToHextets(addr: string): number[] | null {
+  let normalized = addr.toLowerCase();
+  const dottedTail = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(
+    normalized,
+  );
+  if (dottedTail) {
+    const octets = dottedTail.slice(1).map(Number);
+    if (octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) {
+      return null;
+    }
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = `${normalized.slice(0, dottedTail.index)}${hi}:${lo}`;
+  }
+
+  const parts = normalized.split("::");
+  if (parts.length > 2) return null;
+  const left = parts[0] ? parts[0].split(":").filter(Boolean) : [];
+  const right = parts[1] ? parts[1].split(":").filter(Boolean) : [];
+  const missing = 8 - (left.length + right.length);
+  if ((parts.length === 1 && missing !== 0) || missing < 0) return null;
+
+  const full = [
+    ...left,
+    ...Array.from({ length: parts.length === 2 ? missing : 0 }, () => "0"),
+    ...right,
+  ];
+  if (full.length !== 8) return null;
+
+  const hextets = full.map((h) => Number.parseInt(h, 16));
+  if (hextets.some((h) => !Number.isInteger(h) || h < 0 || h > 0xffff)) {
+    return null;
+  }
+  return hextets;
+}
+
+export function isBlockedIpAddress(rawIp: string): boolean {
+  const clean = stripIpv6BracketsAndZone(rawIp);
+  const family = isIP(clean);
+  if (family === 4) {
+    const parts = clean.split(".").map(Number);
+    return isBlockedIpv4Parts(parts[0], parts[1], parts[2], parts[3]);
+  }
+  if (family === 6) {
+    const hextets = expandIpv6ToHextets(clean);
+    if (!hextets) return true;
+
+    const allZeroPrefix5 = hextets.slice(0, 5).every((h) => h === 0);
+    // :: and ::1
+    if (allZeroPrefix5 && hextets[5] === 0 && hextets[6] === 0 && hextets[7] <= 1) {
+      return true;
+    }
+    // ::ffff:0:0/96 IPv4-mapped IPv6 (covers dotted & hex forms)
+    if (allZeroPrefix5 && hextets[5] === 0xffff) {
+      const a = (hextets[6] >> 8) & 0xff;
+      const b = hextets[6] & 0xff;
+      const c = (hextets[7] >> 8) & 0xff;
+      const d = hextets[7] & 0xff;
+      return isBlockedIpv4Parts(a, b, c, d);
+    }
+    // NAT64 well-known prefix 64:ff9b::/96
+    if (hextets[0] === 0x0064 && hextets[1] === 0xff9b) {
+      return true;
+    }
+    // fc00::/7 (unique local), fe80::/10 (link-local), ff00::/8 (multicast)
+    const first = hextets[0];
+    if (
+      (first >= 0xfc00 && first <= 0xfdff) ||
+      (first >= 0xfe80 && first <= 0xfebf) ||
+      first >= 0xff00
+    ) {
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const bare = stripIpv6BracketsAndZone(hostname);
+  if (!bare) return true;
+  if (
+    bare === "localhost" ||
+    bare.endsWith(".localhost") ||
+    bare.endsWith(".local") ||
+    bare.endsWith(".internal")
   ) {
     return true;
   }
 
-  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (!ipv4Match) return false;
-  const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
-  return (
-    a === 10 ||
-    a === 127 ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
-  );
+  const family = isIP(bare);
+  if (family !== 0) {
+    return isBlockedIpAddress(bare);
+  }
+
+  // Reject single-label internal hostnames (e.g. http://backend:4000)
+  if (!bare.includes(".")) {
+    return true;
+  }
+
+  // Reject non-canonical numeric IPv4 hostnames (hex, octal, integer, shorthand)
+  const labels = bare.split(".");
+  if (labels.every((label) => /^(?:0x[0-9a-f]+|\d+)$/i.test(label))) {
+    const isCanonicalQuad =
+      /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(bare);
+    if (!isCanonicalQuad) return true;
+    const [a, b, c, d] = labels.map(Number);
+    return isBlockedIpv4Parts(a, b, c, d);
+  }
+
+  return false;
 }
 
 export function isSafeExternalHttpUrl(rawUrl: string): URL | null {
@@ -61,6 +192,79 @@ export function isSafeExternalHttpUrl(rawUrl: string): URL | null {
   } catch {
     return null;
   }
+}
+
+async function isSafeResolvedExternalUrl(rawUrl: string): Promise<URL | null> {
+  const parsed = isSafeExternalHttpUrl(rawUrl);
+  if (!parsed) return null;
+
+  const bareHost = stripIpv6BracketsAndZone(parsed.hostname);
+  if (isIP(bareHost) !== 0) {
+    return isBlockedIpAddress(bareHost) ? null : parsed;
+  }
+
+  try {
+    const records = await lookup(bareHost, { all: true, verbatim: true });
+    if (!records || records.length === 0) {
+      return null;
+    }
+    for (const record of records) {
+      if (isBlockedIpAddress(record.address)) {
+        return null;
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function readResponseBytesWithCap(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength) {
+    const declared = Number.parseInt(contentLength, 10);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.byteLength <= maxBytes ? bytes : null;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => undefined);
+    return null;
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
 }
 
 export function extractYouTubeVideoId(url: URL): string | null {
@@ -144,11 +348,16 @@ async function tryResolveOEmbed(targetUrl: URL): Promise<string | null> {
 
   try {
     const res = await fetch(provider.endpoint(targetUrl.toString()), {
+      redirect: "error",
       signal: AbortSignal.timeout(2500),
       headers: { Accept: "application/json" },
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { thumbnail_url?: unknown };
+    const rawBytes = await readResponseBytesWithCap(res, MAX_OEMBED_BYTES);
+    if (!rawBytes) return null;
+    const data = JSON.parse(new TextDecoder("utf-8").decode(rawBytes)) as {
+      thumbnail_url?: unknown;
+    };
     if (typeof data.thumbnail_url === "string") {
       const safe = isSafeExternalHttpUrl(data.thumbnail_url);
       if (safe) return safe.toString();
@@ -170,7 +379,7 @@ export async function resolveExternalVideoThumbnail(
   cacheLife("hours");
   cacheTag("gallery", "video-thumbnails");
 
-  const parsed = isSafeExternalHttpUrl(rawVideoUrl);
+  const parsed = await isSafeResolvedExternalUrl(rawVideoUrl);
   if (!parsed) return null;
 
   const oembedThumb = await tryResolveOEmbed(parsed);
@@ -182,35 +391,58 @@ export async function resolveExternalVideoThumbnail(
   }
 
   try {
-    const res = await fetch(parsed.toString(), {
-      signal: AbortSignal.timeout(2500),
-      redirect: "follow",
-      headers: {
-        Accept: "text/html,application/xhtml+xml",
-        "User-Agent": "BolpurShantiFoundation-GalleryPreview/1.0",
-      },
-    });
-    if (!res.ok) return null;
+    let currentUrl = parsed;
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+      const res = await fetch(currentUrl.toString(), {
+        signal: AbortSignal.timeout(2500),
+        redirect: "manual",
+        headers: {
+          Accept: "text/html,application/xhtml+xml",
+          "User-Agent": "BolpurShantiFoundation-GalleryPreview/1.0",
+        },
+      });
 
-    const finalUrl = isSafeExternalHttpUrl(res.url || parsed.toString());
-    if (!finalUrl) return null;
-
-    if (finalUrl.toString() !== parsed.toString()) {
-      const redirectedOEmbed = await tryResolveOEmbed(finalUrl);
-      if (redirectedOEmbed) return redirectedOEmbed;
-      const redirectedYtId = extractYouTubeVideoId(finalUrl);
-      if (redirectedYtId) {
-        return `https://i.ytimg.com/vi/${redirectedYtId}/hqdefault.jpg`;
+      if (REDIRECT_STATUS_CODES.has(res.status)) {
+        const location = res.headers.get("location")?.trim();
+        await res.body?.cancel().catch(() => undefined);
+        if (!location || hop === MAX_REDIRECT_HOPS) {
+          return null;
+        }
+        const nextUrl = await isSafeResolvedExternalUrl(
+          new URL(location, currentUrl).toString(),
+        );
+        if (!nextUrl) {
+          return null;
+        }
+        const redirectedOEmbed = await tryResolveOEmbed(nextUrl);
+        if (redirectedOEmbed) return redirectedOEmbed;
+        const redirectedYtId = extractYouTubeVideoId(nextUrl);
+        if (redirectedYtId) {
+          return `https://i.ytimg.com/vi/${redirectedYtId}/hqdefault.jpg`;
+        }
+        currentUrl = nextUrl;
+        continue;
       }
-    }
 
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.includes("text/html") && !contentType.includes("xhtml")) {
-      return null;
-    }
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        return null;
+      }
 
-    const html = await res.text();
-    return extractMetaThumbnailFromHtml(html, finalUrl);
+      const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+      if (!contentType.includes("text/html") && !contentType.includes("xhtml")) {
+        await res.body?.cancel().catch(() => undefined);
+        return null;
+      }
+
+      const htmlBytes = await readResponseBytesWithCap(res, MAX_HTML_BYTES);
+      if (!htmlBytes) {
+        return null;
+      }
+      const html = new TextDecoder("utf-8").decode(htmlBytes);
+      return extractMetaThumbnailFromHtml(html, currentUrl);
+    }
+    return null;
   } catch {
     return null;
   }

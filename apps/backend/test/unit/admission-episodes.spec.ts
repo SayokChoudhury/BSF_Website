@@ -1260,6 +1260,7 @@ describe('Admission Episodes Utility & Service', () => {
         isHistorical: false,
         totalTreatmentDays: null,
         reasonForDischarge: null,
+        clinicalSnapshotJson: { fatherName: 'Current Father' },
         createdAt: new Date('2025-06-01T00:00:00.000Z'),
       },
     ];
@@ -1533,13 +1534,34 @@ describe('Admission Episodes Utility & Service', () => {
       $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
     } as unknown as PrismaService;
 
+    const validSidecarEnc = encryptArchiveSidecar(
+      {
+        archiveFormatVersion: 'v1',
+        encryptionKeyId: 'BSFARC01',
+        archivedAtIso: '2025-05-02T00:00:00.000Z',
+        patient: {
+          patientName: 'Locked Archived Patient',
+          patientId: 'BSF-PAT-2025-8888',
+          admissionDate: '2025-04-01',
+          dischargeDate: '2025-05-01',
+        },
+        episode: {
+          id: 'ep-2',
+          episodeSequence: 2,
+          admissionDate: '2025-04-01',
+          dischargeDate: '2025-05-01',
+          admissionStatus: 'Discharged',
+        },
+      },
+      encKey,
+    );
     const storage = {
       loadConfig: vi.fn().mockReturnValue({
         environment: 'preprod',
         bucket: 'bsf-archive-preprod',
         encryptionKey: encKey,
       }),
-      downloadArchiveObject: vi.fn().mockRejectedValue(new Error('skip sidecar')),
+      downloadArchiveObject: vi.fn().mockResolvedValue(validSidecarEnc.encryptedBuffer),
       uploadArchivePair: uploadMock,
       deleteArchivePair: vi.fn(),
     } as unknown as AdmissionArchiveStorageService;
@@ -1625,5 +1647,218 @@ describe('Admission Episodes Utility & Service', () => {
     ).rejects.toThrow('B2 503 outage');
     expect(txUpdateMock).not.toHaveBeenCalled();
     expect(indexUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it('promotes a newer latest episode onto patientAdmission and patientFinanceProfile for active patients while leaving earlier historical inserts untouched', async () => {
+    const store = createInMemoryEpisodeStore([
+      {
+        id: 'ep-1',
+        patientAccountId: 'acct-promote',
+        patientId: 'BSF-PAT-2026-0901',
+        patientName: 'Readmit Patient',
+        admissionDate: new Date('2026-01-10T00:00:00.000Z'),
+        dischargeDate: new Date('2026-02-10T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+        episodeSequence: 1,
+        isCurrentActive: false,
+        isHistorical: false,
+        source: 'LIVE_ADMISSION',
+        totalTreatmentDays: 32,
+        reasonForDischarge: 'Completed stay 1',
+        assignedCounsellor: 'Dr. One',
+        assignedRoomBedNo: 'Room 101',
+        admissionType: 'Voluntary',
+        mainAddiction: 'Alcohol',
+        reasonForAdmission: null,
+        counsellorFinalRemarks: null,
+        doctorFinalRemarks: null,
+        followUpAppointmentDate: null,
+        aftercarePlan: null,
+        familyHandoverDetails: null,
+        medicationRecords: null,
+        clinicalSnapshotJson: null,
+        createdAt: new Date('2026-01-10T00:00:00.000Z'),
+        updatedAt: new Date('2026-02-10T00:00:00.000Z'),
+      },
+    ]);
+
+    const admissionState = {
+      patientName: 'Readmit Patient',
+      currentEpisodeId: 'ep-1',
+      guardianEmail: 'guardian@bsf.local',
+    };
+    const patientAdmissionUpdate = vi.fn(
+      async ({ data }: { data: Record<string, unknown> }) => {
+        if (typeof data.currentEpisodeId === 'string') {
+          admissionState.currentEpisodeId = data.currentEpisodeId;
+        }
+        return data;
+      },
+    );
+    const patientFinanceProfileUpdate = vi.fn().mockResolvedValue({});
+    const episodeUpdateMany = vi.fn(
+      async ({
+        where,
+        data,
+      }: {
+        where: { patientAccountId?: string; id?: { not?: string } };
+        data: Record<string, unknown>;
+      }) => {
+        for (const row of store.rows) {
+          if (
+            (!where.patientAccountId ||
+              row.patientAccountId === where.patientAccountId) &&
+            (!where.id?.not || row.id !== where.id.not)
+          ) {
+            Object.assign(row, data);
+          }
+        }
+        return { count: 1 };
+      },
+    );
+
+    const tx = {
+      admissionEpisode: {
+        ...store.tx.admissionEpisode,
+        updateMany: episodeUpdateMany,
+      },
+      patientAdmission: {
+        update: patientAdmissionUpdate,
+      },
+      patientFinanceProfile: {
+        update: patientFinanceProfileUpdate,
+      },
+    };
+
+    const prisma = {
+      patientFinanceProfile: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'acct-promote',
+          patientId: 'BSF-PAT-2026-0901',
+          patientName: 'Readmit Patient',
+          admissions: [{ ...admissionState }],
+        }),
+      },
+      patientAdmission: {
+        findFirst: vi.fn(async () => ({ ...admissionState })),
+      },
+      admissionEpisode: {
+        ...store.tx.admissionEpisode,
+        count: vi.fn(async () => store.rows.length),
+      },
+      patientFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      $transaction: vi.fn(async (cb: (client: unknown) => Promise<unknown>) =>
+        cb(tx),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new AdmissionEpisodesService(
+      prisma,
+      { loadConfig: vi.fn() } as unknown as AdmissionArchiveStorageService,
+      { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditLogsService,
+      {
+        withLockOrThrow: vi.fn((_op, fn) =>
+          fn({ abortSignal: undefined, assertOwned: vi.fn(), setStage: vi.fn() }),
+        ),
+      } as never,
+      {} as never,
+      {} as never,
+    );
+
+    // 1. Add a newer active readmission episode (Ep #2) -> promoted as currentEpisodeId
+    const ep2 = await service.createPatientEpisode(
+      'BSF-PAT-2026-0901',
+      {
+        admissionDate: '2026-05-01',
+        admissionStatus: 'Admitted',
+      },
+      ACTOR,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+
+    expect(ep2.episodeSequence).toBe(2);
+    expect(ep2.isCurrentActive).toBe(true);
+    expect(ep2.isHistorical).toBe(false);
+    expect(store.rows.find((r) => r.id === 'ep-1')).toMatchObject({
+      isHistorical: true,
+      isCurrentActive: false,
+    });
+    expect(admissionState.currentEpisodeId).toBe(ep2.id);
+    expect(patientAdmissionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { patientName: 'Readmit Patient' },
+        data: expect.objectContaining({
+          currentEpisodeId: ep2.id,
+          admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+          dischargeDate: null,
+          admissionStatus: 'Admitted',
+          // POST-H5: Readmission promotion clears prior discharge/final clinical fields
+          reasonForDischarge: null,
+          counsellorFinalRemarks: null,
+          doctorFinalRemarks: null,
+          followUpAppointmentDate: null,
+          aftercarePlan: null,
+          familyHandoverDetails: null,
+          medicationRecords: null,
+          previousTreatmentPeriods: [
+            expect.objectContaining({
+              admissionDate: '2026-01-10',
+              dischargeDate: '2026-02-10',
+              reasonForDischarge: 'Completed stay 1',
+            }),
+          ],
+        }),
+      }),
+    );
+    expect(patientFinanceProfileUpdate).toHaveBeenCalledWith({
+      where: { id: 'acct-promote' },
+      data: {
+        admissionDate: new Date('2026-05-01T00:00:00.000Z'),
+        dischargeDate: null,
+        admissionStatus: 'Admitted',
+      },
+    });
+    // Must not reset guardianEmail verification when guardianEmail was not in snapshotPatch
+    const promoteData = patientAdmissionUpdate.mock.calls[0][0].data;
+    expect(promoteData).not.toHaveProperty('guardianEmailVerified');
+
+    // 2. Add an earlier historical episode -> stays historical and does NOT replace currentEpisodeId
+    patientAdmissionUpdate.mockClear();
+    patientFinanceProfileUpdate.mockClear();
+    const epEarlier = await service.createPatientEpisode(
+      'BSF-PAT-2026-0901',
+      {
+        admissionDate: '2025-06-01',
+        dischargeDate: '2025-06-20',
+        admissionStatus: 'Discharged',
+      },
+      ACTOR,
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+
+    expect(epEarlier.episodeSequence).toBe(1);
+    expect(epEarlier.isCurrentActive).toBe(false);
+    expect(epEarlier.isHistorical).toBe(true);
+    expect(admissionState.currentEpisodeId).toBe(ep2.id);
+    expect(patientFinanceProfileUpdate).not.toHaveBeenCalled();
+    expect(patientAdmissionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { patientName: 'Readmit Patient' },
+        data: {
+          previousTreatmentPeriods: [
+            expect.objectContaining({
+              admissionDate: '2025-06-01',
+              dischargeDate: '2025-06-20',
+            }),
+            expect.objectContaining({
+              admissionDate: '2026-01-10',
+              dischargeDate: '2026-02-10',
+            }),
+          ],
+        },
+      }),
+    );
   });
 });

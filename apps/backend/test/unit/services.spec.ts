@@ -1,9 +1,14 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ContentStatus } from '../../src/generated/prisma/client.js';
 import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
 import type { RevalidationService } from '../../src/infrastructure/revalidation/revalidation.service.js';
 import type { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../../src/modules/auth/auth.schemas.js';
+import { signPreviewToken } from '../../src/modules/pages/preview-token.util.js';
 import { createServiceSchema } from '../../src/modules/services/services.schemas.js';
 import { ServicesService } from '../../src/modules/services/services.service.js';
 
@@ -192,5 +197,45 @@ describe('ServicesModule Validation & ServicesService', () => {
       }),
     );
     expect(revalidateTags).toHaveBeenCalledWith(['services', 'home']);
+  });
+
+  it('returns DRAFT service for valid preview token and rejects expired or mismatched tokens (HIGH-C5)', async () => {
+    const previewSecret = 'unit-test-preview-secret-min-32-characters!!';
+    vi.stubEnv('PREVIEW_SECRET', previewSecret);
+    try {
+      const findFirst = vi.fn().mockResolvedValue(
+        makeDbService({ slug: 'draft-service', status: ContentStatus.DRAFT }),
+      );
+      const service = new ServicesService(
+        { service: { findFirst } } as unknown as PrismaService,
+        { record: vi.fn() } as unknown as AuditLogsService,
+        { revalidateTags: vi.fn() } as unknown as RevalidationService,
+      );
+
+      const { token } = signPreviewToken('service', 'draft-service', previewSecret);
+      const preview = await service.getDraftPreviewServiceBySlug(
+        'draft-service',
+        token,
+      );
+      expect(preview.status).toBe(ContentStatus.DRAFT);
+      expect(preview.slug).toBe('draft-service');
+      expect(findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { slug: 'draft-service', deletedAt: null },
+        }),
+      );
+
+      const expired = signPreviewToken(
+        'service',
+        'draft-service',
+        previewSecret,
+        Date.now() - 10 * 60_000,
+      ).token;
+      await expect(
+        service.getDraftPreviewServiceBySlug('draft-service', expired),
+      ).rejects.toThrow(UnauthorizedException);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

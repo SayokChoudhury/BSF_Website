@@ -4,14 +4,31 @@ import { CheckCircle2, MailWarning, ShieldAlert } from 'lucide-react';
 import { FinanceSubNav } from '@/components/finance/FinanceSubNav';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ApiClientError, fetchAdminAdmissions } from '@/lib/api-client';
-import type { PatientAdmissionListItemView } from '@/types/step42b';
+import { useAuth } from '@/context/auth-context';
+import {
+  ApiClientError,
+  fetchGuardianEmailReadiness,
+  type GuardianEmailReadinessResponse,
+} from '@/lib/api-client';
 
 export function StatementSettingsPage() {
-  const [patients, setPatients] = React.useState<PatientAdmissionListItemView[]>(
-    [],
-  );
+  const { hasPermission } = useAuth();
+  const canReadAdmissions = hasPermission('admission:read');
+  const [patients, setPatients] = React.useState<
+    GuardianEmailReadinessResponse['items']
+  >([]);
+  const [summary, setSummary] = React.useState<
+    GuardianEmailReadinessResponse['summary']
+  >({
+    totalPatients: 0,
+    verifiedCount: 0,
+    unverifiedWithEmailCount: 0,
+    excludedCount: 0,
+  });
+  const [page, setPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(1);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -20,8 +37,10 @@ export function StatementSettingsPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetchAdminAdmissions({ page: 1, limit: 50 });
-        setPatients(res.data.items);
+        const res = await fetchGuardianEmailReadiness({ page, limit: 50 });
+        setPatients(res.items);
+        setSummary(res.summary);
+        setTotalPages(res.meta.totalPages);
       } catch (err) {
         setError(
           err instanceof ApiClientError
@@ -32,15 +51,9 @@ export function StatementSettingsPage() {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [page]);
 
-  const verifiedCount = patients.filter(
-    (p) => p.guardianEmailVerified && !p.statementEmailExcluded,
-  ).length;
-  const unverifiedWithEmailCount = patients.filter(
-    (p) => Boolean(p.guardianEmail) && !p.guardianEmailVerified,
-  ).length;
-  const excludedCount = patients.filter((p) => p.statementEmailExcluded).length;
+  const { verifiedCount, unverifiedWithEmailCount, excludedCount } = summary;
 
   return (
     <div className="space-y-5">
@@ -185,12 +198,16 @@ export function StatementSettingsPage() {
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-right">
-                        <Link
-                          to={`/admissions/${encodeURIComponent(p.patientName)}`}
-                          className="font-semibold text-[#1E5F5B] hover:underline"
-                        >
-                          Open Dossier
-                        </Link>
+                        {canReadAdmissions ? (
+                          <Link
+                            to={`/admissions/${encodeURIComponent(p.patientName)}`}
+                            className="font-semibold text-[#1E5F5B] hover:underline"
+                          >
+                            Open Dossier
+                          </Link>
+                        ) : (
+                          <span className="text-[#7A8C89]">—</span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -198,6 +215,33 @@ export function StatementSettingsPage() {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-between border-t border-[#F1F5F4] px-4 py-3 text-xs">
+              <span>
+                Page {page} of {totalPages} ({summary.totalPatients} patients)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={loading || page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={loading || page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </div>

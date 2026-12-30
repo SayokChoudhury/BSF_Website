@@ -10,6 +10,7 @@ import {
   EmailDeliveryStatus,
   JobQueueStatus,
   Prisma,
+  StatementArtifactStatus,
   StatementBatchType,
   TriggerSource,
 } from '../../generated/prisma/client.js';
@@ -25,6 +26,7 @@ import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
 import type {
   CreateEmailCampaignInput,
+  GuardianEmailReadinessQuery,
   ListEmailCampaignsQuery,
   ListEmailDeliveryLogsQuery,
   ResendEmailDeliveryInput,
@@ -498,7 +500,17 @@ export class FinanceEmailService {
         where,
         include: {
           statement: {
-            select: { statementNumber: true, billingYearMonth: true },
+            select: {
+              statementNumber: true,
+              billingYearMonth: true,
+              latestReadyVersionId: true,
+            },
+          },
+          statementVersion: {
+            select: {
+              versionNumber: true,
+              artifactStatus: true,
+            },
           },
         },
         orderBy: [{ createdAt: 'desc' }, { resendSequence: 'desc' }],
@@ -509,12 +521,20 @@ export class FinanceEmailService {
     ]);
 
     return {
-      items: items.map((d) => ({
-        id: d.id,
-        campaignId: d.campaignId,
-        statementId: d.statementId,
-        statementVersionId: d.statementVersionId,
-        statementNumber: d.statement.statementNumber,
+      items: items.map((d) => {
+        const latestReadyVersionId = d.statement.latestReadyVersionId ?? null;
+        return {
+          id: d.id,
+          campaignId: d.campaignId,
+          statementId: d.statementId,
+          statementVersionId: d.statementVersionId,
+          versionNumber: d.statementVersion?.versionNumber ?? null,
+          artifactStatus: d.statementVersion?.artifactStatus ?? null,
+          latestReadyVersionId,
+          isSuperseded: Boolean(
+            latestReadyVersionId && latestReadyVersionId !== d.statementVersionId,
+          ),
+          statementNumber: d.statement.statementNumber,
         billingYearMonth: d.statement.billingYearMonth,
         patientName: d.patientName,
         recipientNameSnapshot: d.recipientNameSnapshot,
@@ -533,7 +553,8 @@ export class FinanceEmailService {
         deliveredAt: d.deliveredAt?.toISOString() ?? null,
         failureReason: d.failureReason,
         createdAt: d.createdAt.toISOString(),
-      })),
+        };
+      }),
       meta: {
         page: query.page,
         limit: query.limit,
@@ -558,13 +579,49 @@ export class FinanceEmailService {
     }
 
     const now = new Date();
+    let skippedSupersededCount = 0;
     const updated = await this.prisma.$transaction(async (tx) => {
+      let retryWhere: Prisma.EmailDeliveryJobWhereInput = {
+        campaignId,
+        deliveryStatus: EmailDeliveryStatus.FAILED,
+        patient: { statementEmailExcluded: false },
+      };
+
+      if (typeof tx.emailDeliveryJob?.findMany === 'function') {
+        const failedJobs = await tx.emailDeliveryJob.findMany({
+          where: retryWhere,
+          select: {
+            id: true,
+            statementVersionId: true,
+            statement: { select: { latestReadyVersionId: true } },
+            statementVersion: { select: { artifactStatus: true } },
+          },
+        });
+        const retryableIds: string[] = [];
+        for (const job of failedJobs) {
+          const latestId = job.statement?.latestReadyVersionId ?? null;
+          const isReady =
+            !job.statementVersion ||
+            job.statementVersion.artifactStatus ===
+              StatementArtifactStatus.READY;
+          const isCurrent = !latestId || latestId === job.statementVersionId;
+          if (isReady && isCurrent) {
+            retryableIds.push(job.id);
+          } else {
+            skippedSupersededCount += 1;
+          }
+        }
+        if (retryableIds.length === 0) {
+          return 0;
+        }
+        retryWhere = {
+          ...retryWhere,
+          id: { in: retryableIds },
+        };
+      }
+
       const retried = await tx.emailDeliveryJob.updateMany({
-        where: {
-          campaignId,
-          deliveryStatus: EmailDeliveryStatus.FAILED,
-          patient: { statementEmailExcluded: false },
-        },
+        where: retryWhere,
         data: {
           queueStatus: JobQueueStatus.PENDING,
           deliveryStatus: EmailDeliveryStatus.PENDING,
@@ -588,7 +645,9 @@ export class FinanceEmailService {
     });
 
     const dispatch =
-      updated > 0 ? await this.dispatch.dispatchEmailWorker() : null;
+      updated > 0
+        ? await this.dispatch.dispatchEmailWorker({ skipCampaignEnsure: true })
+        : null;
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -596,12 +655,16 @@ export class FinanceEmailService {
       action: 'FINANCE_EMAIL_FAILED_RETRIED',
       resourceType: 'EMAIL_CAMPAIGN',
       resourceId: campaignId,
-      metadata: { retriedCount: updated, dispatched: dispatch?.dispatched ?? false },
+      metadata: {
+        retriedCount: updated,
+        skippedSupersededCount,
+        dispatched: dispatch?.dispatched ?? false,
+      },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
     });
 
-    return { campaignId, retriedCount: updated, dispatch };
+    return { campaignId, retriedCount: updated, skippedSupersededCount, dispatch };
   }
 
   async sendCampaign(
@@ -691,7 +754,9 @@ export class FinanceEmailService {
     }
 
     const dispatch =
-      pendingCount > 0 ? await this.dispatch.dispatchEmailWorker() : null;
+      pendingCount > 0
+        ? await this.dispatch.dispatchEmailWorker({ skipCampaignEnsure: true })
+        : null;
 
     await this.auditLogs.record({
       actorId: actor.id,
@@ -734,6 +799,20 @@ export class FinanceEmailService {
             statementEmailExcluded: true,
           },
         },
+        statement: {
+          select: {
+            id: true,
+            statementNumber: true,
+            latestReadyVersionId: true,
+          },
+        },
+        statementVersion: {
+          select: {
+            id: true,
+            versionNumber: true,
+            artifactStatus: true,
+          },
+        },
       },
     });
     if (!original) {
@@ -763,9 +842,94 @@ export class FinanceEmailService {
       );
     }
 
+    // Never queue a PURGED or superseded statement version (POST-H3). Automatically
+    // retarget to statement.latestReadyVersionId if it is READY; otherwise fail closed.
+    let targetVersionId = original.statementVersionId;
+    let targetVersionNumber: number | null =
+      original.statementVersion?.versionNumber ?? null;
+    let upgradedToLatestVersion = false;
+    let resendReasonText = input.reason.trim();
+
+    if (original.statementVersion) {
+      const latestReadyId = original.statement?.latestReadyVersionId ?? null;
+      const isOriginalReady =
+        original.statementVersion.artifactStatus ===
+        StatementArtifactStatus.READY;
+      const isOriginalCurrent =
+        !latestReadyId || latestReadyId === original.statementVersionId;
+
+      if (!isOriginalReady || !isOriginalCurrent) {
+        const latestVersion =
+          latestReadyId &&
+          typeof this.prisma.patientStatementVersion?.findUnique === 'function'
+            ? await this.prisma.patientStatementVersion.findUnique({
+                where: { id: latestReadyId },
+                select: {
+                  id: true,
+                  versionNumber: true,
+                  artifactStatus: true,
+                },
+              })
+            : null;
+
+        if (
+          !latestVersion ||
+          latestVersion.artifactStatus !== StatementArtifactStatus.READY
+        ) {
+          throw new ConflictException(
+            'Cannot resend because this statement has no READY PDF artifact available. Please regenerate the statement first.',
+          );
+        }
+
+        targetVersionId = latestVersion.id;
+        targetVersionNumber = latestVersion.versionNumber;
+        upgradedToLatestVersion = targetVersionId !== original.statementVersionId;
+        if (upgradedToLatestVersion) {
+          const suffix = ` [Upgraded to ready v${String(latestVersion.versionNumber)} from v${String(original.statementVersion.versionNumber)}]`;
+          const maxBase = Math.max(0, 300 - suffix.length);
+          resendReasonText = `${resendReasonText.slice(0, maxBase)}${suffix}`;
+
+          const existingInFlight =
+            typeof this.prisma.emailDeliveryJob?.findFirst === 'function'
+              ? await this.prisma.emailDeliveryJob.findFirst({
+                  where: {
+                    statementVersionId: targetVersionId,
+                    recipientEmailSnapshot: email,
+                    OR: [
+                      {
+                        queueStatus: {
+                          in: [
+                            JobQueueStatus.PENDING,
+                            JobQueueStatus.PROCESSING,
+                            JobQueueStatus.RETRY,
+                          ],
+                        },
+                      },
+                      {
+                        deliveryStatus: {
+                          in: [
+                            EmailDeliveryStatus.PENDING,
+                            EmailDeliveryStatus.PROCESSING,
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                  select: { id: true },
+                })
+              : null;
+          if (existingInFlight) {
+            throw new ConflictException(
+              `A delivery for the latest ready version (v${String(latestVersion.versionNumber)}) is already queued or processing for this guardian.`,
+            );
+          }
+        }
+      }
+    }
+
     const latestSeqRow = await this.prisma.emailDeliveryJob.findFirst({
       where: {
-        statementVersionId: original.statementVersionId,
+        statementVersionId: targetVersionId,
         recipientEmailSnapshot: email,
       },
       orderBy: { resendSequence: 'desc' },
@@ -780,16 +944,16 @@ export class FinanceEmailService {
         data: {
           campaignId: original.campaignId,
           statementId: original.statementId,
-          statementVersionId: original.statementVersionId,
+          statementVersionId: targetVersionId,
           patientName: original.patientName,
           recipientNameSnapshot,
           recipientEmailSnapshot: email,
           guardianVerifiedAtSnapshot:
             original.patient.guardianEmailVerifiedAt ?? new Date(),
-          idempotencyKey: `DELIVERY:${original.campaignId}:${original.statementVersionId}:${email}:resend${String(nextSequence)}`,
+          idempotencyKey: `DELIVERY:${original.campaignId}:${targetVersionId}:${email}:resend${String(nextSequence)}`,
           isResend: true,
           resendSequence: nextSequence,
-          resendReason: input.reason.trim(),
+          resendReason: resendReasonText.slice(0, 300),
           resendAuthorizedById: actor.id,
           queueStatus: JobQueueStatus.PENDING,
           deliveryStatus: EmailDeliveryStatus.PENDING,
@@ -834,6 +998,10 @@ export class FinanceEmailService {
       return created;
     });
 
+    const dispatch = await this.dispatch.dispatchEmailWorker({
+      skipCampaignEnsure: true,
+    });
+
     await this.auditLogs.record({
       actorId: actor.id,
       actorEmail: actor.email,
@@ -842,10 +1010,13 @@ export class FinanceEmailService {
       resourceId: newJob.id,
       metadata: {
         originalDeliveryJobId: original.id,
+        originalStatementVersionId: original.statementVersionId,
         campaignId: newJob.campaignId,
         statementVersionId: newJob.statementVersionId,
+        upgradedToLatestVersion,
         patientId: original.patient.patientId,
         resendSequence: nextSequence,
+        dispatched: dispatch.dispatched,
       },
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
@@ -854,9 +1025,71 @@ export class FinanceEmailService {
     return {
       deliveryJobId: newJob.id,
       campaignId: newJob.campaignId,
+      statementVersionId: newJob.statementVersionId,
+      versionNumber: targetVersionNumber,
+      upgradedToLatestVersion,
       resendSequence: newJob.resendSequence,
       queueStatus: newJob.queueStatus,
       deliveryStatus: newJob.deliveryStatus,
+      dispatch,
+    };
+  }
+
+  async getGuardianEmailReadiness(query: GuardianEmailReadinessQuery) {
+    const skip = (query.page - 1) * query.limit;
+    const [
+      items,
+      totalPatients,
+      verifiedCount,
+      unverifiedWithEmailCount,
+      excludedCount,
+    ] = await Promise.all([
+      this.prisma.patientAdmission.findMany({
+        orderBy: { patientName: 'asc' },
+        skip,
+        take: query.limit,
+        select: {
+          patientName: true,
+          patientId: true,
+          admissionStatus: true,
+          guardianEmail: true,
+          guardianEmailVerified: true,
+          statementEmailExcluded: true,
+        },
+      }),
+      this.prisma.patientAdmission.count(),
+      this.prisma.patientAdmission.count({
+        where: {
+          guardianEmailVerified: true,
+          statementEmailExcluded: false,
+        },
+      }),
+      this.prisma.patientAdmission.count({
+        where: {
+          guardianEmail: { not: null },
+          NOT: { guardianEmail: '' },
+          guardianEmailVerified: false,
+        },
+      }),
+      this.prisma.patientAdmission.count({
+        where: { statementEmailExcluded: true },
+      }),
+    ]);
+
+    return {
+      items,
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total: totalPatients,
+        totalPages: Math.max(1, Math.ceil(totalPatients / query.limit)),
+      },
+      summary: {
+        totalPatients,
+        verifiedCount,
+        unverifiedWithEmailCount,
+        excludedCount,
+      },
     };
   }
 
@@ -894,6 +1127,23 @@ export class FinanceEmailService {
     if (hasInFlightDelivery) {
       throw new BadRequestException(
         'Cannot remove this email campaign while a delivery job is actively processing.',
+      );
+    }
+
+    const hasNonRemovableStatus =
+      campaign.status === EmailCampaignStatus.COMPLETED ||
+      campaign.status === EmailCampaignStatus.PARTIAL_FAILURE ||
+      campaign.status === EmailCampaignStatus.PROCESSING;
+    const hasSentOrTerminalDeliveries = campaign.deliveries.some(
+      (d) =>
+        d.deliveryStatus === EmailDeliveryStatus.ACCEPTED ||
+        d.deliveryStatus === EmailDeliveryStatus.SENT ||
+        d.deliveryStatus === EmailDeliveryStatus.DELIVERED ||
+        d.deliveryStatus === EmailDeliveryStatus.BOUNCED,
+    );
+    if (hasNonRemovableStatus || hasSentOrTerminalDeliveries) {
+      throw new ConflictException(
+        'Completed, partially completed, processing, or already-sent email campaigns cannot be removed because their delivery audit history must be preserved.',
       );
     }
 

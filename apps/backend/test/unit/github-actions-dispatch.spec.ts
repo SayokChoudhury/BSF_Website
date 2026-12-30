@@ -103,9 +103,23 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
     );
 
     fetchMock.mockRejectedValueOnce(new Error('Network timeout'));
-    const failedRes = await service.dispatchEmailWorker();
+    const failedRes = await service.dispatchEmailWorker({
+      skipCampaignEnsure: true,
+    });
     expect(failedRes.configured).toBe(true);
     expect(failedRes.dispatched).toBe(false);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://api.github.com/repos/bsf-org/BSF_Website/actions/workflows/financial-email-worker.yml/dispatches',
+      expect.objectContaining({
+        body: JSON.stringify({
+          ref: 'master',
+          inputs: {
+            target_environment: 'preprod',
+            skip_campaign_ensure: 'true',
+          },
+        }),
+      }),
+    );
   });
 
   it('ships all 4 hardened financial GitHub Actions workflows cleanly off-VPS', () => {
@@ -148,8 +162,10 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
       'utf8',
     );
     expect(emailSched).toContain('cron: "7 7 1 * *"');
+    expect(emailSched).toContain('cron: "15 0 * * *"');
     expect(emailSched).toContain('worker:email-reconcile');
     expect(emailSched).toContain('.filter((l) => l.startsWith("{"))');
+    expect(emailSched).toContain('skip_campaign_ensure="$skip_ensure"');
 
     const emailWorker = readFileSync(
       resolve(workflowsDir, 'financial-email-worker.yml'),
@@ -157,5 +173,7 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
     );
     expect(emailWorker).toContain('BSF_RESEND_API_KEY');
     expect(emailWorker).toContain('worker:emails');
+    expect(emailWorker).toContain('skip_campaign_ensure:');
+    expect(emailWorker).toContain('--skip-campaign-ensure');
   });
 });

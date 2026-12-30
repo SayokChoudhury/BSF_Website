@@ -36,8 +36,15 @@ BEGIN
     RAISE EXCEPTION
       'Refusing to clear _prisma_migrations: run `npx --no-install prisma migrate deploy` first so all squashed schema objects exist.';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM "_prisma_migrations"
+    WHERE "migration_name" > '20261230000000_init_squashed_schema'
+  ) THEN
+    RAISE EXCEPTION
+      'Refusing to clear _prisma_migrations: post-squash migrations are already recorded. Do NOT run preprod-squash-sync.sql.';
+  END IF;
 END $$;
 
 -- Clear legacy pre-squash migration rows ONLY after safety verification passes.
 DELETE FROM "_prisma_migrations"
-WHERE "migration_name" <> '20261230000000_init_squashed_schema';
+WHERE "migration_name" < '20261230000000_init_squashed_schema';

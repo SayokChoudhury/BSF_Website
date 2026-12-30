@@ -11,11 +11,13 @@ import {
   mapActiveMediaRef,
 } from '../../common/utils/media-ref.util.js';
 import { ContentStatus, type Prisma } from '../../generated/prisma/client.js';
+import { getBackendEnv } from '../../config/env.schema.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RevalidationService } from '../../infrastructure/revalidation/revalidation.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
+import { verifyPreviewToken } from '../pages/preview-token.util.js';
 import type {
   BlogArticleView,
   CreateBlogArticleInput,
@@ -119,6 +121,29 @@ export class BlogService {
       where: {
         slug: slug.trim().toLowerCase(),
         status: ContentStatus.PUBLISHED,
+        deletedAt: null,
+      },
+      include: BLOG_INCLUDE,
+    });
+
+    if (!article) {
+      throw new NotFoundException('Blog article not found.');
+    }
+
+    return mapBlogArticle(article);
+  }
+
+  async getDraftPreviewArticleBySlug(
+    slug: string,
+    token: string | undefined,
+  ): Promise<BlogArticleView> {
+    const normalizedSlug = slug.trim().toLowerCase();
+    const secret = getBackendEnv().PREVIEW_SECRET;
+    verifyPreviewToken(token, 'blog', normalizedSlug, secret);
+
+    const article = await this.prisma.blogArticle.findFirst({
+      where: {
+        slug: normalizedSlug,
         deletedAt: null,
       },
       include: BLOG_INCLUDE,

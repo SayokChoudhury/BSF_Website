@@ -33,6 +33,7 @@ export class GithubActionsDispatchService {
 
   async dispatchEmailWorker(options?: {
     maxJobs?: number;
+    skipCampaignEnsure?: boolean;
   }): Promise<GithubWorkflowDispatchResult> {
     const env = getBackendEnv();
     return this.dispatchWorkflow(env.GITHUB_EMAIL_WORKFLOW_FILE, options);
@@ -40,7 +41,7 @@ export class GithubActionsDispatchService {
 
   async dispatchWorkflow(
     workflowFile: string,
-    options?: { maxJobs?: number },
+    options?: { maxJobs?: number; skipCampaignEnsure?: boolean },
   ): Promise<GithubWorkflowDispatchResult> {
     const env = getBackendEnv();
     const targetEnvironment = env.GITHUB_TARGET_ENVIRONMENT;
@@ -89,6 +90,9 @@ export class GithubActionsDispatchService {
             target_environment: targetEnvironment,
             ...(options?.maxJobs
               ? { max_jobs: String(options.maxJobs) }
+              : {}),
+            ...(options?.skipCampaignEnsure === true
+              ? { skip_campaign_ensure: 'true' }
               : {}),
           },
         }),

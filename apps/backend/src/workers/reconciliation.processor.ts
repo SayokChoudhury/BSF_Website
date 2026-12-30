@@ -122,8 +122,12 @@ export class ReconciliationProcessor {
     let invoiceJobsFailed = 0;
     for (const job of expiredInvoiceJobs) {
       if (job.attemptCount >= job.maxAttempts) {
-        await this.prisma.invoiceJob.update({
-          where: { id: job.id },
+        const res = await this.prisma.invoiceJob.updateMany({
+          where: {
+            id: job.id,
+            status: JobQueueStatus.PROCESSING,
+            lockExpiresAt: { lt: now },
+          },
           data: {
             status: JobQueueStatus.FAILED,
             lockedAt: null,
@@ -131,10 +135,16 @@ export class ReconciliationProcessor {
             lastError: 'Exceeded max attempts after processing lock expired.',
           },
         });
-        invoiceJobsFailed += 1;
+        if (res.count === 1) {
+          invoiceJobsFailed += 1;
+        }
       } else {
-        await this.prisma.invoiceJob.update({
-          where: { id: job.id },
+        const res = await this.prisma.invoiceJob.updateMany({
+          where: {
+            id: job.id,
+            status: JobQueueStatus.PROCESSING,
+            lockExpiresAt: { lt: now },
+          },
           data: {
             status: JobQueueStatus.RETRY,
             nextRunAt: now,
@@ -143,7 +153,9 @@ export class ReconciliationProcessor {
             lastError: 'Recovered expired processing lock for retry.',
           },
         });
-        invoiceJobsRequeued += 1;
+        if (res.count === 1) {
+          invoiceJobsRequeued += 1;
+        }
       }
     }
 
@@ -159,28 +171,42 @@ export class ReconciliationProcessor {
     let emailJobsFailed = 0;
     for (const job of expiredEmailJobs) {
       if (job.attemptCount >= job.maxAttempts) {
-        await this.prisma.emailDeliveryJob.update({
-          where: { id: job.id },
+        const res = await this.prisma.emailDeliveryJob.updateMany({
+          where: {
+            id: job.id,
+            queueStatus: JobQueueStatus.PROCESSING,
+            lockExpiresAt: { lt: now },
+          },
           data: {
             queueStatus: JobQueueStatus.FAILED,
+            deliveryStatus: EmailDeliveryStatus.FAILED,
             lockedAt: null,
             lockExpiresAt: null,
             failureReason:
               'Exceeded max attempts after email lock expiration.',
           },
         });
-        emailJobsFailed += 1;
+        if (res.count === 1) {
+          emailJobsFailed += 1;
+        }
       } else {
-        await this.prisma.emailDeliveryJob.update({
-          where: { id: job.id },
+        const res = await this.prisma.emailDeliveryJob.updateMany({
+          where: {
+            id: job.id,
+            queueStatus: JobQueueStatus.PROCESSING,
+            lockExpiresAt: { lt: now },
+          },
           data: {
             queueStatus: JobQueueStatus.RETRY,
+            deliveryStatus: EmailDeliveryStatus.PENDING,
             nextRunAt: now,
             lockedAt: null,
             lockExpiresAt: null,
           },
         });
-        emailJobsRequeued += 1;
+        if (res.count === 1) {
+          emailJobsRequeued += 1;
+        }
       }
     }
 

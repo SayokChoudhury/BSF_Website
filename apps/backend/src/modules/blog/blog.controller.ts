@@ -69,6 +69,22 @@ export class PublicBlogController {
     return this.blogService.listPublicArticles(query);
   }
 
+  @Get(':slug/preview')
+  @ApiOperation({
+    summary:
+      'Fetch unpublished/draft blog article content using a signed 5-minute preview token',
+  })
+  @ApiQuery({ name: 'token', required: true })
+  @ApiResponse({ status: 200, description: 'Draft blog article preview payload' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired preview token' })
+  @ApiResponse({ status: 404, description: 'Blog article not found' })
+  async previewArticle(
+    @Param('slug', new ZodValidationPipe(blogSlugSchema)) slug: string,
+    @Query('token') token: string | undefined,
+  ): Promise<BlogArticleView> {
+    return this.blogService.getDraftPreviewArticleBySlug(slug, token);
+  }
+
   @Get(':slug')
   @ApiOperation({ summary: 'Get a published awareness article by slug' })
   @ApiResponse({ status: 200, description: 'Published blog article' })

@@ -183,6 +183,7 @@ export function buildInvoiceStatementObjectKey(
 ): string {
   const { year, month } = resolveIstYearMonthParts(input);
   const envSegment = input.environment.replace(/[^a-zA-Z0-9_-]/g, '') || 'preprod';
+  const versionNum = Math.max(1, Math.trunc(input.versionNumber));
 
   if (input.patientName && input.patientId) {
     const safeName = sanitizeKeySegment(input.patientName, 'Patient', 60);
@@ -193,7 +194,7 @@ export function buildInvoiceStatementObjectKey(
         : '';
     let leaf: string;
     if (input.isFinalSettlement) {
-      leaf = 'discharge-settlement.pdf';
+      leaf = `discharge-settlement_v${String(versionNum)}.pdf`;
     } else if (
       (input.periodType === 'CUSTOM' || input.periodType === 'OVERALL') &&
       input.periodStart &&
@@ -214,15 +215,15 @@ export function buildInvoiceStatementObjectKey(
         .toISOString()
         .slice(0, 10);
       const rangePrefix = input.periodType === 'OVERALL' ? 'overall' : 'custom';
-      leaf = `${rangePrefix}-${startIso}_${endIso}.pdf`;
+      leaf = `${rangePrefix}-${startIso}_${endIso}_v${String(versionNum)}.pdf`;
     } else {
-      leaf = 'monthly-statement.pdf';
+      leaf = `monthly-statement_v${String(versionNum)}.pdf`;
     }
     return `invoices/${envSegment}/${year}/${month}/${safeName}_${safeId}${epSegment}/${leaf}`;
   }
 
   const stmtSegment = input.statementId.replace(/[^a-zA-Z0-9_-]/g, '');
-  return `invoices/${envSegment}/${year}/${month}/${stmtSegment}/version-${String(input.versionNumber)}.pdf`;
+  return `invoices/${envSegment}/${year}/${month}/${stmtSegment}/version-${String(versionNum)}.pdf`;
 }
 
 export interface ListedS3Object {

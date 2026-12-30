@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildInvoiceStatementObjectKey,
@@ -60,10 +60,10 @@ describe('Multi-Episode Invoice & Regression Safety Fixes', () => {
       isFinalSettlement: true,
     });
 
-    expect(monthlyKey).toContain('/ep2/monthly-statement.pdf');
-    expect(customKey).toContain('/ep2/custom-2026-12-01_2026-12-15.pdf');
-    expect(overallKey).toContain('/ep2/overall-2026-12-01_2026-12-15.pdf');
-    expect(dischargeKey).toContain('/ep2/discharge-settlement.pdf');
+    expect(monthlyKey).toContain('/ep2/monthly-statement_v1.pdf');
+    expect(customKey).toContain('/ep2/custom-2026-12-01_2026-12-15_v1.pdf');
+    expect(overallKey).toContain('/ep2/overall-2026-12-01_2026-12-15_v1.pdf');
+    expect(dischargeKey).toContain('/ep2/discharge-settlement_v1.pdf');
     expect(new Set([monthlyKey, customKey, overallKey, dischargeKey]).size).toBe(4);
 
     expect(
@@ -384,7 +384,7 @@ describe('Multi-Episode Invoice & Regression Safety Fixes', () => {
     expect(res.statementId).toBe('stmt-ep2');
   });
 
-  it('Q4: triggerDischargeSettlement blocks Discharged when a prior episode still has pending dues', async () => {
+  it('Q4: triggerDischargeSettlement blocks non-Discharged patients until marked Discharged in active admissions (HIGH-F3)', async () => {
     const prisma = {
       patientAdmission: {
         findUnique: vi.fn().mockResolvedValue({
@@ -891,5 +891,59 @@ describe('Multi-Episode Invoice & Regression Safety Fixes', () => {
     expect(savedSnapshot?.totals.closingBalancePaise).toBe('-200000');
     expect(savedSnapshot?.expenseEntries).toHaveLength(0);
     expect(savedSnapshot?.receivedEntries.map((r) => r.id)).toEqual(['tx-cur-pay']);
+  });
+
+  it('POST-H12: deleteStatement aborts inside transaction without deleting rows or PDFs when a worker claims PROCESSING concurrently', async () => {
+    const deleteDeliveries = vi.fn();
+    const deleteStatement = vi.fn();
+    const deletePdf = vi.fn();
+    const queryRaw = vi.fn().mockResolvedValue([{ id: 'stmt-race' }]);
+    const prisma = {
+      patientStatement: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'stmt-race',
+          statementNumber: 'BSF-STMT-202612-001',
+          patientName: 'Race Patient',
+          patient: { patientId: 'BSF-PAT-2026-0999' },
+          versions: [
+            {
+              id: 'ver-1',
+              storageBucket: 'bsf-preprod-invoices',
+              storageKey: 'invoices/preprod/2026/12/Race_Patient_BSF-PAT-2026-0999/monthly-statement_v1.pdf',
+            },
+          ],
+          invoiceJobs: [{ id: 'ij-1', batchId: 'batch-1', status: JobQueueStatus.PENDING }],
+          emailDeliveries: [],
+        }),
+        delete: deleteStatement,
+      },
+      patientArchiveIndex: { findFirst: vi.fn().mockResolvedValue(null) },
+      invoiceJob: {
+        // Worker claimed job right after pre-tx read!
+        count: vi.fn().mockResolvedValue(1),
+      },
+      emailDeliveryJob: {
+        count: vi.fn().mockResolvedValue(0),
+        deleteMany: deleteDeliveries,
+      },
+      invoiceBatch: { deleteMany: vi.fn() },
+      $queryRaw: queryRaw,
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+
+    const svc = new FinanceStatementsService(
+      prisma as never,
+      { deleteAndVerifyPrivateInvoiceObject: deletePdf } as never,
+      { record: vi.fn() } as never,
+      {} as never,
+    );
+
+    await expect(
+      svc.deleteStatement('stmt-race', ACTOR, CLIENT),
+    ).rejects.toThrow(ConflictException);
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(deleteDeliveries).not.toHaveBeenCalled();
+    expect(deleteStatement).not.toHaveBeenCalled();
+    expect(deletePdf).not.toHaveBeenCalled();
   });
 });

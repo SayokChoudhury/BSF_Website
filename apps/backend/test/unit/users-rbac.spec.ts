@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -144,6 +145,209 @@ describe('UsersRbacService', () => {
     await expect(service.getUserById(TARGET_USER_ID)).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('acquires pg_advisory_xact_lock and blocks demoting/deactivating the last active SUPER_ADMIN (HIGH-S4)', async () => {
+    const targetSuperAdmin = {
+      id: TARGET_USER_ID,
+      email: 'other-super@bsf.local',
+      fullName: 'Other Super',
+      isActive: true,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      roleAssignments: [{ role: { name: 'SUPER_ADMIN' } }],
+    };
+    const executeRawMock = vi.fn().mockResolvedValue(1);
+    const prisma = {
+      adminUser: {
+        findFirst: vi.fn().mockResolvedValue(targetSuperAdmin),
+        count: vi.fn().mockResolvedValue(0),
+        update: vi.fn(),
+      },
+      role: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'r2', name: 'ADMIN' }]),
+      },
+      $executeRaw: executeRawMock,
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(prisma),
+      ),
+    } as unknown as PrismaService;
+    const service = new UsersRbacService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.updateUserRoles(
+        TARGET_USER_ID,
+        { roleNames: ['ADMIN'] },
+        SUPER_ADMIN_ACTOR,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ConflictException);
+    expect(executeRawMock).toHaveBeenCalledTimes(1);
+    const lockSql = (executeRawMock.mock.calls[0][0] as readonly string[]).join(' ');
+    expect(lockSql).toContain('pg_advisory_xact_lock');
+
+    executeRawMock.mockClear();
+    await expect(
+      service.deactivateUser(TARGET_USER_ID, SUPER_ADMIN_ACTOR, CLIENT_INFO),
+    ).rejects.toThrow(ConflictException);
+    expect(executeRawMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks delegated non-SUPER_ADMIN privilege escalation across createUser, updateUserRoles, updateUser, and deactivateUser (HIGH-S3)', async () => {
+    const delegatedUserMgr: AuthenticatedUserView = {
+      id: '33333333-3333-4333-8333-333333333333',
+      email: 'delegated-hr@bsf.local',
+      fullName: 'Delegated HR',
+      lastLoginAt: null,
+      roles: ['DELEGATED_HR'],
+      permissions: ['users:manage', 'dashboard:read'],
+    };
+    const delegatedRoleMgr: AuthenticatedUserView = {
+      id: '44444444-4444-4444-8444-444444444444',
+      email: 'delegated-rbac@bsf.local',
+      fullName: 'Delegated RBAC',
+      lastLoginAt: null,
+      roles: ['DELEGATED_RBAC'],
+      permissions: ['users:manage', 'roles:manage', 'dashboard:read', 'enquiry:read'],
+    };
+    const superTarget = {
+      id: TARGET_USER_ID,
+      email: 'super2@bsf.local',
+      fullName: 'Super Two',
+      isActive: true,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      roleAssignments: [{ role: { name: 'SUPER_ADMIN' } }],
+    };
+    const staffTarget = {
+      ...superTarget,
+      id: '55555555-5555-4555-8555-555555555555',
+      email: 'staff@bsf.local',
+      roleAssignments: [{ role: { name: 'VIEWER' } }],
+    };
+
+    const roleCatalog = [
+      {
+        id: 'r-super',
+        name: 'SUPER_ADMIN',
+        rolePermissions: [{ permission: { code: 'users:manage' } }, { permission: { code: 'settings:manage' } }],
+      },
+      {
+        id: 'r-admin',
+        name: 'ADMIN',
+        rolePermissions: [{ permission: { code: 'finance:write' } }],
+      },
+      {
+        id: 'r-viewer',
+        name: 'VIEWER',
+        rolePermissions: [{ permission: { code: 'dashboard:read' } }],
+      },
+      {
+        id: 'r-editor',
+        name: 'USER_EDITOR',
+        rolePermissions: [{ permission: { code: 'users:manage' } }],
+      },
+    ];
+
+    const prisma = {
+      adminUser: {
+        findFirst: vi.fn(async ({ where }: { where: { id?: string; email?: unknown } }) => {
+          if (where.email) return null;
+          if (where.id === TARGET_USER_ID) return superTarget;
+          if (where.id === staffTarget.id) return staffTarget;
+          return null;
+        }),
+      },
+      role: {
+        findMany: vi.fn(async ({ where }: { where: { name: { in: string[] } } }) =>
+          roleCatalog.filter((r) => where.name.in.includes(r.name)),
+        ),
+      },
+      $transaction: vi.fn(),
+    } as unknown as PrismaService;
+    const service = new UsersRbacService(
+      prisma,
+      { record: vi.fn() } as unknown as AuditLogsService,
+    );
+
+    // Non-SUPER_ADMIN with users:manage cannot create SUPER_ADMIN or non-basic role without roles:manage
+    await expect(
+      service.createUser(
+        {
+          email: 'x@bsf.local',
+          fullName: 'X',
+          password: 'ValidPassword@123',
+          roleNames: ['SUPER_ADMIN'],
+          isActive: true,
+        },
+        delegatedUserMgr,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.createUser(
+        {
+          email: 'x2@bsf.local',
+          fullName: 'X2',
+          password: 'ValidPassword@123',
+          roleNames: ['USER_EDITOR'],
+          isActive: true,
+        },
+        delegatedUserMgr,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    // Non-SUPER_ADMIN with roles:manage cannot promote to SUPER_ADMIN, demote SUPER_ADMIN, or grant higher permissions
+    await expect(
+      service.updateUserRoles(
+        staffTarget.id,
+        { roleNames: ['SUPER_ADMIN'] },
+        delegatedRoleMgr,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.updateUserRoles(
+        staffTarget.id,
+        { roleNames: ['ADMIN'] },
+        delegatedRoleMgr,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.updateUserRoles(
+        TARGET_USER_ID,
+        { roleNames: ['VIEWER'] },
+        delegatedRoleMgr,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.updateUser(
+        TARGET_USER_ID,
+        { fullName: 'Tampered' },
+        delegatedRoleMgr,
+        CLIENT_INFO,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.deactivateUser(TARGET_USER_ID, delegatedRoleMgr, CLIENT_INFO),
+    ).rejects.toThrow(ForbiddenException);
   });
 });
 

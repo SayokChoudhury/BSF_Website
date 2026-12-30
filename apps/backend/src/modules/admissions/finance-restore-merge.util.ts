@@ -100,25 +100,36 @@ export function isFinanceArchiveKeyForPatient(
     );
   if (!match || match[1] !== environment) return false;
   const folder = match[2];
-  if (
-    safeAccountId &&
-    (folder === safeAccountId ||
+  if (safeAccountId) {
+    if (
+      folder === safeAccountId ||
       folder.endsWith(`_${safeAccountId}`) ||
-      folder.startsWith(`${safeAccountId}_`))
-  ) {
-    return true;
+      folder.startsWith(`${safeAccountId}_`)
+    ) {
+      return true;
+    }
   }
   if (!safePatientId) return false;
-  return (
-    folder.endsWith(`_${safePatientId}`) ||
-    folder.startsWith(`${safePatientId}_`)
-  );
+  if (folder === safePatientId) return true;
+  // Require the patient ID to match as a full boundary token and reject folders
+  // that embed a second distinct BSF-PAT-... identifier.
+  const embeddedPatientIds = folder.match(/BSF-PAT-\d{4}-\d+/gi);
+  if (embeddedPatientIds && embeddedPatientIds.length > 0) {
+    const targetUpper = safePatientId.toUpperCase();
+    return (
+      embeddedPatientIds.length === 1 &&
+      embeddedPatientIds[0].toUpperCase() === targetUpper
+    );
+  }
+  const escapedId = safePatientId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|_)${escapedId}(?:$|_)`, 'i').test(folder);
 }
 
 /**
  * Normalizes a raw archived JSON transaction record into a strictly typed
- * `ArchivedTransactionCandidate`. Returns `null` if the record lacks an
- * immutable UUID `id` or valid positive amount/type.
+ * `ArchivedTransactionCandidate`. Throws a descriptive error if the record is
+ * malformed or has an unknown status so restore fails closed instead of
+ * silently dropping rows or coercing invalid statuses to `PENDING`.
  */
 export function normalizeArchivedFinanceTransaction(
   raw: Record<string, unknown>,
@@ -126,10 +137,18 @@ export function normalizeArchivedFinanceTransaction(
   targetPatientAccountId: string | null,
 ): ArchivedTransactionCandidate | null {
   const id = parseNullableUuid(raw.id);
-  if (!id) return null;
+  if (!id) {
+    throw new Error(
+      `Archived finance transaction is missing a valid UUID "id".`,
+    );
+  }
 
   const rawType = typeof raw.transactionType === 'string' ? raw.transactionType : '';
-  if (!VALID_TX_TYPES.has(rawType)) return null;
+  if (!VALID_TX_TYPES.has(rawType)) {
+    throw new Error(
+      `Archived finance transaction (${id}) has invalid transactionType "${String(raw.transactionType)}".`,
+    );
+  }
 
   const rawAmount = raw.transactionAmountInr;
   const amountNum =
@@ -138,7 +157,11 @@ export function normalizeArchivedFinanceTransaction(
       : typeof rawAmount === 'string'
         ? Number(rawAmount.trim())
         : Number.NaN;
-  if (!Number.isFinite(amountNum) || amountNum <= 0) return null;
+  if (!Number.isFinite(amountNum) || amountNum <= 0) {
+    throw new Error(
+      `Archived finance transaction (${id}) has invalid transactionAmountInr "${String(rawAmount)}".`,
+    );
+  }
 
   const rawCategory =
     typeof raw.category === 'string' && VALID_CATEGORIES.has(raw.category)
@@ -151,10 +174,15 @@ export function normalizeArchivedFinanceTransaction(
       ? (raw.paymentMethod as FinancePaymentMethod)
       : null;
 
-  const rawStatus =
-    typeof raw.status === 'string' && VALID_STATUSES.has(raw.status)
-      ? (raw.status as FinanceTransactionStatus)
-      : FinanceTransactionStatus.PENDING;
+  if (
+    typeof raw.status !== 'string' ||
+    !VALID_STATUSES.has(raw.status)
+  ) {
+    throw new Error(
+      `Archived finance transaction (${id}) has unknown or missing status "${String(raw.status)}".`,
+    );
+  }
+  const rawStatus = raw.status as FinanceTransactionStatus;
 
   const now = new Date();
   const transactionDate = parseDateOrFallback(raw.transactionDate, now);

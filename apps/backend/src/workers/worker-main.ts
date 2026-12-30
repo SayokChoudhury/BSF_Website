@@ -9,6 +9,7 @@ import { NestFactory } from '@nestjs/core';
 import nodemailer from 'nodemailer';
 import {
   parseAdmissionArchiveEncryptionKey,
+  parseAdmissionArchiveKeyring,
 } from '../infrastructure/backup/admission-archive-crypto.util.js';
 import {
   AdmissionArchiveStorageService,
@@ -29,7 +30,10 @@ import {
 } from '../infrastructure/storage/invoice-s3.util.js';
 
 import { EmailCampaignProcessor } from './email-campaign.processor.js';
-import { EmailDeliveryProcessor } from './email-delivery.processor.js';
+import {
+  EmailDeliveryProcessor,
+  runEmailWorkerStep,
+} from './email-delivery.processor.js';
 import {
   purgeExpiredFinanceB2Archives,
   resolveFinanceB2ArchiveRetentionMonths,
@@ -64,6 +68,7 @@ interface ParsedWorkerArgs {
   command: WorkerCommand;
   processAfterEnsure: boolean;
   reissueExisting: boolean;
+  skipCampaignEnsure: boolean;
   dryRun: boolean;
   confirmEnv?: 'preprod' | 'production';
   workerId: string;
@@ -85,12 +90,13 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     rawCmd !== 'finance-retention-cleanup'
   ) {
     throw new Error(
-      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile|invoice-retention-purge|storage-usage-monitor|admission-archive-reconcile|finance-retention-cleanup> [--process] [--reissue-existing] [--dry-run|--execute] [--confirm-env=preprod|production] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
+      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile|invoice-retention-purge|storage-usage-monitor|admission-archive-reconcile|finance-retention-cleanup> [--process] [--reissue-existing] [--skip-campaign-ensure] [--dry-run|--execute] [--confirm-env=preprod|production] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
     );
   }
 
   let processAfterEnsure = false;
   let reissueExisting = false;
+  let skipCampaignEnsure = false;
   let dryRun = (process.env.DRY_RUN ?? 'true').toLowerCase() !== 'false';
   let confirmEnv: 'preprod' | 'production' | undefined;
   let workerId = `gha-${process.env.GITHUB_RUN_ID ?? 'local'}-${randomUUID().slice(0, 8)}`;
@@ -102,6 +108,8 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
       processAfterEnsure = true;
     } else if (arg === '--reissue-existing') {
       reissueExisting = true;
+    } else if (arg === '--skip-campaign-ensure') {
+      skipCampaignEnsure = true;
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--execute') {
@@ -135,6 +143,7 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     command: rawCmd,
     processAfterEnsure,
     reissueExisting,
+    skipCampaignEnsure,
     dryRun,
     confirmEnv,
     workerId,
@@ -152,6 +161,29 @@ async function main(): Promise<void> {
   const app = await NestFactory.createApplicationContext(WorkerModule, {
     logger: ['log', 'warn', 'error'],
   });
+
+  // Graceful shutdown: abort claiming any new jobs on SIGINT/SIGTERM so the
+  // currently running job finishes cleanly before `finally { await app.close(); }`.
+  // Do NOT force-clear active locks that may have an in-flight provider API call.
+  const shutdownController = new AbortController();
+  let forceExitTimer: NodeJS.Timeout | null = null;
+  const handleSignal = (signal: NodeJS.Signals) => {
+    if (shutdownController.signal.aborted) return;
+    console.warn(
+      `[Worker Shutdown] Received ${signal}; stopping new job claims and draining active job.`,
+    );
+    process.exitCode = signal === 'SIGINT' ? 130 : 143;
+    shutdownController.abort();
+    forceExitTimer = setTimeout(() => {
+      console.error(
+        `[Worker Shutdown] Forced exit after graceful drain timeout (${signal}).`,
+      );
+      process.exit(process.exitCode ?? 1);
+    }, 30_000);
+    forceExitTimer.unref();
+  };
+  process.once('SIGINT', handleSignal);
+  process.once('SIGTERM', handleSignal);
 
   try {
     const batchProcessor = app.get(InvoiceBatchProcessor);
@@ -172,6 +204,7 @@ async function main(): Promise<void> {
             workerId: args.workerId,
             maxJobs,
             lockTtlMinutes: env.lockTtlMinutes,
+            abortSignal: shutdownController.signal,
           })
         : null;
       const reconciled = await reconciliation.reconcileAllActiveBatches();
@@ -202,6 +235,7 @@ async function main(): Promise<void> {
         workerId: args.workerId,
         maxJobs,
         lockTtlMinutes: env.lockTtlMinutes,
+        abortSignal: shutdownController.signal,
       });
       const reconciled = await reconciliation.reconcileAllActiveBatches();
 
@@ -218,10 +252,11 @@ async function main(): Promise<void> {
 
     if (args.command === 'email-reconcile') {
       const locks = await reconciliation.recoverExpiredLocks();
-      const ensuredCampaigns =
-        await campaignProcessor.ensureCampaignsForReadyMonthlyBatches({
-          billingYearMonth: args.billingYearMonth,
-        });
+      const ensuredCampaigns = args.skipCampaignEnsure
+        ? []
+        : await campaignProcessor.ensureCampaignsForReadyMonthlyBatches({
+            billingYearMonth: args.billingYearMonth,
+          });
       const reconciled = await reconciliation.reconcileAllActiveBatches();
       const pendingDueEmailJobs = await prisma.emailDeliveryJob.count({
         where: {
@@ -244,25 +279,22 @@ async function main(): Promise<void> {
     }
 
     if (args.command === 'email-worker') {
-      const locks = await reconciliation.recoverExpiredLocks();
-      const ensuredCampaigns =
-        await campaignProcessor.ensureCampaignsForReadyMonthlyBatches({
-          billingYearMonth: args.billingYearMonth,
-        });
-      const emailWorker = await emailProcessor.runEmailLoop({
+      const result = await runEmailWorkerStep({
+        reconciliation,
+        campaignProcessor,
+        emailProcessor,
+        skipCampaignEnsure: args.skipCampaignEnsure,
+        billingYearMonth: args.billingYearMonth,
         workerId: args.workerId,
         maxJobs,
         lockTtlMinutes: env.lockTtlMinutes,
+        abortSignal: shutdownController.signal,
       });
-      const reconciled = await reconciliation.reconcileAllActiveBatches();
 
       console.log(
         JSON.stringify({
           command: args.command,
-          locks,
-          ensuredCampaigns,
-          emailWorker,
-          reconciled,
+          ...result,
         }),
       );
       return;
@@ -595,11 +627,16 @@ async function main(): Promise<void> {
 
       const archiveLock = new AdmissionArchiveLockService();
       const statementStorage = app.get(STATEMENT_ARTIFACT_STORAGE);
+      const encryptionKeyring = parseAdmissionArchiveKeyring(
+        rawEncKey,
+        process.env.ADMISSION_ARCHIVE_PREVIOUS_ENCRYPTION_KEYS,
+      );
       const cleanupSummary = await runFinanceRetentionCleanup(
         prisma,
         {
           bucket,
           encryptionKey: parseAdmissionArchiveEncryptionKey(rawEncKey),
+          encryptionKeyring,
           defaultInvoiceBucket: statementStorage.defaultInvoiceBucket,
           deleteStatementObject:
             typeof statementStorage.deleteStatementObject === 'function'
@@ -757,6 +794,9 @@ async function main(): Promise<void> {
       }),
     );
   } finally {
+    if (forceExitTimer) {
+      clearTimeout(forceExitTimer);
+    }
     await app.close();
   }
 }

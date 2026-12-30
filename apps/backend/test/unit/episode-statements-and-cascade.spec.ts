@@ -56,7 +56,7 @@ describe('episode-scoped S3 invoice keys & filenames', () => {
       isFinalSettlement: false,
     });
     expect(monthly).toBe(
-      'invoices/preprod/2026/12/Rohan_Sen_BSF-PAT-2026-0001/ep2/monthly-statement.pdf',
+      'invoices/preprod/2026/12/Rohan_Sen_BSF-PAT-2026-0001/ep2/monthly-statement_v1.pdf',
     );
 
     const discharge = buildInvoiceStatementObjectKey({
@@ -70,7 +70,7 @@ describe('episode-scoped S3 invoice keys & filenames', () => {
       isFinalSettlement: true,
     });
     expect(discharge).toBe(
-      'invoices/preprod/2026/12/Rohan_Sen_BSF-PAT-2026-0001/ep1/discharge-settlement.pdf',
+      'invoices/preprod/2026/12/Rohan_Sen_BSF-PAT-2026-0001/ep1/discharge-settlement_v1.pdf',
     );
 
     const custom = buildInvoiceStatementObjectKey({
@@ -86,7 +86,7 @@ describe('episode-scoped S3 invoice keys & filenames', () => {
       versionNumber: 1,
     });
     expect(custom).toBe(
-      'invoices/preprod/2026/01/Rohan_Sen_BSF-PAT-2026-0001/ep1/custom-2026-01-01_2026-01-15.pdf',
+      'invoices/preprod/2026/01/Rohan_Sen_BSF-PAT-2026-0001/ep1/custom-2026-01-01_2026-01-15_v1.pdf',
     );
 
     expect(

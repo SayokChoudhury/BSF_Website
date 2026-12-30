@@ -655,7 +655,7 @@ export function compileStatementHtml(input: {
             </td>
             <td>
               <span class="field-label">Current Total Expenses (₹)</span>
-              <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.pendingAmountPaise))}</span>
+              <span class="field-value">${escapeHtml(formatInrWithSymbol(totals.totalChargesPaise))}</span>
             </td>
             <td class="${showPriorEpisodeAdvance || hasAdvance ? 'advance-cell' : ''}">
               <span class="field-label">${showPriorEpisodeAdvance

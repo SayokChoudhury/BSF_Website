@@ -124,6 +124,7 @@ export class MailerService {
       to,
       ...(this.config.mailReplyTo ? { replyTo: this.config.mailReplyTo } : {}),
       subject: 'Password Reset Request — Bolpur Shanti Foundation Admin',
+      tags: [{ name: 'category', value: 'auth' }],
       text: [
         'Bolpur Shanti Foundation — Administrative Portal',
         '',
@@ -180,6 +181,7 @@ export class MailerService {
         to: this.config.adminNotificationEmail,
         ...(effectiveReplyTo ? { replyTo: effectiveReplyTo } : {}),
         subject: `New ${category} Enquiry Received (${referenceCode})`,
+        tags: [{ name: 'category', value: 'enquiry' }],
         text: [
           'Bolpur Shanti Foundation — Enquiry Notification',
           '',
@@ -253,6 +255,7 @@ export class MailerService {
         to: input.to,
         ...(this.config.mailReplyTo ? { replyTo: this.config.mailReplyTo } : {}),
         subject: `Enquiry Assigned to You (${input.referenceCode}) — ${readableStatus}`,
+        tags: [{ name: 'category', value: 'enquiry' }],
         text: [
           'Bolpur Shanti Foundation — Enquiry Assignment Notification',
           '',
@@ -335,6 +338,7 @@ export class MailerService {
       ...(input.idempotencyKey
         ? { idempotencyKey: input.idempotencyKey }
         : {}),
+      tags: [{ name: 'category', value: 'statement' }],
     });
   }
 
@@ -498,6 +502,7 @@ export class MailerService {
         subject,
         text: textLines.join('\n'),
         html,
+        tags: [{ name: 'category', value: 'finance_report' }],
       });
       if (result.messageId) {
         messageIds.push(result.messageId);

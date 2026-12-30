@@ -36,7 +36,7 @@ import type {
 } from '@/types/step42b';
 
 const SELECT_CLASSES =
-  'h-10 w-full rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none';
+  'h-10 w-full max-w-full min-w-0 truncate rounded-md border border-[#D8E3E1] bg-white px-3 text-sm text-[#1A2423] focus:border-[#1E5F5B] focus:outline-none';
 
 function campaignBadgeVariant(status: EmailCampaignStatus) {
   if (status === 'COMPLETED') return 'success' as const;
@@ -238,8 +238,12 @@ export function EmailCampaignsPage() {
     setNotice(null);
     try {
       const res = await retryFailedEmailCampaign(campaignId);
+      const skippedNote =
+        res.skippedSupersededCount && res.skippedSupersededCount > 0
+          ? ` Skipped ${String(res.skippedSupersededCount)} superseded/purged job(s) — resend from Delivery Logs to send the latest READY version.`
+          : '';
       setNotice(
-        `Re-queued ${String(res.retriedCount)} failed email delivery job(s). ${res.dispatch?.message ?? ''}`,
+        `Re-queued ${String(res.retriedCount)} failed email delivery job(s).${skippedNote} ${res.dispatch?.message ?? ''}`.trim(),
       );
       setQuotaRefreshKey((k) => k + 1);
       await loadData();
@@ -313,7 +317,7 @@ export function EmailCampaignsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-3 pt-4">
-          <div className="min-w-[320px] flex-1">
+          <div className="w-full min-w-0 flex-1 sm:min-w-[320px]">
             <select
               aria-label="Select invoice batch"
               className={SELECT_CLASSES}
@@ -540,7 +544,13 @@ export function EmailCampaignsPage() {
                               <span>Retry Failed</span>
                             </Button>
                           ) : null}
-                          {canSend ? (
+                          {canSend &&
+                          camp.status !== 'COMPLETED' &&
+                          camp.status !== 'PARTIAL_FAILURE' &&
+                          camp.status !== 'PROCESSING' &&
+                          camp.acceptedCount === 0 &&
+                          camp.deliveredCount === 0 &&
+                          camp.bouncedCount === 0 ? (
                             <Button
                               type="button"
                               size="sm"
@@ -549,7 +559,7 @@ export function EmailCampaignsPage() {
                               className="border-[#FCA5A5] text-[#991B1B] hover:bg-[#FEF2F2]"
                               onClick={() =>
                                 setConfirmAction({
-                                  label: `Remove email campaign (${camp.billingYearMonth || 'Custom'}) and cancel any queued deliveries`,
+                                  label: `Remove queued email campaign (${camp.billingYearMonth || 'Custom'}) and cancel its unsent deliveries`,
                                   run: () => void handleRemoveQueuedCampaign(camp),
                                 })
                               }

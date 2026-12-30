@@ -6,7 +6,12 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Calendar, Megaphone, Pin } from "lucide-react";
 import { BackendFallbackCard } from "@/components/shared/BackendFallbackCard";
 import { RichTextContent } from "@/components/shared/RichTextContent";
-import { deferPrerenderOnOffline, getCachedAnnouncementBySlug } from "@/lib/cms-data";
+import {
+  deferPrerenderOnOffline,
+  getAnnouncementBySlugWithOptionalDraft,
+  getCachedAnnouncementBySlug,
+} from "@/lib/cms-data";
+import { getOptionalPreviewTokenForEntity } from "@/lib/preview-server";
 import { getPublicSettings } from "@/lib/public-settings";
 import { mediaFocusStyle } from "@/lib/media-focus";
 import { buildPageMetadata } from "@/lib/seo";
@@ -59,7 +64,14 @@ async function AnnouncementDetailContent({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const result = await getCachedAnnouncementBySlug(slug);
+  const previewToken = await getOptionalPreviewTokenForEntity(
+    "announcement",
+    slug,
+  );
+  const result = await getAnnouncementBySlugWithOptionalDraft(
+    slug,
+    previewToken,
+  );
 
   if (!result.ok) {
     if (!result.isOffline) {

@@ -119,7 +119,7 @@ export function AdmissionsPage() {
     !isCreateRoute &&
     params.patientName &&
     params.patientName !== 'search'
-      ? decodeURIComponent(params.patientName)
+      ? params.patientName
       : null;
 
   const { hasPermission } = useAuth();
@@ -196,7 +196,13 @@ export function AdmissionsPage() {
     open: boolean;
     retryAfterSeconds: number;
     activeOperation: ActiveArchiveOperationView | null;
-  }>({ open: false, retryAfterSeconds: 30, activeOperation: null });
+    retryAction: 'save' | 'archive' | null;
+  }>({
+    open: false,
+    retryAfterSeconds: 30,
+    activeOperation: null,
+    retryAction: null,
+  });
   const preserveNoticeOnNextRouteRef = React.useRef(false);
 
   const isFormView = isCreateRoute || editingFromDossier;
@@ -621,6 +627,7 @@ export function AdmissionsPage() {
           open: true,
           retryAfterSeconds: err.retryAfterSeconds ?? 30,
           activeOperation: err.activeOperation ?? null,
+          retryAction: 'save',
         });
         return;
       }
@@ -1501,7 +1508,10 @@ export function AdmissionsPage() {
                     </Button>
                   </>
                 ) : null}
-                {canGenerateStatements ? (
+                {canGenerateStatements &&
+                selectedRecord.admissionStatus.trim().toLowerCase() ===
+                  'discharged' &&
+                Boolean(selectedRecord.dischargeDate) ? (
                   <Button
                     type="button"
                     size="sm"
@@ -1693,7 +1703,7 @@ export function AdmissionsPage() {
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="space-y-1">
                     <Label htmlFor="discharge-cutoff-date">
-                      Discharge Cut-off Date (Marks Status Discharged &amp; Queues Final Settlement PDF)
+                      Discharge Cut-off Date (Queues Final Settlement PDF for Discharged Patient)
                     </Label>
                     <Input
                       id="discharge-cutoff-date"
@@ -1707,8 +1717,9 @@ export function AdmissionsPage() {
                     disabled={
                       guardianBusy ||
                       !dischargeDateInput ||
-                      (selectedRecord.admissionStatus !== 'Discharged' &&
-                        (linkedFinanceSummary?.balanceDueInr ?? 0) > 0)
+                      selectedRecord.admissionStatus.trim().toLowerCase() !==
+                        'discharged' ||
+                      !selectedRecord.dischargeDate
                     }
                     onClick={() => setConfirmDischargeOpen(true)}
                   >
@@ -2519,6 +2530,7 @@ export function AdmissionsPage() {
                   open: true,
                   retryAfterSeconds: err.retryAfterSeconds ?? 30,
                   activeOperation: err.activeOperation ?? null,
+                  retryAction: 'archive',
                 });
                 return;
               }
@@ -2574,11 +2586,22 @@ export function AdmissionsPage() {
             open: false,
             retryAfterSeconds: 30,
             activeOperation: null,
+            retryAction: null,
           })
         }
         onRetry={() => {
-          setArchiveBusyState((prev) => ({ ...prev, open: false }));
-          setConfirmArchiveOpen(true);
+          const action = archiveBusyState.retryAction;
+          setArchiveBusyState({
+            open: false,
+            retryAfterSeconds: 30,
+            activeOperation: null,
+            retryAction: null,
+          });
+          if (action === 'save') {
+            void executeFormSave();
+          } else if (action === 'archive') {
+            setConfirmArchiveOpen(true);
+          }
         }}
       />
     </div>

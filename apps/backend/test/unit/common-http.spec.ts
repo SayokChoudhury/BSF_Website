@@ -13,6 +13,12 @@ import {
   ZodValidationException,
   ZodValidationPipe,
 } from '../../src/common/pipes/zod-validation.pipe.js';
+import {
+  extractRequestClientInfo,
+  normalizeValidatedIpAddress,
+  redactSensitiveUrlParams,
+} from '../../src/common/utils/request-client.util.js';
+import { serializeHttpRequestForLog } from '../../src/app.module.js';
 import { Prisma } from '../../src/generated/prisma/client.js';
 
 function createMockHost() {
@@ -175,5 +181,58 @@ describe('GlobalExceptionFilter', () => {
     } finally {
       loggerErrorSpy.mockRestore();
     }
+  });
+});
+
+describe('extractRequestClientInfo & normalizeValidatedIpAddress (HIGH-S1)', () => {
+  it('ignores spoofed X-Forwarded-For and validates Express request.ip', () => {
+    const info = extractRequestClientInfo({
+      ip: '::ffff:203.0.113.10',
+      headers: {
+        'x-forwarded-for': 'evil-not-an-ip, 1.2.3.4',
+        'user-agent': 'vitest',
+      },
+    } as never);
+    expect(info).toEqual({
+      ipAddress: '203.0.113.10',
+      userAgent: 'vitest',
+    });
+    expect(normalizeValidatedIpAddress('not-an-ip')).toBeNull();
+    expect(normalizeValidatedIpAddress('1.2.3.4, 5.6.7.8')).toBeNull();
+    expect(normalizeValidatedIpAddress('2001:db8::1')).toBe('2001:db8::1');
+  });
+
+  it('redacts sensitive query parameters from logged request URLs (HIGH-S11)', () => {
+    expect(
+      redactSensitiveUrlParams('/api/v1/pages/home/preview?token=secret123&mode=draft'),
+    ).toBe('/api/v1/pages/home/preview?token=[REDACTED]&mode=draft');
+    expect(redactSensitiveUrlParams('/api/v1/health')).toBe('/api/v1/health');
+  });
+
+  it('redacts sensitive tokens from req.headers.referer and referrer without mutating source headers (POST-H1)', () => {
+    const rawHeaders = {
+      referer:
+        'https://admin.bolpurshantifoundation.in/admin/reset-password?token=abcdef123456&step=2',
+      referrer:
+        'https://bolpurshantifoundation.in/api/preview?token=preview987654&slug=about',
+      'user-agent': 'vitest',
+    };
+    const serialized = serializeHttpRequestForLog({
+      id: 'req-1',
+      method: 'POST',
+      url: '/api/v1/auth/reset-password?token=urlsecret999',
+      headers: rawHeaders,
+    });
+    expect(serialized.url).toBe(
+      '/api/v1/auth/reset-password?token=[REDACTED]',
+    );
+    expect(serialized.headers).toEqual({
+      referer:
+        'https://admin.bolpurshantifoundation.in/admin/reset-password?token=[REDACTED]&step=2',
+      referrer:
+        'https://bolpurshantifoundation.in/api/preview?token=[REDACTED]&slug=about',
+      'user-agent': 'vitest',
+    });
+    expect(rawHeaders.referer).toContain('abcdef123456');
   });
 });

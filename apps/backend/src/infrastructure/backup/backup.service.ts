@@ -361,6 +361,27 @@ export class BackupService {
         'application/json',
       );
 
+      // Verify the newly uploaded backup and manifest before pruning any expired backups.
+      const uploadedList = await this.storage.listObjects(dumpKey);
+      const uploadedObj = uploadedList.find((obj) => obj.key === dumpKey);
+      if (!uploadedObj || uploadedObj.sizeBytes !== manifest.encryptedBytes) {
+        throw new Error(
+          `Backup upload verification failed for ${dumpKey}: expected ${manifest.encryptedBytes} bytes, found ${uploadedObj ? uploadedObj.sizeBytes : 'missing'}.`,
+        );
+      }
+      const uploadedMetaRaw = await this.storage.downloadText(metaKey);
+      if (!uploadedMetaRaw) {
+        throw new Error(
+          `Backup manifest upload verification failed for ${metaKey}: object missing.`,
+        );
+      }
+      const uploadedMeta = JSON.parse(uploadedMetaRaw) as Partial<BackupMetadataManifest>;
+      if (uploadedMeta.encryptedSha256 !== manifest.encryptedSha256) {
+        throw new Error(
+          `Backup manifest verification failed for ${metaKey}: encryptedSha256 mismatch.`,
+        );
+      }
+
       const prunedCount = await this.pruneExpiredBackups();
 
       return {
@@ -558,6 +579,7 @@ export class BackupService {
         [
           '--clean',
           '--if-exists',
+          '--single-transaction',
           '--no-owner',
           '--no-acl',
           '--exit-on-error',

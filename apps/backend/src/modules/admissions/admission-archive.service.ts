@@ -385,7 +385,10 @@ export class AdmissionArchiveService {
         }
 
         if (!encrypted) continue;
-        const decryptedRaw = decryptArchiveBuffer(encrypted, cfg.encryptionKey);
+        const decryptedRaw = decryptArchiveBuffer(
+          encrypted,
+          cfg.encryptionKeyring ?? cfg.encryptionKey,
+        );
         const payload = JSON.parse(
           decryptedRaw.toString('utf8'),
         ) as FinanceRetentionArchivePayload;
@@ -1163,6 +1166,50 @@ export class AdmissionArchiveService {
     };
   }
 
+  private async findFinanceArchiveKeyForPatient(
+    storageCfg: ReturnType<AdmissionArchiveStorageService['loadConfig']>,
+    cfgForRead: ReturnType<AdmissionArchiveStorageService['loadConfig']>,
+    indexRow: {
+      patientName: string;
+      patientId: string;
+      dischargeDate: Date;
+    },
+  ): Promise<string | null> {
+    const deterministicKey = buildFinanceRetentionArchiveKey({
+      environment: storageCfg.environment,
+      dischargeDate: indexRow.dischargeDate,
+      patientName: indexRow.patientName,
+      patientId: indexRow.patientId,
+    });
+    if (typeof this.archiveStorage.archiveObjectExists === 'function') {
+      const exists = await this.archiveStorage
+        .archiveObjectExists(cfgForRead, deterministicKey)
+        .catch(() => false);
+      if (exists) {
+        return deterministicKey;
+      }
+    }
+    if (typeof this.archiveStorage.listArchiveKeysByPrefix === 'function') {
+      const listed = await this.archiveStorage
+        .listArchiveKeysByPrefix(
+          cfgForRead,
+          `finance-archives/${storageCfg.environment}/`,
+        )
+        .catch(() => []);
+      const matched = listed.find((key) =>
+        isFinanceArchiveKeyForPatient(
+          key,
+          storageCfg.environment,
+          indexRow.patientId,
+        ),
+      );
+      if (matched) {
+        return matched;
+      }
+    }
+    return null;
+  }
+
   private async loadDossierFinanceContext(indexRow: {
     archiveBucket: string;
     dischargeDate: Date;
@@ -1187,19 +1234,19 @@ export class AdmissionArchiveService {
     }
 
     let hasFinanceArchive = false;
-    if (typeof this.archiveStorage.archiveObjectExists === 'function') {
+    if (
+      typeof this.archiveStorage.archiveObjectExists === 'function' ||
+      typeof this.archiveStorage.listArchiveKeysByPrefix === 'function'
+    ) {
       try {
         const storageCfg = this.archiveStorage.loadConfig();
         const cfgForRead = { ...storageCfg, bucket: indexRow.archiveBucket };
-        const financeArchiveKey = buildFinanceRetentionArchiveKey({
-          environment: storageCfg.environment,
-          dischargeDate: indexRow.dischargeDate,
-          patientName: indexRow.patientName,
-          patientId: indexRow.patientId,
-        });
-        hasFinanceArchive = await this.archiveStorage
-          .archiveObjectExists(cfgForRead, financeArchiveKey)
-          .catch(() => false);
+        const matchedKey = await this.findFinanceArchiveKeyForPatient(
+          storageCfg,
+          cfgForRead,
+          indexRow,
+        );
+        hasFinanceArchive = matchedKey !== null;
       } catch {
         hasFinanceArchive = false;
       }
@@ -1327,7 +1374,7 @@ export class AdmissionArchiveService {
       );
       sidecar = decryptArchiveSidecar(
         encryptedSidecar,
-        storageCfg.encryptionKey,
+        storageCfg.encryptionKeyring ?? storageCfg.encryptionKey,
         indexRow.sidecarChecksumSha256,
       );
     } catch (err) {
@@ -1348,16 +1395,16 @@ export class AdmissionArchiveService {
     const financeSummary = computeFinanceSummary(txRows);
 
     let hasFinanceArchive = false;
-    if (typeof this.archiveStorage.archiveObjectExists === 'function') {
-      const financeArchiveKey = buildFinanceRetentionArchiveKey({
-        environment: storageCfg.environment,
-        dischargeDate: indexRow.dischargeDate,
-        patientName: indexRow.patientName,
-        patientId: indexRow.patientId,
-      });
-      hasFinanceArchive = await this.archiveStorage
-        .archiveObjectExists(cfgForRead, financeArchiveKey)
-        .catch(() => false);
+    if (
+      typeof this.archiveStorage.archiveObjectExists === 'function' ||
+      typeof this.archiveStorage.listArchiveKeysByPrefix === 'function'
+    ) {
+      const matchedKey = await this.findFinanceArchiveKeyForPatient(
+        storageCfg,
+        cfgForRead,
+        indexRow,
+      ).catch(() => null);
+      hasFinanceArchive = matchedKey !== null;
     }
 
     await this.auditLogs.record({
@@ -1411,22 +1458,66 @@ export class AdmissionArchiveService {
 
     let payload: FinanceRetentionArchivePayload;
     try {
-      const encrypted = await this.archiveStorage.downloadArchiveObjectIfExists(
+      let encrypted = await this.archiveStorage.downloadArchiveObjectIfExists(
         cfgForRead,
         financeArchiveKey,
       );
+      if (
+        !encrypted &&
+        typeof this.archiveStorage.listArchiveKeysByPrefix === 'function'
+      ) {
+        const listed = await this.archiveStorage.listArchiveKeysByPrefix(
+          cfgForRead,
+          `finance-archives/${storageCfg.environment}/`,
+        );
+        const fallbackKeys = listed.filter(
+          (k) =>
+            k !== financeArchiveKey &&
+            isFinanceArchiveKeyForPatient(
+              k,
+              storageCfg.environment,
+              indexRow.patientId,
+            ),
+        );
+        for (const candidateKey of fallbackKeys) {
+          const candidateBuf =
+            await this.archiveStorage.downloadArchiveObjectIfExists(
+              cfgForRead,
+              candidateKey,
+            );
+          if (!candidateBuf) continue;
+          const decryptedCandidate = decryptArchiveBuffer(
+            candidateBuf,
+            storageCfg.encryptionKeyring ?? storageCfg.encryptionKey,
+          );
+          const candidatePayload = JSON.parse(
+            decryptedCandidate.toString('utf8'),
+          ) as FinanceRetentionArchivePayload;
+          const candProfile = (candidatePayload.profile ?? {}) as {
+            id?: unknown;
+            patientId?: unknown;
+          };
+          const idMatches =
+            candProfile.id === indexRow.patientAccountId ||
+            candProfile.patientId === indexRow.patientId;
+          if (idMatches) {
+            encrypted = candidateBuf;
+            payload = candidatePayload;
+            break;
+          }
+        }
+      }
       if (!encrypted) {
         throw new NotFoundException(
           `No archived finance ledger found in B2 for "${indexRow.patientName}" (${indexRow.patientId}).`,
         );
       }
 
-      const decryptedRaw = decryptArchiveBuffer(
-        encrypted,
-        storageCfg.encryptionKey,
-      );
-      payload = JSON.parse(
-        decryptedRaw.toString('utf8'),
+      payload ??= JSON.parse(
+        decryptArchiveBuffer(
+          encrypted,
+          storageCfg.encryptionKeyring ?? storageCfg.encryptionKey,
+        ).toString('utf8'),
       ) as FinanceRetentionArchivePayload;
     } catch (err) {
       mapArchiveReadError(
@@ -1852,12 +1943,12 @@ export class AdmissionArchiveService {
 
       sqlText = await decryptAndDecompressAdmissionSqlAsync(
         encryptedSql,
-        storageCfg.encryptionKey,
+        storageCfg.encryptionKeyring ?? storageCfg.encryptionKey,
         indexRow.archiveChecksumSha256,
       );
       sidecar = decryptArchiveSidecar(
         encryptedSidecar,
-        storageCfg.encryptionKey,
+        storageCfg.encryptionKeyring ?? storageCfg.encryptionKey,
         indexRow.sidecarChecksumSha256,
       );
     } catch (err) {
@@ -2551,13 +2642,29 @@ export class AdmissionArchiveService {
           }
         }
 
-        const finalTxRows = [
-          ...liveTxRows,
-          ...mergeResult.toInsert.slice(
-            0,
-            insertedCount || mergeResult.toInsert.length,
-          ),
-        ];
+        const finalTxRows =
+          insertedCount > 0 &&
+          typeof tx.patientFinancialTransaction?.findMany === 'function'
+            ? await tx.patientFinancialTransaction.findMany({
+                where: {
+                  OR: [
+                    { patientAccountId: profile.id },
+                    { patientName: indexRow.patientName },
+                  ],
+                },
+                select: {
+                  id: true,
+                  transactionType: true,
+                  transactionAmountInr: true,
+                  status: true,
+                  transactionDate: true,
+                  createdAt: true,
+                },
+              })
+            : [
+                ...liveTxRows,
+                ...mergeResult.toInsert.slice(0, insertedCount),
+              ];
         financeRestoreSummary = buildFinanceRestoreSummaryView({
           archivesFound: archivedFinanceData.sourceKeys.length,
           archivedTransactionsCount: mergeResult.archivedValidCount,
@@ -2776,6 +2883,7 @@ export class AdmissionArchiveService {
           500,
         ),
         metadataJson: {
+          archiveBucket: indexRow.archiveBucket,
           financeRestoreSummary,
           financeArchivesDeletedCount,
           financeDeletedVersionsCount,
@@ -2944,7 +3052,7 @@ export class AdmissionArchiveService {
         }),
       ]);
 
-    const orphanOps =
+    const rawOrphanOps =
       typeof this.prisma.admissionArchiveOperation?.findMany === 'function'
         ? await this.prisma.admissionArchiveOperation.findMany({
             where: {
@@ -2955,16 +3063,32 @@ export class AdmissionArchiveService {
                 ],
               },
               orphanedB2Keys: { not: Prisma.DbNull },
+              NOT: { stage: 'B2_CLEANUP_EXHAUSTED' },
+              OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
             },
             select: {
               id: true,
               archiveId: true,
+              patientAccountId: true,
+              patientId: true,
+              retryCount: true,
+              maxAttempts: true,
               orphanedB2Keys: true,
               metadataJson: true,
+              createdAt: true,
             },
-            take: 50,
+            orderBy: { createdAt: 'asc' },
+            take: 200,
           })
         : [];
+
+    const orphanOps = rawOrphanOps
+      .filter((op) => {
+        const retryCount = op.retryCount ?? 0;
+        const maxAttempts = op.maxAttempts ?? MAX_AUTO_B2_CLEANUP_RETRIES;
+        return retryCount < maxAttempts;
+      })
+      .slice(0, 50);
 
     const summary = {
       dryRun,
@@ -2997,7 +3121,11 @@ export class AdmissionArchiveService {
         'PREPARING',
         async () =>
           this.prisma.patientArchiveIndex.updateMany({
-            where: { id: { in: staleArchiving.map((r) => r.id) } },
+            where: {
+              id: { in: staleArchiving.map((r) => r.id) },
+              archiveStatus: AdmissionArchiveStatus.ARCHIVING,
+              updatedAt: { lt: staleCutoff },
+            },
             data: {
               archiveStatus: AdmissionArchiveStatus.FAILED,
               errorMessage:
@@ -3014,12 +3142,26 @@ export class AdmissionArchiveService {
     }
 
     // 2. Stale RESTORE_PENDING -> acquire fresh global lock INDEPENDENTLY per patient.
-    //    Never hold the lock across the reconciliation batch or during retry waits.
-    for (const row of staleRestorePending) {
+    //    Re-read inside the lock to prevent TOCTOU races with freshly completed restores.
+    for (const staleRow of staleRestorePending) {
       const perPatientOutcome = await runOneWithFreshLock(
         'RESTORE',
         'PREPARING',
         async (lock) => {
+          const freshRow =
+            typeof this.prisma.patientArchiveIndex?.findUnique === 'function'
+              ? await this.prisma.patientArchiveIndex.findUnique({
+                  where: { id: staleRow.id },
+                })
+              : staleRow;
+          if (
+            !freshRow ||
+            freshRow.archiveStatus !== AdmissionArchiveStatus.RESTORE_PENDING ||
+            freshRow.updatedAt >= staleCutoff
+          ) {
+            return;
+          }
+          const row = freshRow;
           const activeRow = await this.prisma.patientAdmission.findUnique({
             where: { patientName: row.patientName },
             select: { patientName: true, patientId: true },
@@ -3157,40 +3299,55 @@ export class AdmissionArchiveService {
     }
 
     // 3. RESTORED with pending B2 deletion cleanup (5 attempts: 0, 1m, 5m, 15m, 30m)
-    //    Each cleanup retry acquires and releases a fresh global lock independently.
+    //    Each cleanup retry (including exhaustion marking) acquires and releases a fresh
+    //    global lock independently and re-verifies the row inside the lock.
     if (storageCfg) {
-      for (const row of pendingB2Cleanups) {
-        const marker = parseB2CleanupMarker(row.errorMessage);
-        if (marker.attempt >= MAX_AUTO_B2_CLEANUP_RETRIES) {
-          await this.prisma.patientArchiveIndex.update({
-            where: { id: row.id },
-            data: {
-              errorMessage: formatB2CleanupPendingMarker(
-                marker.attempt,
-                [
-                  {
-                    key: row.archiveKey,
-                    error: marker.errorSummary ?? 'Exceeded retry limit',
-                  },
-                ],
-                true,
-              ),
-            },
-          });
-          summary.b2CleanupExhaustedCount += 1;
-          continue;
-        }
-        if (
-          !ignoreCooldown &&
-          !isRetryDue(row.updatedAt, marker.attempt, now)
-        ) {
-          continue;
-        }
-
+      for (const staleCleanupRow of pendingB2Cleanups) {
         const cleanupOutcome = await runOneWithFreshLock(
           'B2_CLEANUP',
           'CLEANUP',
           async (lock) => {
+            const freshRow =
+              typeof this.prisma.patientArchiveIndex?.findUnique === 'function'
+                ? await this.prisma.patientArchiveIndex.findUnique({
+                    where: { id: staleCleanupRow.id },
+                  })
+                : staleCleanupRow;
+            if (
+              !freshRow ||
+              freshRow.archiveStatus !== AdmissionArchiveStatus.RESTORED ||
+              !freshRow.errorMessage?.startsWith(B2_CLEANUP_PENDING_PREFIX)
+            ) {
+              return;
+            }
+            const row = freshRow;
+            const marker = parseB2CleanupMarker(row.errorMessage);
+            if (marker.attempt >= MAX_AUTO_B2_CLEANUP_RETRIES) {
+              await this.prisma.patientArchiveIndex.update({
+                where: { id: row.id },
+                data: {
+                  errorMessage: formatB2CleanupPendingMarker(
+                    marker.attempt,
+                    [
+                      {
+                        key: row.archiveKey,
+                        error: marker.errorSummary ?? 'Exceeded retry limit',
+                      },
+                    ],
+                    true,
+                  ),
+                },
+              });
+              summary.b2CleanupExhaustedCount += 1;
+              return;
+            }
+            if (
+              !ignoreCooldown &&
+              !isRetryDue(row.updatedAt, marker.attempt, now)
+            ) {
+              return;
+            }
+
             lock?.assertOwned();
             const cleanup = await this.deleteArchivePairWithRetry(
               { ...storageCfg, bucket: row.archiveBucket },
@@ -3198,11 +3355,80 @@ export class AdmissionArchiveService {
               2,
               { abortSignal: lock?.abortSignal },
             );
-            if (cleanup.failedKeys.length === 0) {
+
+            // Also retry any finance-archives/*.json.enc keys recorded on linked
+            // CLEANUP_PENDING operations (untruncated JSON, never regex-scraping errorSummary).
+            const extraKeys = new Set<string>();
+            const linkedOpIds: string[] = [];
+            if (typeof this.prisma.admissionArchiveOperation?.findMany === 'function') {
+              const linkedOps = await this.prisma.admissionArchiveOperation.findMany({
+                where: {
+                  archiveId: row.id,
+                  status: ArchiveOperationStatus.CLEANUP_PENDING,
+                },
+                select: { id: true, orphanedB2Keys: true },
+              });
+              for (const linkedOp of linkedOps) {
+                linkedOpIds.push(linkedOp.id);
+                if (Array.isArray(linkedOp.orphanedB2Keys)) {
+                  for (const k of linkedOp.orphanedB2Keys) {
+                    if (
+                      typeof k === 'string' &&
+                      k.startsWith('finance-archives/') &&
+                      k !== row.archiveKey &&
+                      k !== row.sidecarKey
+                    ) {
+                      extraKeys.add(k);
+                    }
+                  }
+                }
+              }
+            }
+            const extraFailedKeys: Array<{ key: string; error: string }> = [];
+            let extraDeletedVersionsCount = 0;
+            for (const extraKey of extraKeys) {
+              lock?.assertOwned();
+              const extraDel = await this.deleteArchivePairWithRetry(
+                { ...storageCfg, bucket: row.archiveBucket },
+                { archiveKey: extraKey },
+                2,
+                { abortSignal: lock?.abortSignal },
+              );
+              extraDeletedVersionsCount += extraDel.deletedVersionsCount;
+              extraFailedKeys.push(...extraDel.failedKeys);
+            }
+
+            const allFailedKeys = [...cleanup.failedKeys, ...extraFailedKeys];
+            const totalDeletedVersionsCount =
+              cleanup.deletedVersionsCount + extraDeletedVersionsCount;
+
+            if (allFailedKeys.length === 0) {
               await this.prisma.patientArchiveIndex.update({
                 where: { id: row.id },
                 data: { errorMessage: null },
               });
+              if (
+                linkedOpIds.length > 0 &&
+                typeof this.prisma.admissionArchiveOperation?.updateMany ===
+                  'function'
+              ) {
+                await this.prisma.admissionArchiveOperation.updateMany({
+                  where: {
+                    id: { in: linkedOpIds },
+                    status: ArchiveOperationStatus.CLEANUP_PENDING,
+                  },
+                  data: {
+                    status: ArchiveOperationStatus.COMPLETED,
+                    stage: 'COMPLETED',
+                    orphanedB2Keys: Prisma.DbNull,
+                    b2DeleteStatus: 'DELETED_VERIFIED',
+                    dbStatus: 'RESTORED_VERIFIED',
+                    nextRetryAt: null,
+                    lastAttemptAt: now,
+                    completedAt: now,
+                  },
+                });
+              }
               await this.safeCreateOperation({
                 archiveId: row.id,
                 patientAccountId: row.patientAccountId,
@@ -3219,6 +3445,9 @@ export class AdmissionArchiveService {
                 b2DeleteStatus: 'DELETED_VERIFIED',
                 dbStatus: 'RESTORED_VERIFIED',
                 completedAt: now,
+                metadataJson: {
+                  archiveBucket: row.archiveBucket,
+                },
               });
               await this.auditLogs.record({
                 actorId: null,
@@ -3229,7 +3458,7 @@ export class AdmissionArchiveService {
                 metadata: {
                   patientId: row.patientId,
                   retryAttempt: marker.attempt + 1,
-                  deletedVersionsCount: cleanup.deletedVersionsCount,
+                  deletedVersionsCount: totalDeletedVersionsCount,
                 },
                 ipAddress: null,
                 userAgent: 'system-archive-reconcile',
@@ -3243,37 +3472,74 @@ export class AdmissionArchiveService {
                 data: {
                   errorMessage: formatB2CleanupPendingMarker(
                     nextAttempt,
-                    cleanup.failedKeys,
+                    allFailedKeys,
                     exhausted,
                   ),
                 },
               });
-              await this.safeCreateOperation({
-                archiveId: row.id,
-                patientAccountId: row.patientAccountId,
-                episodeId: row.episodeId,
-                patientId: row.patientId,
-                patientName: row.patientName,
-                operationType: ArchiveOperationType.B2_CLEANUP,
-                status: exhausted
-                  ? ArchiveOperationStatus.FAILED
-                  : ArchiveOperationStatus.CLEANUP_PENDING,
-                stage: exhausted ? 'B2_CLEANUP_EXHAUSTED' : 'B2_CLEANUP_PENDING',
-                initiatedByEmail: 'system-archive-retry@bsf.local',
-                lastAttemptAt: now,
-                nextRetryAt: exhausted
-                  ? null
-                  : computeNextRetryAt(nextAttempt, now),
-                retryCount: nextAttempt,
-                maxAttempts: MAX_AUTO_B2_CLEANUP_RETRIES,
-                b2DeleteStatus: exhausted ? 'FAILED' : 'PENDING',
-                dbStatus: 'RESTORED_VERIFIED',
-                orphanedB2Keys: cleanup.failedKeys.map((f) => f.key),
-                failureReason: cleanup.failedKeys
-                  .map((f) => `${f.key} (${f.error})`)
-                  .join('; ')
-                  .slice(0, 500),
-              });
+              if (
+                linkedOpIds.length > 0 &&
+                typeof this.prisma.admissionArchiveOperation?.updateMany ===
+                  'function'
+              ) {
+                await this.prisma.admissionArchiveOperation.updateMany({
+                  where: {
+                    id: { in: linkedOpIds },
+                    status: ArchiveOperationStatus.CLEANUP_PENDING,
+                  },
+                  data: {
+                    status: exhausted
+                      ? ArchiveOperationStatus.FAILED
+                      : ArchiveOperationStatus.CLEANUP_PENDING,
+                    stage: exhausted
+                      ? 'B2_CLEANUP_EXHAUSTED'
+                      : 'B2_CLEANUP_PENDING',
+                    lastAttemptAt: now,
+                    nextRetryAt: exhausted
+                      ? null
+                      : computeNextRetryAt(nextAttempt, now),
+                    retryCount: nextAttempt,
+                    b2DeleteStatus: exhausted ? 'FAILED' : 'PENDING',
+                    orphanedB2Keys: allFailedKeys.map((f) => f.key),
+                    failureReason: allFailedKeys
+                      .map((f) => `${f.key} (${f.error})`)
+                      .join('; ')
+                      .slice(0, 500),
+                  },
+                });
+              } else {
+                await this.safeCreateOperation({
+                  archiveId: row.id,
+                  patientAccountId: row.patientAccountId,
+                  episodeId: row.episodeId,
+                  patientId: row.patientId,
+                  patientName: row.patientName,
+                  operationType: ArchiveOperationType.B2_CLEANUP,
+                  status: exhausted
+                    ? ArchiveOperationStatus.FAILED
+                    : ArchiveOperationStatus.CLEANUP_PENDING,
+                  stage: exhausted
+                    ? 'B2_CLEANUP_EXHAUSTED'
+                    : 'B2_CLEANUP_PENDING',
+                  initiatedByEmail: 'system-archive-retry@bsf.local',
+                  lastAttemptAt: now,
+                  nextRetryAt: exhausted
+                    ? null
+                    : computeNextRetryAt(nextAttempt, now),
+                  retryCount: nextAttempt,
+                  maxAttempts: MAX_AUTO_B2_CLEANUP_RETRIES,
+                  b2DeleteStatus: exhausted ? 'FAILED' : 'PENDING',
+                  dbStatus: 'RESTORED_VERIFIED',
+                  orphanedB2Keys: allFailedKeys.map((f) => f.key),
+                  failureReason: allFailedKeys
+                    .map((f) => `${f.key} (${f.error})`)
+                    .join('; ')
+                    .slice(0, 500),
+                  metadataJson: {
+                    archiveBucket: row.archiveBucket,
+                  },
+                });
+              }
               if (exhausted) {
                 summary.b2CleanupExhaustedCount += 1;
               } else {
@@ -3336,6 +3602,68 @@ export class AdmissionArchiveService {
                 continue;
               }
 
+              // Protect deterministic finance-archives/ keys that may have been rebuilt
+              // after this cleanup op was recorded (POST-H10).
+              if (orphanKey.startsWith('finance-archives/')) {
+                const opCreatedAt =
+                  op.createdAt instanceof Date ? op.createdAt : null;
+                if (
+                  typeof this.archiveStorage.getArchiveObjectLastModified ===
+                  'function'
+                ) {
+                  const lastModified =
+                    await this.archiveStorage
+                      .getArchiveObjectLastModified(
+                        { ...storageCfg, bucket: targetBucket },
+                        orphanKey,
+                        { abortSignal: lock?.abortSignal },
+                      )
+                      .catch(() => undefined);
+                  if (lastModified === null) {
+                    continue;
+                  }
+                  if (
+                    lastModified instanceof Date &&
+                    opCreatedAt &&
+                    lastModified.getTime() > opCreatedAt.getTime()
+                  ) {
+                    this.logger.warn(
+                      `Skipping orphan finance archive delete key=${orphanKey} opId=${op.id}: object modified after cleanup op creation.`,
+                    );
+                    continue;
+                  }
+                }
+                if (
+                  opCreatedAt &&
+                  (op.patientAccountId || op.patientId) &&
+                  typeof this.prisma.patientArchiveIndex?.findFirst === 'function'
+                ) {
+                  const liveArchiveSince =
+                    await this.prisma.patientArchiveIndex.findFirst({
+                      where: {
+                        ...(op.patientAccountId
+                          ? { patientAccountId: op.patientAccountId }
+                          : { patientId: op.patientId }),
+                        archiveStatus: {
+                          in: [
+                            AdmissionArchiveStatus.ARCHIVED,
+                            AdmissionArchiveStatus.ARCHIVING,
+                            AdmissionArchiveStatus.RESTORE_PENDING,
+                          ],
+                        },
+                        archivedAt: { gte: opCreatedAt },
+                      },
+                      select: { id: true },
+                    });
+                  if (liveArchiveSince) {
+                    this.logger.warn(
+                      `Skipping orphan finance archive delete key=${orphanKey} opId=${op.id}: patient has newer live archive record.`,
+                    );
+                    continue;
+                  }
+                }
+              }
+
               const delRes = await this.deleteArchivePairWithRetry(
                 { ...storageCfg, bucket: targetBucket },
                 { archiveKey: orphanKey },
@@ -3350,14 +3678,35 @@ export class AdmissionArchiveService {
               }
             }
 
+            const nextRetryCount = (op.retryCount ?? 0) + 1;
+            const maxAttempts = op.maxAttempts ?? MAX_AUTO_B2_CLEANUP_RETRIES;
+            const isCleaned = remainingKeys.length === 0;
+            const isExhausted = !isCleaned && nextRetryCount >= maxAttempts;
+
             await this.safeUpdateOperation(op.id, {
-              orphanedB2Keys:
-                remainingKeys.length > 0 ? remainingKeys : Prisma.DbNull,
-              b2DeleteStatus:
-                remainingKeys.length === 0 ? 'DELETED_VERIFIED' : 'PENDING',
-              ...(remainingKeys.length === 0
-                ? { stage: 'ORPHAN_CLEANUP_VERIFIED' }
-                : {}),
+              orphanedB2Keys: isCleaned ? Prisma.DbNull : remainingKeys,
+              b2DeleteStatus: isCleaned
+                ? 'DELETED_VERIFIED'
+                : isExhausted
+                  ? 'FAILED'
+                  : 'PENDING',
+              retryCount: nextRetryCount,
+              lastAttemptAt: now,
+              nextRetryAt:
+                isCleaned || isExhausted
+                  ? null
+                  : computeNextRetryAt(nextRetryCount, now),
+              status: isCleaned
+                ? ArchiveOperationStatus.COMPLETED
+                : isExhausted
+                  ? ArchiveOperationStatus.FAILED
+                  : ArchiveOperationStatus.CLEANUP_PENDING,
+              stage: isCleaned
+                ? 'ORPHAN_CLEANUP_VERIFIED'
+                : isExhausted
+                  ? 'B2_CLEANUP_EXHAUSTED'
+                  : 'B2_CLEANUP_PENDING',
+              ...(isCleaned ? { completedAt: now } : {}),
             });
           },
         );

@@ -6,6 +6,11 @@ export interface MailAttachment {
   contentType: string;
 }
 
+export interface MailTag {
+  name: string;
+  value: string;
+}
+
 export interface MailMessage {
   from: string;
   to: string;
@@ -15,6 +20,7 @@ export interface MailMessage {
   html: string;
   attachments?: MailAttachment[];
   idempotencyKey?: string;
+  tags?: MailTag[];
 }
 
 export interface MailSendResult {

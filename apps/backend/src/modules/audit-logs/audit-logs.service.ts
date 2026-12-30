@@ -171,9 +171,10 @@ export class AuditLogsService {
   }
 
   /**
-   * In-place FIFO retention cap: whenever total rows exceed `AUDIT_LOG_MAX_ROWS`
-   * (default 5,000), drops the oldest overflow entries immediately while always
-   * preserving rows that carry `metadata_json.pendingPdfDeletes`.
+   * In-place FIFO retention cap scoped to high-volume low-severity auth failure
+   * entries so write floods never evict security-critical forensic logs
+   * (`ADMIN_USER_*`, `ROLE_*`, `FINANCE_*`, `ADMISSION_*`, `SETTINGS_*`,
+   * `PATIENT_RECORD_PERMANENTLY_DELETED`) or `pendingPdfDeletes` markers.
    * Failure-safe so pruning never breaks the caller's request or audit insert.
    */
   private async enforceMaxRowsCap(): Promise<void> {
@@ -188,10 +189,17 @@ export class AuditLogsService {
         WHERE "id" IN (
           SELECT "id"
           FROM "audit_logs"
+          WHERE "action" IN ('AUTH_LOGIN_FAILED', 'AUTH_LOGIN_LOCKED')
           ORDER BY "created_at" DESC, "id" DESC
           OFFSET ${maxRows}
         )
         AND NOT (COALESCE("metadata_json", '{}'::jsonb) ? 'pendingPdfDeletes')
+        AND "action" NOT LIKE 'ADMIN_USER_%'
+        AND "action" NOT LIKE 'ROLE_%'
+        AND "action" NOT LIKE 'FINANCE_%'
+        AND "action" NOT LIKE 'ADMISSION_%'
+        AND "action" NOT LIKE 'SETTINGS_%'
+        AND "action" <> 'PATIENT_RECORD_PERMANENTLY_DELETED'
       `;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

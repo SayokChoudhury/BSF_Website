@@ -17,7 +17,11 @@ import {
   readS3StreamToBuffer,
   sanitizeKeySegment,
 } from '../storage/invoice-s3.util.js';
-import { parseAdmissionArchiveEncryptionKey } from './admission-archive-crypto.util.js';
+import {
+  type AdmissionArchiveKeyring,
+  parseAdmissionArchiveEncryptionKey,
+  parseAdmissionArchiveKeyring,
+} from './admission-archive-crypto.util.js';
 
 /**
  * Maximum encrypted size for any archive object (admission SQL, sidecar, or
@@ -304,6 +308,7 @@ export interface AdmissionArchiveRuntimeConfig {
   accessKeyId: string;
   secretAccessKey: string;
   encryptionKey: Buffer;
+  encryptionKeyring?: AdmissionArchiveKeyring;
 }
 
 @Injectable()
@@ -316,7 +321,6 @@ export class AdmissionArchiveStorageService {
   loadConfig(env: NodeJS.ProcessEnv = process.env): AdmissionArchiveRuntimeConfig {
     const nodeEnv = env.NODE_ENV ?? 'development';
     const rawTargetEnv = env.BSF_ACTIVE_TARGET_ENVIRONMENT?.trim().toLowerCase();
-    const rawBucketEnv = env.ADMISSION_ARCHIVE_S3_BUCKET?.trim() ?? '';
 
     if (
       rawTargetEnv &&
@@ -333,7 +337,7 @@ export class AdmissionArchiveStorageService {
         ? 'production'
         : rawTargetEnv === 'preprod'
           ? 'preprod'
-          : nodeEnv === 'production' && hasProductionBucketToken(rawBucketEnv)
+          : nodeEnv === 'production'
             ? 'production'
             : 'preprod';
 
@@ -410,6 +414,11 @@ export class AdmissionArchiveStorageService {
       );
     }
 
+    const encryptionKeyring = parseAdmissionArchiveKeyring(
+      rawEncKey,
+      env.ADMISSION_ARCHIVE_PREVIOUS_ENCRYPTION_KEYS,
+    );
+
     return {
       environment,
       bucket,
@@ -418,6 +427,7 @@ export class AdmissionArchiveStorageService {
       accessKeyId,
       secretAccessKey,
       encryptionKey: parseAdmissionArchiveEncryptionKey(rawEncKey),
+      encryptionKeyring,
     };
   }
 
@@ -605,6 +615,29 @@ export class AdmissionArchiveStorageService {
     } catch (err) {
       if (isS3NotFoundError(err)) {
         return false;
+      }
+      throw err;
+    }
+  }
+
+  async getArchiveObjectLastModified(
+    cfg: AdmissionArchiveRuntimeConfig,
+    key: string,
+    options?: { abortSignal?: AbortSignal },
+  ): Promise<Date | null> {
+    const client = this.getClient(cfg);
+    try {
+      const resp = await client.send(
+        new HeadObjectCommand({
+          Bucket: cfg.bucket,
+          Key: normalizeObjectKey(key),
+        }),
+        options?.abortSignal ? { abortSignal: options.abortSignal } : undefined,
+      );
+      return resp.LastModified instanceof Date ? resp.LastModified : null;
+    } catch (err) {
+      if (isS3NotFoundError(err)) {
+        return null;
       }
       throw err;
     }

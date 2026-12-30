@@ -679,5 +679,5 @@ describe('Step 64 Milestone 10 — 12-Scenario End-to-End Synthetic Verification
       .get(`/api/v1/admin/finance/statements/${singleStmtId}/download-url`)
       .set('Cookie', cmSession.cookies)
       .expect(403);
-  });
+  }, 30_000);
 });

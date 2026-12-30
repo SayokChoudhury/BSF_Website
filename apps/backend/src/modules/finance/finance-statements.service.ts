@@ -20,7 +20,6 @@ import { deserializeStatementSnapshotJson } from '../../workers/statement-snapsh
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
-import { computeFinanceSummary } from './finance-summary.util.js';
 import type {
   AdHocStatementPreviewInput,
   GenerateStatementInput,
@@ -1505,7 +1504,30 @@ export class FinanceStatementsService {
     }
     await this.assertNoActiveArchiveForPatient(patient.patientName);
 
+    if (
+      patient.admissionStatus.trim().toLowerCase() !== 'discharged' ||
+      !patient.dischargeDate
+    ) {
+      throw new BadRequestException(
+        `Final Discharge Settlement is only available for patients who are already marked Discharged with a Discharge Date in Active Admissions (current status: ${patient.admissionStatus}). Please mark the patient as Discharged in Admissions first.`,
+      );
+    }
+
     const admissionDateOnly = patient.admissionDate.toISOString().slice(0, 10);
+    const dischargeIso =
+      input.dischargeDate ?? patient.dischargeDate.toISOString().slice(0, 10);
+    const todayIstIso = formatIstYyyyMmDd(new Date());
+    if (dischargeIso < admissionDateOnly) {
+      throw new BadRequestException(
+        `Discharge cut-off date (${dischargeIso}) cannot be earlier than Admission Date (${admissionDateOnly}).`,
+      );
+    }
+    if (dischargeIso > todayIstIso) {
+      throw new BadRequestException(
+        `Discharge cut-off date (${dischargeIso}) cannot be in the future (today IST is ${todayIstIso}).`,
+      );
+    }
+
     const allEpisodes = await loadPatientEpisodesForStatements(
       this.prisma,
       patient,
@@ -1555,27 +1577,6 @@ export class FinanceStatementsService {
       );
     }
 
-    if (patient.admissionStatus !== 'Discharged') {
-      // Check pending dues across ALL episodes so no unpaid bill from a prior episode slips through.
-      const financeSummary = computeFinanceSummary(allPatientTransactions);
-      if (financeSummary.balanceDueInr > 0) {
-        const formattedDue = financeSummary.balanceDueInr.toLocaleString(
-          'en-IN',
-          { minimumFractionDigits: 2, maximumFractionDigits: 2 },
-        );
-        throw new BadRequestException(
-          `Patient "${patient.patientName}" has pending outstanding dues of ₹${formattedDue} and cannot be marked Discharged. Please clear pending dues first (advance credit is permitted).`,
-        );
-      }
-    }
-
-    const dischargeIso =
-      input.dischargeDate ??
-      patient.dischargeDate?.toISOString().slice(0, 10) ??
-      formatIstYyyyMmDd(new Date());
-
-    // Queue the settlement statement BEFORE mutating admission status so a
-    // failed queue check never leaves the patient prematurely marked Discharged.
     let queued: Awaited<ReturnType<typeof createSinglePatientStatementJobInDb>>;
     try {
       queued = await createSinglePatientStatementJobInDb(this.prisma, {
@@ -1598,17 +1599,6 @@ export class FinanceStatementsService {
           ? err.message
           : 'Unable to generate final discharge settlement PDF.',
       );
-    }
-
-    if (patient.admissionStatus !== 'Discharged' || !patient.dischargeDate) {
-      await this.prisma.patientAdmission.update({
-        where: { patientName: patient.patientName },
-        data: {
-          admissionStatus: 'Discharged',
-          dischargeDate: new Date(`${dischargeIso}T00:00:00.000Z`),
-          updatedById: actor.id,
-        },
-      });
     }
 
     const dispatch =
@@ -1729,7 +1719,40 @@ export class FinanceStatementsService {
     ];
 
     // DB-commit first so live statement rows never point at deleted PDFs.
+    // Re-check inside the transaction (locking the statement row FOR UPDATE) so
+    // a worker claiming a job concurrently cannot race with deletion (POST-H12).
     await this.prisma.$transaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`
+          SELECT id FROM patient_statements WHERE id = ${statementId}::uuid FOR UPDATE
+        `;
+      }
+
+      const [activeInvoiceCount, activeEmailCount] = await Promise.all([
+        typeof tx.invoiceJob?.count === 'function'
+          ? tx.invoiceJob.count({
+              where: {
+                statementId,
+                status: JobQueueStatus.PROCESSING,
+              },
+            })
+          : 0,
+        typeof tx.emailDeliveryJob?.count === 'function'
+          ? tx.emailDeliveryJob.count({
+              where: {
+                statementId,
+                queueStatus: JobQueueStatus.PROCESSING,
+              },
+            })
+          : 0,
+      ]);
+
+      if (activeInvoiceCount > 0 || activeEmailCount > 0) {
+        throw new ConflictException(
+          'Cannot remove this statement while a PDF or email worker job is actively processing.',
+        );
+      }
+
       await tx.emailDeliveryJob.deleteMany({
         where: { statementId },
       });

@@ -1016,7 +1016,15 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
     expect(epDueSheet).toContain('Combined Net Balance (Settled)');
     expect(epDueSheet).not.toContain('Ep1 Unpaid Due Secret');
 
-    // 3. Trigger Final Discharge Settlement -> succeeds (overall balanceDueInr === 0)
+    // 3. Mark patient Discharged first (overall balanceDueInr === 0), then trigger Final Discharge Settlement
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/admissions/${encodeURIComponent(p5Name)}`)
+      .set('Origin', trustedOrigin)
+      .set('Cookie', session.cookies)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ admissionStatus: 'Discharged', dischargeDate: '2026-05-20' })
+      .expect(200);
+
     const settleRes = await request(app.getHttpServer())
       .post(`/api/v1/admin/admissions/${encodeURIComponent(p5Name)}/discharge-settlement`)
       .set('Origin', trustedOrigin)
@@ -1170,10 +1178,17 @@ describe('Episode Finance Linking, Strict Ranges, Immutable Patient ID & Non-Reu
       })
       .expect(201);
 
-    // Intentionally corrupt patientAdmission.currentEpisodeId back to Ep #1 to test stale-pointer resilience
+    // Intentionally revert patientAdmission pointer & fields back to Ep #1 (matching Ep #1 so
+    // trg_bsf_sync_admission_to_finance_profile doesn't overwrite Ep #1 with Ep #2's active status)
+    // to test stale-pointer resilience when Ep #2 is already active in admission_episodes.
     await prisma.patientAdmission.update({
       where: { patientName: p6Name },
-      data: { currentEpisodeId: p6Ep1.id },
+      data: {
+        currentEpisodeId: p6Ep1.id,
+        admissionDate: new Date('2026-08-01T00:00:00.000Z'),
+        dischargeDate: new Date('2026-08-10T00:00:00.000Z'),
+        admissionStatus: 'Discharged',
+      },
     });
 
     // 2. Monthly batch for 2026-08 (referenceDate = 2026-09-01) -> emits separate :EP1 and :EP2

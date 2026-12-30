@@ -104,7 +104,9 @@ describe('AuthService — Forgot Password, Reset Password & Refresh', () => {
       },
       adminUser: { update: vi.fn().mockResolvedValue({}) },
       authSession: { updateMany: vi.fn().mockResolvedValue({ count: 2 }) },
-      $transaction: vi.fn().mockResolvedValue([{}, {}, {}]),
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(prisma),
+      ),
     };
     const auditLogs = { record: vi.fn().mockResolvedValue({}) };
     const mailer = { sendPasswordResetEmail: vi.fn() };
@@ -129,6 +131,39 @@ describe('AuthService — Forgot Password, Reset Password & Refresh', () => {
     );
   });
 
+  it('resetPassword rejects concurrent replay when token was already consumed (HIGH-S6)', async () => {
+    vi.spyOn(argon2, 'hash').mockResolvedValue('$argon2id$newhash');
+    const adminUpdate = vi.fn();
+    const prisma = {
+      passwordResetToken: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'prt-1',
+          userId: '11111111-1111-4111-8111-111111111111',
+          user: {
+            id: '11111111-1111-4111-8111-111111111111',
+            email: 'admin@bsf.local',
+            isActive: true,
+            deletedAt: null,
+          },
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      adminUser: { update: adminUpdate },
+      authSession: { updateMany: vi.fn() },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(prisma),
+      ),
+    };
+    const service = new AuthService(prisma as never, { record: vi.fn() } as never, {} as never);
+    await expect(
+      service.resetPassword(
+        { token: 'b'.repeat(64), newPassword: 'NewStrongPassword@123' },
+        { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(adminUpdate).not.toHaveBeenCalled();
+  });
+
   it('refreshSession rotates session token and revokes old session', async () => {
     const prisma = {
       authSession: {
@@ -144,10 +179,12 @@ describe('AuthService — Forgot Password, Reset Password & Refresh', () => {
             roleAssignments: [],
           },
         }),
-        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         create: vi.fn().mockResolvedValue({}),
       },
-      $transaction: vi.fn().mockResolvedValue([{}, {}]),
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(prisma),
+      ),
     };
     const auditLogs = { record: vi.fn() };
     const mailer = { sendPasswordResetEmail: vi.fn() };
@@ -161,6 +198,39 @@ describe('AuthService — Forgot Password, Reset Password & Refresh', () => {
     expect(result.sessionToken).toHaveLength(64);
     expect(result.csrfToken).toHaveLength(64);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshSession rejects concurrent replay when session was already rotated (HIGH-S6)', async () => {
+    const createMock = vi.fn();
+    const prisma = {
+      authSession: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'old-sess-1',
+          user: {
+            id: '11111111-1111-4111-8111-111111111111',
+            email: 'admin@bsf.local',
+            fullName: 'Admin',
+            lastLoginAt: new Date(),
+            isActive: true,
+            deletedAt: null,
+            roleAssignments: [],
+          },
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        create: createMock,
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(prisma),
+      ),
+    };
+    const service = new AuthService(prisma as never, { record: vi.fn() } as never, {} as never);
+    await expect(
+      service.refreshSession('old-raw-token', {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest',
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(createMock).not.toHaveBeenCalled();
   });
 
   it('refreshSession throws 401 when missing cookie', async () => {

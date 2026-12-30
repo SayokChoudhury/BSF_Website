@@ -230,7 +230,8 @@ describe('Step 64 Milestone 5 — Worker Queue Backoff, Snapshot Serialization &
           return arg({
             patientStatementVersion: { update: versionUpdateMock },
             patientStatement: { update: statementUpdateMock },
-            patientAdmission: { update: admissionUpdateMock },
+            patientAdmission: { updateMany: admissionUpdateMock },
+            patientFinanceProfile: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
             invoiceJob: { update: jobUpdateMock },
           });
         }
@@ -340,7 +341,8 @@ describe('Step 64 Milestone 5 — Worker Queue Backoff, Snapshot Serialization &
           return arg({
             patientStatementVersion: { update: versionUpdateMock },
             patientStatement: { update: statementUpdateMock },
-            patientAdmission: { update: vi.fn() },
+            patientAdmission: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+            patientFinanceProfile: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
             invoiceJob: { update: jobUpdateMock },
           });
         }

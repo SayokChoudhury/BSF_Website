@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  ApiClientError,
   fetchCurrentAdmin,
   loginAdmin,
   logoutAdmin,
@@ -49,8 +50,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = React.useCallback(async () => {
     try {
       await logoutAdmin();
-    } finally {
       setUser(null);
+    } catch (error) {
+      // If session is already expired/revoked (401), treat as signed out safely;
+      // otherwise surface the failure so shared-PC users are never tricked into a fake logout.
+      if (error instanceof ApiClientError && error.status === 401) {
+        setUser(null);
+        return;
+      }
+      throw error;
     }
   }, []);
 

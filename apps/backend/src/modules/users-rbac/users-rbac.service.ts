@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -50,6 +51,73 @@ function mapAdminUser(user: AdminUserWithRoles): AdminUserSummaryView {
 
 function normalizeUniqueRoleNames(roleNames: string[]): string[] {
   return Array.from(new Set(roleNames.map((name) => name.trim().toUpperCase())));
+}
+
+const BASIC_NON_PRIVILEGED_PERMISSIONS = new Set([
+  'dashboard:read',
+  'enquiry:read',
+]);
+
+type RoleWithOptionalPermissions = {
+  id: string;
+  name: string;
+  rolePermissions?: ReadonlyArray<{ permission: { code: string } }>;
+};
+
+function extractRolePermissionCodes(
+  roles: ReadonlyArray<RoleWithOptionalPermissions>,
+): Set<string> {
+  const codes = new Set<string>();
+  for (const role of roles) {
+    for (const rp of role.rolePermissions ?? []) {
+      codes.add(rp.permission.code);
+    }
+  }
+  return codes;
+}
+
+function assertRoleAssignmentAllowed(options: {
+  actor: AuthenticatedUserView;
+  roles: ReadonlyArray<RoleWithOptionalPermissions>;
+  previousRoles?: ReadonlyArray<string>;
+  requireRolesManageForNonBasic: boolean;
+}): void {
+  const actorIsSuperAdmin = options.actor.roles.includes('SUPER_ADMIN');
+  if (actorIsSuperAdmin) {
+    return;
+  }
+
+  const nextNames = options.roles.map((role) => role.name);
+  if (
+    nextNames.includes('SUPER_ADMIN') ||
+    (options.previousRoles?.includes('SUPER_ADMIN') ?? false)
+  ) {
+    throw new ForbiddenException(
+      'Only SUPER_ADMIN can assign or revoke the SUPER_ADMIN role.',
+    );
+  }
+
+  const actorPermSet = new Set(options.actor.permissions);
+  const requestedPermCodes = extractRolePermissionCodes(options.roles);
+  const missingFromActor = [...requestedPermCodes].filter(
+    (code) => !actorPermSet.has(code),
+  );
+  if (missingFromActor.length > 0) {
+    throw new ForbiddenException(
+      'Cannot assign roles granting permissions you do not hold.',
+    );
+  }
+
+  if (options.requireRolesManageForNonBasic) {
+    const hasNonBasicPermission = [...requestedPermCodes].some(
+      (code) => !BASIC_NON_PRIVILEGED_PERMISSIONS.has(code),
+    );
+    if (hasNonBasicPermission && !actorPermSet.has('roles:manage')) {
+      throw new ForbiddenException(
+        'Assigning roles beyond basic non-privileged defaults requires roles:manage permission.',
+      );
+    }
+  }
 }
 
 /**
@@ -139,6 +207,11 @@ export class UsersRbacService {
     }
 
     const roles = await this.resolveRolesByNames(input.roleNames);
+    assertRoleAssignmentAllowed({
+      actor,
+      roles,
+      requireRolesManageForNonBasic: true,
+    });
     const passwordHash = await argon2.hash(input.password, {
       type: argon2.argon2id,
       memoryCost: 65536,
@@ -202,25 +275,51 @@ export class UsersRbacService {
     }
 
     const existing = await this.findActiveUserOrThrow(userId);
-    const isTargetSuperAdmin = existing.roleAssignments.some(
-      (a) => a.role.name === 'SUPER_ADMIN',
-    );
+    const actorIsSuperAdmin = actor.roles.includes('SUPER_ADMIN');
+    if (
+      !actorIsSuperAdmin &&
+      existing.roleAssignments.some((a) => a.role.name === 'SUPER_ADMIN')
+    ) {
+      throw new ForbiddenException(
+        'Only SUPER_ADMIN can modify a SUPER_ADMIN account.',
+      );
+    }
     const now = new Date();
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      if (input.isActive === false && isTargetSuperAdmin && existing.isActive) {
-        const otherActiveSuperAdmins = await tx.adminUser.count({
-          where: {
-            id: { not: existing.id },
-            isActive: true,
-            deletedAt: null,
-            roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
-          },
-        });
-        if (otherActiveSuperAdmins === 0) {
-          throw new ConflictException(
-            'Cannot deactivate the last active SUPER_ADMIN account.',
+      if (input.isActive === false) {
+        if (typeof tx.$executeRaw === 'function') {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('bsf_super_admin_guard'))`;
+        }
+        const fresh =
+          typeof tx.adminUser.findFirst === 'function'
+            ? await tx.adminUser.findFirst({
+                where: { id: existing.id, deletedAt: null },
+                include: USER_WITH_ROLES_INCLUDE,
+              })
+            : existing;
+        const freshIsSuperAdmin = Boolean(
+          fresh?.roleAssignments.some((a) => a.role.name === 'SUPER_ADMIN'),
+        );
+        if (!actorIsSuperAdmin && freshIsSuperAdmin) {
+          throw new ForbiddenException(
+            'Only SUPER_ADMIN can modify a SUPER_ADMIN account.',
           );
+        }
+        if (fresh && freshIsSuperAdmin && fresh.isActive) {
+          const otherActiveSuperAdmins = await tx.adminUser.count({
+            where: {
+              id: { not: existing.id },
+              isActive: true,
+              deletedAt: null,
+              roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
+            },
+          });
+          if (otherActiveSuperAdmins === 0) {
+            throw new ConflictException(
+              'Cannot deactivate the last active SUPER_ADMIN account.',
+            );
+          }
         }
       }
 
@@ -287,6 +386,12 @@ export class UsersRbacService {
       .map((assignment) => assignment.role.name)
       .sort();
     const nextRoles = roles.map((role) => role.name).sort();
+    assertRoleAssignmentAllowed({
+      actor,
+      roles,
+      previousRoles,
+      requireRolesManageForNonBasic: false,
+    });
 
     if (
       userId === actor.id &&
@@ -298,24 +403,41 @@ export class UsersRbacService {
       );
     }
 
+    const actorIsSuperAdmin = actor.roles.includes('SUPER_ADMIN');
     const updated = await this.prisma.$transaction(async (tx) => {
-      if (
-        previousRoles.includes('SUPER_ADMIN') &&
-        !nextRoles.includes('SUPER_ADMIN') &&
-        existing.isActive
-      ) {
-        const otherActiveSuperAdmins = await tx.adminUser.count({
-          where: {
-            id: { not: existing.id },
-            isActive: true,
-            deletedAt: null,
-            roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
-          },
-        });
-        if (otherActiveSuperAdmins === 0) {
-          throw new ConflictException(
-            'Cannot remove SUPER_ADMIN role from the last active SUPER_ADMIN account.',
+      if (!nextRoles.includes('SUPER_ADMIN')) {
+        if (typeof tx.$executeRaw === 'function') {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('bsf_super_admin_guard'))`;
+        }
+        const fresh =
+          typeof tx.adminUser.findFirst === 'function'
+            ? await tx.adminUser.findFirst({
+                where: { id: existing.id, deletedAt: null },
+                include: USER_WITH_ROLES_INCLUDE,
+              })
+            : existing;
+        const freshIsSuperAdmin = Boolean(
+          fresh?.roleAssignments.some((a) => a.role.name === 'SUPER_ADMIN'),
+        );
+        if (!actorIsSuperAdmin && freshIsSuperAdmin) {
+          throw new ForbiddenException(
+            'Only SUPER_ADMIN can assign or revoke the SUPER_ADMIN role.',
           );
+        }
+        if (fresh && freshIsSuperAdmin && fresh.isActive) {
+          const otherActiveSuperAdmins = await tx.adminUser.count({
+            where: {
+              id: { not: existing.id },
+              isActive: true,
+              deletedAt: null,
+              roleAssignments: { some: { role: { name: 'SUPER_ADMIN' } } },
+            },
+          });
+          if (otherActiveSuperAdmins === 0) {
+            throw new ConflictException(
+              'Cannot remove SUPER_ADMIN role from the last active SUPER_ADMIN account.',
+            );
+          }
         }
       }
 
@@ -367,13 +489,37 @@ export class UsersRbacService {
     }
 
     const existing = await this.findActiveUserOrThrow(userId);
-    const isTargetSuperAdmin = existing.roleAssignments.some(
-      (a) => a.role.name === 'SUPER_ADMIN',
-    );
+    const actorIsSuperAdmin = actor.roles.includes('SUPER_ADMIN');
+    if (
+      !actorIsSuperAdmin &&
+      existing.roleAssignments.some((a) => a.role.name === 'SUPER_ADMIN')
+    ) {
+      throw new ForbiddenException(
+        'Only SUPER_ADMIN can deactivate a SUPER_ADMIN account.',
+      );
+    }
     const now = new Date();
 
     await this.prisma.$transaction(async (tx) => {
-      if (isTargetSuperAdmin && existing.isActive) {
+      if (typeof tx.$executeRaw === 'function') {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('bsf_super_admin_guard'))`;
+      }
+      const fresh =
+        typeof tx.adminUser.findFirst === 'function'
+          ? await tx.adminUser.findFirst({
+              where: { id: existing.id, deletedAt: null },
+              include: USER_WITH_ROLES_INCLUDE,
+            })
+          : existing;
+      const freshIsSuperAdmin = Boolean(
+        fresh?.roleAssignments.some((a) => a.role.name === 'SUPER_ADMIN'),
+      );
+      if (!actorIsSuperAdmin && freshIsSuperAdmin) {
+        throw new ForbiddenException(
+          'Only SUPER_ADMIN can deactivate a SUPER_ADMIN account.',
+        );
+      }
+      if (fresh && freshIsSuperAdmin && fresh.isActive) {
         const otherActiveSuperAdmins = await tx.adminUser.count({
           where: {
             id: { not: existing.id },
@@ -464,11 +610,22 @@ export class UsersRbacService {
     return user;
   }
 
-  private async resolveRolesByNames(roleNames: string[]) {
+  private async resolveRolesByNames(
+    roleNames: string[],
+  ): Promise<RoleWithOptionalPermissions[]> {
     const normalized = normalizeUniqueRoleNames(roleNames);
     const roles = await this.prisma.role.findMany({
       where: {
         name: { in: normalized },
+      },
+      include: {
+        rolePermissions: {
+          include: {
+            permission: {
+              select: { code: true },
+            },
+          },
+        },
       },
     });
 

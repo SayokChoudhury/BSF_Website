@@ -4,6 +4,7 @@ import {
   StatementArtifactStatus,
 } from '../generated/prisma/client.js';
 import {
+  type AdmissionArchiveKeyring,
   computeSha256Hex,
   decryptArchiveBuffer,
   encryptArchiveBuffer,
@@ -13,6 +14,7 @@ import {
   sanitizeKeySegment,
 } from '../infrastructure/storage/invoice-s3.util.js';
 import { computeFinanceSummary } from '../modules/finance/finance-summary.util.js';
+import { parseInrToPaise } from '../modules/finance/financial-statement-calculator.util.js';
 import {
   subtractCalendarMonthsIst,
   subtractThreeCalendarMonthsIst,
@@ -73,6 +75,7 @@ export interface FinanceRetentionArchivePayload {
 export interface FinanceRetentionCleanupDeps {
   bucket: string;
   encryptionKey: Buffer;
+  encryptionKeyring?: AdmissionArchiveKeyring;
   defaultInvoiceBucket?: string;
   deleteStatementObject?: (bucket: string, key: string) => Promise<void>;
   headStatementObject?: (
@@ -204,6 +207,7 @@ export function hasUnappliedAdvanceCredit(
   transactions?: ReadonlyArray<{
     transactionType: string;
     status: string;
+    transactionAmountInr?: number | string | { toString(): string };
   }>,
 ): boolean {
   if (summary.advanceInr <= 0) {
@@ -223,16 +227,30 @@ export function hasUnappliedAdvanceCredit(
       return false;
     }
   }
-  const toPaise = (inr: number) => Math.round(inr * 100);
-  const pendingBilledPaise =
-    toPaise(summary.pendingTotalInr) - toPaise(summary.pendingPaymentsInr);
+  const toPaise = (inr: number) => parseInrToPaise(inr.toFixed(2));
+  let pendingBilledPaise = 0n;
+  if (summary.pendingBilledInr !== undefined) {
+    pendingBilledPaise = toPaise(summary.pendingBilledInr);
+  } else if (
+    transactions &&
+    transactions.every((tx) => tx.transactionAmountInr !== undefined)
+  ) {
+    for (const tx of transactions) {
+      if (tx.status === 'PENDING' && tx.transactionType === 'BILL') {
+        pendingBilledPaise += parseInrToPaise(tx.transactionAmountInr!);
+      }
+    }
+  } else {
+    pendingBilledPaise =
+      toPaise(summary.pendingTotalInr) - toPaise(summary.pendingPaymentsInr);
+  }
   const unappliedAdvancePaise =
     toPaise(summary.completedPaidInr) +
     toPaise(summary.completedAdjustmentsInr) -
     toPaise(summary.completedBilledInr) -
     pendingBilledPaise -
     toPaise(summary.refundedTotalInr);
-  return unappliedAdvancePaise > 0;
+  return unappliedAdvancePaise > 0n;
 }
 
 /**
@@ -443,7 +461,7 @@ export async function runFinanceRetentionCleanup(
         if (existingEncrypted) {
           const decryptedRaw = decryptArchiveBuffer(
             existingEncrypted,
-            deps.encryptionKey,
+            deps.encryptionKeyring ?? deps.encryptionKey,
           );
           existingPayload = JSON.parse(
             decryptedRaw.toString('utf8'),

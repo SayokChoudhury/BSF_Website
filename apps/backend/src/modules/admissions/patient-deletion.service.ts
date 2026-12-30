@@ -42,11 +42,19 @@ import type {
 function matchesExactPatientFolder(
   objectKey: string,
   patientFolders: ReadonlySet<string>,
+  safePatientIds?: ReadonlySet<string>,
 ): boolean {
   const segments = normalizeObjectKey(objectKey).split('/');
   for (const segment of segments) {
     if (patientFolders.has(segment)) {
       return true;
+    }
+    if (safePatientIds) {
+      for (const safeId of safePatientIds) {
+        if (segment.endsWith(`_${safeId}`)) {
+          return true;
+        }
+      }
     }
   }
   return false;
@@ -376,6 +384,11 @@ export class PatientDeletionService {
         patientNamesSet,
         patientIdsSet,
       );
+      const safePatientIds = new Set<string>(
+        Array.from(patientIdsSet).map((id) =>
+          sanitizeKeySegment(id, 'ID', 40),
+        ),
+      );
 
       // 2a. B2 archive & finance-retention keys (grouped by bucket)
       const b2KeysByBucket = new Map<string, Set<string>>();
@@ -396,7 +409,8 @@ export class PatientDeletionService {
       try {
         archiveStorageCfg = this.archiveStorage.loadConfig();
       } catch (cfgErr) {
-        if (hasKnownB2Records) {
+        const isProdEnv = resolveActiveEnvironmentName() === 'production';
+        if (hasKnownB2Records || isProdEnv) {
           throw new BadGatewayException(
             `Cannot verify and delete Backblaze B2 archives because archive storage is not configured: ${sanitizeWorkerError(cfgErr instanceof Error ? cfgErr.message : String(cfgErr))}`,
           );
@@ -423,7 +437,7 @@ export class PatientDeletionService {
             prefix,
           );
           for (const key of listed) {
-            if (matchesExactPatientFolder(key, patientFolders)) {
+            if (matchesExactPatientFolder(key, patientFolders, safePatientIds)) {
               addB2Key(archiveStorageCfg.bucket, key);
             }
           }
@@ -460,15 +474,20 @@ export class PatientDeletionService {
         defaultInvoiceBucket,
       );
       for (const item of listedInvoiceKeys) {
-        if (matchesExactPatientFolder(item.key, patientFolders)) {
+        if (matchesExactPatientFolder(item.key, patientFolders, safePatientIds)) {
           addInvoiceKey(defaultInvoiceBucket, item.key);
         }
       }
 
+      const mediaBucket =
+        typeof this.storage.getMediaBucket === 'function'
+          ? this.storage.getMediaBucket()
+          : process.env.STORAGE_BUCKET;
       for (const photoHolder of [...admissions, ...profiles]) {
         const resolvedPhotoKey = resolveMediaKeyFromUrlOrKey(
           photoHolder.patientPhotoKey,
           photoHolder.patientPhotoUrl,
+          mediaBucket,
         );
         if (!resolvedPhotoKey) continue;
         if (isPrivatePatientPhotoKey(resolvedPhotoKey)) {
@@ -515,7 +534,7 @@ export class PatientDeletionService {
             prefix,
           );
           const matchingRemaining = remaining.filter((k) =>
-            matchesExactPatientFolder(k, patientFolders),
+            matchesExactPatientFolder(k, patientFolders, safePatientIds),
           );
           if (matchingRemaining.length > 0) {
             storageFailures.push(
@@ -549,7 +568,7 @@ export class PatientDeletionService {
         defaultInvoiceBucket,
       );
       const matchingRemainingInvoices = remainingInvoices.filter((item) =>
-        matchesExactPatientFolder(item.key, patientFolders),
+        matchesExactPatientFolder(item.key, patientFolders, safePatientIds),
       );
       if (matchingRemainingInvoices.length > 0) {
         storageFailures.push(

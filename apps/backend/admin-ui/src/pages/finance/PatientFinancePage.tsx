@@ -177,7 +177,7 @@ export function PatientFinancePage() {
   const queryPatient = searchParams.get('patient')?.trim() || '';
   const activePatientName =
     !isCreateRoute && params.patientName && params.patientName !== 'search'
-      ? decodeURIComponent(params.patientName)
+      ? params.patientName
       : null;
 
   const { hasPermission } = useAuth();

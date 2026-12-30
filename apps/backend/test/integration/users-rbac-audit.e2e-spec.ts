@@ -266,4 +266,137 @@ describe('Admin Users, Roles & Audit Logs Integration (e2e)', () => {
     ).toBe(true);
     expect(auditRes.body.meta).toMatchObject({ page: 1, limit: 20 });
   });
+
+  it('prevents delegated non-SUPER_ADMIN with users:manage + roles:manage from escalating to SUPER_ADMIN or granting higher permissions (HIGH-S3)', async () => {
+    const delegatedRoleName = 'E2E_DELEGATED_RBAC_MGR';
+    const delegatedEmail = 'e2e-delegated-rbac@bsf.local';
+
+    await prisma.adminUser.deleteMany({ where: { email: delegatedEmail } });
+    await prisma.role.deleteMany({ where: { name: delegatedRoleName } });
+
+    try {
+      const perms = await prisma.permission.findMany({
+        where: {
+          code: { in: ['users:manage', 'roles:manage', 'dashboard:read'] },
+        },
+        select: { id: true },
+      });
+      const role = await prisma.role.create({
+        data: {
+          name: delegatedRoleName,
+          description: 'E2E delegated RBAC manager',
+          isSystem: false,
+        },
+      });
+      await prisma.rolePermission.createMany({
+        data: perms.map((p) => ({ roleId: role.id, permissionId: p.id })),
+      });
+      const passwordHash = await argon2.hash(testPassword, {
+        type: argon2.argon2id,
+      });
+      const delegatedUser = await prisma.adminUser.create({
+        data: {
+          email: delegatedEmail,
+          fullName: 'E2E Delegated RBAC',
+          passwordHash,
+          isActive: true,
+        },
+      });
+      await prisma.userRoleAssignment.create({
+        data: { userId: delegatedUser.id, roleId: role.id },
+      });
+
+      const superUser = await prisma.adminUser.findFirstOrThrow({
+        where: { email: superAdminEmail, deletedAt: null },
+        select: { id: true },
+      });
+      const regularAdmin = await prisma.adminUser.findFirstOrThrow({
+        where: { email: adminEmail, deletedAt: null },
+        select: { id: true },
+      });
+
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'supertest-step24-e2e')
+        .send({ email: delegatedEmail, password: testPassword })
+        .expect(200);
+      const cookies = loginRes.headers['set-cookie'] as unknown as string[];
+      const csrf = extractCsrfValue(cookies);
+
+      // Cannot create SUPER_ADMIN or ADMIN (permissions not held)
+      await request(app.getHttpServer())
+        .post('/api/v1/admin/users')
+        .set('User-Agent', 'supertest-step24-e2e')
+        .set('Cookie', cookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', csrf)
+        .send({
+          email: 'e2e-blocked-super@bsf.local',
+          fullName: 'Blocked Super',
+          password: createdUserPassword,
+          roleNames: ['SUPER_ADMIN'],
+        })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/admin/users')
+        .set('User-Agent', 'supertest-step24-e2e')
+        .set('Cookie', cookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', csrf)
+        .send({
+          email: 'e2e-blocked-admin@bsf.local',
+          fullName: 'Blocked Admin',
+          password: createdUserPassword,
+          roleNames: ['ADMIN'],
+        })
+        .expect(403);
+
+      // Cannot promote regular admin to SUPER_ADMIN or demote/deactivate SUPER_ADMIN
+      await request(app.getHttpServer())
+        .patch(`/api/v1/admin/users/${regularAdmin.id}/roles`)
+        .set('User-Agent', 'supertest-step24-e2e')
+        .set('Cookie', cookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', csrf)
+        .send({ roleNames: ['SUPER_ADMIN'] })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/admin/users/${superUser.id}/roles`)
+        .set('User-Agent', 'supertest-step24-e2e')
+        .set('Cookie', cookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', csrf)
+        .send({ roleNames: ['CONTENT_MANAGER'] })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .delete(`/api/v1/admin/users/${superUser.id}`)
+        .set('User-Agent', 'supertest-step24-e2e')
+        .set('Cookie', cookies)
+        .set('Origin', trustedOrigin)
+        .set('X-CSRF-Token', csrf)
+        .expect(403);
+    } finally {
+      await prisma.adminUser.deleteMany({ where: { email: delegatedEmail } });
+      await prisma.role.deleteMany({ where: { name: delegatedRoleName } });
+    }
+  });
+
+  it('serializes concurrent SUPER_ADMIN guard sections via PostgreSQL pg_advisory_xact_lock (HIGH-S4)', async () => {
+    const events: string[] = [];
+    const runTx = (label: string, holdMs: number) =>
+      prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('bsf_super_admin_guard'))`;
+        events.push(`${label}:enter`);
+        await new Promise((resolve) => setTimeout(resolve, holdMs));
+        events.push(`${label}:exit`);
+      });
+
+    await Promise.all([runTx('tx1', 120), runTx('tx2', 40)]);
+    expect(events).toHaveLength(4);
+    expect(events[1]).toBe(`${events[0]!.split(':')[0]}:exit`);
+    expect(events[3]).toBe(`${events[2]!.split(':')[0]}:exit`);
+  });
 });

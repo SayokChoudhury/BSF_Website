@@ -9,6 +9,7 @@ import {
 import type { Request, Response } from 'express';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { ValidationIssueDetail } from '../pipes/zod-validation.pipe.js';
+import { redactSensitiveUrlParams } from '../utils/request-client.util.js';
 
 export interface ApiErrorEnvelope {
   success: false;
@@ -87,7 +88,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const errMsg = exception instanceof Error ? exception.message : String(exception);
     this.logger.error(
-      `Unhandled exception on ${request.method} ${request.url}: ${errMsg}`,
+      `Unhandled exception on ${request.method} ${redactSensitiveUrlParams(request.url)}: ${errMsg}`,
       exception instanceof Error ? exception.stack : undefined,
     );
 

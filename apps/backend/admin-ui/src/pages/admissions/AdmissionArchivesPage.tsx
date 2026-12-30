@@ -116,7 +116,20 @@ export function AdmissionArchivesPage() {
     open: boolean;
     retryAfterSeconds: number;
     activeOperation: ActiveArchiveOperationView | null;
-  }>({ open: false, retryAfterSeconds: 30, activeOperation: null });
+    pendingRestore: {
+      target: AdmissionArchiveListItemView;
+      mode: 'exact' | 'readmission';
+      readmissionDate: string;
+      allergiesConfirmed: boolean;
+      newRoomBedNo: string;
+      newCounsellor: string;
+    } | null;
+  }>({
+    open: false,
+    retryAfterSeconds: 30,
+    activeOperation: null,
+    pendingRestore: null,
+  });
 
   const loadArchives = React.useCallback(async () => {
     setLoading(true);
@@ -237,28 +250,43 @@ export function AdmissionArchivesPage() {
     Boolean(readmissionDateValidationError) ||
     (allergiesConfirmationRequired && !allergiesConfirmed);
 
-  async function handleConfirmRestore() {
-    if (!restoreTarget || !restoreMode || isRestoreConfirmDisabled) return;
+  async function handleConfirmRestore(override?: {
+    target: AdmissionArchiveListItemView;
+    mode: 'exact' | 'readmission';
+    readmissionDate: string;
+    allergiesConfirmed: boolean;
+    newRoomBedNo: string;
+    newCounsellor: string;
+  }) {
+    const target = override?.target ?? restoreTarget;
+    const mode = override?.mode ?? restoreMode;
+    if (!target || !mode || (!override && isRestoreConfirmDisabled)) return;
+    if (override && restoring) return;
+
+    const effectiveReadmissionDate =
+      override?.readmissionDate ?? readmissionDate;
+    const effectiveAllergiesConfirmed =
+      override?.allergiesConfirmed ??
+      (allergiesConfirmationRequired ? allergiesConfirmed : true);
+    const effectiveRoomBedNo = override?.newRoomBedNo ?? newRoomBedNo;
+    const effectiveCounsellor = override?.newCounsellor ?? newCounsellor;
+
     setRestoring(true);
     setError(null);
     setWarning(null);
     setNotice(null);
-    const target = restoreTarget;
-    const mode = restoreMode;
     try {
       const res = await restoreAdmissionArchive(target.id, {
         mode,
         ...(mode === 'readmission'
           ? {
-              readmissionDate,
-              allergiesConfirmed: allergiesConfirmationRequired
-                ? allergiesConfirmed
-                : true,
-              ...(newRoomBedNo.trim()
-                ? { assignedRoomBedNo: newRoomBedNo.trim() }
+              readmissionDate: effectiveReadmissionDate,
+              allergiesConfirmed: effectiveAllergiesConfirmed,
+              ...(effectiveRoomBedNo.trim()
+                ? { assignedRoomBedNo: effectiveRoomBedNo.trim() }
                 : {}),
-              ...(newCounsellor.trim()
-                ? { assignedCounsellor: newCounsellor.trim() }
+              ...(effectiveCounsellor.trim()
+                ? { assignedCounsellor: effectiveCounsellor.trim() }
                 : {}),
             }
           : {}),
@@ -283,7 +311,7 @@ export function AdmissionArchivesPage() {
             ? `"${res.patientName}" (${res.patientId}) was already restored in active Admissions.${financeNote}`
             : res.mode === 'exact'
               ? `Exact Restore completed for "${res.patientName}" (${res.patientId}). Original admission & discharge snapshot restored and episode B2 archive deleted after verification.${financeNote}`
-              : `Readmission Restore completed for "${res.patientName}" (${res.patientId}) as Admitted (${formatIstDate(res.admissionDate ?? readmissionDate)}). New admission episode created, previous treatment details preserved in #06, prior current medications moved to history, and episode B2 archive deleted after verification.${financeNote}`,
+              : `Readmission Restore completed for "${res.patientName}" (${res.patientId}) as Admitted (${formatIstDate(res.admissionDate ?? effectiveReadmissionDate)}). New admission episode created, previous treatment details preserved in #06, prior current medications moved to history, and episode B2 archive deleted after verification.${financeNote}`,
         );
       }
       await loadArchives();
@@ -297,6 +325,14 @@ export function AdmissionArchivesPage() {
           open: true,
           retryAfterSeconds: err.retryAfterSeconds ?? 30,
           activeOperation: err.activeOperation ?? null,
+          pendingRestore: {
+            target,
+            mode,
+            readmissionDate: effectiveReadmissionDate,
+            allergiesConfirmed: effectiveAllergiesConfirmed,
+            newRoomBedNo: effectiveRoomBedNo,
+            newCounsellor: effectiveCounsellor,
+          },
         });
         return;
       }
@@ -1210,11 +1246,20 @@ export function AdmissionArchivesPage() {
             open: false,
             retryAfterSeconds: 30,
             activeOperation: null,
+            pendingRestore: null,
           })
         }
         onRetry={async () => {
-          setBusyState((prev) => ({ ...prev, open: false }));
-          await handleConfirmRestore();
+          const snapshot = busyState.pendingRestore;
+          setBusyState({
+            open: false,
+            retryAfterSeconds: 30,
+            activeOperation: null,
+            pendingRestore: null,
+          });
+          if (snapshot) {
+            await handleConfirmRestore(snapshot);
+          }
         }}
       />
     </div>

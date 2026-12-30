@@ -458,6 +458,7 @@ export class StatementJobProcessor {
     workerId: string;
     maxJobs?: number;
     lockTtlMinutes?: number;
+    abortSignal?: AbortSignal;
   }): Promise<WorkerLoopSummary> {
     const maxJobs = options.maxJobs ?? 500;
     const lockTtlMinutes = options.lockTtlMinutes ?? DEFAULT_LOCK_TTL_MINUTES;
@@ -471,6 +472,9 @@ export class StatementJobProcessor {
     const touchedBatches = new Set<string>();
 
     while (processedCount < maxJobs) {
+      if (options.abortSignal?.aborted) {
+        break;
+      }
       const claimed = await this.claimNextInvoiceJob(
         options.workerId,
         lockTtlMinutes,
@@ -651,10 +655,18 @@ export class StatementJobProcessor {
       }
 
       if (meta.isFinalSettlement) {
-        await tx.patientAdmission.update({
-          where: { patientName: meta.patientName },
-          data: { lastSettledCutoffAt: meta.periodEnd },
-        });
+        if (typeof tx.patientAdmission?.updateMany === 'function') {
+          await tx.patientAdmission.updateMany({
+            where: { patientName: meta.patientName },
+            data: { lastSettledCutoffAt: meta.periodEnd },
+          });
+        }
+        if (typeof tx.patientFinanceProfile?.updateMany === 'function') {
+          await tx.patientFinanceProfile.updateMany({
+            where: { patientName: meta.patientName },
+            data: { lastSettledCutoffAt: meta.periodEnd },
+          });
+        }
       }
 
       if (

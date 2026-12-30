@@ -48,21 +48,115 @@ export function computeSha256Hex(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex');
 }
 
-export function encryptArchiveBuffer(plaintext: Buffer, key: Buffer): Buffer {
+export type AdmissionArchiveKeyring = ReadonlyMap<
+  string,
+  Buffer | readonly Buffer[]
+>;
+
+function appendUniqueKey(
+  ring: Map<string, Buffer[]>,
+  keyId: string,
+  key: Buffer,
+): void {
+  const existing = ring.get(keyId);
+  if (!existing) {
+    ring.set(keyId, [key]);
+    return;
+  }
+  if (!existing.some((candidate) => candidate.equals(key))) {
+    existing.push(key);
+  }
+}
+
+export function parseAdmissionArchiveKeyring(
+  activeKeyRaw: string,
+  previousKeysRaw?: string | null,
+  activeKeyId = ARCHIVE_ENCRYPTION_KEY_ID,
+): Map<string, Buffer[]> {
+  const ring = new Map<string, Buffer[]>();
+  appendUniqueKey(
+    ring,
+    activeKeyId,
+    parseAdmissionArchiveEncryptionKey(activeKeyRaw),
+  );
+  const extra = previousKeysRaw?.trim();
+  if (!extra) {
+    return ring;
+  }
+  if (extra.startsWith('{')) {
+    const parsed = JSON.parse(extra) as Record<string, string | string[]>;
+    for (const [id, raw] of Object.entries(parsed)) {
+      if (id.length !== ARCHIVE_MAGIC_HEADER.length) {
+        throw new Error(
+          `Archive key ID "${id}" must be exactly ${ARCHIVE_MAGIC_HEADER.length} ASCII characters.`,
+        );
+      }
+      const values = Array.isArray(raw) ? raw : [raw];
+      for (const value of values) {
+        if (typeof value === 'string' && value.trim().length > 0) {
+          appendUniqueKey(ring, id, parseAdmissionArchiveEncryptionKey(value));
+        }
+      }
+    }
+    return ring;
+  }
+  for (const entry of extra.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const sep = trimmed.indexOf(':');
+    if (sep < 0) {
+      // Allow bare comma-separated rotated keys defaulting to legacy BSFARC01 header.
+      appendUniqueKey(
+        ring,
+        ARCHIVE_ENCRYPTION_KEY_ID,
+        parseAdmissionArchiveEncryptionKey(trimmed),
+      );
+      continue;
+    }
+    if (sep === 0) {
+      throw new Error(
+        'ADMISSION_ARCHIVE_PREVIOUS_ENCRYPTION_KEYS entries must use "KEY_ID:key", bare key, or JSON object format.',
+      );
+    }
+    const id = trimmed.slice(0, sep).trim();
+    const raw = trimmed.slice(sep + 1).trim();
+    if (id.length !== ARCHIVE_MAGIC_HEADER.length) {
+      throw new Error(
+        `Archive key ID "${id}" must be exactly ${ARCHIVE_MAGIC_HEADER.length} ASCII characters.`,
+      );
+    }
+    appendUniqueKey(ring, id, parseAdmissionArchiveEncryptionKey(raw));
+  }
+  return ring;
+}
+
+export function encryptArchiveBuffer(
+  plaintext: Buffer,
+  key: Buffer,
+  keyId = ARCHIVE_ENCRYPTION_KEY_ID,
+): Buffer {
   assertAes256Key(key);
+  const magic =
+    keyId === ARCHIVE_ENCRYPTION_KEY_ID
+      ? ARCHIVE_MAGIC_HEADER
+      : Buffer.from(keyId, 'ascii');
+  if (magic.length !== ARCHIVE_MAGIC_HEADER.length) {
+    throw new Error(
+      `Admission archive key ID must be exactly ${ARCHIVE_MAGIC_HEADER.length} ASCII bytes.`,
+    );
+  }
   const iv = randomBytes(ARCHIVE_IV_BYTES);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
   const authTag = cipher.getAuthTag();
-  return Buffer.concat([ARCHIVE_MAGIC_HEADER, iv, encrypted, authTag]);
+  return Buffer.concat([magic, iv, encrypted, authTag]);
 }
 
 export function decryptArchiveBuffer(
   payload: Buffer,
-  key: Buffer,
+  keyOrKeyring: Buffer | AdmissionArchiveKeyring,
   expectedEncryptedSha256?: string | null,
 ): Buffer {
-  assertAes256Key(key);
   if (
     expectedEncryptedSha256 &&
     computeSha256Hex(payload) !== expectedEncryptedSha256
@@ -77,10 +171,28 @@ export function decryptArchiveBuffer(
     throw new Error('Encrypted admission archive payload is truncated.');
   }
   const header = payload.subarray(0, ARCHIVE_MAGIC_HEADER.length);
-  if (!header.equals(ARCHIVE_MAGIC_HEADER)) {
-    throw new Error(
-      'Invalid admission archive header (expected BSFARC01 AES-GCM format).',
-    );
+  const headerKeyId = header.toString('ascii');
+  let candidateKeys: readonly Buffer[];
+  if (Buffer.isBuffer(keyOrKeyring)) {
+    if (!header.equals(ARCHIVE_MAGIC_HEADER)) {
+      throw new Error(
+        'Invalid admission archive header (expected BSFARC01 AES-GCM format).',
+      );
+    }
+    candidateKeys = [keyOrKeyring];
+  } else {
+    const entry = keyOrKeyring.get(headerKeyId);
+    if (!entry) {
+      throw new Error(
+        `Unknown admission archive key ID "${headerKeyId}" (not present in keyring).`,
+      );
+    }
+    candidateKeys = Buffer.isBuffer(entry) ? [entry] : entry;
+    if (candidateKeys.length === 0) {
+      throw new Error(
+        `No candidate keys configured for admission archive key ID "${headerKeyId}".`,
+      );
+    }
   }
   const ivStart = ARCHIVE_MAGIC_HEADER.length;
   const ciphertextStart = ivStart + ARCHIVE_IV_BYTES;
@@ -90,9 +202,20 @@ export function decryptArchiveBuffer(
   const ciphertext = payload.subarray(ciphertextStart, tagStart);
   const authTag = payload.subarray(tagStart);
 
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(authTag);
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  let lastError: unknown;
+  for (const key of candidateKeys) {
+    assertAes256Key(key);
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(authTag);
+      return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Failed to decrypt admission archive payload.');
 }
 
 function formatSqlValue(value: unknown): string {
@@ -280,13 +403,13 @@ export function compressAndEncryptAdmissionSql(
 
 export function decryptAndDecompressAdmissionSql(
   encryptedBuffer: Buffer,
-  key: Buffer,
+  keyOrKeyring: Buffer | AdmissionArchiveKeyring,
   expectedEncryptedSha256?: string | null,
   maxOutputLength = MAX_DECOMPRESSED_ADMISSION_SQL_BYTES,
 ): string {
   const compressed = decryptArchiveBuffer(
     encryptedBuffer,
-    key,
+    keyOrKeyring,
     expectedEncryptedSha256,
   );
   const decompressed = zstdDecompressSync(compressed, { maxOutputLength });
@@ -321,13 +444,13 @@ export async function compressAndEncryptAdmissionSqlAsync(
 
 export async function decryptAndDecompressAdmissionSqlAsync(
   encryptedBuffer: Buffer,
-  key: Buffer,
+  keyOrKeyring: Buffer | AdmissionArchiveKeyring,
   expectedEncryptedSha256?: string | null,
   maxOutputLength = MAX_DECOMPRESSED_ADMISSION_SQL_BYTES,
 ): Promise<string> {
   const compressed = decryptArchiveBuffer(
     encryptedBuffer,
-    key,
+    keyOrKeyring,
     expectedEncryptedSha256,
   );
   const decompressed = await zstdDecompressAsync(compressed, { maxOutputLength });
@@ -348,12 +471,12 @@ export function encryptArchiveSidecar(
 
 export function decryptArchiveSidecar(
   encryptedBuffer: Buffer,
-  key: Buffer,
+  keyOrKeyring: Buffer | AdmissionArchiveKeyring,
   expectedEncryptedSha256?: string | null,
 ): ArchiveSidecarPayload {
   const raw = decryptArchiveBuffer(
     encryptedBuffer,
-    key,
+    keyOrKeyring,
     expectedEncryptedSha256,
   );
   return JSON.parse(raw.toString('utf8')) as ArchiveSidecarPayload;
@@ -416,6 +539,39 @@ function toIsoDatePart(raw: unknown): string | null {
   return null;
 }
 
+function extractParenthesizedSqlClause(
+  sqlText: string,
+  openParenIndex: number,
+): string | null {
+  if (sqlText[openParenIndex] !== '(') return null;
+  let depth = 0;
+  let inSingleQuote = false;
+  for (let i = openParenIndex; i < sqlText.length; i += 1) {
+    const ch = sqlText[i];
+    if (inSingleQuote) {
+      if (ch === "'") {
+        if (i + 1 < sqlText.length && sqlText[i + 1] === "'") {
+          i += 1;
+        } else {
+          inSingleQuote = false;
+        }
+      }
+      continue;
+    }
+    if (ch === "'") {
+      inSingleQuote = true;
+    } else if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        return sqlText.slice(openParenIndex + 1, i);
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Extracts key column values from a deterministic `BSF` patient admission SQL snapshot
  * for cross-validation against the encrypted JSON sidecar and `patient_archive_index`.
@@ -427,17 +583,22 @@ export function extractAdmissionSqlIdentity(sqlText: string): {
   dischargeDate: string | null;
   currentEpisodeId: string | null;
 } | null {
-  const insertMatch =
-    /INSERT\s+INTO\s+"patient_admissions"\s*\(([^)]+)\)\s*VALUES\s*\(([\s\S]*?)\)\s*(?:ON\s+CONFLICT|;)/i.exec(
+  const headerMatch =
+    /INSERT\s+INTO\s+"patient_admissions"\s*\(([^)]+)\)\s*VALUES\s*\(/i.exec(
       sqlText,
     );
-  if (!insertMatch) {
+  if (!headerMatch) {
     return null;
   }
-  const cols = insertMatch[1]
+  const valuesOpenParen = headerMatch.index + headerMatch[0].length - 1;
+  const valuesClause = extractParenthesizedSqlClause(sqlText, valuesOpenParen);
+  if (valuesClause === null) {
+    return null;
+  }
+  const cols = headerMatch[1]
     .split(',')
     .map((c) => c.trim().replace(/^"|"$/g, ''));
-  const vals = parseSqlValuesList(insertMatch[2]);
+  const vals = parseSqlValuesList(valuesClause);
   if (cols.length !== vals.length) {
     return null;
   }

@@ -24,7 +24,6 @@ import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
   deleteFinanceStatement,
-  fetchAdminAdmissionByName,
   fetchFinanceStatements,
   fetchStoredStatementPreview,
   generateArchivedStatement,
@@ -161,14 +160,15 @@ export function FinanceStatementsPage() {
     setError(null);
     setInfoNotice(null);
     try {
-      if (genPreset === 'discharge_final') {
-        const admission = await fetchAdminAdmissionByName(trimmedName);
-        if (admission.admissionStatus !== 'Discharged') {
-          setInfoNotice(
-            `${admission.patientName} is not yet discharged (current status: ${admission.admissionStatus}). Final Discharge Cut-Off statements are only available after the patient is marked as Discharged.`,
-          );
-          return;
-        }
+      if (
+        genPreset === 'discharge_final' &&
+        selectedGenPatient &&
+        selectedGenPatient.admissionStatus !== 'Discharged'
+      ) {
+        setInfoNotice(
+          `${selectedGenPatient.patientName} is not yet discharged (current status: ${selectedGenPatient.admissionStatus}). Final Discharge Cut-Off statements are only available after the patient is marked as Discharged.`,
+        );
+        return;
       }
       const preview = await previewAdHocStatement({
         patientName: trimmedName,
@@ -204,30 +204,22 @@ export function FinanceStatementsPage() {
     setError(null);
     setNotice(null);
     setInfoNotice(null);
-    try {
-      const admission = await fetchAdminAdmissionByName(trimmedName);
-      if (
-        genPreset === 'discharge_final' &&
-        admission.admissionStatus !== 'Discharged'
-      ) {
-        setInfoNotice(
-          `${admission.patientName} is not yet discharged (current status: ${admission.admissionStatus}). Final Discharge Cut-Off statements are only available after the patient is marked as Discharged.`,
-        );
-        return;
-      }
-      setConfirmAction({
-        label: `Queue archived PDF batch for ${admission.patientName}`,
-        run: () => void executeGenerateArchived(admission.patientName),
-      });
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Failed to check patient admission status.',
+    if (
+      genPreset === 'discharge_final' &&
+      selectedGenPatient &&
+      selectedGenPatient.admissionStatus !== 'Discharged'
+    ) {
+      setInfoNotice(
+        `${selectedGenPatient.patientName} is not yet discharged (current status: ${selectedGenPatient.admissionStatus}). Final Discharge Cut-Off statements are only available after the patient is marked as Discharged.`,
       );
-    } finally {
       setSubmitting(false);
+      return;
     }
+    setSubmitting(false);
+    setConfirmAction({
+      label: `Queue archived PDF batch for ${trimmedName}`,
+      run: () => void executeGenerateArchived(trimmedName),
+    });
   }
 
   async function executeGenerateArchived(patientName: string) {
@@ -535,7 +527,10 @@ export function FinanceStatementsPage() {
               <option value="current_month">Current Calendar Month</option>
               <option value="overall">Overall Admission History (Current Episode)</option>
               <option value="custom">Custom Date Range</option>
-              <option value="discharge_final">Final Discharge Cut-Off</option>
+              {!selectedGenPatient ||
+              selectedGenPatient.admissionStatus === 'Discharged' ? (
+                <option value="discharge_final">Final Discharge Cut-Off</option>
+              ) : null}
             </select>
           </div>
           {genPreset === 'custom' ? (

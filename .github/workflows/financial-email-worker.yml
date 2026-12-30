@@ -16,6 +16,11 @@ on:
         required: false
         type: string
         default: "100"
+      skip_campaign_ensure:
+        description: "Skip auto-creating new monthly email campaigns and drain only due queued jobs"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -87,7 +92,13 @@ jobs:
           BSF_MAIL_FROM: ${{ secrets.BSF_MAIL_FROM || vars.BSF_MAIL_FROM || '' }}
           BSF_MAIL_REPLY_TO: ${{ secrets.BSF_MAIL_REPLY_TO || vars.BSF_MAIL_REPLY_TO || '' }}
           BSF_RESEND_DAILY_SEND_LIMIT: ${{ vars.RESEND_DAILY_SEND_LIMIT || '90' }}
+          SKIP_CAMPAIGN_ENSURE: ${{ inputs.skip_campaign_ensure || 'false' }}
         run: |
+          extra_args=()
+          if [ "${SKIP_CAMPAIGN_ENSURE}" = "true" ]; then
+            extra_args+=("--skip-campaign-ensure")
+          fi
           npm run worker:emails -- \
             --worker-id="gha-${{ github.run_id }}-${{ github.run_attempt }}" \
-            --max-jobs="${WORKER_MAX_JOBS_PER_RUN}"
+            --max-jobs="${WORKER_MAX_JOBS_PER_RUN}" \
+            "${extra_args[@]}"

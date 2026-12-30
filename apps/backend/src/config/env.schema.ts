@@ -194,8 +194,94 @@ export function deriveDefaultInvoiceBucket(mediaBucket: string): string {
   return 'bsf-invoices';
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === 'localhost' ||
+    lower === '127.0.0.1' ||
+    lower === '::1' ||
+    lower === '[::1]'
+  );
+}
+
+function validateEnvUrlProtocol(
+  ctx: z.RefinementCtx,
+  fieldName: string,
+  rawUrl: string,
+  isProd: boolean,
+  allowLoopbackHttpInProd: boolean,
+): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    ctx.addIssue({
+      code: 'custom',
+      path: [fieldName],
+      message: `${fieldName} must use http:// or https://`,
+    });
+    return;
+  }
+
+  if (isProd && parsed.protocol !== 'https:') {
+    if (allowLoopbackHttpInProd && isLoopbackHost(parsed.hostname)) {
+      return;
+    }
+    ctx.addIssue({
+      code: 'custom',
+      path: [fieldName],
+      message: allowLoopbackHttpInProd
+        ? `${fieldName} must use https:// in production (or loopback http:// on 127.0.0.1 / localhost / ::1)`
+        : `${fieldName} must use https:// in production`,
+    });
+  }
+}
+
 const envSchema = envBaseSchema
   .superRefine((val, ctx) => {
+    const isProd = val.NODE_ENV === 'production';
+    if (isProd && process.env.E2E_TEST_MODE === 'true') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['E2E_TEST_MODE'],
+        message: 'E2E_TEST_MODE must not be enabled in production',
+      });
+    }
+
+    validateEnvUrlProtocol(ctx, 'APP_URL', val.APP_URL, isProd, false);
+    validateEnvUrlProtocol(
+      ctx,
+      'FRONTEND_ORIGIN',
+      val.FRONTEND_ORIGIN,
+      isProd,
+      false,
+    );
+    validateEnvUrlProtocol(
+      ctx,
+      'STORAGE_ENDPOINT',
+      val.STORAGE_ENDPOINT,
+      isProd,
+      false,
+    );
+    validateEnvUrlProtocol(
+      ctx,
+      'STORAGE_PUBLIC_BASE_URL',
+      val.STORAGE_PUBLIC_BASE_URL,
+      isProd,
+      false,
+    );
+    validateEnvUrlProtocol(
+      ctx,
+      'REVALIDATE_WEBHOOK_URL',
+      val.REVALIDATE_WEBHOOK_URL,
+      isProd,
+      true,
+    );
+
     const resolvedInvoiceBucket =
       val.STORAGE_INVOICE_BUCKET ||
       deriveDefaultInvoiceBucket(val.STORAGE_BUCKET);

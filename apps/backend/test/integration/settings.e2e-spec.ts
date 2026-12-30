@@ -95,13 +95,24 @@ describe('Website Settings API Integration (e2e)', () => {
     });
   });
 
+  async function resolveExistingAdminId(
+    userId: string | null,
+  ): Promise<string | null> {
+    if (!userId) return null;
+    const exists = await prisma.adminUser.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    return exists ? exists.id : null;
+  }
+
   afterAll(async () => {
     if (originalContactInfo !== null) {
       await prisma.websiteSetting.update({
         where: { key: 'contact_info' },
         data: {
           valueJson: originalContactInfo as Prisma.InputJsonValue,
-          updatedById: originalUpdatedById,
+          updatedById: await resolveExistingAdminId(originalUpdatedById),
         },
       });
     }
@@ -110,7 +121,9 @@ describe('Website Settings API Integration (e2e)', () => {
         where: { key: 'site_identity' },
         data: {
           valueJson: originalSiteIdentity as Prisma.InputJsonValue,
-          updatedById: originalSiteIdentityUpdatedById,
+          updatedById: await resolveExistingAdminId(
+            originalSiteIdentityUpdatedById,
+          ),
         },
       });
     }
@@ -456,7 +469,9 @@ describe('Website Settings API Integration (e2e)', () => {
           where: { key: 'site_identity' },
           data: {
             valueJson: originalSiteIdentity as Prisma.InputJsonValue,
-            updatedById: originalSiteIdentityUpdatedById,
+            updatedById: await resolveExistingAdminId(
+              originalSiteIdentityUpdatedById,
+            ),
           },
         });
       }

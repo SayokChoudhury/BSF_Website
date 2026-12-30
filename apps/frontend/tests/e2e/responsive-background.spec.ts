@@ -139,7 +139,9 @@ test.describe("Global background opacity range", () => {
         await slider.focus();
         await slider.press(key);
         await expect(slider).toHaveValue(value);
-        await expect(page.getByText(`${value}%`, { exact: true })).toBeVisible();
+        await expect(
+          slider.locator("..").getByText(`${value}%`, { exact: true }),
+        ).toBeVisible();
 
         await page
           .getByRole("button", { name: "Save Identity & Logo" })
@@ -204,7 +206,9 @@ test.describe("Document watermark opacity range", () => {
         await slider.focus();
         await slider.press(key);
         await expect(slider).toHaveValue(value);
-        await expect(page.getByText(`${value}%`, { exact: true })).toBeVisible();
+        await expect(
+          slider.locator("..").getByText(`${value}%`, { exact: true }),
+        ).toBeVisible();
 
         await page
           .getByRole("button", { name: "Save Identity & Logo" })

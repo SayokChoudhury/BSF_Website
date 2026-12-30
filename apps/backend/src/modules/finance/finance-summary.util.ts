@@ -155,6 +155,7 @@ export function computeFinanceSummary(
     completedAdjustmentsInr: paiseToInrNumber(completedAdjustmentsPaise),
     completedExpensesInr: paiseToInrNumber(completedExpensesPaise),
     pendingPaymentsInr: paiseToInrNumber(pendingPaymentsPaise),
+    pendingBilledInr: paiseToInrNumber(pendingBilledPaise),
     advanceInr: paiseToInrNumber(advancePaise),
     balanceDueInr: paiseToInrNumber(balanceDuePaise),
     pendingCount,

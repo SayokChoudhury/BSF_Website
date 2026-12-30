@@ -12,83 +12,67 @@ function isLoopbackHostname(hostname: string): boolean {
 }
 
 function isLocalStorageOrigin(): boolean {
-  if (process.env.NODE_ENV !== "production") {
-    return true;
-  }
-
-  const storageUrl =
-    process.env.STORAGE_PUBLIC_BASE_URL ??
-    process.env.NEXT_PUBLIC_STORAGE_BASE_URL;
-  if (storageUrl) {
-    try {
-      return isLoopbackHostname(new URL(storageUrl).hostname);
-    } catch {
-      return false;
-    }
-  }
-
-  const apiOrSiteUrl =
-    process.env.API_BASE_URL ??
-    process.env.NEXT_PUBLIC_API_URL ??
-    process.env.NEXT_PUBLIC_SITE_URL;
-  if (!apiOrSiteUrl) {
-    return false;
-  }
-  try {
-    return isLoopbackHostname(new URL(apiOrSiteUrl).hostname);
-  } catch {
-    return false;
-  }
+  return process.env.NODE_ENV !== "production";
 }
 
 function buildStorageRemotePatterns(allowLocal: boolean): RemotePattern[] {
-  const patterns: RemotePattern[] = [
-    ...(allowLocal
-      ? [
-          {
-            protocol: "http" as const,
-            hostname: "localhost",
-            port: "9000",
-            pathname: "/**",
-          },
-          {
-            protocol: "http" as const,
-            hostname: "127.0.0.1",
-            port: "9000",
-            pathname: "/**",
-          },
-        ]
-      : []),
-    {
-      protocol: "https",
-      hostname: "**.r2.dev",
-      pathname: "/**",
-    },
-    {
-      protocol: "https",
-      hostname: "**.supabase.co",
-      pathname: "/storage/v1/object/public/**",
-    },
-  ];
+  const patterns: RemotePattern[] = allowLocal
+    ? [
+        {
+          protocol: "http",
+          hostname: "localhost",
+          port: "9000",
+          pathname: "/**",
+        },
+        {
+          protocol: "http",
+          hostname: "127.0.0.1",
+          port: "9000",
+          pathname: "/**",
+        },
+      ]
+    : [];
 
   const envUrl =
     process.env.STORAGE_PUBLIC_BASE_URL ??
     process.env.NEXT_PUBLIC_STORAGE_BASE_URL;
+  let hasConfiguredStoragePattern = false;
   if (envUrl) {
     try {
       const parsed = new URL(envUrl);
       const protocol = parsed.protocol.replace(":", "");
       if (protocol === "http" || protocol === "https") {
-        patterns.push({
-          protocol,
-          hostname: parsed.hostname,
-          ...(parsed.port ? { port: parsed.port } : {}),
-          pathname: `${parsed.pathname.replace(/\/$/, "")}/**`,
-        });
+        if (
+          process.env.NODE_ENV !== "production" ||
+          (protocol === "https" && !isLoopbackHostname(parsed.hostname))
+        ) {
+          patterns.push({
+            protocol,
+            hostname: parsed.hostname,
+            ...(parsed.port ? { port: parsed.port } : {}),
+            pathname: `${parsed.pathname.replace(/\/$/, "")}/**`,
+          });
+          hasConfiguredStoragePattern = true;
+        }
       }
     } catch {
       // Ignore malformed optional storage URL at build time
     }
+  }
+
+  if (!hasConfiguredStoragePattern) {
+    patterns.push(
+      {
+        protocol: "https",
+        hostname: "**.r2.dev",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "**.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    );
   }
 
   return patterns;
@@ -110,6 +94,29 @@ const nextConfig: NextConfig = {
     remotePatterns: buildStorageRemotePatterns(allowLocalStorage),
     dangerouslyAllowLocalIP: allowLocalStorage,
     unoptimized: process.env.NEXT_IMAGE_UNOPTIMIZED === "true",
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          {
+            key: "Referrer-Policy",
+            value: "strict-origin-when-cross-origin",
+          },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'self'",
+          },
+        ],
+      },
+    ];
   },
   async redirects() {
     return [

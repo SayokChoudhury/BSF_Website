@@ -142,10 +142,12 @@ async function attemptSessionRefresh(): Promise<boolean> {
 
   inFlightRefresh = (async () => {
     try {
+      const csrfToken = readCookieValue(CSRF_COOKIE_NAME);
       const response = await fetch('/api/v1/auth/refresh', {
         method: 'POST',
         cache: 'no-store',
         credentials: 'include',
+        headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : undefined,
       });
       return response.ok;
     } catch {
@@ -1946,6 +1948,7 @@ export async function retryFailedEmailCampaign(campaignId: string) {
   const res = await apiFetch<{
     campaignId: string;
     retriedCount: number;
+    skippedSupersededCount?: number;
     dispatch: GithubDispatchFeedback | null;
   }>(`/api/v1/admin/finance/campaigns/${encodeURIComponent(campaignId)}/retry-failed`, {
     method: 'POST',
@@ -1974,6 +1977,42 @@ export async function fetchEmailDeliveryLogs(filters: {
   }>(`/api/v1/admin/finance/delivery-logs${qs ? `?${qs}` : ''}`);
 }
 
+export interface GuardianEmailReadinessResponse {
+  items: Array<{
+    patientName: string;
+    patientId: string;
+    admissionStatus: string;
+    guardianEmail: string | null;
+    guardianEmailVerified: boolean;
+    statementEmailExcluded: boolean;
+  }>;
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  summary: {
+    totalPatients: number;
+    verifiedCount: number;
+    unverifiedWithEmailCount: number;
+    excludedCount: number;
+  };
+}
+
+export async function fetchGuardianEmailReadiness(
+  params: { page?: number; limit?: number } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await apiFetch<GuardianEmailReadinessResponse>(
+    `/api/v1/admin/finance/settings/guardian-email-readiness${suffix}`,
+  );
+  return res.data;
+}
+
 export async function authorizeManualEmailResend(
   deliveryId: string,
   reason: string,
@@ -1981,9 +2020,13 @@ export async function authorizeManualEmailResend(
   const res = await apiFetch<{
     deliveryJobId: string;
     campaignId: string;
+    statementVersionId?: string;
+    versionNumber?: number | null;
+    upgradedToLatestVersion?: boolean;
     resendSequence: number;
     queueStatus: string;
     deliveryStatus: string;
+    dispatch?: GithubDispatchFeedback | null;
   }>(`/api/v1/admin/finance/deliveries/${encodeURIComponent(deliveryId)}/resend`, {
     method: 'POST',
     body: { reason },

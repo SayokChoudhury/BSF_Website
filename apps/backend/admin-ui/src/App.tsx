@@ -2,7 +2,7 @@ import * as React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '@/components/auth/RequirePermission';
 import { AdminLayout } from '@/components/layout/AdminLayout';
-import { AuthProvider } from '@/context/auth-context';
+import { AuthProvider, useAuth } from '@/context/auth-context';
 
 const CHUNK_RELOAD_KEY = 'bsf_admin_chunk_reload_attempted';
 
@@ -15,6 +15,27 @@ function RouteLoadingFallback() {
     >
       Loading page...
     </div>
+  );
+}
+
+function FinanceLandingRoute() {
+  const { hasPermission } = useAuth();
+  if (hasPermission('finance:read')) {
+    return <PatientFinancePage />;
+  }
+  if (hasPermission('finance:statements:read')) {
+    return <Navigate to="/finance/statements" replace />;
+  }
+  if (hasPermission('finance:email:read')) {
+    return <Navigate to="/finance/campaigns" replace />;
+  }
+  if (hasPermission('finance:settings:manage')) {
+    return <Navigate to="/finance/settings" replace />;
+  }
+  return (
+    <RequirePermission anyOf={['finance:read']}>
+      <PatientFinancePage />
+    </RequirePermission>
   );
 }
 
@@ -325,11 +346,7 @@ export function App() {
             />
             <Route
               path="/finance"
-              element={withLazyRoute(
-                <RequirePermission anyOf={['finance:read']}>
-                  <PatientFinancePage />
-                </RequirePermission>,
-              )}
+              element={withLazyRoute(<FinanceLandingRoute />)}
             />
             <Route
               path="/finance/search"

@@ -65,6 +65,22 @@ export class PublicServicesController {
     return this.servicesService.listPublicServices(query);
   }
 
+  @Get(':slug/preview')
+  @ApiOperation({
+    summary:
+      'Fetch unpublished/draft service content using a signed 5-minute preview token',
+  })
+  @ApiQuery({ name: 'token', required: true })
+  @ApiResponse({ status: 200, description: 'Draft service preview payload' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired preview token' })
+  @ApiResponse({ status: 404, description: 'Service not found' })
+  async previewService(
+    @Param('slug', new ZodValidationPipe(serviceSlugSchema)) slug: string,
+    @Query('token') token: string | undefined,
+  ): Promise<ServiceView> {
+    return this.servicesService.getDraftPreviewServiceBySlug(slug, token);
+  }
+
   @Get(':slug')
   @ApiOperation({ summary: 'Get a single published service by slug' })
   @ApiResponse({ status: 200, description: 'Published service details' })

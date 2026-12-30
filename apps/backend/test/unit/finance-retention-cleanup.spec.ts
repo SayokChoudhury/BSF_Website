@@ -718,6 +718,16 @@ describe('Phase J — B2-Backed 3-Month Post-Discharge Finance Retention Cleanup
         [{ transactionType: 'PAYMENT', status: 'COMPLETED' }],
       ),
     ).toBe(false);
+
+    // Non-BILL PENDING rows (ADVANCE, EXPENSE, ADJUSTMENT, REFUND) must NOT cancel out real advance credit (HIGH-F2)
+    for (const nonBillType of ['ADVANCE', 'EXPENSE', 'ADJUSTMENT', 'REFUND'] as const) {
+      const rows = [
+        { transactionType: 'BILL' as const, transactionAmountInr: '10000.00', status: 'COMPLETED' as const },
+        { transactionType: 'ADVANCE' as const, transactionAmountInr: '15000.00', status: 'COMPLETED' as const },
+        { transactionType: nonBillType, transactionAmountInr: '5000.00', status: 'PENDING' as const },
+      ];
+      expect(hasUnappliedAdvanceCredit(computeFinanceSummary(rows), rows)).toBe(true);
+    }
   });
 
   it('cleans discharged profiles whose PENDING BILL is fully offset by COMPLETED PAYMENT (balanceDueInr === 0) while skipping partial dues', async () => {

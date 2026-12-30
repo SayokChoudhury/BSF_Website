@@ -70,6 +70,25 @@ export class PublicAnnouncementsController {
     return this.announcementsService.listPublicAnnouncements(query);
   }
 
+  @Get(':slug/preview')
+  @ApiOperation({
+    summary:
+      'Fetch unpublished/draft announcement content using a signed 5-minute preview token',
+  })
+  @ApiQuery({ name: 'token', required: true })
+  @ApiResponse({ status: 200, description: 'Draft announcement preview payload' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired preview token' })
+  @ApiResponse({ status: 404, description: 'Announcement not found' })
+  async previewAnnouncement(
+    @Param('slug', new ZodValidationPipe(announcementSlugSchema)) slug: string,
+    @Query('token') token: string | undefined,
+  ): Promise<AnnouncementView> {
+    return this.announcementsService.getDraftPreviewAnnouncementBySlug(
+      slug,
+      token,
+    );
+  }
+
   @Get(':slug')
   @ApiOperation({ summary: 'Get published announcement details by slug' })
   @ApiResponse({ status: 200, description: 'Published announcement' })

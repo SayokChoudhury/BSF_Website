@@ -5,11 +5,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ContentStatus, type Prisma } from '../../generated/prisma/client.js';
+import { getBackendEnv } from '../../config/env.schema.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RevalidationService } from '../../infrastructure/revalidation/revalidation.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuthenticatedUserView } from '../auth/auth.schemas.js';
 import type { RequestClientInfo } from '../auth/auth.service.js';
+import { verifyPreviewToken } from '../pages/preview-token.util.js';
 import type {
   CreateServiceInput,
   ListAdminServicesQueryInput,
@@ -109,6 +111,29 @@ export class ServicesService {
       where: {
         slug: slug.trim().toLowerCase(),
         status: ContentStatus.PUBLISHED,
+        deletedAt: null,
+      },
+      include: SERVICE_INCLUDE,
+    });
+
+    if (!service) {
+      throw new NotFoundException('Service not found.');
+    }
+
+    return mapService(service);
+  }
+
+  async getDraftPreviewServiceBySlug(
+    slug: string,
+    token: string | undefined,
+  ): Promise<ServiceView> {
+    const normalizedSlug = slug.trim().toLowerCase();
+    const secret = getBackendEnv().PREVIEW_SECRET;
+    verifyPreviewToken(token, 'service', normalizedSlug, secret);
+
+    const service = await this.prisma.service.findFirst({
+      where: {
+        slug: normalizedSlug,
         deletedAt: null,
       },
       include: SERVICE_INCLUDE,

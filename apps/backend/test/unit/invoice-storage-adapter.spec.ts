@@ -15,6 +15,7 @@ import {
   sanitizeDownloadFilename,
   uploadPrivateStatementPdfFile,
 } from '../../src/infrastructure/storage/invoice-s3.util.js';
+import { DeferredStatementArtifactStorage } from '../../src/workers/statement-artifact-storage.interface.js';
 import { SupabaseStatementArtifactStorage } from '../../src/workers/supabase-statement-storage.adapter.js';
 
 describe('Step 64 Milestone 6 — Private Invoice S3 Helper, Presigned URL Bounds & Worker S3 Adapter', () => {
@@ -82,7 +83,7 @@ describe('Step 64 Milestone 6 — Private Invoice S3 Helper, Presigned URL Bound
         versionNumber: 3,
       }),
     ).toBe(
-      'invoices/preprod/2026/12/Rohan_Chatterjee_BSF-PAT-2026-0412/monthly-statement.pdf',
+      'invoices/preprod/2026/12/Rohan_Chatterjee_BSF-PAT-2026-0412/monthly-statement_v3.pdf',
     );
 
     expect(
@@ -96,7 +97,7 @@ describe('Step 64 Milestone 6 — Private Invoice S3 Helper, Presigned URL Bound
         isFinalSettlement: true,
       }),
     ).toBe(
-      'invoices/production/2026/12/Rohan_Chatterjee_BSF-PAT-2026-0412/discharge-settlement.pdf',
+      'invoices/production/2026/12/Rohan_Chatterjee_BSF-PAT-2026-0412/discharge-settlement_v1.pdf',
     );
 
     expect(sanitizeDownloadFilename('../../weird\r\nname')).toBe(
@@ -317,6 +318,68 @@ describe('Step 64 Milestone 6 — Private Invoice S3 Helper, Presigned URL Bound
           Key: 'patient-photos/2026/private-photo.webp',
         }),
       }),
+    );
+  });
+
+  it('produces distinct immutable _v{n} object keys for v1 vs v2 across storage adapters (HIGH-F1)', () => {
+    const deferred = new DeferredStatementArtifactStorage();
+    const base = {
+      environment: 'production',
+      billingYearMonth: '2026-12',
+      statementId: 'stmt-imm-1',
+      patientName: 'Asha Devi',
+      patientId: 'BSF-PAT-2026-0100',
+      episodeSequence: 1,
+    };
+
+    const monthlyV1 = buildInvoiceStatementObjectKey({ ...base, versionNumber: 1 });
+    const monthlyV2 = buildInvoiceStatementObjectKey({ ...base, versionNumber: 2 });
+    expect(monthlyV1).toBe(
+      'invoices/production/2026/12/Asha_Devi_BSF-PAT-2026-0100/ep1/monthly-statement_v1.pdf',
+    );
+    expect(monthlyV2).toBe(
+      'invoices/production/2026/12/Asha_Devi_BSF-PAT-2026-0100/ep1/monthly-statement_v2.pdf',
+    );
+    expect(monthlyV1).not.toBe(monthlyV2);
+
+    expect(deferred.buildStatementObjectKey({ ...base, versionNumber: 1 })).toBe(
+      monthlyV1,
+    );
+    expect(deferred.buildStatementObjectKey({ ...base, versionNumber: 2 })).toBe(
+      monthlyV2,
+    );
+
+    const customInput = {
+      ...base,
+      periodType: 'CUSTOM',
+      periodStart: new Date('2026-12-01T00:00:00Z'),
+      periodEnd: new Date('2026-12-10T00:00:00Z'),
+    };
+    expect(buildInvoiceStatementObjectKey({ ...customInput, versionNumber: 2 })).toBe(
+      'invoices/production/2026/12/Asha_Devi_BSF-PAT-2026-0100/ep1/custom-2026-12-01_2026-12-10_v2.pdf',
+    );
+    expect(deferred.buildStatementObjectKey({ ...customInput, versionNumber: 2 })).toBe(
+      'invoices/production/2026/12/Asha_Devi_BSF-PAT-2026-0100/ep1/custom-2026-12-01_2026-12-10_v2.pdf',
+    );
+
+    const dischargeV1 = buildInvoiceStatementObjectKey({
+      ...base,
+      isFinalSettlement: true,
+      versionNumber: 1,
+    });
+    const dischargeV2 = buildInvoiceStatementObjectKey({
+      ...base,
+      isFinalSettlement: true,
+      versionNumber: 2,
+    });
+    expect(dischargeV1).not.toBe(dischargeV2);
+    expect(deferred.buildStatementObjectKey({ ...base, isFinalSettlement: true, versionNumber: 2 })).toBe(
+      dischargeV2,
+    );
+
+    // Invalid/zero versions clamp cleanly to _v1
+    expect(buildInvoiceStatementObjectKey({ ...base, versionNumber: 0 })).toBe(
+      monthlyV1,
     );
   });
 });

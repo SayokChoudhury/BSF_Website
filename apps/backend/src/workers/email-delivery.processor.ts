@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import {
   EmailDeliveryStatus,
   JobQueueStatus,
+  StatementArtifactStatus,
 } from '../generated/prisma/client.js';
 import type {
   MailMessage,
@@ -118,6 +120,9 @@ function createWorkerMailTransport(
           text: message.text,
           ...(message.replyTo ? { replyTo: message.replyTo } : {}),
           ...(attachments ? { attachments } : {}),
+          ...(message.tags && message.tags.length > 0
+            ? { tags: message.tags }
+            : {}),
         };
         const { data, error } = message.idempotencyKey
           ? await client.emails.send(payload, {
@@ -178,6 +183,40 @@ function createWorkerMailTransport(
       return { provider: 'smtp', messageId };
     },
   };
+}
+
+export async function runEmailWorkerStep(deps: {
+  reconciliation: Pick<
+    ReconciliationProcessor,
+    'recoverExpiredLocks' | 'reconcileAllActiveBatches'
+  >;
+  campaignProcessor: {
+    ensureCampaignsForReadyMonthlyBatches: (options: {
+      billingYearMonth?: string;
+    }) => Promise<unknown[]>;
+  };
+  emailProcessor: Pick<EmailDeliveryProcessor, 'runEmailLoop'>;
+  skipCampaignEnsure: boolean;
+  billingYearMonth?: string;
+  workerId: string;
+  maxJobs: number;
+  lockTtlMinutes: number;
+  abortSignal?: AbortSignal;
+}) {
+  const locks = await deps.reconciliation.recoverExpiredLocks();
+  const ensuredCampaigns = deps.skipCampaignEnsure
+    ? []
+    : await deps.campaignProcessor.ensureCampaignsForReadyMonthlyBatches({
+        billingYearMonth: deps.billingYearMonth,
+      });
+  const emailWorker = await deps.emailProcessor.runEmailLoop({
+    workerId: deps.workerId,
+    maxJobs: deps.maxJobs,
+    lockTtlMinutes: deps.lockTtlMinutes,
+    abortSignal: deps.abortSignal,
+  });
+  const reconciled = await deps.reconciliation.reconcileAllActiveBatches();
+  return { locks, ensuredCampaigns, emailWorker, reconciled };
 }
 
 @Injectable()
@@ -301,6 +340,7 @@ export class EmailDeliveryProcessor {
               isFinalSettlement: true,
               periodStart: true,
               periodEnd: true,
+              latestReadyVersionId: true,
             },
           },
           statementVersion: {
@@ -309,6 +349,7 @@ export class EmailDeliveryProcessor {
               storageBucket: true,
               storageKey: true,
               originalFilename: true,
+              sha256Checksum: true,
             },
           },
         },
@@ -341,6 +382,15 @@ export class EmailDeliveryProcessor {
         this.logger.log(
           `Cancelled email jobId=${job.id} campaignId=${job.campaignId} status=CANCELLED`,
         );
+        if (record.statementVersion.artifactStatus === StatementArtifactStatus.READY) {
+          await this.pruneSupersededVersionIfIdle({
+            statementId: job.statementId,
+            statementVersionId: job.statementVersionId,
+            latestReadyVersionId: record.statement.latestReadyVersionId ?? null,
+            storageBucket: record.statementVersion.storageBucket,
+            storageKey: record.statementVersion.storageKey,
+          });
+        }
         return {
           jobId: job.id,
           campaignId: job.campaignId,
@@ -419,6 +469,20 @@ export class EmailDeliveryProcessor {
         );
       }
 
+      const expectedSha256 = record.statementVersion.sha256Checksum
+        ?.trim()
+        .toLowerCase();
+      if (expectedSha256) {
+        const actualSha256 = createHash('sha256')
+          .update(pdfBuffer)
+          .digest('hex');
+        if (actualSha256 !== expectedSha256) {
+          throw new Error(
+            `Statement PDF integrity check failed: SHA-256 mismatch for version ${job.statementVersionId}.`,
+          );
+        }
+      }
+
       const snapshotName = job.recipientNameSnapshot?.trim() ?? '';
       const patientNameNormalized =
         record.patient.patientName?.trim().toLowerCase() ?? '';
@@ -463,6 +527,7 @@ export class EmailDeliveryProcessor {
           },
         ],
         idempotencyKey: job.idempotencyKey,
+        tags: [{ name: 'category', value: 'statement' }],
       });
 
       if (heartbeat?.isOwnershipLost()) {
@@ -521,6 +586,14 @@ export class EmailDeliveryProcessor {
           },
         });
       }
+
+      await this.pruneSupersededVersionIfIdle({
+        statementId: job.statementId,
+        statementVersionId: job.statementVersionId,
+        latestReadyVersionId: record.statement.latestReadyVersionId ?? null,
+        storageBucket: record.statementVersion.storageBucket,
+        storageKey: record.statementVersion.storageKey,
+      });
 
       this.logger.log(
         `Email accepted jobId=${job.id} campaignId=${job.campaignId} provider=${sendResult.provider} messageId=${sendResult.messageId ?? 'none'} bytes=${String(pdfBuffer.byteLength)} durationMs=${String(Date.now() - startedMs)}`,
@@ -599,6 +672,7 @@ export class EmailDeliveryProcessor {
     workerId: string;
     maxJobs?: number;
     lockTtlMinutes?: number;
+    abortSignal?: AbortSignal;
   }): Promise<EmailWorkerLoopSummary> {
     const maxJobs = options.maxJobs ?? 500;
     const lockTtlMinutes = options.lockTtlMinutes ?? DEFAULT_LOCK_TTL_MINUTES;
@@ -614,6 +688,9 @@ export class EmailDeliveryProcessor {
     const touchedCampaigns = new Set<string>();
 
     while (processedCount < maxJobs) {
+      if (options.abortSignal?.aborted) {
+        break;
+      }
       const claimed = await this.claimNextEmailDeliveryJob(
         options.workerId,
         lockTtlMinutes,
@@ -652,6 +729,146 @@ export class EmailDeliveryProcessor {
       failedCount,
       touchedCampaignIds: [...touchedCampaigns],
     };
+  }
+
+  private async pruneSupersededVersionIfIdle(input: {
+    statementId: string;
+    statementVersionId: string;
+    latestReadyVersionId: string | null;
+    storageBucket: string | null;
+    storageKey: string | null;
+  }): Promise<void> {
+    if (
+      !input.latestReadyVersionId ||
+      input.latestReadyVersionId === input.statementVersionId
+    ) {
+      return;
+    }
+    if (
+      typeof this.prisma.patientStatementVersion?.updateMany !== 'function' ||
+      typeof this.prisma.patientStatementVersion?.findUnique !== 'function' ||
+      typeof this.prisma.emailDeliveryJob?.count !== 'function'
+    ) {
+      return;
+    }
+
+    try {
+      const latestVersion =
+        await this.prisma.patientStatementVersion.findUnique({
+          where: { id: input.latestReadyVersionId },
+          select: { artifactStatus: true, storageKey: true },
+        });
+      if (
+        !latestVersion ||
+        latestVersion.artifactStatus !== StatementArtifactStatus.READY
+      ) {
+        return;
+      }
+
+      const activeRefs = await this.prisma.emailDeliveryJob.count({
+        where: {
+          statementVersionId: input.statementVersionId,
+          OR: [
+            {
+              queueStatus: {
+                in: [
+                  JobQueueStatus.PENDING,
+                  JobQueueStatus.PROCESSING,
+                  JobQueueStatus.RETRY,
+                ],
+              },
+            },
+            {
+              deliveryStatus: {
+                in: [EmailDeliveryStatus.PENDING, EmailDeliveryStatus.PROCESSING],
+              },
+            },
+          ],
+        },
+      });
+      if (activeRefs > 0) {
+        return;
+      }
+
+      const purged = await this.prisma.patientStatementVersion.updateMany({
+        where: {
+          id: input.statementVersionId,
+          artifactStatus: StatementArtifactStatus.READY,
+        },
+        data: { artifactStatus: StatementArtifactStatus.PURGED },
+      });
+      if (purged.count === 0) {
+        return;
+      }
+
+      if (
+        !input.storageBucket ||
+        !input.storageKey ||
+        latestVersion.storageKey === input.storageKey
+      ) {
+        return;
+      }
+
+      const deleteObsolete =
+        typeof this.storage.deleteAndVerifyStatementObject === 'function'
+          ? (bucket: string, key: string) =>
+              this.storage.deleteAndVerifyStatementObject!(bucket, key)
+          : typeof this.storage.deleteStatementObject === 'function'
+            ? (bucket: string, key: string) =>
+                this.storage.deleteStatementObject!(bucket, key)
+            : null;
+      if (!deleteObsolete) {
+        return;
+      }
+
+      let deleted = false;
+      let lastErrMsg = '';
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          await deleteObsolete(input.storageBucket, input.storageKey);
+          deleted = true;
+          this.logger.log(
+            `Pruned superseded invoice PDF key=${input.storageKey} after last email completed`,
+          );
+          break;
+        } catch (err) {
+          lastErrMsg = err instanceof Error ? err.message : String(err);
+          if (attempt < 3) {
+            await new Promise<void>((resolve) =>
+              setTimeout(resolve, 200 * attempt),
+            );
+          }
+        }
+      }
+
+      if (!deleted && typeof this.prisma.auditLog?.create === 'function') {
+        await this.prisma.auditLog
+          .create({
+            data: {
+              actorId: null,
+              actorEmail: 'system-worker@bsf.local',
+              action: 'FINANCE_STATEMENT_PDF_CLEANUP_PENDING',
+              resourceType: 'PATIENT_STATEMENT',
+              resourceId: input.statementId,
+              metadataJson: {
+                statementVersionId: input.statementVersionId,
+                pendingPdfDeletes: [
+                  {
+                    bucket: input.storageBucket,
+                    key: input.storageKey,
+                    error: lastErrMsg.slice(0, 240),
+                  },
+                ],
+              },
+            },
+          })
+          .catch(() => undefined);
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Failed to prune superseded statementVersionId=${input.statementVersionId} after email completion: ${sanitizeWorkerError(err)}`,
+      );
+    }
   }
 
   private getTransport(env: WorkerEnvConfig): MailTransportProvider {

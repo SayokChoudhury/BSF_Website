@@ -109,8 +109,18 @@ export function EmailDeliveryLogsPage() {
     setNotice(null);
     try {
       const res = await authorizeManualEmailResend(target.id, reason);
+      const dispatchNote = res.dispatch?.dispatched
+        ? ' Email delivery worker dispatched.'
+        : res.dispatch?.message
+          ? ` ${res.dispatch.message}`
+          : '';
+      const upgradeNote = res.upgradedToLatestVersion
+        ? ` Attached latest READY version${
+            res.versionNumber ? ` v${String(res.versionNumber)}` : ''
+          } because the original PDF was superseded or purged.`
+        : '';
       setNotice(
-        `Authorized audited resend sequence #${String(res.resendSequence)} for ${target.statementNumber}.`,
+        `Authorized audited resend sequence #${String(res.resendSequence)} for ${target.statementNumber}.${upgradeNote}${dispatchNote}`,
       );
       setResendTarget(null);
       setResendReason('');
@@ -180,6 +190,22 @@ export function EmailDeliveryLogsPage() {
                   Cancel
                 </Button>
               </div>
+              {resendTarget.isSuperseded ||
+              (resendTarget.artifactStatus &&
+                resendTarget.artifactStatus !== 'READY') ? (
+                <Alert variant="warning">
+                  Original PDF version
+                  {resendTarget.versionNumber
+                    ? ` v${String(resendTarget.versionNumber)}`
+                    : ''}{' '}
+                  is{' '}
+                  {resendTarget.artifactStatus === 'PURGED'
+                    ? 'purged'
+                    : 'superseded'}
+                  . Resending will automatically attach the latest READY version
+                  (or fail safely if none exists).
+                </Alert>
+              ) : null}
               <div className="space-y-1.5">
                 <Label htmlFor="resend-reason">
                   Mandatory Audit Reason (Original Log Remains Immutable)
@@ -295,8 +321,21 @@ export function EmailDeliveryLogsPage() {
                     return (
                       <tr key={log.id} className="hover:bg-[#F8FAF9]">
                         <td className="px-4 py-3 font-mono text-[11px]">
-                          <div className="font-semibold text-[#1A2423]">
-                            {log.statementNumber}
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1A2423]">
+                            <span>{log.statementNumber}</span>
+                            {log.versionNumber ? (
+                              <Badge variant="neutral">
+                                v{String(log.versionNumber)}
+                              </Badge>
+                            ) : null}
+                            {log.isSuperseded ? (
+                              <Badge variant="warning">Superseded</Badge>
+                            ) : log.artifactStatus &&
+                              log.artifactStatus !== 'READY' ? (
+                              <Badge variant="neutral">
+                                {log.artifactStatus}
+                              </Badge>
+                            ) : null}
                           </div>
                           <div>
                             {log.isResend

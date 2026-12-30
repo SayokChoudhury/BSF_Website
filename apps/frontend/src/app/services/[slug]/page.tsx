@@ -16,7 +16,9 @@ import {
   deferPrerenderOnOffline,
   getCachedServiceBySlug,
   getCachedServices,
+  getServiceBySlugWithOptionalDraft,
 } from "@/lib/cms-data";
+import { getOptionalPreviewTokenForEntity } from "@/lib/preview-server";
 import { getPublicSettings } from "@/lib/public-settings";
 import { mediaFocusStyle } from "@/lib/media-focus";
 import { buildPageMetadata } from "@/lib/seo";
@@ -57,8 +59,9 @@ async function ServiceDetailContent({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const previewToken = await getOptionalPreviewTokenForEntity("service", slug);
   const [serviceResult, allServicesResult] = await Promise.all([
-    getCachedServiceBySlug(slug),
+    getServiceBySlugWithOptionalDraft(slug, previewToken),
     getCachedServices(),
   ]);
 

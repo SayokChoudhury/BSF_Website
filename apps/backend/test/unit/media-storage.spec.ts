@@ -627,4 +627,70 @@ describe('MediaService', () => {
       ).rejects.toThrow(ConflictException);
     }
   });
+
+  it('blocks deletion of media referenced by donation_info, announcement_banner, and documentWatermarkMediaId (HIGH-C4)', async () => {
+    const settingFindMany = vi.fn();
+    const deleteObject = vi.fn();
+    const now = new Date();
+    const asset = {
+      id: ASSET_ID,
+      storageKey: 'media/settings/2026/12/live.webp',
+      publicUrl: 'http://localhost:9000/bsf-media/media/settings/2026/12/live.webp',
+      originalFilename: 'live.png',
+      mimeType: 'image/webp',
+      sizeBytes: 900,
+      width: 400,
+      height: 400,
+      altText: 'Live asset',
+      category: 'brand',
+      consentVerified: true,
+      uploadedById: ACTOR.id,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    const cases = [
+      { valueJson: { documentWatermarkMediaId: ASSET_ID } },
+      { valueJson: { backgroundImageMediaId: ASSET_ID } },
+      { valueJson: { bankDetails: { upiQrMediaId: ASSET_ID } } },
+    ];
+
+    for (const row of cases) {
+      const prisma = {
+        mediaAsset: { findFirst: vi.fn().mockResolvedValue(asset) },
+        service: { count: vi.fn() },
+        staffMember: { count: vi.fn() },
+        galleryItem: { count: vi.fn() },
+        announcement: { count: vi.fn() },
+        blogArticle: { count: vi.fn() },
+        websiteSetting: { findMany: settingFindMany },
+        $transaction: vi.fn().mockResolvedValue([0, 0, 0, 0, 0, [row]]),
+      } as unknown as PrismaService;
+
+      const service = new MediaService(
+        prisma,
+        { deleteObject } as unknown as ObjectStorageService,
+        { record: vi.fn() } as unknown as AuditLogsService,
+      );
+
+      await expect(
+        service.deleteMedia(ASSET_ID, ACTOR, CLIENT_INFO),
+      ).rejects.toThrow(ConflictException);
+      expect(settingFindMany).toHaveBeenCalledWith({
+        where: {
+          key: {
+            in: [
+              'site_identity',
+              'seo_defaults',
+              'donation_info',
+              'announcement_banner',
+            ],
+          },
+        },
+        select: { valueJson: true },
+      });
+    }
+    expect(deleteObject).not.toHaveBeenCalled();
+  });
 });

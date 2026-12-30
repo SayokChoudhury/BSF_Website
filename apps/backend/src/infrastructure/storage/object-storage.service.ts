@@ -2,6 +2,7 @@ import {
   CreateBucketCommand,
   DeleteObjectCommand,
   HeadBucketCommand,
+  ListObjectVersionsCommand,
   PutBucketPolicyCommand,
   PutObjectCommand,
   S3Client,
@@ -76,6 +77,10 @@ export class ObjectStorageService {
         secretAccessKey: env.STORAGE_SECRET_KEY,
       },
     });
+  }
+
+  getMediaBucket(): string {
+    return this.bucket;
   }
 
   getInvoiceBucket(): string {
@@ -346,13 +351,80 @@ export class ObjectStorageService {
     return listPrivateObjects(this.client, safeBucket, prefix);
   }
 
+  private isVersioningUnsupportedError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') return false;
+    const rec = err as { name?: unknown; Code?: unknown; code?: unknown; $metadata?: { httpStatusCode?: number } };
+    const code = String(rec.name ?? rec.Code ?? rec.code ?? '');
+    return (
+      code === 'NotImplemented' ||
+      code === 'MethodNotAllowed' ||
+      code === 'UnsupportedOperation' ||
+      rec.$metadata?.httpStatusCode === 501
+    );
+  }
+
+  private async permanentlyDeleteAllObjectVersions(
+    bucket: string,
+    normalizedKey: string,
+  ): Promise<void> {
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    let deletedAnyVersion = false;
+
+    try {
+      for (let page = 0; page < 100; page += 1) {
+        const listed = await this.client.send(
+          new ListObjectVersionsCommand({
+            Bucket: bucket,
+            Prefix: normalizedKey,
+            ...(keyMarker ? { KeyMarker: keyMarker } : {}),
+            ...(versionIdMarker ? { VersionIdMarker: versionIdMarker } : {}),
+          }),
+        );
+        const exactVersions = [
+          ...(listed.Versions ?? []),
+          ...(listed.DeleteMarkers ?? []),
+        ].filter((entry) => entry.Key === normalizedKey);
+
+        for (const entry of exactVersions) {
+          await this.client.send(
+            new DeleteObjectCommand({
+              Bucket: bucket,
+              Key: normalizedKey,
+              ...(entry.VersionId ? { VersionId: entry.VersionId } : {}),
+            }),
+          );
+          deletedAnyVersion = true;
+        }
+
+        if (!listed.IsTruncated) {
+          break;
+        }
+        keyMarker = listed.NextKeyMarker;
+        versionIdMarker = listed.NextVersionIdMarker;
+        if (!keyMarker) {
+          break;
+        }
+      }
+      if (!deletedAnyVersion) {
+        await deletePrivateObject(this.client, bucket, normalizedKey);
+      }
+    } catch (err) {
+      if (this.isVersioningUnsupportedError(err)) {
+        await deletePrivateObject(this.client, bucket, normalizedKey);
+        return;
+      }
+      throw err;
+    }
+  }
+
   async deleteAndVerifyPrivateInvoiceObject(
     key: string,
     bucket = this.invoiceBucket,
   ): Promise<void> {
     const safeBucket = assertPrivateInvoiceBucket(bucket, this.bucket);
     const normalizedKey = normalizeObjectKey(key);
-    await deletePrivateObject(this.client, safeBucket, normalizedKey);
+    await this.permanentlyDeleteAllObjectVersions(safeBucket, normalizedKey);
     const after = await headPrivateStatementObject(
       this.client,
       safeBucket,
@@ -367,7 +439,7 @@ export class ObjectStorageService {
 
   async deleteAndVerifyMediaObject(key: string): Promise<void> {
     const normalizedKey = normalizeObjectKey(key);
-    await deletePrivateObject(this.client, this.bucket, normalizedKey);
+    await this.permanentlyDeleteAllObjectVersions(this.bucket, normalizedKey);
     const after = await headPrivateStatementObject(
       this.client,
       this.bucket,

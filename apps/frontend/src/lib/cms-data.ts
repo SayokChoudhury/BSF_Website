@@ -1,7 +1,10 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 import {
+  fetchDraftAnnouncementPreview,
+  fetchDraftBlogArticlePreview,
   fetchDraftPagePreview,
+  fetchDraftServicePreview,
   fetchPublicAnnouncementBySlug,
   fetchPublicAnnouncements,
   fetchPublicBlogArticleBySlug,
@@ -158,6 +161,19 @@ export async function getCachedServiceBySlug(
   return runWithoutPoisoningCache(() => fetchCachedServiceBySlug(slug));
 }
 
+export async function getServiceBySlugWithOptionalDraft(
+  slug: string,
+  previewToken?: string | null,
+): Promise<ApiResult<ServiceView>> {
+  if (previewToken) {
+    const previewResult = await fetchDraftServicePreview(slug, previewToken);
+    if (previewResult.ok) {
+      return previewResult;
+    }
+  }
+  return getCachedServiceBySlug(slug);
+}
+
 async function fetchCachedTestimonials(): Promise<
   ApiResult<PublicTestimonialView[]>
 > {
@@ -211,6 +227,22 @@ export async function getCachedAnnouncementBySlug(
   return runWithoutPoisoningCache(() => fetchCachedAnnouncementBySlug(slug));
 }
 
+export async function getAnnouncementBySlugWithOptionalDraft(
+  slug: string,
+  previewToken?: string | null,
+): Promise<ApiResult<AnnouncementView>> {
+  if (previewToken) {
+    const previewResult = await fetchDraftAnnouncementPreview(
+      slug,
+      previewToken,
+    );
+    if (previewResult.ok) {
+      return previewResult;
+    }
+  }
+  return getCachedAnnouncementBySlug(slug);
+}
+
 async function fetchCachedBlogArticles(params?: {
   page?: number;
   limit?: number;
@@ -245,6 +277,22 @@ export async function getCachedBlogArticleBySlug(
   slug: string,
 ): Promise<ApiResult<BlogArticleView>> {
   return runWithoutPoisoningCache(() => fetchCachedBlogArticleBySlug(slug));
+}
+
+export async function getBlogArticleBySlugWithOptionalDraft(
+  slug: string,
+  previewToken?: string | null,
+): Promise<ApiResult<BlogArticleView>> {
+  if (previewToken) {
+    const previewResult = await fetchDraftBlogArticlePreview(
+      slug,
+      previewToken,
+    );
+    if (previewResult.ok) {
+      return previewResult;
+    }
+  }
+  return getCachedBlogArticleBySlug(slug);
 }
 
 async function fetchCachedFaqs(): Promise<
