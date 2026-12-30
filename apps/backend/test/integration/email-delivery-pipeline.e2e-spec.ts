@@ -807,4 +807,137 @@ describe('Step 64 Milestone 7 — Guardian Verification, Email Campaigns, Webhoo
     expect(upgradedResend.body.data.versionNumber).toBe(2);
     expect(upgradedResend.body.data.upgradedToLatestVersion).toBe(true);
   });
+
+  it('scopes manual resend and campaign worker runs so unrelated leftover PENDING jobs are not drained, and surfaces queued-summary', async () => {
+    const p1 = await prisma.patientAdmission.findUniqueOrThrow({
+      where: { patientName: p1Name },
+    });
+    const stmt = await prisma.patientStatement.findFirstOrThrow({
+      where: { patientName: p1Name },
+      include: { versions: { where: { artifactStatus: StatementArtifactStatus.READY } } },
+    });
+    const readyVer = stmt.versions[0]!;
+    const campA = await prisma.emailCampaign.findFirstOrThrow({
+      where: { billingYearMonth: '2022-03' },
+    });
+    const campB = await prisma.emailCampaign.create({
+      data: {
+        idempotencyKey: `EMAIL_BATCH:scoped-test-${String(Date.now())}`,
+        billingYearMonth: '2022-03',
+        triggerSource: TriggerSource.MANUAL,
+        status: 'PENDING',
+        totalRecipients: 1,
+        verifiedRecipients: 1,
+        pendingCount: 1,
+      },
+    });
+
+    try {
+      // Clear any leftover pending jobs from earlier tests in this file first
+      await prisma.emailDeliveryJob.updateMany({
+        where: {
+          patientName: p1.patientName,
+          queueStatus: { in: ['PENDING', 'RETRY'] },
+        },
+        data: { queueStatus: 'COMPLETED', deliveryStatus: EmailDeliveryStatus.CANCELLED },
+      });
+
+      const oldTime = new Date(Date.now() - 60_000);
+      const leftoverJobA = await prisma.emailDeliveryJob.create({
+        data: {
+          campaignId: campA.id,
+          statementId: stmt.id,
+          statementVersionId: readyVer.id,
+          patientName: p1.patientName,
+          recipientNameSnapshot: 'Guardian One',
+          recipientEmailSnapshot: 'updated.verified@example.com',
+          guardianVerifiedAtSnapshot: new Date(),
+          idempotencyKey: `DELIVERY:scope-a-${String(Date.now())}`,
+          isResend: true,
+          resendSequence: 10,
+          queueStatus: 'PENDING',
+          deliveryStatus: EmailDeliveryStatus.PENDING,
+          triggerSource: TriggerSource.MANUAL,
+          nextRunAt: oldTime,
+          createdAt: oldTime,
+        },
+      });
+      const newResendJobB = await prisma.emailDeliveryJob.create({
+        data: {
+          campaignId: campB.id,
+          statementId: stmt.id,
+          statementVersionId: readyVer.id,
+          patientName: p1.patientName,
+          recipientNameSnapshot: 'Guardian One',
+          recipientEmailSnapshot: 'updated.verified@example.com',
+          guardianVerifiedAtSnapshot: new Date(),
+          idempotencyKey: `DELIVERY:scope-b-${String(Date.now())}`,
+          isResend: true,
+          resendSequence: 11,
+          queueStatus: 'PENDING',
+          deliveryStatus: EmailDeliveryStatus.PENDING,
+          triggerSource: TriggerSource.MANUAL,
+        },
+      });
+
+      sendMock.mockClear();
+      const scopedRes = await emailDeliveryProcessor.runEmailLoop({
+        workerId: 'e2e-scoped-resend',
+        campaignId: campB.id,
+        deliveryJobId: newResendJobB.id,
+        maxJobs: 10,
+      });
+      expect(scopedRes.processedCount).toBe(1);
+      expect(scopedRes.acceptedCount).toBe(1);
+      expect(scopedRes.touchedCampaignIds).toEqual([campB.id]);
+
+      // Leftover job A from yesterday MUST remain untouched in PENDING
+      const stillPendingA = await prisma.emailDeliveryJob.findUniqueOrThrow({
+        where: { id: leftoverJobA.id },
+      });
+      expect(stillPendingA.queueStatus).toBe('PENDING');
+      expect(stillPendingA.deliveryStatus).toBe(EmailDeliveryStatus.PENDING);
+
+      // Queued summary reports the leftover row clearly
+      const summaryRes = await request(app.getHttpServer())
+        .get('/api/v1/admin/finance/delivery-logs/queued-summary')
+        .set('Cookie', adminSession.cookies)
+        .expect(200);
+      expect(summaryRes.body.data.pendingOrRetryCount).toBeGreaterThanOrEqual(1);
+      expect(summaryRes.body.data.dueNowCount).toBeGreaterThanOrEqual(1);
+      expect(summaryRes.body.data.campaignIds).toContain(campA.id);
+
+      // Explicit drain-queued endpoint is RBAC-protected (CONTENT_MANAGER -> 403)
+      await request(app.getHttpServer())
+        .post('/api/v1/admin/finance/delivery-logs/drain-queued')
+        .set('Origin', trustedOrigin)
+        .set('Cookie', cmSession.cookies)
+        .set('x-csrf-token', cmSession.csrf)
+        .send({})
+        .expect(403);
+
+      // Scoped campaign run clears campA's leftover job
+      const campARun = await emailDeliveryProcessor.runEmailLoop({
+        workerId: 'e2e-scoped-camp-a',
+        campaignId: campA.id,
+        maxJobs: 10,
+      });
+      expect(campARun.acceptedCount).toBe(1);
+      expect(campARun.touchedCampaignIds).toEqual([campA.id]);
+
+      const drainAfter = await request(app.getHttpServer())
+        .post('/api/v1/admin/finance/delivery-logs/drain-queued')
+        .set('Origin', trustedOrigin)
+        .set('Cookie', adminSession.cookies)
+        .set('x-csrf-token', adminSession.csrf)
+        .send({})
+        .expect(201);
+      expect(drainAfter.body.data.dueNowCount).toBe(0);
+    } finally {
+      await prisma.emailDeliveryJob.deleteMany({
+        where: { campaignId: campB.id },
+      });
+      await prisma.emailCampaign.delete({ where: { id: campB.id } }).catch(() => undefined);
+    }
+  });
 });

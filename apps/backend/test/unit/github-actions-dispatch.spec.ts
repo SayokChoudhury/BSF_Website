@@ -105,6 +105,8 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
     fetchMock.mockRejectedValueOnce(new Error('Network timeout'));
     const failedRes = await service.dispatchEmailWorker({
       skipCampaignEnsure: true,
+      campaignId: '11111111-1111-4111-8111-111111111111',
+      deliveryJobId: '22222222-2222-4222-8222-222222222222',
     });
     expect(failedRes.configured).toBe(true);
     expect(failedRes.dispatched).toBe(false);
@@ -116,10 +118,19 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
           inputs: {
             target_environment: 'preprod',
             skip_campaign_ensure: 'true',
+            campaign_id: '11111111-1111-4111-8111-111111111111',
+            delivery_job_id: '22222222-2222-4222-8222-222222222222',
           },
         }),
       }),
     );
+
+    const callsBeforeInvalid = fetchMock.mock.calls.length;
+    const invalidRes = await service.dispatchEmailWorker({
+      deliveryJobId: 'not-a-uuid',
+    });
+    expect(invalidRes.dispatched).toBe(false);
+    expect(fetchMock.mock.calls.length).toBe(callsBeforeInvalid);
   });
 
   it('ships all 4 hardened financial GitHub Actions workflows cleanly off-VPS', () => {
@@ -175,5 +186,9 @@ describe('Step 64 Milestone 8 — GitHub Actions Dispatch Service & 4 Workflow D
     expect(emailWorker).toContain('worker:emails');
     expect(emailWorker).toContain('skip_campaign_ensure:');
     expect(emailWorker).toContain('--skip-campaign-ensure');
+    expect(emailWorker).toContain('campaign_id:');
+    expect(emailWorker).toContain('--campaign-id=');
+    expect(emailWorker).toContain('delivery_job_id:');
+    expect(emailWorker).toContain('--delivery-job-id=');
   });
 });

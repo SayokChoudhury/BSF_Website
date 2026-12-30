@@ -167,6 +167,33 @@ export class FinanceEmailController {
     );
   }
 
+  @Get('delivery-logs/queued-summary')
+  @RequirePermissions('finance:email:read')
+  @ApiOperation({
+    summary:
+      'Summarize currently queued PENDING/RETRY statement email jobs across campaigns',
+  })
+  async getQueuedDeliverySummary() {
+    return this.financeEmailService.getQueuedDeliverySummary();
+  }
+
+  @Post('delivery-logs/drain-queued')
+  @RequirePermissions('finance:email:send')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Dispatch email worker to drain all currently due PENDING/RETRY email jobs across campaigns',
+  })
+  async drainQueuedDeliveries(
+    @CurrentUser() actor: AuthenticatedUserView,
+    @Req() request: Request,
+  ) {
+    return this.financeEmailService.drainQueuedDeliveries(
+      actor,
+      extractRequestClientInfo(request),
+    );
+  }
+
   @Get('delivery-logs')
   @RequirePermissions('finance:email:read')
   @ApiOperation({

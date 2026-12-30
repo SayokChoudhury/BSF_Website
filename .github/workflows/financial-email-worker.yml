@@ -21,6 +21,16 @@ on:
         required: false
         type: boolean
         default: false
+      campaign_id:
+        description: "Optional email campaign UUID to process strictly that campaign's due jobs"
+        required: false
+        type: string
+        default: ""
+      delivery_job_id:
+        description: "Optional single email delivery job UUID to process strictly that job"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -93,10 +103,26 @@ jobs:
           BSF_MAIL_REPLY_TO: ${{ secrets.BSF_MAIL_REPLY_TO || vars.BSF_MAIL_REPLY_TO || '' }}
           BSF_RESEND_DAILY_SEND_LIMIT: ${{ vars.RESEND_DAILY_SEND_LIMIT || '90' }}
           SKIP_CAMPAIGN_ENSURE: ${{ inputs.skip_campaign_ensure || 'false' }}
+          TARGET_CAMPAIGN_ID: ${{ inputs.campaign_id || '' }}
+          TARGET_DELIVERY_JOB_ID: ${{ inputs.delivery_job_id || '' }}
         run: |
           extra_args=()
           if [ "${SKIP_CAMPAIGN_ENSURE}" = "true" ]; then
             extra_args+=("--skip-campaign-ensure")
+          fi
+          if [ -n "${TARGET_CAMPAIGN_ID}" ]; then
+            if ! printf '%s' "${TARGET_CAMPAIGN_ID}" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'; then
+              echo "::error::Invalid campaign_id '${TARGET_CAMPAIGN_ID}'. Expected UUID."
+              exit 1
+            fi
+            extra_args+=("--campaign-id=${TARGET_CAMPAIGN_ID}")
+          fi
+          if [ -n "${TARGET_DELIVERY_JOB_ID}" ]; then
+            if ! printf '%s' "${TARGET_DELIVERY_JOB_ID}" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'; then
+              echo "::error::Invalid delivery_job_id '${TARGET_DELIVERY_JOB_ID}'. Expected UUID."
+              exit 1
+            fi
+            extra_args+=("--delivery-job-id=${TARGET_DELIVERY_JOB_ID}")
           fi
           npm run worker:emails -- \
             --worker-id="gha-${{ github.run_id }}-${{ github.run_attempt }}" \

@@ -5,6 +5,7 @@ import { Resend } from 'resend';
 import {
   EmailDeliveryStatus,
   JobQueueStatus,
+  Prisma,
   StatementArtifactStatus,
 } from '../generated/prisma/client.js';
 import type {
@@ -198,6 +199,8 @@ export async function runEmailWorkerStep(deps: {
   emailProcessor: Pick<EmailDeliveryProcessor, 'runEmailLoop'>;
   skipCampaignEnsure: boolean;
   billingYearMonth?: string;
+  campaignId?: string;
+  deliveryJobId?: string;
   workerId: string;
   maxJobs: number;
   lockTtlMinutes: number;
@@ -214,6 +217,8 @@ export async function runEmailWorkerStep(deps: {
     maxJobs: deps.maxJobs,
     lockTtlMinutes: deps.lockTtlMinutes,
     abortSignal: deps.abortSignal,
+    ...(deps.campaignId ? { campaignId: deps.campaignId } : {}),
+    ...(deps.deliveryJobId ? { deliveryJobId: deps.deliveryJobId } : {}),
   });
   const reconciled = await deps.reconciliation.reconcileAllActiveBatches();
   return { locks, ensuredCampaigns, emailWorker, reconciled };
@@ -239,21 +244,33 @@ export class EmailDeliveryProcessor {
   async claimNextEmailDeliveryJob(
     workerId: string,
     lockTtlMinutes = DEFAULT_LOCK_TTL_MINUTES,
+    scope?: { campaignId?: string; deliveryJobId?: string },
   ): Promise<ClaimedEmailDeliveryJob | null> {
+    const campaignFilter = scope?.campaignId
+      ? Prisma.sql`AND campaign_id = ${scope.campaignId}::uuid`
+      : Prisma.empty;
+    const jobFilter = scope?.deliveryJobId
+      ? Prisma.sql`AND id = ${scope.deliveryJobId}::uuid`
+      : Prisma.empty;
+
     const rows = await this.prisma.$transaction((tx) =>
       tx.$queryRaw<ClaimedEmailDeliveryJob[]>`
         WITH next_job AS (
           SELECT id
           FROM email_delivery_jobs
           WHERE (
-            queue_status IN ('PENDING', 'RETRY')
-            AND delivery_status = 'PENDING'
-            AND next_run_at <= NOW()
-          ) OR (
-            queue_status = 'PROCESSING'
-            AND lock_expires_at IS NOT NULL
-            AND lock_expires_at < NOW()
+            (
+              queue_status IN ('PENDING', 'RETRY')
+              AND delivery_status = 'PENDING'
+              AND next_run_at <= NOW()
+            ) OR (
+              queue_status = 'PROCESSING'
+              AND lock_expires_at IS NOT NULL
+              AND lock_expires_at < NOW()
+            )
           )
+          ${campaignFilter}
+          ${jobFilter}
           ORDER BY created_at ASC
           FOR UPDATE SKIP LOCKED
           LIMIT 1
@@ -673,9 +690,20 @@ export class EmailDeliveryProcessor {
     maxJobs?: number;
     lockTtlMinutes?: number;
     abortSignal?: AbortSignal;
+    campaignId?: string;
+    deliveryJobId?: string;
   }): Promise<EmailWorkerLoopSummary> {
     const maxJobs = options.maxJobs ?? 500;
     const lockTtlMinutes = options.lockTtlMinutes ?? DEFAULT_LOCK_TTL_MINUTES;
+    const claimScope =
+      options.campaignId || options.deliveryJobId
+        ? {
+            ...(options.campaignId ? { campaignId: options.campaignId } : {}),
+            ...(options.deliveryJobId
+              ? { deliveryJobId: options.deliveryJobId }
+              : {}),
+          }
+        : undefined;
 
     await this.reconciliation.recoverExpiredLocks();
 
@@ -694,6 +722,7 @@ export class EmailDeliveryProcessor {
       const claimed = await this.claimNextEmailDeliveryJob(
         options.workerId,
         lockTtlMinutes,
+        claimScope,
       );
       if (!claimed) {
         break;

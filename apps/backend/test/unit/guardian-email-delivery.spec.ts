@@ -560,6 +560,8 @@ describe('Step 64 Milestone 7 — Guardian Eligibility, Attachments, Daily Cap D
     expect(dispatchEmailWorker).toHaveBeenCalledTimes(1);
     expect(dispatchEmailWorker).toHaveBeenCalledWith({
       skipCampaignEnsure: true,
+      campaignId: 'camp-1',
+      deliveryJobId: 'edj-resend-1',
     });
     expect(result).toEqual({
       deliveryJobId: 'edj-resend-1',
@@ -1066,6 +1068,8 @@ describe('Step 64 Milestone 7 — Guardian Eligibility, Attachments, Daily Cap D
     );
     expect(dispatchEmailWorker).toHaveBeenCalledWith({
       skipCampaignEnsure: true,
+      campaignId: 'camp-1',
+      deliveryJobId: 'edj-v2-resend',
     });
 
     // 2. Fails closed with 409 when no READY version exists
@@ -1163,6 +1167,7 @@ describe('Step 64 Milestone 7 — Guardian Eligibility, Attachments, Daily Cap D
     );
     expect(dispatchEmailWorker).toHaveBeenCalledWith({
       skipCampaignEnsure: true,
+      campaignId: 'camp-1',
     });
   });
 
@@ -1280,5 +1285,76 @@ describe('Step 64 Milestone 7 — Guardian Eligibility, Attachments, Daily Cap D
       billingYearMonth: '2026-12',
     });
     expect(ensured.ensuredCampaigns).toEqual([{ campaignId: 'camp-auto' }]);
+
+    runEmailLoop.mockClear();
+    await runEmailWorkerStep({
+      reconciliation: { recoverExpiredLocks, reconcileAllActiveBatches },
+      campaignProcessor: { ensureCampaignsForReadyMonthlyBatches },
+      emailProcessor: { runEmailLoop },
+      skipCampaignEnsure: true,
+      campaignId: '11111111-1111-4111-8111-111111111111',
+      deliveryJobId: '22222222-2222-4222-8222-222222222222',
+      workerId: 'w-3',
+      maxJobs: 10,
+      lockTtlMinutes: 5,
+    });
+    expect(runEmailLoop).toHaveBeenCalledWith(
+      expect.objectContaining({
+        campaignId: '11111111-1111-4111-8111-111111111111',
+        deliveryJobId: '22222222-2222-4222-8222-222222222222',
+      }),
+    );
+  });
+
+  it('summarizes queued leftovers and dispatches global drain without campaign ensure on drainQueuedDeliveries', async () => {
+    const now = Date.now();
+    const older = new Date(now - 3600_000);
+    const future = new Date(now + 3600_000);
+    const dispatchEmailWorker = vi.fn().mockResolvedValue({
+      configured: true,
+      dispatched: true,
+      workflowFile: 'financial-email-worker.yml',
+      targetEnvironment: 'preprod',
+      message: 'Dispatched.',
+    });
+    const recordAudit = vi.fn().mockResolvedValue({});
+    const findMany = vi.fn().mockResolvedValue([
+      { campaignId: 'camp-a', nextRunAt: older, createdAt: older },
+      { campaignId: 'camp-b', nextRunAt: future, createdAt: new Date(now - 60_000) },
+      { campaignId: 'camp-a', nextRunAt: older, createdAt: new Date(now - 30_000) },
+    ]);
+    const service = new FinanceEmailService(
+      { emailDeliveryJob: { findMany } } as unknown as PrismaService,
+      { record: recordAudit } as unknown as AuditLogsService,
+      { dispatchEmailWorker } as unknown as GithubActionsDispatchService,
+    );
+
+    const summary = await service.getQueuedDeliverySummary();
+    expect(summary).toEqual({
+      pendingOrRetryCount: 3,
+      dueNowCount: 2,
+      distinctCampaignCount: 2,
+      oldestQueuedAt: older.toISOString(),
+      campaignIds: ['camp-a', 'camp-b'],
+    });
+
+    const drained = await service.drainQueuedDeliveries(
+      {
+        id: 'admin-1',
+        email: 'admin@bsf.local',
+        fullName: 'Admin',
+        lastLoginAt: null,
+        roles: ['SUPER_ADMIN'],
+        permissions: ['finance:email:send'],
+      },
+      { ipAddress: '127.0.0.1', userAgent: 'vitest' },
+    );
+    expect(drained.dueNowCount).toBe(2);
+    expect(dispatchEmailWorker).toHaveBeenCalledWith({
+      skipCampaignEnsure: true,
+    });
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'FINANCE_EMAIL_QUEUED_DRAIN_DISPATCHED' }),
+    );
   });
 });

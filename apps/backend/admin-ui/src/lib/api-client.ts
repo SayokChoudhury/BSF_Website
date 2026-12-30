@@ -2013,6 +2013,33 @@ export async function fetchGuardianEmailReadiness(
   return res.data;
 }
 
+export interface QueuedEmailDeliverySummaryResponse {
+  pendingOrRetryCount: number;
+  dueNowCount: number;
+  distinctCampaignCount: number;
+  oldestQueuedAt: string | null;
+  campaignIds: string[];
+}
+
+export async function fetchQueuedEmailDeliverySummary() {
+  const res = await apiFetch<QueuedEmailDeliverySummaryResponse>(
+    '/api/v1/admin/finance/delivery-logs/queued-summary',
+  );
+  return res.data;
+}
+
+export async function drainQueuedEmailDeliveries() {
+  const res = await apiFetch<
+    QueuedEmailDeliverySummaryResponse & {
+      dispatch: GithubDispatchFeedback | null;
+    }
+  >('/api/v1/admin/finance/delivery-logs/drain-queued', {
+    method: 'POST',
+    body: {},
+  });
+  return res.data;
+}
+
 export async function authorizeManualEmailResend(
   deliveryId: string,
   reason: string,

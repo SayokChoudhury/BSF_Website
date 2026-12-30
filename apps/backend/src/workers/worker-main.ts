@@ -64,6 +64,9 @@ type WorkerCommand =
   | 'admission-archive-reconcile'
   | 'finance-retention-cleanup';
 
+const WORKER_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 interface ParsedWorkerArgs {
   command: WorkerCommand;
   processAfterEnsure: boolean;
@@ -74,6 +77,8 @@ interface ParsedWorkerArgs {
   workerId: string;
   maxJobs?: number;
   billingYearMonth?: string;
+  campaignId?: string;
+  deliveryJobId?: string;
 }
 
 function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
@@ -90,7 +95,7 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     rawCmd !== 'finance-retention-cleanup'
   ) {
     throw new Error(
-      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile|invoice-retention-purge|storage-usage-monitor|admission-archive-reconcile|finance-retention-cleanup> [--process] [--reissue-existing] [--skip-campaign-ensure] [--dry-run|--execute] [--confirm-env=preprod|production] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM]',
+      'Usage: worker-main.ts <monthly-reconcile|statement-worker|email-reconcile|email-worker|reconcile|invoice-retention-purge|storage-usage-monitor|admission-archive-reconcile|finance-retention-cleanup> [--process] [--reissue-existing] [--skip-campaign-ensure] [--dry-run|--execute] [--confirm-env=preprod|production] [--worker-id=<id>] [--max-jobs=<n>] [--billing-month=YYYY-MM] [--campaign-id=<uuid>] [--delivery-job-id=<uuid>]',
     );
   }
 
@@ -102,6 +107,8 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
   let workerId = `gha-${process.env.GITHUB_RUN_ID ?? 'local'}-${randomUUID().slice(0, 8)}`;
   let maxJobs: number | undefined;
   let billingYearMonth: string | undefined;
+  let campaignId: string | undefined;
+  let deliveryJobId: string | undefined;
 
   for (const arg of argv.slice(3)) {
     if (arg === '--process') {
@@ -136,6 +143,22 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
       if (value.length > 0) {
         billingYearMonth = value;
       }
+    } else if (arg.startsWith('--campaign-id=')) {
+      const value = arg.slice('--campaign-id='.length).trim();
+      if (value.length > 0) {
+        if (!WORKER_UUID_REGEX.test(value)) {
+          throw new Error(`Invalid --campaign-id UUID "${value}".`);
+        }
+        campaignId = value;
+      }
+    } else if (arg.startsWith('--delivery-job-id=')) {
+      const value = arg.slice('--delivery-job-id='.length).trim();
+      if (value.length > 0) {
+        if (!WORKER_UUID_REGEX.test(value)) {
+          throw new Error(`Invalid --delivery-job-id UUID "${value}".`);
+        }
+        deliveryJobId = value;
+      }
     }
   }
 
@@ -149,6 +172,8 @@ function parseWorkerArgs(argv: string[]): ParsedWorkerArgs {
     workerId,
     maxJobs,
     billingYearMonth,
+    campaignId,
+    deliveryJobId,
   };
 }
 
@@ -285,6 +310,8 @@ async function main(): Promise<void> {
         emailProcessor,
         skipCampaignEnsure: args.skipCampaignEnsure,
         billingYearMonth: args.billingYearMonth,
+        campaignId: args.campaignId,
+        deliveryJobId: args.deliveryJobId,
         workerId: args.workerId,
         maxJobs,
         lockTtlMinutes: env.lockTtlMinutes,

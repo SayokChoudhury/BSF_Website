@@ -14,7 +14,10 @@ import { useAuth } from '@/context/auth-context';
 import {
   ApiClientError,
   authorizeManualEmailResend,
+  drainQueuedEmailDeliveries,
   fetchEmailDeliveryLogs,
+  fetchQueuedEmailDeliverySummary,
+  type QueuedEmailDeliverySummaryResponse,
 } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/ist-date';
 import type {
@@ -39,8 +42,11 @@ export function EmailDeliveryLogsPage() {
 
   const { hasPermission } = useAuth();
   const canResend = hasPermission('finance:email:resend');
+  const canSend = hasPermission('finance:email:send');
 
   const [items, setItems] = React.useState<EmailDeliveryLogItemView[]>([]);
+  const [queuedSummary, setQueuedSummary] =
+    React.useState<QueuedEmailDeliverySummaryResponse | null>(null);
   const [campaignId, setCampaignId] = React.useState(initialCampaignId);
   const [statusFilter, setStatusFilter] = React.useState<EmailDeliveryStatus | ''>('');
   const [patientFilter, setPatientFilter] = React.useState('');
@@ -65,15 +71,21 @@ export function EmailDeliveryLogsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchEmailDeliveryLogs({
-        page,
-        limit: 5,
-        campaignId,
-        deliveryStatus: statusFilter,
-        patientName: patientFilter,
-      });
+      const [res, queueRes] = await Promise.all([
+        fetchEmailDeliveryLogs({
+          page,
+          limit: 5,
+          campaignId,
+          deliveryStatus: statusFilter,
+          patientName: patientFilter,
+        }),
+        fetchQueuedEmailDeliverySummary().catch(() => null),
+      ]);
       setItems(res.data.items);
       setTotalPages(Math.max(1, res.data.meta.totalPages || 1));
+      if (queueRes) {
+        setQueuedSummary(queueRes);
+      }
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -95,9 +107,39 @@ export function EmailDeliveryLogsPage() {
     const target = resendTarget;
     const reason = resendReason.trim();
     setConfirmAction({
-      label: `Authorize resend of ${target.statementNumber} to ${target.recipientEmailSnapshot}`,
+      label: `Send ONLY 1 email: ${target.statementNumber} to ${target.recipientEmailSnapshot}`,
       run: () => void executeResend(target, reason),
     });
+  }
+
+  function handleConfirmDrainQueued() {
+    if (!queuedSummary || queuedSummary.dueNowCount <= 0) return;
+    setConfirmAction({
+      label: `Send all ${String(queuedSummary.dueNowCount)} currently due queued email(s) across ${String(queuedSummary.distinctCampaignCount)} campaign(s)`,
+      run: () => void executeDrainQueued(),
+    });
+  }
+
+  async function executeDrainQueued() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await drainQueuedEmailDeliveries();
+      setNotice(
+        `Queued global drain for ${String(res.dueNowCount)} due email(s). ${res.dispatch?.message ?? ''}`.trim(),
+      );
+      setQuotaRefreshKey((k) => k + 1);
+      await loadLogs();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to dispatch queued email drain.',
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function executeResend(
@@ -163,6 +205,54 @@ export function EmailDeliveryLogsPage() {
       <FinanceSubNav />
       <ResendQuotaBanner refreshKey={quotaRefreshKey} />
 
+      {queuedSummary && queuedSummary.pendingOrRetryCount > 0 ? (
+        <Alert variant="warning">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <span className="text-xs">
+              <strong>
+                {String(queuedSummary.pendingOrRetryCount)} email
+                {queuedSummary.pendingOrRetryCount === 1 ? '' : 's'}
+              </strong>{' '}
+              currently queued across{' '}
+              <strong>
+                {String(queuedSummary.distinctCampaignCount)} campaign
+                {queuedSummary.distinctCampaignCount === 1 ? '' : 's'}
+              </strong>{' '}
+              ({String(queuedSummary.dueNowCount)} due now)
+              {queuedSummary.oldestQueuedAt
+                ? ` · Oldest queued: ${formatIstDateTime(queuedSummary.oldestQueuedAt)}`
+                : ''}
+              . Manual Resend only sends the single selected patient; use
+              &ldquo;Send All Queued&rdquo; to drain leftovers immediately.
+            </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setStatusFilter('PENDING');
+                  setCampaignId('');
+                  setPage(1);
+                }}
+              >
+                Filter Pending
+              </Button>
+              {canSend && queuedSummary.dueNowCount > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={handleConfirmDrainQueued}
+                >
+                  Send All Queued
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </Alert>
+      ) : null}
+
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
@@ -174,10 +264,16 @@ export function EmailDeliveryLogsPage() {
               className="space-y-3"
             >
               <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-[#1A2423]">
-                  Authorize Audited Resend for {resendTarget.statementNumber} →{' '}
-                  {resendTarget.recipientEmailSnapshot}
-                </p>
+                <div>
+                  <p className="text-sm font-semibold text-[#1A2423]">
+                    Authorize Audited Resend for {resendTarget.statementNumber} →{' '}
+                    {resendTarget.recipientEmailSnapshot}
+                  </p>
+                  <p className="text-[11px] text-[#4A5D5B]">
+                    Dispatches only this single email job — unrelated queued
+                    emails in other campaigns will not be triggered.
+                  </p>
+                </div>
                 <Button
                   type="button"
                   size="sm"

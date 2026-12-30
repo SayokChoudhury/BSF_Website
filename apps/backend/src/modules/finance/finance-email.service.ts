@@ -646,7 +646,10 @@ export class FinanceEmailService {
 
     const dispatch =
       updated > 0
-        ? await this.dispatch.dispatchEmailWorker({ skipCampaignEnsure: true })
+        ? await this.dispatch.dispatchEmailWorker({
+            skipCampaignEnsure: true,
+            campaignId,
+          })
         : null;
 
     await this.auditLogs.record({
@@ -755,7 +758,10 @@ export class FinanceEmailService {
 
     const dispatch =
       pendingCount > 0
-        ? await this.dispatch.dispatchEmailWorker({ skipCampaignEnsure: true })
+        ? await this.dispatch.dispatchEmailWorker({
+            skipCampaignEnsure: true,
+            campaignId,
+          })
         : null;
 
     await this.auditLogs.record({
@@ -1000,6 +1006,8 @@ export class FinanceEmailService {
 
     const dispatch = await this.dispatch.dispatchEmailWorker({
       skipCampaignEnsure: true,
+      campaignId: newJob.campaignId,
+      deliveryJobId: newJob.id,
     });
 
     await this.auditLogs.record({
@@ -1031,6 +1039,76 @@ export class FinanceEmailService {
       resendSequence: newJob.resendSequence,
       queueStatus: newJob.queueStatus,
       deliveryStatus: newJob.deliveryStatus,
+      dispatch,
+    };
+  }
+
+  async getQueuedDeliverySummary() {
+    const now = new Date();
+    const queuedRows = await this.prisma.emailDeliveryJob.findMany({
+      where: {
+        queueStatus: { in: [JobQueueStatus.PENDING, JobQueueStatus.RETRY] },
+        deliveryStatus: EmailDeliveryStatus.PENDING,
+      },
+      select: {
+        campaignId: true,
+        nextRunAt: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const distinctCampaignIds: string[] = [];
+    const seen = new Set<string>();
+    let dueNowCount = 0;
+
+    for (const row of queuedRows) {
+      if (row.nextRunAt <= now) {
+        dueNowCount += 1;
+      }
+      if (!seen.has(row.campaignId)) {
+        seen.add(row.campaignId);
+        distinctCampaignIds.push(row.campaignId);
+      }
+    }
+
+    return {
+      pendingOrRetryCount: queuedRows.length,
+      dueNowCount,
+      distinctCampaignCount: distinctCampaignIds.length,
+      oldestQueuedAt: queuedRows[0]?.createdAt.toISOString() ?? null,
+      campaignIds: distinctCampaignIds.slice(0, 10),
+    };
+  }
+
+  async drainQueuedDeliveries(
+    actor: AuthenticatedUserView,
+    clientInfo: RequestClientInfo,
+  ) {
+    const summary = await this.getQueuedDeliverySummary();
+    const dispatch =
+      summary.dueNowCount > 0
+        ? await this.dispatch.dispatchEmailWorker({ skipCampaignEnsure: true })
+        : null;
+
+    await this.auditLogs.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'FINANCE_EMAIL_QUEUED_DRAIN_DISPATCHED',
+      resourceType: 'EMAIL_DELIVERY_JOB',
+      resourceId: null,
+      metadata: {
+        dueNowCount: summary.dueNowCount,
+        pendingOrRetryCount: summary.pendingOrRetryCount,
+        distinctCampaignCount: summary.distinctCampaignCount,
+        dispatched: dispatch?.dispatched ?? false,
+      },
+      ipAddress: clientInfo.ipAddress,
+      userAgent: clientInfo.userAgent,
+    });
+
+    return {
+      ...summary,
       dispatch,
     };
   }

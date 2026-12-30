@@ -16,6 +16,16 @@ const ALLOWED_WORKFLOW_FILES = new Set([
   'financial-email-scheduler.yml',
 ]);
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface WorkflowDispatchOptions {
+  maxJobs?: number;
+  skipCampaignEnsure?: boolean;
+  campaignId?: string;
+  deliveryJobId?: string;
+}
+
 /**
  * Triggers GitHub Actions workflow_dispatch runs strictly server-side using a scoped PAT.
  * Never logs or returns GITHUB_ACTIONS_DISPATCH_TOKEN in API responses.
@@ -24,24 +34,23 @@ const ALLOWED_WORKFLOW_FILES = new Set([
 export class GithubActionsDispatchService {
   private readonly logger = new Logger(GithubActionsDispatchService.name);
 
-  async dispatchStatementWorker(options?: {
-    maxJobs?: number;
-  }): Promise<GithubWorkflowDispatchResult> {
+  async dispatchStatementWorker(
+    options?: Pick<WorkflowDispatchOptions, 'maxJobs'>,
+  ): Promise<GithubWorkflowDispatchResult> {
     const env = getBackendEnv();
     return this.dispatchWorkflow(env.GITHUB_STATEMENT_WORKFLOW_FILE, options);
   }
 
-  async dispatchEmailWorker(options?: {
-    maxJobs?: number;
-    skipCampaignEnsure?: boolean;
-  }): Promise<GithubWorkflowDispatchResult> {
+  async dispatchEmailWorker(
+    options?: WorkflowDispatchOptions,
+  ): Promise<GithubWorkflowDispatchResult> {
     const env = getBackendEnv();
     return this.dispatchWorkflow(env.GITHUB_EMAIL_WORKFLOW_FILE, options);
   }
 
   async dispatchWorkflow(
     workflowFile: string,
-    options?: { maxJobs?: number; skipCampaignEnsure?: boolean },
+    options?: WorkflowDispatchOptions,
   ): Promise<GithubWorkflowDispatchResult> {
     const env = getBackendEnv();
     const targetEnvironment = env.GITHUB_TARGET_ENVIRONMENT;
@@ -72,6 +81,27 @@ export class GithubActionsDispatchService {
       };
     }
 
+    const campaignId = options?.campaignId?.trim();
+    const deliveryJobId = options?.deliveryJobId?.trim();
+    if (campaignId && !UUID_REGEX.test(campaignId)) {
+      return {
+        configured: true,
+        dispatched: false,
+        workflowFile,
+        targetEnvironment,
+        message: 'Invalid campaignId format; dispatch aborted.',
+      };
+    }
+    if (deliveryJobId && !UUID_REGEX.test(deliveryJobId)) {
+      return {
+        configured: true,
+        dispatched: false,
+        workflowFile,
+        targetEnvironment,
+        message: 'Invalid deliveryJobId format; dispatch aborted.',
+      };
+    }
+
     const endpoint = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflowFile)}/dispatches`;
 
     try {
@@ -94,6 +124,8 @@ export class GithubActionsDispatchService {
             ...(options?.skipCampaignEnsure === true
               ? { skip_campaign_ensure: 'true' }
               : {}),
+            ...(campaignId ? { campaign_id: campaignId } : {}),
+            ...(deliveryJobId ? { delivery_job_id: deliveryJobId } : {}),
           },
         }),
         signal: AbortSignal.timeout(10_000),
