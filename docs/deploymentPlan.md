@@ -16,8 +16,8 @@
 | **Phase 1 Sign-Off** | `[x] Approved (2026-12-29)` — Owner confirmed Pre-Production signed off to proceed to Phase 2 |
 | **Phase 2 — Production** | `[~] In Progress (§5.7 Post-Cutover Verification & Go-Live Sign-Off — §5.1, §5.2, §5.3A–§5.3D, §5.4, §5.5 & §5.6A–§5.6C Complete; Hostinger & CF 2FA deferred)` — **Hostinger KVM 1 VPS (Paris, France; `1 vCPU / 4 GB RAM / 50 GB NVMe / 4 TB bandwidth`)** + **Supabase `eu-west-3` (West EU — Paris)** (`bsf-prod`, ref `zeorfbyduznlqxdezlep`, slot #2 of 2 free active projects) + **New Backblaze B2 account in EU Central (`eu-central-003`, Amsterdam)** + **Cloudflare Free (`Option A2`)** + **Resend (`bolpurshantifoundation.in`, sending region `eu-west-1`)**. |
 | **Domain** | **`bolpurshantifoundation.in`** (registered on **Hostinger**; authoritative DNS delegated to **Cloudflare Free** — `joel.ns.cloudflare.com` / `mimi.ns.cloudflare.com`, `Active` `2026-12-29`). Canonical URL: `https://bolpurshantifoundation.in` (`www` → `301` apex); Admin Portal + API: `https://admin.bolpurshantifoundation.in`. **No mailbox hosted on `@bolpurshantifoundation.in`.** |
-| **Document Version** | `2.3` |
-| **Last Updated** | `2026-12-29` |
+| **Document Version** | `2.6` |
+| **Last Updated** | `2026-12-30` |
 | **Related Docs** | [`production-region-topology.md`](production-region-topology.md), [`architecturePlan.md`](architecturePlan.md), [`context.md`](context.md), [`implementationPlan.md`](implementationPlan.md), [`todoList.txt`](todoList.txt) |
 
 ### 1.1 Why Production Is Co-Located in Europe (And How Latency Is Minimized)
@@ -410,6 +410,8 @@ Logged in as `deploy` on the Paris VPS:
 
    # Dedicated EU Central B2 keys — Production enforces ZERO fallback to BACKUP_* or STORAGE_*!
    ADMISSION_ARCHIVE_ENCRYPTION_KEY=<fresh-64-hex-5>
+   # Optional decrypt-only previous key(s) for zero-downtime BSFARC01 key rotation (leave blank otherwise)
+   ADMISSION_ARCHIVE_PREVIOUS_ENCRYPTION_KEYS=
    ADMISSION_ARCHIVE_S3_ENDPOINT=https://s3.eu-central-003.backblazeb2.com
    ADMISSION_ARCHIVE_S3_REGION=eu-central-003
    ADMISSION_ARCHIVE_S3_BUCKET=bsf-patient-admission-archive-prod
@@ -446,6 +448,8 @@ Logged in as `deploy` on the Paris VPS:
    API_BASE_URL=http://127.0.0.1:4000
    REVALIDATE_SECRET=<exact-match-fresh-64-hex-3>
    PREVIEW_SECRET=<exact-match-fresh-64-hex-2>
+   # Recommended in production so next.config.ts remotePatterns & /api/favicon lock to exact storage origin
+   STORAGE_PUBLIC_BASE_URL=https://<PROD_REF>.supabase.co/storage/v1/object/public/bsf-prod-media
    NEXT_IMAGE_UNOPTIMIZED=true
    ```
    Lock permissions:
@@ -1104,7 +1108,10 @@ curl -s http://127.0.0.1:4000/api/v1/health
 #### Production Remediation Pre-Flight & Release Coordination Checklist
 - **Mandatory Env Pre-Flight (`CRIT-6`, `HIGH-S10`):** Before deploying backend updates, confirm production `.env` (and GitHub Actions `production` environment) explicitly set `NODE_ENV=production` (also set in `ecosystem.config.cjs`), `BSF_ACTIVE_TARGET_ENVIRONMENT=production`, `E2E_TEST_MODE` unset/`false`, and all 6 dedicated `ADMISSION_ARCHIVE_*` variables. Non-loopback `http://` URLs are rejected in production; loopback `REVALIDATE_WEBHOOK_URL=http://127.0.0.1:3000/api/revalidate` and frontend `API_BASE_URL=http://127.0.0.1:4000` remain intentionally supported. `@nestjs/observe` stays disabled unless both `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` are set.
 - **Frontend Image & Favicon Origin (`HIGH-S8`, `HIGH-S9`):** Set `STORAGE_PUBLIC_BASE_URL` / `NEXT_PUBLIC_STORAGE_BASE_URL` in production frontend `.env` so `next.config.ts` narrows `remotePatterns` to the exact storage host (with `dangerouslyAllowLocalIP: false` in production) and `/api/favicon` strictly allowlists that origin (`redirect: 'error'`, `512 KB` cap, raster MIME allowlist, `nosniff`). `next.config.ts` emits baseline security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy`, `Content-Security-Policy: frame-ancestors 'self'`); HSTS remains managed at TLS/Cloudflare/Nginx termination.
-- **Coordinated Releases:** Deploy backend + bundled `/admin` UI + frontend together for `HIGH-S5` (`CsrfGuard` on `POST /api/v1/auth/refresh` & `/logout`, `AuthOriginGuard` on `/login`, `/forgot-password`, `/reset-password`, paired with `X-CSRF-Token` in `admin-ui/src/lib/api-client.ts`), `DONE-3` (draft preview endpoints & frontend routes), and `HIGH-F1` (new statements write immutable `_v{n}.pdf` S3 keys; pre-existing DB `storageKey` rows remain downloadable untouched). *(When `HIGH-C2` is implemented later, it will also require a coordinated backend + `/admin` deploy.)*
+- **Coordinated Releases:** Deploy backend + bundled `/admin` UI + frontend together for `HIGH-S5` (`CsrfGuard` on `POST /api/v1/auth/refresh` & `/logout`, `AuthOriginGuard` on `/login`, `/forgot-password`, `/reset-password`, paired with `X-CSRF-Token` in `admin-ui/src/lib/api-client.ts`), `DONE-3` (draft preview endpoints & frontend routes), `HIGH-F1` (new statements write immutable `_v{n}.pdf` S3 keys; pre-existing DB `storageKey` rows remain downloadable untouched), and Wave 8 follow-ups: `POST-H1` (`ResetPasswordPage.tsx` strips `?token=` from URL bar + log redaction), `POST-H3` (superseded PDF resend upgrade & retry skip UI), `POST-H7` (`LogoutOriginGuard` strictly requires same-origin `Origin`/`Referer` on `POST /api/v1/auth/logout` without requiring `bsf_csrf`; inline error banner in `AdminLayout.tsx`), and `DONE-63` (scoped email dispatch + queued-leftovers banner calling `delivery-logs/queued-summary` and `drain-queued`). *(When `HIGH-C2` is implemented later, it will also require a coordinated backend + `/admin` deploy.)*
+- **GitHub Actions Workflow Inputs (`POST-H4`, `DONE-63`):** `financial-email-worker.yml` supports `skip_campaign_ensure` (set `true` on daily `15 0 * * *` drain and manual resend/retry/send dispatches) plus scoped `campaign_id` / `delivery_job_id` inputs; scheduled crons (`7 7 1 * *`, `15 0 * * *`) remain global. Ensure updated workflow files are pushed to `master` before dispatching from the backend.
+- **Resend Webhook & Statement Versioning (`POST-H6`, `DONE-64`):** `ResendWebhookController` returns `503` strictly for unmatched events that are both `category=statement`-tagged and carry a valid `created_at` within 5 minutes (non-statement/untagged/timestamp-missing unmatched events return `200 ignored: true`). Queuing a matching non-discharge statement now reuses the existing row and increments `versionNumber` (`v1 → v2 → v3`) while preserving `_v1.pdf` until superseded/purged.
+- **Favicon Fallback (`POST-H2`):** `/api/favicon` prefers exact configured `STORAGE_PUBLIC_BASE_URL` / `NEXT_PUBLIC_STORAGE_BASE_URL` / `NEXT_PUBLIC_API_URL` origins, falling back strictly to HTTPS `*.supabase.co/storage/v1/object/public/...` and `*.r2.dev` only when no storage base URL env var is set.
 - **One-Time Stranded Email Job Check (`CRIT-3`, read-only SQL):** Before/after deploying worker lease hardening, check for any historically stranded rows:
   ```sql
   SELECT id, campaign_id, queue_status, delivery_status, attempt_count, max_attempts, lock_expires_at
@@ -1112,7 +1119,7 @@ curl -s http://127.0.0.1:4000/api/v1/health
   WHERE queue_status = 'PROCESSING' AND lock_expires_at < NOW();
   ```
 - **Database Restore Safety (`CRIT-5`, `HIGH-A11`):** `pg_restore` runs with `--single-transaction` (`backup.service.ts`); verify required PostgreSQL extensions (e.g., `pgcrypto` if enabled) exist in the target DB before restoring. `apps/backend/prisma/preprod-squash-sync.sql` aborts if any post-squash migration row exists and only deletes entries strictly `< '20261230000000_init_squashed_schema'`.
-- **Archive Key Rotation (`HIGH-A10`):** To rotate `ADMISSION_ARCHIVE_ENCRYPTION_KEY` without breaking older `BSFARC01` archives, place the outgoing key in `ADMISSION_ARCHIVE_PREVIOUS_ENCRYPTION_KEYS` first, deploy the new primary key, confirm old archives decrypt cleanly, and only remove the previous key after all old objects are re-encrypted or expired.
+- **Archive Key Rotation (`HIGH-A10`, `POST-H8`):** To rotate `ADMISSION_ARCHIVE_ENCRYPTION_KEY` without breaking older `BSFARC01` archives, place the outgoing key(s) in `ADMISSION_ARCHIVE_PREVIOUS_ENCRYPTION_KEYS` first (supports comma-separated bare hex keys defaulting to `BSFARC01`, `KEYID:HEX`, or JSON string/array entries), deploy the new primary key, confirm old archives decrypt cleanly, and only remove the previous key after all old objects are re-encrypted or expired.
 
 ---
 
@@ -1195,3 +1202,4 @@ There are **two separate** maintenance screens: (1) manual DB toggle (`site_avai
 | **`2.3`** | **`2026-12-29`** | Sayok | **Added §5.8 Post-Launch Google Search Console, SEO & Local Visibility:** Inserted sequential §5.8A–§5.8H directly after §5.7 Go-Live Sign-Off (pre-submission `curl`/header checks incl. `admin.*` HTTPS `X-Robots-Tag`, `/admin/settings` SEO tab review, Cloudflare bot/cache/Rocket Loader checks, Pre-Prod `bsf-website-woad.vercel.app` indexing safeguard, GSC `Domain` TXT verification + `sitemap.xml` submission + URL Inspection, Rich Results / PageSpeed / OG checks, Google Business Profile NAP alignment, optional Bing import, timeline/troubleshooting table, and `sitemap.ts` `limit: 100` note); linked §5.8 from §5.7 and §6.5. |
 | **`2.4`** | **`2026-12-30`** | Engineering | **Production Remediation Wave 7 Sync:** Added pre-flight env checklist (`CRIT-6`, `HIGH-S10`), coordinated release notes (`HIGH-S5`, `DONE-3`, `HIGH-F1`), read-only `CRIT-3` stranded-job SQL check, `--single-transaction` restore & `preprod-squash-sync.sql` guards (`CRIT-5`, `HIGH-A11`), `ADMISSION_ARCHIVE_PREVIOUS_ENCRYPTION_KEYS` rotation procedure (`HIGH-A10`), daily `15 0 * * *` UTC email drain cron in §6.4 (`DONE-4`), frontend `STORAGE_PUBLIC_BASE_URL` / security headers notes (`HIGH-S8`, `HIGH-S9`), and updated `sitemap.ts` pagination note (`DONE-2`). |
 | **`2.5`** | **`2026-12-30`** | Engineering | **RBAC & Video Thumbnail Hardening Sync (`HIGH-S3`, `HIGH-C3`):** Recorded `UsersRbacService` delegated separation-of-duties guards (`SUPER_ADMIN`-only assignment/revocation/deactivation) and `video-thumbnail.ts` SSRF/DNS/redirect/256 KB stream hardening in `docs/edgeCases.md` & `docs/architecturePlan.md` (zero env or deploy changes required). |
+| **`2.6`** | **`2026-12-30`** | Engineering | **Wave 8 & Scoped Dispatch Sync (`DONE-51`–`DONE-64`):** Added coordinated release notes for `POST-H1`, `POST-H3`, `POST-H7`, and `DONE-63`, `skip_campaign_ensure` / scoped dispatch workflow inputs (`POST-H4`, `DONE-63`), Resend `category=statement` webhook retry scoping (`POST-H6`), `v1 → v2` statement reuse (`DONE-64`), `/api/favicon` storage host fallback (`POST-H2`), and multi-key `BSFARC01` keyring format (`POST-H8`). |
