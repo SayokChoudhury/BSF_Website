@@ -138,9 +138,9 @@ async function ServiceDetailContent({
       </section>
 
       {/* Main Content */}
-      <div className="mx-auto max-w-[1200px] space-y-10 px-4 py-12 sm:px-6 lg:px-10">
-        <div className="grid gap-8 lg:grid-cols-12">
-          <article className="space-y-6 lg:col-span-8">
+      <div className="mx-auto w-full min-w-0 max-w-[1200px] space-y-10 px-4 py-12 sm:px-6 lg:px-10">
+        <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-12">
+          <article className="min-w-0 space-y-6 lg:col-span-8">
             {service.coverMedia ? (
               <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#D8E3E1] bg-[#EEF4F3]">
                 <Image
@@ -183,7 +183,7 @@ async function ServiceDetailContent({
           </article>
 
           {/* Sidebar CTA */}
-          <aside className="space-y-5 lg:col-span-4">
+          <aside className="min-w-0 space-y-5 lg:col-span-4">
             <div className="rounded-xl border border-[#D8E3E1] bg-[#EEF4F3] p-6">
               <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#1A2423]">
                 Interested in this programme?

@@ -5,6 +5,7 @@ const VIEWPORT_ROUTES = [
   "/",
   "/about",
   "/services",
+  "/services/e2e-carousel-support-one",
   "/process",
   "/enquire",
   "/contact",
