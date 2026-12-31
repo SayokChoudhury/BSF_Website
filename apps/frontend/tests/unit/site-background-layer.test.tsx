@@ -146,8 +146,12 @@ describe("SiteBackgroundLayer", () => {
     expect(img.style.getPropertyValue("--site-bg-position-mobile")).toBe(
       "44% 16%",
     );
-    expect(img.style.getPropertyValue("--site-bg-zoom-desktop")).toBe("1.4");
-    expect(img.style.getPropertyValue("--site-bg-zoom-mobile")).toBe("1.8");
+    expect(img.style.getPropertyValue("--site-bg-transform-desktop")).toBe(
+      "translate(-0.4%, 8.8%) scale(1.4)",
+    );
+    expect(img.style.getPropertyValue("--site-bg-transform-mobile")).toBe(
+      "translate(4.8%, 27.2%) scale(1.8)",
+    );
   });
 
   it("omits <source> when mobile falls back to desktop and falls back per-URL on error", () => {

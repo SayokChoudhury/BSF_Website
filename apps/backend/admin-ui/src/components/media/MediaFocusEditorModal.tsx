@@ -3,7 +3,7 @@ import { Crosshair, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiClientError, updateMediaAsset } from '@/lib/api-client';
 import type { MediaAssetView } from '@/types/media';
-import { getMediaCropOverflow } from '@/lib/media-crop';
+import { getMediaCropOverflow, getMediaFocusStyle } from '@/lib/media-crop';
 
 interface MediaFocusEditorModalProps {
   asset: MediaAssetView;
@@ -60,6 +60,8 @@ export function MediaFocusEditorModal({
     pointerY: number;
     focusX: number;
     focusY: number;
+    horizontalOverflow: number;
+    verticalOverflow: number;
   } | null>(null);
 
   async function saveFocus() {
@@ -124,6 +126,7 @@ export function MediaFocusEditorModal({
             </select>
           </label>
           <div
+            data-testid="media-focus-preview-frame"
             className="relative mx-auto max-w-full touch-none cursor-grab overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#1A2423] active:cursor-grabbing"
             style={{ width: `min(100%, ${360 * frameAspectRatio}px)`, aspectRatio: String(frameAspectRatio) }}
             onPointerDown={(event) => {
@@ -133,23 +136,32 @@ export function MediaFocusEditorModal({
                 pointerY: event.clientY,
                 focusX,
                 focusY,
+                horizontalOverflow: event.currentTarget.clientWidth * cropOverflow.horizontalRatio,
+                verticalOverflow: event.currentTarget.clientHeight * cropOverflow.verticalRatio,
               };
             }}
             onPointerMove={(event) => {
               const drag = dragRef.current;
               if (!drag) return;
-              const bounds = event.currentTarget.getBoundingClientRect();
-              if (cropOverflow.horizontal) {
+              if (cropOverflow.horizontal && drag.horizontalOverflow > 0) {
                 setFocusX(
                   Math.round(
-                    clamp(drag.focusX - ((event.clientX - drag.pointerX) / bounds.width) * 100, 0, 100),
+                    clamp(
+                      drag.focusX - ((event.clientX - drag.pointerX) / drag.horizontalOverflow) * 100,
+                      0,
+                      100,
+                    ),
                   ),
                 );
               }
-              if (cropOverflow.vertical) {
+              if (cropOverflow.vertical && drag.verticalOverflow > 0) {
                 setFocusY(
                   Math.round(
-                    clamp(drag.focusY - ((event.clientY - drag.pointerY) / bounds.height) * 100, 0, 100),
+                    clamp(
+                      drag.focusY - ((event.clientY - drag.pointerY) / drag.verticalOverflow) * 100,
+                      0,
+                      100,
+                    ),
                   ),
                 );
               }
@@ -171,11 +183,8 @@ export function MediaFocusEditorModal({
                 }
               }}
               draggable={false}
-              className="h-full w-full select-none object-cover"
-              style={{
-                objectPosition: `${focusX}% ${focusY}%`,
-                scale: String(zoom),
-              }}
+              className="block h-full w-full select-none object-cover"
+              style={getMediaFocusStyle({ focusX, focusY, zoom })}
             />
             <span className="pointer-events-none absolute left-1/2 top-1/2 inline-flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-[#1E5F5B]/35 text-white shadow">
               <Crosshair className="h-4 w-4" aria-hidden="true" />

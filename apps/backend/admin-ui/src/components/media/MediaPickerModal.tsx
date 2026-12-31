@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/auth-context';
 import { ApiClientError, fetchMediaAssets } from '@/lib/api-client';
+import { getMediaFocusStyle } from '@/lib/media-crop';
 import { cn } from '@/lib/utils';
 import {
   formatFileSize,
@@ -277,11 +278,8 @@ export function MediaPickerModal({
                           <img
                             src={asset.publicUrl}
                             alt={asset.altText}
-                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                            style={{
-                              objectPosition: `${asset.focusX ?? 50}% ${asset.focusY ?? 50}%`,
-                              scale: String(asset.zoom ?? 1),
-                            }}
+                            className="h-full w-full object-cover"
+                            style={getMediaFocusStyle(asset)}
                           />
                         </button>
                         {isSelected ? (

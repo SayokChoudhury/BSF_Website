@@ -18,19 +18,19 @@ function isLocalStorageOrigin(): boolean {
 function buildStorageRemotePatterns(allowLocal: boolean): RemotePattern[] {
   const patterns: RemotePattern[] = allowLocal
     ? [
-        {
-          protocol: "http",
-          hostname: "localhost",
-          port: "9000",
-          pathname: "/**",
-        },
-        {
-          protocol: "http",
-          hostname: "127.0.0.1",
-          port: "9000",
-          pathname: "/**",
-        },
-      ]
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "9000",
+        pathname: "/**",
+      },
+      {
+        protocol: "http",
+        hostname: "127.0.0.1",
+        port: "9000",
+        pathname: "/**",
+      },
+    ]
     : [];
 
   const envUrl =
@@ -60,7 +60,7 @@ function buildStorageRemotePatterns(allowLocal: boolean): RemotePattern[] {
     }
   }
 
-  if (!hasConfiguredStoragePattern) {
+  if (allowLocal || !hasConfiguredStoragePattern) {
     patterns.push(
       {
         protocol: "https",

@@ -61,7 +61,11 @@ describe("Home announcements carousel", () => {
       encodeURIComponent(image.publicUrl),
     );
     expect(background).toHaveClass("object-cover");
-    expect(background).toHaveStyle({ objectPosition: "42% 31%", scale: "1.2" });
+    expect(background).toHaveStyle({
+      objectPosition: "42% 31%",
+      transform: "translate(1.6%, 3.8%) scale(1.2)",
+      transformOrigin: "center",
+    });
     expect(campLink).toHaveClass("relative", "overflow-hidden");
     expect(
       within(carousel).getByRole("link", { name: /important notice/i }),

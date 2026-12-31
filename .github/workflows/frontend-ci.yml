@@ -147,8 +147,8 @@ jobs:
       - name: Install Playwright Chromium and OS dependencies
         run: npx playwright install --with-deps chromium
 
-      - name: Run carousel and background-opacity Playwright E2E tests
-        run: npx playwright test content-carousels.spec.ts responsive-background.spec.ts
+      - name: Run carousel, background, and media-focus Playwright E2E tests
+        run: npx playwright test content-carousels.spec.ts responsive-background.spec.ts media-focus.spec.ts
 
       - name: Clean up RustFS container
         if: always()

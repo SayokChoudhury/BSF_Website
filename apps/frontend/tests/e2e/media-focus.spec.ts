@@ -114,10 +114,48 @@ test.describe("Media Library image focus", () => {
       await zoom.press("End");
       await expect(horizontal).toBeEnabled();
       await expect(vertical).toBeEnabled();
+
+      // The preview must actually move on both axes after zoom. Merely enabling
+      // the sliders is insufficient: object-position alone cannot pan an axis
+      // that had no natural object-fit overflow before zooming.
+      const previewImage = editor.locator('img[alt^="Crop preview for"]');
+      const centeredTransform = await previewImage.evaluate(
+        (image) => getComputedStyle(image).transform,
+      );
+
+      // Dragging the image itself must also pan both axes while zoomed.
+      const previewFrame = editor.getByTestId("media-focus-preview-frame");
+      const frameBox = await previewFrame.boundingBox();
+      expect(frameBox).not.toBeNull();
+      if (!frameBox) throw new Error("Media focus preview frame is not measurable.");
+      await page.mouse.move(
+        frameBox.x + frameBox.width / 2,
+        frameBox.y + frameBox.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        frameBox.x + frameBox.width * 0.6,
+        frameBox.y + frameBox.height * 0.6,
+      );
+      await page.mouse.up();
+      const draggedTransform = await previewImage.evaluate(
+        (image) => getComputedStyle(image).transform,
+      );
+      expect(draggedTransform).not.toBe(centeredTransform);
+
       await horizontal.focus();
       await horizontal.press("End");
+      const horizontallyMovedTransform = await previewImage.evaluate(
+        (image) => getComputedStyle(image).transform,
+      );
+      expect(horizontallyMovedTransform).not.toBe(centeredTransform);
+
       await vertical.focus();
       await vertical.press("Home");
+      const verticallyMovedTransform = await previewImage.evaluate(
+        (image) => getComputedStyle(image).transform,
+      );
+      expect(verticallyMovedTransform).not.toBe(horizontallyMovedTransform);
 
       await editor
         .getByRole("button", { name: "Save focus and select" })

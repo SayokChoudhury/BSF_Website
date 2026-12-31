@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type { PublicMediaFocus } from "@/types/settings";
+import { mediaFocusTransform } from "@/lib/media-focus";
 
 const DEFAULT_BACKGROUND_PATH = "/images/site-background-default.webp";
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
@@ -152,8 +153,12 @@ export function SiteBackgroundLayer({
                 ),
                 "--site-bg-position-desktop": `${desktopFocus?.focusX ?? 50}% ${desktopFocus?.focusY ?? 50}%`,
                 "--site-bg-position-mobile": `${mobileFocus?.focusX ?? desktopFocus?.focusX ?? 50}% ${mobileFocus?.focusY ?? desktopFocus?.focusY ?? 50}%`,
-                "--site-bg-zoom-desktop": String(desktopFocus?.zoom ?? 1),
-                "--site-bg-zoom-mobile": String(mobileFocus?.zoom ?? desktopFocus?.zoom ?? 1),
+                "--site-bg-transform-desktop": mediaFocusTransform(desktopFocus),
+                "--site-bg-transform-mobile": mediaFocusTransform({
+                  focusX: mobileFocus?.focusX ?? desktopFocus?.focusX ?? 50,
+                  focusY: mobileFocus?.focusY ?? desktopFocus?.focusY ?? 50,
+                  zoom: mobileFocus?.zoom ?? desktopFocus?.zoom ?? 1,
+                }),
               } as React.CSSProperties
             }
             className="site-background-image h-full w-full select-none object-cover opacity-[var(--site-bg-opacity-mobile)] transition-opacity duration-500 md:opacity-[var(--site-bg-opacity-desktop)]"

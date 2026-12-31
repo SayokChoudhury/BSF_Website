@@ -127,12 +127,12 @@
 }
 .site-background-image {
   object-position: var(--site-bg-position-mobile, 50% 50%);
-  scale: var(--site-bg-zoom-mobile, 1);
+  transform: var(--site-bg-transform-mobile, scale(1));
 }
 
 @media (min-width: 768px) {
   .site-background-image {
     object-position: var(--site-bg-position-desktop, 50% 50%);
-    scale: var(--site-bg-zoom-desktop, 1);
+    transform: var(--site-bg-transform-desktop, scale(1));
   }
 }

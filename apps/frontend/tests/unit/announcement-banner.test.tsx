@@ -59,7 +59,8 @@ describe("AnnouncementBanner", () => {
     expect(background).toHaveStyle({ opacity: "0.3" });
     expect(background).toHaveStyle({
       objectPosition: "46% 19%",
-      scale: "1.6",
+      transform: "translate(2.4%, 18.6%) scale(1.6)",
+      transformOrigin: "center",
     });
 
     fireEvent.error(background);
