@@ -67,3 +67,22 @@ export function getServerEnv(): ServerEnv {
 
   return parsed.data;
 }
+
+/**
+ * Returns the configured public website origin for same-site redirects.
+ * This deliberately avoids request.url, which can expose an internal origin
+ * (for example, http://127.0.0.1:3000) behind a reverse proxy.
+ */
+export function getCanonicalSiteOrigin(): string {
+  const configuredUrl = new URL(getClientEnv().NEXT_PUBLIC_SITE_URL);
+  if (
+    configuredUrl.protocol !== 'http:' &&
+    configuredUrl.protocol !== 'https:'
+  ) {
+    throw new Error('NEXT_PUBLIC_SITE_URL must use http or https');
+  }
+  if (configuredUrl.username || configuredUrl.password) {
+    throw new Error('NEXT_PUBLIC_SITE_URL must not contain credentials');
+  }
+  return configuredUrl.origin;
+}

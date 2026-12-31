@@ -6,7 +6,7 @@ import {
   fetchDraftPagePreview,
   fetchDraftServicePreview,
 } from "@/lib/api-client";
-import { getServerEnv } from "@/lib/env";
+import { getCanonicalSiteOrigin, getServerEnv } from "@/lib/env";
 import {
   PREVIEW_TOKEN_COOKIE_NAME,
   resolvePreviewTargetPath,
@@ -15,11 +15,14 @@ import {
 
 export async function GET(request: NextRequest) {
   let previewSecret: string;
+  let siteOrigin: string;
   try {
-    previewSecret = getServerEnv().PREVIEW_SECRET;
+    const env = getServerEnv();
+    previewSecret = env.PREVIEW_SECRET;
+    siteOrigin = getCanonicalSiteOrigin();
   } catch {
     return NextResponse.json(
-      { error: "Preview secret is not configured." },
+      { error: "Preview secret or canonical site URL is not configured correctly." },
       { status: 500 },
     );
   }
@@ -64,7 +67,7 @@ export async function GET(request: NextRequest) {
     verified.entityType,
     verified.slug,
   );
-  const redirectUrl = new URL(targetPath, request.url);
+  const redirectUrl = new URL(targetPath, siteOrigin);
   const response = NextResponse.redirect(redirectUrl, { status: 307 });
 
   const remainingSeconds = Math.max(

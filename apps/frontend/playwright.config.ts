@@ -35,6 +35,8 @@ export default defineConfig({
       // only after that so Next.js does not prerender empty CMS pages.
       command: "npx next build && npx next start -p 3000",
       url: "http://localhost:3000",
+      // Keep preview and exit-preview redirects inside the isolated local E2E site.
+      env: { NEXT_PUBLIC_SITE_URL: "http://localhost:3000" },
       reuseExistingServer: false,
       timeout: 120_000,
     },

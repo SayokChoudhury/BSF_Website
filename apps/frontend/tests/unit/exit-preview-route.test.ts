@@ -2,6 +2,10 @@ import { NextRequest } from "next/server";
 
 const disableMock = vi.fn();
 
+vi.mock("@/lib/env", () => ({
+  getCanonicalSiteOrigin: () => "https://bolpurshantifoundation.in",
+}));
+
 vi.mock("next/headers", () => ({
   draftMode: vi.fn(async () => ({ disable: disableMock })),
 }));
@@ -23,17 +27,19 @@ describe("GET/POST /api/exit-preview open-redirect protection (HIGH-S2)", () => 
     ];
     for (const payload of malicious) {
       const req = new NextRequest(
-        `https://bsf.org.in/api/exit-preview?redirectTo=${encodeURIComponent(payload)}`,
+        `http://127.0.0.1:3000/api/exit-preview?redirectTo=${encodeURIComponent(payload)}`,
       );
       const res = await GET(req);
       expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("https://bsf.org.in/");
+      expect(res.headers.get("location")).toBe(
+        "https://bolpurshantifoundation.in/",
+      );
     }
   });
 
   it("preserves safe same-origin relative paths with query and hash", async () => {
     const req = new NextRequest(
-      "https://bsf.org.in/api/exit-preview",
+      "http://127.0.0.1:3000/api/exit-preview",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -43,7 +49,7 @@ describe("GET/POST /api/exit-preview open-redirect protection (HIGH-S2)", () => 
     const res = await POST(req);
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(
-      "https://bsf.org.in/services/detox?tab=1#faq",
+      "https://bolpurshantifoundation.in/services/detox?tab=1#faq",
     );
   });
 });

@@ -7,6 +7,7 @@ const PREVIEW_SECRET = "test-preview-secret-minimum-32-characters-long!!";
 const mocks = vi.hoisted(() => ({
   draftEnable: vi.fn(),
   draftIsEnabled: true,
+  siteUrl: "https://bolpurshantifoundation.in",
   cookieGet: vi.fn(),
   fetchDraftPagePreview: vi.fn(),
   fetchDraftServicePreview: vi.fn(),
@@ -25,8 +26,11 @@ vi.mock("next/headers", () => ({
 }));
 
 vi.mock("@/lib/env", () => ({
+  getCanonicalSiteOrigin: () => new URL(mocks.siteUrl).origin,
   getServerEnv: () => ({
     PREVIEW_SECRET,
+    NEXT_PUBLIC_SITE_URL: mocks.siteUrl,
+    NEXT_PUBLIC_API_URL: "http://127.0.0.1:4000",
     API_BASE_URL: "http://127.0.0.1:4000",
     REVALIDATE_SECRET: "test-revalidate-secret-minimum-32-characters!",
   }),
@@ -57,10 +61,17 @@ function signToken(entityType: PreviewEntityType, slug: string, expOffsetMs = 30
 describe("Draft preview route & scoped cookie helper (HIGH-C5)", () => {
   afterEach(() => {
     mocks.draftIsEnabled = true;
+    mocks.siteUrl = "https://bolpurshantifoundation.in";
     vi.clearAllMocks();
   });
 
   it.each([
+    {
+      entityType: "page" as const,
+      slug: "about",
+      mock: () => mocks.fetchDraftPagePreview,
+      expectedPath: "/about",
+    },
     {
       entityType: "announcement" as const,
       slug: "draft-notice",
@@ -85,8 +96,9 @@ describe("Draft preview route & scoped cookie helper (HIGH-C5)", () => {
       const token = signToken(entityType, slug);
       mock().mockResolvedValue({ ok: true, status: 200, data: { slug } });
 
+      // Simulate the internal origin Next.js can observe behind a reverse proxy.
       const req = new NextRequest(
-        `https://bolpurshantifoundation.in/api/preview?entityType=${entityType}&slug=${slug}&token=${encodeURIComponent(token)}`,
+        `http://127.0.0.1:3000/api/preview?entityType=${entityType}&slug=${slug}&token=${encodeURIComponent(token)}`,
       );
       const res = await GET(req);
 
@@ -112,7 +124,7 @@ describe("Draft preview route & scoped cookie helper (HIGH-C5)", () => {
     });
 
     const req = new NextRequest(
-      `https://bolpurshantifoundation.in/api/preview?entityType=blog&slug=missing-post&token=${encodeURIComponent(token)}`,
+      `http://127.0.0.1:3000/api/preview?entityType=blog&slug=missing-post&token=${encodeURIComponent(token)}`,
     );
     const res = await GET(req);
 
