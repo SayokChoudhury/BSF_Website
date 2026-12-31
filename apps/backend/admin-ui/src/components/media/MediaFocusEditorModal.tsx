@@ -3,6 +3,7 @@ import { Crosshair, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiClientError, updateMediaAsset } from '@/lib/api-client';
 import type { MediaAssetView } from '@/types/media';
+import { getMediaCropOverflow } from '@/lib/media-crop';
 
 interface MediaFocusEditorModalProps {
   asset: MediaAssetView;
@@ -12,6 +13,18 @@ interface MediaFocusEditorModalProps {
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
+
+const PREVIEW_RATIOS = [
+  { value: 'original', label: 'Original image' },
+  { value: 'wide', label: 'Landscape · 16:10', ratio: 16 / 10 },
+  { value: 'landscape', label: 'Landscape · 16:9', ratio: 16 / 9 },
+  { value: 'square', label: 'Square · 1:1', ratio: 1 },
+  { value: 'portrait', label: 'Portrait · 3:4', ratio: 3 / 4 },
+  { value: 'tall', label: 'Tall portrait · 9:16', ratio: 9 / 16 },
+  { value: 'banner', label: 'Banner · 10:1', ratio: 10 },
+] as const;
+
+type PreviewRatio = (typeof PREVIEW_RATIOS)[number]['value'];
 
 export function MediaFocusEditorModal({
   asset,
@@ -23,6 +36,25 @@ export function MediaFocusEditorModal({
   const [zoom, setZoom] = React.useState(asset.zoom ?? 1);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [previewRatio, setPreviewRatio] = React.useState<PreviewRatio>('wide');
+  const [imageDimensions, setImageDimensions] = React.useState({
+    width: asset.width ?? 0,
+    height: asset.height ?? 0,
+  });
+
+  const selectedRatio = PREVIEW_RATIOS.find((item) => item.value === previewRatio);
+  const frameAspectRatio =
+    previewRatio === 'original'
+      ? imageDimensions.width > 0 && imageDimensions.height > 0
+        ? imageDimensions.width / imageDimensions.height
+        : 16 / 10
+      : selectedRatio && 'ratio' in selectedRatio ? selectedRatio.ratio : 16 / 10;
+  const cropOverflow = getMediaCropOverflow({
+    imageWidth: imageDimensions.width,
+    imageHeight: imageDimensions.height,
+    frameAspectRatio,
+    zoom,
+  });
   const dragRef = React.useRef<{
     pointerX: number;
     pointerY: number;
@@ -76,10 +108,24 @@ export function MediaFocusEditorModal({
 
         <div className="overflow-y-auto p-5">
           <p className="mb-3 text-sm text-[#4A5D5B]">
-            Drag the image to bring a face or other important detail into view. The same crop is used wherever this image appears.
+            Choose a preview shape to inspect how the saved focal point behaves in different layouts. An axis is adjustable only when that crop has overflow; zoom enables adjustment on both axes.
           </p>
+          <label className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#1A2423]">
+            <span>Preview crop</span>
+            <select
+              aria-label="Preview crop ratio"
+              value={previewRatio}
+              onChange={(event) => setPreviewRatio(event.target.value as PreviewRatio)}
+              className="rounded-md border border-[#C8D7D4] bg-white px-2.5 py-1.5 text-xs font-medium"
+            >
+              {PREVIEW_RATIOS.map((ratio) => (
+                <option key={ratio.value} value={ratio.value}>{ratio.label}</option>
+              ))}
+            </select>
+          </label>
           <div
-            className="relative aspect-[16/10] touch-none cursor-grab overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#1A2423] active:cursor-grabbing"
+            className="relative mx-auto max-w-full touch-none cursor-grab overflow-hidden rounded-lg border border-[#D8E3E1] bg-[#1A2423] active:cursor-grabbing"
+            style={{ width: `min(100%, ${360 * frameAspectRatio}px)`, aspectRatio: String(frameAspectRatio) }}
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture(event.pointerId);
               dragRef.current = {
@@ -93,16 +139,20 @@ export function MediaFocusEditorModal({
               const drag = dragRef.current;
               if (!drag) return;
               const bounds = event.currentTarget.getBoundingClientRect();
-              setFocusX(
-                Math.round(
-                  clamp(drag.focusX - ((event.clientX - drag.pointerX) / bounds.width) * 100, 0, 100),
-                ),
-              );
-              setFocusY(
-                Math.round(
-                  clamp(drag.focusY - ((event.clientY - drag.pointerY) / bounds.height) * 100, 0, 100),
-                ),
-              );
+              if (cropOverflow.horizontal) {
+                setFocusX(
+                  Math.round(
+                    clamp(drag.focusX - ((event.clientX - drag.pointerX) / bounds.width) * 100, 0, 100),
+                  ),
+                );
+              }
+              if (cropOverflow.vertical) {
+                setFocusY(
+                  Math.round(
+                    clamp(drag.focusY - ((event.clientY - drag.pointerY) / bounds.height) * 100, 0, 100),
+                  ),
+                );
+              }
             }}
             onPointerUp={() => {
               dragRef.current = null;
@@ -114,6 +164,12 @@ export function MediaFocusEditorModal({
             <img
               src={asset.publicUrl}
               alt={`Crop preview for ${asset.altText}`}
+              onLoad={(event) => {
+                const image = event.currentTarget;
+                if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+                  setImageDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+                }
+              }}
               draggable={false}
               className="h-full w-full select-none object-cover"
               style={{
@@ -138,9 +194,11 @@ export function MediaFocusEditorModal({
                 min="0"
                 max="100"
                 value={focusX}
+                disabled={!cropOverflow.horizontal}
                 onChange={(event) => setFocusX(Number(event.target.value))}
-                className="w-full accent-[#1E5F5B]"
+                className="w-full accent-[#1E5F5B] disabled:cursor-not-allowed disabled:opacity-40"
               />
+              {!cropOverflow.horizontal ? <span className="block font-normal text-[#71817E]">No horizontal crop in this preview. Choose a narrower preview or increase zoom.</span> : null}
             </label>
             <label className="space-y-1.5 text-xs font-semibold text-[#1A2423]">
               <span className="flex items-center justify-between">
@@ -153,9 +211,11 @@ export function MediaFocusEditorModal({
                 min="0"
                 max="100"
                 value={focusY}
+                disabled={!cropOverflow.vertical}
                 onChange={(event) => setFocusY(Number(event.target.value))}
-                className="w-full accent-[#1E5F5B]"
+                className="w-full accent-[#1E5F5B] disabled:cursor-not-allowed disabled:opacity-40"
               />
+              {!cropOverflow.vertical ? <span className="block font-normal text-[#71817E]">No vertical crop in this preview. Choose a wider preview or increase zoom.</span> : null}
             </label>
             <label className="space-y-1.5 text-xs font-semibold text-[#1A2423] sm:col-span-2">
               <span className="flex items-center justify-between">

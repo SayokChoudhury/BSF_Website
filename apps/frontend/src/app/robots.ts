@@ -8,7 +8,9 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: "/",
+        // The favicon URL may include a cache-busting query string. Keep this
+        // prefix allow rule more specific than the /api/ disallow rule.
+        allow: ["/", "/api/favicon"],
         disallow: ["/api/", "/preview"],
       },
     ],

@@ -14,23 +14,27 @@ interface MediaAssetSummary {
   zoom: number;
 }
 
-async function uploadFocusFixture(page: Page): Promise<MediaAssetSummary> {
-  return page.evaluate(async () => {
+async function uploadFocusFixture(
+  page: Page,
+  width = 160,
+  height = 240,
+): Promise<MediaAssetSummary> {
+  return page.evaluate(async ({ width, height }) => {
     const canvas = document.createElement("canvas");
-    canvas.width = 160;
-    canvas.height = 240;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Unable to create focus test image.");
     context.fillStyle = "#d9e8e5";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = "#1e5f5b";
-    context.fillRect(16, 148, 128, 92);
+    context.fillRect(0, Math.round(height * 0.62), width, Math.round(height * 0.38));
     context.fillStyle = "#d39d78";
     context.beginPath();
-    context.arc(80, 54, 31, 0, Math.PI * 2);
+    context.arc(width / 2, height * 0.23, Math.min(width, height) * 0.13, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = "#263331";
-    context.fillRect(51, 18, 58, 13);
+    context.fillRect(width * 0.32, height * 0.1, width * 0.36, height * 0.05);
 
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((result) => {
@@ -39,8 +43,8 @@ async function uploadFocusFixture(page: Page): Promise<MediaAssetSummary> {
       }, "image/png");
     });
     const form = new FormData();
-    form.append("file", blob, "focus-adjust-e2e.png");
-    form.append("altText", "E2E focus adjustment portrait");
+    form.append("file", blob, `focus-adjust-e2e-${width}x${height}.png`);
+    form.append("altText", `E2E focus adjustment ${width}x${height}`);
     form.append("category", "staff");
     const csrf = document.cookie
       .split(";")
@@ -63,7 +67,7 @@ async function uploadFocusFixture(page: Page): Promise<MediaAssetSummary> {
       throw new Error(payload.error?.message ?? "Unable to upload test image.");
     }
     return payload.data;
-  });
+  }, { width, height });
 }
 
 test.describe("Media Library image focus", () => {
@@ -95,12 +99,25 @@ test.describe("Media Library image focus", () => {
         name: "Vertical image focus",
       });
       const zoom = editor.getByRole("slider", { name: "Image zoom" });
+      // A portrait image in the default landscape preview only has vertical
+      // overflow. Zooming introduces overflow on both axes and must enable both.
+      await expect(horizontal).toBeDisabled();
+      await expect(vertical).toBeEnabled();
+      const previewRatio = editor.getByRole("combobox", { name: "Preview crop ratio" });
+      await previewRatio.selectOption("tall");
+      await expect(horizontal).toBeEnabled();
+      await expect(vertical).toBeDisabled();
+      await previewRatio.selectOption("wide");
+      await expect(horizontal).toBeDisabled();
+      await expect(vertical).toBeEnabled();
+      await zoom.focus();
+      await zoom.press("End");
+      await expect(horizontal).toBeEnabled();
+      await expect(vertical).toBeEnabled();
       await horizontal.focus();
       await horizontal.press("End");
       await vertical.focus();
       await vertical.press("Home");
-      await zoom.focus();
-      await zoom.press("End");
 
       await editor
         .getByRole("button", { name: "Save focus and select" })
@@ -125,4 +142,39 @@ test.describe("Media Library image focus", () => {
       expect(deleted.status).toBe(200);
     }
   });
+
+  test("exposes the correct focus axis for landscape and portrait crops", async ({ page }) => {
+    await loginToAdminPortal(page);
+    const asset = await uploadFocusFixture(page, 1672, 941);
+
+    try {
+      await page.goto(`${BACKEND_ORIGIN}/admin/staff`);
+      await page.getByRole("button", { name: "Add Staff Member" }).click();
+      await page.getByRole("button", { name: "Select Photo" }).click();
+      const picker = page.getByRole("dialog", { name: "Select Portrait from Media Library" });
+      await picker.getByRole("button", {
+        name: `Adjust focus for ${asset.originalFilename}`,
+      }).click();
+
+      const editor = page.getByRole("dialog", { name: "Adjust image focus" });
+      const horizontal = editor.getByRole("slider", { name: "Horizontal image focus" });
+      const vertical = editor.getByRole("slider", { name: "Vertical image focus" });
+      await expect(horizontal).toBeEnabled();
+      await expect(vertical).toBeDisabled();
+
+      await editor.getByRole("combobox", { name: "Preview crop ratio" }).selectOption("banner");
+      await expect(horizontal).toBeDisabled();
+      await expect(vertical).toBeEnabled();
+
+      await editor.getByRole("combobox", { name: "Preview crop ratio" }).selectOption("portrait");
+      await expect(horizontal).toBeEnabled();
+      await expect(vertical).toBeDisabled();
+    } finally {
+      const deleted = await adminFetchJson(page, `/api/v1/admin/media/${asset.id}`, {
+        method: "DELETE",
+      });
+      expect(deleted.status).toBe(200);
+    }
+  });
+
 });

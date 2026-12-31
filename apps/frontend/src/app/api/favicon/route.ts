@@ -4,12 +4,18 @@ import { NextResponse } from "next/server";
 import { fetchPublicSettingsResult } from "@/lib/api-client";
 
 const MAX_FAVICON_BYTES = 512 * 1024;
+const MAX_FAVICON_PIXELS = 4_000_000;
+const FAVICON_OUTPUT_SIZE = 192;
 const ALLOWED_FAVICON_MIME_TYPES = new Set([
   "image/x-icon",
   "image/vnd.microsoft.icon",
   "image/png",
   "image/webp",
   "image/jpeg",
+]);
+const ICO_MIME_TYPES = new Set([
+  "image/x-icon",
+  "image/vnd.microsoft.icon",
 ]);
 
 interface CachedFavicon {
@@ -57,7 +63,7 @@ function getAllowedFaviconOrigins(): {
         hasConfiguredStorageOrigin = true;
       }
     } catch {
-      // Ignore malformed env origin
+      // Ignore malformed env origin.
     }
   }
 
@@ -69,7 +75,7 @@ function getAllowedFaviconOrigins(): {
         origins.add(parsed.origin);
       }
     } catch {
-      // Ignore malformed env origin
+      // Ignore malformed env origin.
     }
   }
   return { origins, hasConfiguredStorageOrigin };
@@ -114,6 +120,49 @@ function normalizeAllowedContentType(rawHeader: string | null): string | null {
   if (!rawHeader) return null;
   const mime = rawHeader.split(";")[0]?.trim().toLowerCase() ?? "";
   return ALLOWED_FAVICON_MIME_TYPES.has(mime) ? mime : null;
+}
+
+/**
+ * Convert raster favicon sources to a square PNG for Google Search.
+ * Keep ICO files unchanged because ICO is a Google-supported format and can
+ * contain multiple embedded icon sizes for browsers and operating systems.
+ */
+async function normalizeFavicon(
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<CachedFavicon | null> {
+  if (ICO_MIME_TYPES.has(contentType)) {
+    return { bytes, contentType };
+  }
+
+  try {
+    // Load Sharp only for raster image responses. Other site media routes and
+    // ICO responses do not incur image-processing work.
+    const { default: sharp } = await import("sharp");
+    const pngBytes = await sharp(Buffer.from(bytes), {
+      failOn: "error",
+      limitInputPixels: MAX_FAVICON_PIXELS,
+    })
+      .rotate()
+      .resize({
+        width: FAVICON_OUTPUT_SIZE,
+        height: FAVICON_OUTPUT_SIZE,
+        fit: "contain",
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      })
+      .png({ compressionLevel: 9, adaptiveFiltering: true })
+      .toBuffer();
+
+    if (pngBytes.byteLength === 0 || pngBytes.byteLength > MAX_FAVICON_BYTES) {
+      return null;
+    }
+
+    return { bytes: new Uint8Array(pngBytes), contentType: "image/png" };
+  } catch {
+    // Invalid, unsupported, or over-limit raster data must not replace the
+    // last-good favicon. The caller serves the cached/default icon instead.
+    return null;
+  }
 }
 
 async function readBodyWithByteCap(
@@ -190,20 +239,23 @@ export async function GET(): Promise<NextResponse> {
         } else {
           const bytes = await readBodyWithByteCap(upstream, MAX_FAVICON_BYTES);
           if (bytes && bytes.byteLength > 0) {
-            lastGoodFavicon = { bytes, contentType };
-            return new NextResponse(Buffer.from(bytes), {
-              status: 200,
-              headers: {
-                "Content-Type": contentType,
-                "X-Content-Type-Options": "nosniff",
-                "Cache-Control": "public, max-age=300, must-revalidate",
-              },
-            });
+            const favicon = await normalizeFavicon(bytes, contentType);
+            if (favicon) {
+              lastGoodFavicon = favicon;
+              return new NextResponse(Buffer.from(favicon.bytes), {
+                status: 200,
+                headers: {
+                  "Content-Type": favicon.contentType,
+                  "X-Content-Type-Options": "nosniff",
+                  "Cache-Control": "public, max-age=300, must-revalidate",
+                },
+              });
+            }
           }
         }
       }
     } catch {
-      // Fall back to last cached custom favicon or bundled default without caching the transient fallback.
+      // Fall back to last cached custom favicon or bundled default on errors.
     }
   }
 

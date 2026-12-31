@@ -729,13 +729,13 @@ Logged in as `deploy` on the Paris VPS:
    - [ ] Verify `/admin/dashboard` (3-query consolidation), `/admin/login` lazy chunks + self-hosted fonts (`0` requests to `fonts.googleapis.com`), and `Cache-Control: immutable` on `/admin/assets/*`.
    - [ ] Verify **`Website ON / OFF`** (`site_availability`) as `SUPER_ADMIN` (`OFF` shows Maintenance screen immediately + `POST /api/v1/enquiries` returns `503` + `/admin` & `/api/v1/health` remain online + non-`SUPER_ADMIN` gets `403`); turn back **ON**.
 3. **Database Migrations & Read-Only Audit:**
-   - [x] Confirm all **4 committed migrations** are applied (`npx --no-install prisma migrate status`): *(Verified `2026-12-30`: `4 migrations found — Database schema is up to date!`.)*
+   - [x] Confirm all **5 committed migrations** are applied (`npx --no-install prisma migrate status`): *(Verified `2026-12-30` on `f2ab6f7`: `5 migrations found — Database schema is up to date!`; live `pg_indexes` confirmed `idx_audit_logs_auth_failures_created_id_desc`.)*
      - `20261230000000_init_squashed_schema` *(already includes `webhook_events`!)*
      - `20261231000000_episode_finance_link_and_patient_id_hardening`
      - `20261231100000_episode_lifecycle_and_patient_id_hardening`
      - `20261231120000_media_asset_focus_controls`
-     - *(Pending next deploy — additive partial index for `POST-M9`)* `20261231150000_audit_logs_auth_failure_idx` — run `npx --no-install prisma migrate deploy` when deploying `DONE-65`.
-   - [ ] All `34` RBAC permissions verified; `apps/backend/prisma/pre-deploy-audit.sql` returns `0` anomalies on queries 1–5. *(Only on older pre-squash DBs, run `apps/backend/prisma/preprod-squash-sync.sql` after `migrate deploy`.)*
+     - `20261231150000_audit_logs_auth_failure_idx` *(additive partial index for `POST-M9`)*
+   - [x] All `34` RBAC permissions verified; `apps/backend/prisma/pre-deploy-audit.sql` returns `0` anomalies on queries 1–5. *(Verified `2026-12-30`: `34` permissions, `0 rows` on queries 1–5, `0` legacy null-episode tx/statements, `0` stranded `PROCESSING` email jobs.)*
 4. **Backup, Archive, Advisory Lock & Scheduler Drills (`production`):**
    - [ ] Confirm Repository Variable `BSF_ACTIVE_TARGET_ENVIRONMENT=production`, `BACKEND_HEALTH_URL` points to `https://admin.bolpurshantifoundation.in/api/v1/health`, and `BACKUP_*` secrets live inside **Environment `production`** (`eu-west-3` + `eu-central-003`).
    - [x] Trigger `db-keepalive.yml`, `db-backup.yml` (`target_environment=production` → `bsf-db-backups-prod`), `db-restore-drill.yml` (`target_environment=production`), and `archive-recovery-drill.yml` (all green with `ALLOW_UNCONFIGURED_WORKFLOW_SKIP=false`). *(Verified `2026-12-30`: runs `52690223417`, `52690228675`, `52690796558`, `52690233279` all `success`.)*
@@ -757,7 +757,7 @@ Logged in as `deploy` on the Paris VPS:
 - [ ] **§6.1 Note — `prismaNamespace.ts` whitespace diff:** Linux `prisma generate` leaves 4 trailing spaces on 2 blank lines of `apps/backend/src/generated/prisma/internal/prismaNamespace.ts`. If `git pull` ever warns on it, run `git checkout -- apps/backend/src/generated/prisma/internal/prismaNamespace.ts` before pulling.
 - [x] **§5.7 — Repo-Level Cutover (`BSF_ACTIVE_TARGET_ENVIRONMENT` *(done `2026-12-29`)*):** Switched repository-level Variable `BSF_ACTIVE_TARGET_ENVIRONMENT` from `preprod` → **`production`** so scheduled crons (backups, restore drills, storage monitor, financial schedulers, retention jobs, archive reconcile) target `production`. *(Remember: manual `workflow_dispatch` dropdowns still default to `preprod`!)*
 - [x] **§5.7 — Repo-Level Keepalive URL (`BACKEND_HEALTH_URL` *(done `2026-12-29`)*):** Updated repository-level Secret `BACKEND_HEALTH_URL` → `https://admin.bolpurshantifoundation.in/api/v1/health` and configured external `cron-job.org` keepalive for Pre-Prod (`https://bsf-api-preprod.up.railway.app/api/v1/health`). *(Confirm green `db-keepalive.yml` run in §5.7.4 drills.)*
-- [ ] **§5.7 / Post-Cutover — Dry-Run Flips (`production` vars):** After reviewing §5.7 dry-run counts, flip `INVOICE_RETENTION_DRY_RUN` from `true` → `false` (enables live scheduled 3-month PDF purges) and `FINANCE_CLEANUP_DRY_RUN` from `true` → `false` (enables live retention cleanup after B2 ledger export).
+- [x] **§5.7 / Post-Cutover — Dry-Run Flips (`production` vars *(done `2026-12-30`)*):** Owner confirmed both `INVOICE_RETENTION_DRY_RUN` and `FINANCE_CLEANUP_DRY_RUN` are set to **`false`** in GitHub `production` Environment variables (live scheduled 3-month PDF purges and retention cleanup enabled).
 - [x] **Post-Cutover — Statutory Retention Review (`production` var *(done `2026-12-29`)*):** Confirmed `FINANCE_B2_ARCHIVE_RETENTION_MONTHS` is set to **`84`** (7 years) in GitHub `production` Environment variables.
 - [ ] **Post-Launch Security (§5.1 deferred):** Enable **2FA** on **Hostinger** and **Cloudflare**, and save recovery codes offline.
 - [x] **Optional Defense-in-Depth (§5.5 note *(done `2026-12-29`, commit `617b43d`)*):** Added optional `HOST` in `env.schema.ts`/`main.ts` (blank on Railway Pre-Prod so default binding is unchanged) and pinned `HOST: '127.0.0.1'` in `ecosystem.config.cjs`. Rebuilt & restarted `bsf-backend` on VPS (`ss -tlnp`: strictly `127.0.0.1:4000`, `bsf-frontend` untouched on `127.0.0.1:3000`; public `/` & `admin.*` verified `200`). *(Still verify `pm2-deploy.service` once after first planned reboot.)*
@@ -931,13 +931,13 @@ Open **Cloudflare → `bolpurshantifoundation.in`**:
 
 | Milestone | Owner | Date | Status (`Done` / `Pending`) | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| §5.8A Live `robots.txt`, `sitemap.xml`, JSON-LD & `admin.*` `X-Robots-Tag` verified | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
-| §5.8B Cloudflare bot / cache / Rocket Loader rules checked | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8A Live `robots.txt`, `sitemap.xml`, JSON-LD & `admin.*` `X-Robots-Tag` verified | Sayok / Assistant | `2026-12-30` | `[x] Done` | `14` canonical `<loc>`s, Googlebot `200` on both, `admin.*` `noindex, nofollow`. *(Polish note: `og:title` repeats brand suffix; `sameAs` uses `tinyurl.com` links.)* |
+| §5.8B Cloudflare bot / cache / Rocket Loader rules checked | Sayok / Assistant | `2026-12-29` | `[x] Done` | Verified in §5.6B: `Full (strict)`, Always Use HTTPS ON, Cache Rules #1/#2 active, Rocket Loader OFF, Bot Fight Mode OFF. |
 | §5.8C Pre-Prod `bsf-website-woad.vercel.app` indexing safeguard decided | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
-| §5.8D GSC `Domain` property verified + `sitemap.xml` `Success` + core URLs requested | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8D GSC `Domain` property verified + `sitemap.xml` `Success` + core URLs requested | Sayok | `2026-12-30` | `[x] Done` | `google-site-verification` TXT live on Cloudflare/Google DoH (`v=spf1 -all` preserved); `https://bolpurshantifoundation.in/sitemap.xml` submitted → **`Success` (`29` discovered pages)**. *(Remember to add backup Owner & request indexing on priority URLs.)* |
 | §5.8E Rich Results Test (`0` errors) + PageSpeed baseline + OG preview checked | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
-| §5.8F Google Business Profile claimed/verified + NAP synced | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
-| §5.8G Bing Webmaster Tools imported *(optional)* | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
+| §5.8F Google Business Profile claimed/verified + NAP synced | Sayok | `2026-12-30` | `[x] Done` | Verified live `contact_info` matches GBP (`Bolpur Shanti Foundation`, `Kalikapur Colony Bus Stand, Bolpur Palitpur Road, Kalikapur, West Bengal 731204`, `Open 24 hours`, `+91-8637528332` / `+91-6296200796`, Maps share & embed updated). |
+| §5.8G Bing Webmaster Tools imported *(optional)* | Sayok | `2026-12-30` | `[x] Done` | Imported from Google Search Console. |
 | §5.8H `site:` checks verified (`bolpurshantifoundation.in` visible; `admin.*` = `0`) | `[Pending]` | `[YYYY-MM-DD]` | `[ ] Pending` | |
 
 ---
